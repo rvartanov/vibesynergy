@@ -12,6 +12,7 @@ from browser_helpers import axe_script, layout_settled, portal_server, require_b
 from test_chat import DAY, NOW, FakeModel, enable, said
 from test_chat_chart import fill
 from test_chat_functions import freeze
+from test_event_outcome import _activity as stored_activity
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import chat
@@ -189,6 +190,22 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             month.locator("> summary").click()
             month.locator(".chat-part-link").wait_for(timeout=10000)
             assert run_axe(page) == []
+            # Back in the app after a while: what came in for an earlier day shows by itself.
+            with page.expect_response("**/api/upcoming*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            recent = page.locator("[data-focus-part=activities]")
+            with page.expect_response("**/api/activities?*"):
+                recent.locator("> summary").click()
+            page.wait_for_timeout(500)
+            assert not recent.get_by_text("Evening run").count()
+            stored_activity(runtime, DAY - timedelta(days=1))
+            page.route("**/api/chat/news*", lambda route: route.abort())  # no news from the chat
+            page.clock.set_fixed_time(NOW + timedelta(minutes=2))
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            recent.get_by_text("Evening run").first.wait_for(state="attached", timeout=10000)
+            page.unroute("**/api/chat/news*")
+            page.clock.set_fixed_time(NOW)
             if phone:
                 parts.locator("> summary").click()
             # Typing: the top folds on a phone, and the arrow brings it back.

@@ -68,13 +68,7 @@ export async function render(view, { meta, stale }) {
   let ai = Boolean(meta.data.coach_chat);
   let drawn = "";
   let at = 0;
-  let planned = ""; // what the open part was drawn from
 
-  // After a change here or in the chat: every part reads again, also what the overview lacks.
-  const reread = () => {
-    planned = "";
-    refresh();
-  };
   const showPart = async (row) => {
     row.dataset.drawn = "";
     const slot = row.querySelector("[data-focus-slot]");
@@ -82,7 +76,7 @@ export async function render(view, { meta, stale }) {
     const part = row.dataset.focusPart;
     try {
       const { drawPart } = await import("../chat_parts.js");
-      await drawPart(slot, part === "activities" ? { part, date: addDays(today, -6), end: today } : { part, date: today }, reread, { keep: true });
+      await drawPart(slot, part === "activities" ? { part, date: addDays(today, -6), end: today } : { part, date: today }, () => refresh(), { keep: true });
     } catch (error) {
       console.error("Part failed to load", error);
       delete row.dataset.drawn; // opened again, it tries again
@@ -94,12 +88,12 @@ export async function render(view, { meta, stale }) {
     all.open = roomy.matches;
     if (roomy.matches && !all.querySelector("[data-focus-part][open]")) all.querySelector("[data-focus-part]").open = true;
   };
-  const drawParts = (key) => {
+  // With every refresh the open part reads again and the others do when opened: a change in the
+  // plan, an activity that came in. What did not change stays as it stands (`keep`).
+  const drawParts = () => {
     const first = all.hidden;
     all.hidden = false;
     if (first) place();
-    if (key === planned) return;
-    planned = key;
     for (const row of all.querySelectorAll("[data-focus-part]")) {
       const had = "drawn" in row.dataset;
       delete row.dataset.drawn;
@@ -144,7 +138,7 @@ export async function render(view, { meta, stale }) {
     if (board && !d.onboarding) {
       offered = suggestions({ d, days: upcoming?.days, today, hour: new Date().getHours(), asked: askedToday(today), checkin: !day || checkinComplete(day.day?.journal?.checkin) });
       drawButtons();
-      if (upcoming) drawParts(JSON.stringify([today, upcoming.days, d.completed]));
+      drawParts();
     }
     if (html === drawn) return;
     drawn = html;
@@ -185,7 +179,7 @@ export async function render(view, { meta, stale }) {
   window.visualViewport?.addEventListener("scroll", fit);
   fit();
 
-  // Drawn when opened, once; `toggle` does not bubble.
+  // Drawn when opened, once per refresh; `toggle` does not bubble.
   all.addEventListener("toggle", (event) => {
     const row = event.target.closest("[data-focus-part]");
     if (row?.open && !("drawn" in row.dataset)) showPart(row);
@@ -238,7 +232,7 @@ export async function render(view, { meta, stale }) {
   // Talking: the chat gets the room. An answer may have changed the plan: read it again.
   host.addEventListener("focusin", (event) => event.target.matches("[data-chat-input]") && fold(true));
   host.addEventListener("chat-sent", () => fold(true));
-  host.addEventListener("chat-answered", reread);
+  host.addEventListener("chat-answered", () => refresh());
   wide.observe(host);
   wide.observe(buttons); // back after typing: fit them again
   await Promise.all([refresh(), chat.load()]);
