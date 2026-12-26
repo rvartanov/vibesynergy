@@ -9,7 +9,7 @@ import { ApiError, get, post } from "./api.js";
 import { esc, longDate, number, userDateTime } from "./format.js";
 import { auditHtml } from "./harness_audit.js";
 import { N, t } from "./i18n.js";
-import { fallbackText } from "./model_fallback.js";
+import { fallbackMore, fallbackText } from "./model_fallback.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
 import { advicePlan, chosen, follows, levelOf, modelRoles, ownTasks, roleChoice, rolePlan, sameRun, taskSpec } from "./model_groups.js";
 import { bindAutosave } from "./settings_autosave.js";
@@ -641,7 +641,7 @@ function harnessNote(harness) {
   const missing = (harness.blocks || []).filter((b) => !b.ok).map((b) => b.name);
   const notes = [];
   if (missing.length) notes.push(t("Started without: {names}", { names: missing.join(", ") }));
-  if (harness.fallback) notes.push(fallbackText(harness.fallback, ({ provider, model }) => `${t(PROVIDER_NAMES[provider] || provider)} · ${model}`));
+  if (harness.fallback) notes.push(fallbackText(harness.fallback, ({ provider, model }) => `${t(PROVIDER_NAMES[provider] || provider)} · ${model}`), ...fallbackMore(harness.fallback));
   if ((harness.contract || []).length) notes.push(t("Report longer than agreed or of the wrong kind"));
   return notes.length ? ` <span class="sub">${esc(notes.join(" · "))}</span>` : "";
 }

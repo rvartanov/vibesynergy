@@ -14,7 +14,10 @@ from __future__ import annotations
 import contextlib
 import re
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Protocol
+
+from vibesynergy.core.timeutil import utc_now
 
 NO_TOOLS = "this model cannot use tools; the AI coach needs a model that can (pick another)"
 
@@ -89,7 +92,7 @@ class ModelError(Exception):
     a call that broke off mid-stream had spent (the response's ``usage`` form), or None.
     ``context``: the request did not fit the model's context window (#382 step 3c).
     ``cost_unknown``: the call may have been billed without saying for what (a timeout);
-    ``usage`` is then a conservative estimate."""
+    ``usage`` is then a conservative estimate. ``refused``: what the provider said about it."""
 
     def __init__(
         self,
@@ -99,12 +102,44 @@ class ModelError(Exception):
         usage: dict[str, Any] | None = None,
         context: bool = False,
         cost_unknown: bool = False,
+        refused: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
+        self.refused = refused or {}
         self.retry = retry
         self.usage = usage
         self.context = context
         self.cost_unknown = cost_unknown
+
+
+# A provider's codes for an allowance that is used up: waiting a moment does not help.
+LIMIT_CODES = frozenset(
+    {"subscription_sharing_usage_limit_exceeded", "usage_limit_reached", "insufficient_quota"}
+)
+_CODE = re.compile(r"[A-Za-z0-9_.-]{1,80}")
+_FAR = 60 * 86400  # a reset further away is no reset of a usage limit
+
+
+def refusal(status: int, body: Any, headers: Any = None) -> dict[str, Any]:
+    """What a provider says about a refused call, without its own words (they may hold account
+    data): ``status``, its ``code``, ``wait_s`` (Retry-After) and ``resets_at`` (UTC, ISO) when
+    it says when a limit starts again."""
+    error = body.get("error") if isinstance(body, dict) else None
+    error = error if isinstance(error, dict) else {}
+    out: dict[str, Any] = {"status": status} if status else {}
+    named = (error.get("code"), error.get("type"))
+    code = next((str(c) for c in named if c and _CODE.fullmatch(str(c))), None)
+    if code:
+        out["code"] = code
+    with contextlib.suppress(TypeError, ValueError, AttributeError, OverflowError):
+        out["wait_s"] = max(0.0, float(str((headers or {}).get("retry-after"))))
+    with contextlib.suppress(KeyError, ValueError, OverflowError):
+        now = utc_now().timestamp()
+        at = error.get("resets_at")
+        at = float(str(at)) if at is not None else now + float(str(error["resets_in_seconds"]))
+        if now - 60 <= at <= now + _FAR:
+            out["resets_at"] = datetime.fromtimestamp(at, UTC).isoformat(timespec="seconds")
+    return out
 
 
 # The stop reason of a response that ran into the end of the context window, and how a
@@ -346,13 +381,15 @@ class AnthropicClient:
         except sdk.NotFoundError as exc:
             raise ModelError("the model or endpoint was not found (404)", retry=False) from exc
         except sdk.RateLimitError as exc:
-            raise ModelError("rate limited by the API (429)", retry=True) from exc
+            said = refusal(429, exc.body, exc.response.headers)
+            raise ModelError("rate limited by the API (429)", retry=True, refused=said) from exc
         except sdk.BadRequestError as exc:
             message = f"the API refused the request (400): {exc.message}"
             raise ModelError(message, retry=False, context=too_long(exc.message)) from exc
         except sdk.APIStatusError as exc:
             retry = exc.status_code >= 500 or exc.status_code in (408, 409)
-            raise ModelError(f"API error {exc.status_code}", retry=retry) from exc
+            said = refusal(exc.status_code, exc.body, exc.response.headers)
+            raise ModelError(f"API error {exc.status_code}", retry=retry, refused=said) from exc
         except sdk.APIConnectionError as exc:
             raise ModelError("could not reach the API", retry=True) from exc
 
@@ -671,8 +708,14 @@ class OpenAICompatClient:
             raise ModelError(f"the API key was refused ({status})", retry=False)
         if status == 404:
             raise ModelError("the model or endpoint was not found (404)", retry=False)
+        said = {}
+        if status >= 400:
+            try:
+                said = refusal(status, response.json(), getattr(response, "headers", None))
+            except (ValueError, AttributeError):  # no JSON
+                said = refusal(status, None, getattr(response, "headers", None))
         if status == 429:
-            raise ModelError("rate limited by the API (429)", retry=True)
+            raise ModelError("rate limited by the API (429)", retry=True, refused=said)
         if status >= 400:
             text = getattr(response, "text", "")[:200]
             if status == 400 and "tool" in text.lower() and "support" in text.lower():
@@ -681,6 +724,7 @@ class OpenAICompatClient:
                 f"API error {status}: {text}",
                 retry=status >= 500,
                 context=status in (400, 413) and too_long(text),
+                refused=said,
             )
         kind = str((getattr(response, "headers", None) or {}).get("content-type") or "")
         try:
@@ -1031,12 +1075,18 @@ class ResponsesClient:
         }
 
     @staticmethod
-    def _error(status: int, body: Any) -> ModelError:
+    def _error(status: int, body: Any, headers: Any = None) -> ModelError:
         """A refused call as a plain sentence; the plan's own limits get their own."""
+        found = ResponsesClient._plain(status, body)
+        found.refused = refusal(status, body, headers)
+        return found
+
+    @staticmethod
+    def _plain(status: int, body: Any) -> ModelError:
         error = body.get("error") if isinstance(body, dict) else None
         error = error if isinstance(error, dict) else {}
         code = str(error.get("code") or "")
-        if code == "subscription_sharing_usage_limit_exceeded":
+        if "usage_limit_reached" in (code, error.get("type")) or code in LIMIT_CODES:
             return ModelError(PLAN_LIMIT, retry=False)
         if code in ("subscription_sharing_user_not_eligible", "subscription_sharing_invalid_user"):
             return ModelError(PLAN_NOT_ELIGIBLE, retry=False)
@@ -1157,7 +1207,7 @@ class ResponsesClient:
                 self._close(response)
                 if status in (401, 403) and self.billing != PLAN:
                     raise ModelError(f"the API key was refused ({status})", retry=False)
-                raise self._error(status, found)
+                raise self._error(status, found, getattr(response, "headers", None))
             try:
                 answer = self._read(response, on_text, stop)
             except ModelError as exc:
