@@ -918,6 +918,8 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chat-head h2 { margin: 0; }
 .chat-mode { margin-right: auto; }
+.chat-actions .chat-mode { margin-right: 0; }
+.chat-mode:empty { display: none; }
 /* Full AI mode (#844): the quiet icon in the chat, and its card in Settings → AI coach. */
 .full-ai-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; vertical-align: middle; color: var(--secondary); }
 .full-ai-mark.is-away { color: var(--warning); }
@@ -958,7 +960,7 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-state .notice { margin: 0; }
 /* The coach screen (#1045): a small overview and the chat, nothing else. The page fills the
    part of the screen above the phone's keyboard; alerts keep their place on top. */
-body.is-focus { position: fixed; inset: var(--chat-top, 0px) 0 auto; height: var(--chat-height, 100dvh); margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+body.is-focus { position: fixed; inset: var(--chat-top, 0px) 0 auto; height: var(--chat-height, 100dvh); min-height: 0; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 body.is-focus > :is(.home-tabs, .homes, .foot, .page-refresh, .skip-main:not(:focus)) { display: none !important; }
 body.is-focus > header.top { position: static; min-height: 0; padding-block: 0; border: 0; }
 body.is-focus > header.top > :not(.header-sync-chips, .header-warn-notices), body.is-focus [data-advice-notice] { display: none; }
@@ -972,6 +974,10 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .focus-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .focus-buttons[hidden] { display: none; }
 .focus-buttons .btn { flex: 1 1 auto; white-space: nowrap; }
+/* Typing on a phone: little is left above the keyboard, so the messages get it. */
+@media (max-width: 600px) and (pointer: coarse) {
+  .focus-chat:has(.chat-input:focus) :is(.focus-buttons, [data-chat-tabs]) { display: none; }
+}
 .focus-head h1 { margin: 0; font-size: 1.0625rem; line-height: 1.3; overflow-wrap: anywhere; }
 .focus-head button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--control); height: var(--control); padding: 0; color: var(--ink); background: none; border: 0; border-radius: var(--radius); cursor: pointer; }
 .focus-head button:hover, .focus-row:hover { background: var(--subtle); }
