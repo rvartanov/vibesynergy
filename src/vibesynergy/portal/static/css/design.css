@@ -993,12 +993,22 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .focus-row + .focus-row b { font-weight: 400; }
 .focus-top.is-small [data-focus-more] { display: none; }
 .focus-top.is-small h1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.focus-part { border-top: 1px solid var(--line); }
+.focus-all > summary, .focus-part > summary { min-height: var(--control); display: flex; align-items: center; gap: var(--space-2); font-weight: 600; cursor: pointer; }
+.focus-all > summary { border-top: 1px solid var(--line); }
+:is(.focus-all, .focus-part) > summary::before { content: "▸"; color: var(--muted); }
+:is(.focus-all, .focus-part)[open] > summary::before { content: "▾"; }
+.focus-all[hidden] { display: none; }
+.focus-part .chat-part-title { display: none; } /* its row says it */
+.focus-part [data-focus-slot] { padding-bottom: var(--space-3); }
+.focus-top:has(.focus-all[open]) { max-height: 65%; overflow-y: auto; }
 .focus-chat { flex: 1 1 auto; min-height: 0; }
 .focus-chat .chat-input:not([style]) { height: var(--control); }
 .focus-chat .chat-status { flex-basis: 0; }
 @media (min-width: 900px) {
   .focus-page { flex-direction: row; }
-  .focus-top { width: 21rem; box-sizing: border-box; overflow-y: auto; padding: var(--space-4); border-bottom: 0; border-right: 1px solid var(--line); }
+  .focus-all > summary { display: none; }
+  .focus-top, .focus-top:has(.focus-all[open]) { width: clamp(21rem, 38%, 40rem); max-height: none; box-sizing: border-box; overflow-y: auto; padding: var(--space-4); border-bottom: 0; border-right: 1px solid var(--line); }
   .focus-head { align-items: flex-start; }
   .focus-fold { display: none !important; }
   .focus-top.is-small [data-focus-more] { display: block; }
@@ -1106,7 +1116,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
    used to float over the page as a round button and covered values in the last column of a
    table. Nothing floats over the content now. The header is one row. The name stays next
    to the mark: on a narrow phone it is set smaller and the gaps tighten, and only below
-   370px, where five 44px buttons leave no room, the mark stands alone (the link keeps its
+   425px, where six 44px buttons leave no room, the mark stands alone (the link keeps its
    name for screen readers). */
 @media (max-width: 600px) {
   .top { flex-wrap: wrap; gap: 6px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
@@ -1122,7 +1132,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
   .brand { font-size: 14px; gap: 6px; }
   .brand-name { white-space: nowrap; }
 }
-@media (max-width: 369px) {
+@media (max-width: 424px) {
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 

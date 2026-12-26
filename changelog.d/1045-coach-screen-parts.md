@@ -1,0 +1,1 @@
+- **Coach screen uses the room on a wide screen**: beside the conversation you now see your week, the activities of the last 7 days and the month, exactly as elsewhere in the app. On a phone they are folded behind one row (#1045).

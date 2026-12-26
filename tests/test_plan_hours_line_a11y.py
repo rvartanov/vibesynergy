@@ -85,7 +85,10 @@ def _serve(page, detail, *, coach: bool = True, free_day: bool = False) -> dict:
             state["detail"] = state["before"]
             route.fulfill(json={"data": {"reverted": 7}})
         elif path.endswith("/api/schedule"):
-            route.fulfill(json={"data": schedule, "meta": {}})
+            now = copy.deepcopy(schedule)
+            if state.get("more"):  # something came in meanwhile
+                now["events"] = [*now["events"], {**SCHEDULE["events"][0], "title": "Testloop"}]
+            route.fulfill(json={"data": now, "meta": {}})
         elif path.endswith("/api/schedule/progress"):
             route.fulfill(json={"data": PROGRESS, "meta": {}})
         elif path.endswith("/api/planning"):
@@ -217,6 +220,55 @@ def test_leave_it_and_a_changed_target_take_the_line_away(runtime):
         page.locator(LINE).wait_for(state="detached")
         assert state["posts"][-1] == {"monday": START, "choice": "keep"}
         assert page.locator("[data-week-text] > summary").count() == 1
+        assert not errors, errors
+        browser.close()
+
+
+def test_the_notice_with_undo_and_the_filter_stay_when_the_coach_screen_reads_again(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    answered = (
+        "document.querySelector('[data-focus-chat]').dispatchEvent(new Event('chat-answered'))"
+    )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, 1280)
+        state = _serve(page, LITTLE_ROOM, free_day=True)
+        page.goto(f"{base}/#/focus")
+        week = page.locator("[data-focus-part=week]")
+        week.locator(LINE).wait_for(timeout=20000)
+        with page.expect_response("**/api/upcoming*"):  # the overview hears of the change
+            week.locator(f"{LINE} [data-hours-choice='target']").click()
+        done = week.locator(f"{LINE}[data-state='done']")
+        done.wait_for()
+        # Opened by hand and nothing clicked in it after that: it stays open too, like a day.
+        text = week.locator("[data-week-text]")
+        text.locator("> summary").click()
+        day = week.locator(".wv-day:not(.is-today) > details").last
+        day.locator("> summary").click()
+        state["more"] = True
+        with page.expect_response("**/api/planning*"):
+            page.evaluate(answered)
+        week.get_by_text("Testloop").first.wait_for(state="attached")
+        assert text.get_attribute("open") is not None and day.get_attribute("open") is not None
+        assert day.locator("> summary").evaluate("el => el === document.activeElement")
+        state["more"] = False
+        week.locator("[data-wv-filter]:not([data-wv-filter=''])").first.click()
+        name = week.locator(".wv-filter").inner_text()
+        for changed in (False, True):  # the same week, then one that changed meanwhile
+            if changed:
+                state["more"] = True
+            with page.expect_response("**/api/planning*"):
+                page.evaluate(answered)
+            page.wait_for_timeout(500)
+            assert done.count() == 1
+            assert text.get_attribute("open") is not None
+            assert week.locator(".wv-filter").inner_text() == name
+        assert week.get_by_text("Testloop").count()
+        week.locator("[data-hours-undo='7']").click()
+        week.locator(f"{LINE}[data-reason]").wait_for()
+        assert state["posts"][-1] == {"undo": 7}
         assert not errors, errors
         browser.close()
 

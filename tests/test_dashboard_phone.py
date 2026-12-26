@@ -254,6 +254,14 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             while _open_tiles(page) != ["recovery"] and time.time() < deadline:
                 time.sleep(0.1)
             assert _open_tiles(page) == ["recovery"]
+            # The name never runs under the first button; where it has no room the mark is alone.
+            for wide in (360, 375, 393, 418, 424, 425, 440):
+                page.set_viewport_size({"width": wide, "height": PHONE["height"]})
+                name = page.locator("header.top .brand-name").bounding_box()
+                first = page.locator("header.top .focus-open").bounding_box()
+                assert name is not None and first is not None
+                assert name["x"] + name["width"] <= first["x"], (wide, name, first)
+            page.set_viewport_size(PHONE)
             # A header warning gets its own row: it used to sit on top of the name.
             page.evaluate(
                 """() => {
