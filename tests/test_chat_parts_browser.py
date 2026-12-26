@@ -459,12 +459,12 @@ def fitness_days(rt) -> None:
     unify.rebuild(rt.engine)
 
 
-WHOLE = ("gear", "lab", "form", "bests", "progress", "events")
+WHOLE = ("gear", "lab", "form", "bests", "progress", "events", "zones", "setup")
 
 
 @pytest.mark.parametrize(("width", "scheme"), [(375, "light"), (320, "dark")])
 def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme):
-    """Six pages under an answer, with one of them behind the chat: nothing shares an id, the
+    """Pages under an answer, with one of them behind the chat: nothing shares an id, the
     title and the address stay, a change is saved, and what is typed comes back (#1049)."""
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
@@ -532,12 +532,19 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             # A lab result is typed; the chat closes and opens again.
             lab.locator("[data-lab-add]").tap()
             lab.locator("form [name=value]").fill("8,5")
+            # And a threshold: its sport is folded, the field behind its own button.
+            zones = slots.nth(WHOLE.index("zones"))
+            run = zones.locator("[data-sport-card=run]")
+            run.locator("summary").first.tap()
+            run.locator("[data-edit=lthr]").tap()
+            run.locator("[name=value]").fill("171")
             page.evaluate("window.oldPart = document.querySelector('.chat-part-slot')")
             page.keyboard.press("Escape")
             page.locator(CHAT).wait_for(state="hidden")
             page.locator("header .chat-open").click()
             page.wait_for_function("() => !window.oldPart.isConnected")
             kept = [(gear, "note", "Rode banden"), (lab, "value", "8,5"), (other, "value", "4,2")]
+            kept.append((zones, "value", "171"))
             for slot, field, typed in kept:
                 slot.locator("[data-unsaved-yes]").tap()
                 assert slot.locator(f"form [name={field}]").first.input_value() == typed

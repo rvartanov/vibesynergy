@@ -39,6 +39,14 @@ It changes what you see, never what the AI coach may change (#844).
 to the full app. The device remembers which of the two opens first; a link to a page always
 opens that page. A shared view does not have it: the chat is the owner's.
 
+## First setup
+
+While a first step is open (a source, zones, an AI coach, a goal), the start page's **Get
+started** card stands under the overview: open when there is nothing to show yet, one row without an AI coach, and else the button **First
+steps** above the message field, so the chat keeps its room. With an AI coach the zones and the goal are done in the conversation: the
+app shows the zones page as a part, and the AI coach helps to choose a goal. A sign-in, a key or
+a password is only ever typed on its own page.
+
 ## Not in this step
 
-Speech (#1047, #1048), more cards (#1046) and the first setup from the chat (#1049).
+Speech (#1047, #1048).

@@ -1001,14 +1001,14 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .focus-all[hidden] { display: none; }
 .focus-part .chat-part-title { display: none; } /* its row says it */
 .focus-part [data-focus-slot] { padding-bottom: var(--space-3); }
-.focus-top:has(.focus-all[open]) { max-height: 65%; overflow-y: auto; }
+.focus-top:has(.focus-all[open], .setup-guide details[open]) { max-height: 65%; overflow-y: auto; }
 .focus-chat { flex: 1 1 auto; min-height: 0; }
 .focus-chat .chat-input:not([style]) { height: var(--control); }
 .focus-chat .chat-status { flex-basis: 0; }
 @media (min-width: 900px) {
   .focus-page { flex-direction: row; }
   .focus-all > summary { display: none; }
-  .focus-top, .focus-top:has(.focus-all[open]) { width: clamp(21rem, 38%, 40rem); max-height: none; box-sizing: border-box; overflow-y: auto; padding: var(--space-4); border-bottom: 0; border-right: 1px solid var(--line); }
+  .focus-top, .focus-top:has(.focus-all[open], .setup-guide details[open]) { width: clamp(21rem, 38%, 40rem); max-height: none; box-sizing: border-box; overflow-y: auto; padding: var(--space-4); border-bottom: 0; border-right: 1px solid var(--line); }
   .focus-head { align-items: flex-start; }
   .focus-fold { display: none !important; }
   .focus-top.is-small [data-focus-more] { display: block; }
