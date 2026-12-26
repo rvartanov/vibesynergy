@@ -742,7 +742,9 @@ provider is an adapter and tests run on a scripted fake with no network.
   provider refuses the current one; a refused refresh ends the link (audit
   `coach_runner.signin.expired`). **Unlink** revokes the refresh token where the provider
   has a revocation endpoint. The page learns only linked or not, when it was linked and last
-  used. A linked account wins over the key: OpenAI's token goes to the Responses API
+  used. With an OpenAI key (`model.OpenAIClient`) the newer models go to the Responses API,
+  paid per token (they call tools there only), and older ones to Chat Completions.
+  A linked account wins over the key: OpenAI's token goes to the Responses API
   (`model.ResponsesClient` on the ChatGPT backend: `store: false`, `stream: true`,
   `instructions`, plain function tools, the account and app headers, no `max_output_tokens`;
   a field the provider names as unsupported is left out once), Anthropic's (only with an installer's own registration) to the Messages API as a
@@ -929,13 +931,19 @@ configuration: shown as one quiet line under the task's controls, used for the s
 the model dropdown, never applied by itself. The kinds for the morning, evening and
 insight tasks follow [MODEL_COMPARISON.md](MODEL_COMPARISON.md). The line says so, once and
 without blocking, when the chosen model is of a lighter kind or the thinking level is lower. A model's kind
-(`catalog.kinds`) comes from its family or tier in the id (Haiku, Sonnet, Opus; Flash-Lite,
-Flash, Pro; mini, nano, the fast variants), else in a list with prices (OpenRouter) from its
-price within the list; where neither tells, the model has no kind and nothing is guessed.
-The suggestion (`catalog.suggest`) is never an extreme tier (a `max` or `ultra` variant, deep
-research, a `-pro` tier of a family that is not itself called Pro), a `:free` variant, or a
-model priced at more than twice the cheapest of its kind in the same list
-(`catalog.extreme`, `DEAR_FACTOR`); such models keep their kind and can still be chosen.
+(`catalog.kinds`) comes from its family or tier in the id (Haiku, Sonnet, Opus; Luna, Terra and
+Sol, Astra; Flash-Lite, Hydrogen and Neon, Carbon; mini, nano, the fast variants), else in a
+list with prices (OpenRouter) from its price within the list; where neither tells, the model
+has no kind. The suggestion (`catalog.suggest`) comes from the chosen provider's own list: the
+newest of the kind, or the nearest kind the list has (`NEAREST`; Grok names tell no kind, so
+there it is the newest model with the task's thinking level). A local server gets no such
+guess. In a list with models of many makers (ids as `maker/model`) the known makers go first
+(`KNOWN_MAKERS`). The suggestion is never an extreme tier (a `max` or `ultra` variant, deep
+research, a `-pro` tier of a family that is not itself called Pro), a model for another purpose
+or closed to new users, a `:free` variant, or a model priced at more than twice the cheapest of
+its kind in the same list (`catalog.extreme`, `DEAR_FACTOR`); such models keep their kind and
+can still be chosen. The line names the suggested model with the level it takes
+(`resolveLevel`); without a suggestion it names the kind.
 Every task of a role has the same recommended kind (a test holds this), so one model fits it.
 **All tasks at once** sets every task to one model, or everything to the recommendation: the
 newest model of the recommended kind in the chosen provider's list, with the recommended

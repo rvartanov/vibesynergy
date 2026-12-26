@@ -804,8 +804,44 @@ def _merge_details(into: list[Any], pieces: list[Any]) -> None:
                 same[key] = value
 
 
+class OpenAIClient:
+    """OpenAI with an API key: its newer models (``RESPONSES_ONLY``) call tools through the
+    Responses API only, the older ones keep Chat Completions. The model of each request says
+    which."""
+
+    RESPONSES_ONLY = re.compile(r"^gpt-(5\.6|[6-9])")
+    billing = "api"
+
+    def __init__(self, base_url: str, api_key: str, *, cache_key: str | None = None, http=None):
+        self._chat = OpenAICompatClient(base_url, api_key, cache_key=cache_key, http=http)
+        self._responses = ResponsesClient(
+            base_url,
+            lambda rejected=None: api_key,
+            http=http,
+            namespace=False,
+            billing="api",
+            cache_key=cache_key,
+        )
+
+    def _for(self, request: dict[str, Any]) -> OpenAICompatClient | ResponsesClient:
+        newer = self.RESPONSES_ONLY.search(str(request.get("model") or ""))
+        return self._responses if newer else self._chat
+
+    def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        return self._for(request).create(request)
+
+    def stream(
+        self,
+        request: dict[str, Any],
+        on_text: Callable[[str], None],
+        stop: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
+        return self._for(request).stream(request, on_text, stop)
+
+
 class ResponsesClient:
-    """OpenAI's Responses API with a signed-in ChatGPT account's token (#399).
+    """OpenAI's Responses API with a signed-in ChatGPT account's token (#399), or with an API
+    key (``billing="api"``, through ``OpenAIClient``).
 
     Both routes (the ChatGPT backend, and OpenAI's sharing program) work on
     ``POST {base}/responses`` only, with ``store: false`` and ``stream: true`` on every call,
@@ -832,6 +868,8 @@ class ResponsesClient:
         http=None,
         headers: dict[str, str] | None = None,
         namespace: bool = True,
+        billing: str = PLAN,
+        cache_key: str | None = None,
     ) -> None:
         import requests
 
@@ -842,7 +880,8 @@ class ResponsesClient:
         self._bearer: str | None = None
         self._http = http or requests.post
         self._requests = requests
-        self.billing = PLAN
+        self.billing = billing  # "api": an API key, paid per token
+        self._cache_key = cache_key
 
     @classmethod
     def to_responses(cls, request: dict[str, Any], *, namespace: bool = True) -> dict[str, Any]:
@@ -1065,7 +1104,10 @@ class ResponsesClient:
         stop: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
         body = self.to_responses(request, namespace=self._namespace)
-        refreshed = dropped = False
+        if self._cache_key:
+            body["prompt_cache_key"] = self._cache_key
+        dropped = False
+        refreshed = self.billing != PLAN  # an API key has nothing to refresh
         while True:
             if self._bearer is None:
                 self._bearer = self._signed_in(None)
@@ -1085,6 +1127,8 @@ class ResponsesClient:
                     allow_redirects=False,  # the token goes to this address only
                 )
             except self._requests.RequestException as exc:
+                if self.billing != PLAN and isinstance(exc, self._requests.ReadTimeout):
+                    raise self._lost("the API did not answer in time", body) from exc
                 raise ModelError("could not reach the API", retry=True) from exc
             status = getattr(response, "status_code", 200)
             if status == 401 and not refreshed:
@@ -1111,11 +1155,30 @@ class ResponsesClient:
                     body.pop(top)
                     continue
                 self._close(response)
+                if status in (401, 403) and self.billing != PLAN:
+                    raise ModelError(f"the API key was refused ({status})", retry=False)
                 raise self._error(status, found)
             try:
-                return self._read(response, on_text, stop)
+                answer = self._read(response, on_text, stop)
+            except ModelError as exc:
+                # The answer had started, so it may be billed: count it high when the
+                # provider does not say what it used.
+                if self.billing != PLAN and not _reported(exc.usage):
+                    exc.usage, exc.cost_unknown = estimate(body, None), True
+                raise
+            except self._requests.RequestException as exc:
+                if self.billing != PLAN:
+                    raise self._lost(BROKE_OFF, body) from exc
+                raise ModelError(BROKE_OFF, retry=True) from exc
             finally:
                 self._close(response)
+            # Paid per token: an answer without usage (stopped halfway) counts high.
+            return answer if self.billing == PLAN else with_usage(answer, body, "openai")
+
+    @staticmethod
+    def _lost(message: str, body: dict[str, Any]) -> ModelError:
+        """A paid call without an answer: its cost is not known, so it counts high."""
+        return ModelError(message, retry=True, usage=estimate(body, None), cost_unknown=True)
 
     @staticmethod
     def _close(response) -> None:
@@ -1160,7 +1223,9 @@ class ResponsesClient:
                 error = (
                     found.get("error") if kind == "response.failed" else event.get("error", event)
                 )
-                raise self._error(0, {"error": error if isinstance(error, dict) else {}})
+                failed = self._error(0, {"error": error if isinstance(error, dict) else {}})
+                failed.usage = _usage_of(found)
+                raise failed
         raise ModelError(BROKE_OFF, retry=True)
 
 

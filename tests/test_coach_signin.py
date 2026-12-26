@@ -36,7 +36,7 @@ from vibesynergy.coach_runner.model import (
     SIGNIN_UNREACHABLE,
     AnthropicClient,
     ModelError,
-    OpenAICompatClient,
+    OpenAIClient,
     ResponsesClient,
 )
 from vibesynergy.core import oauth_pkce
@@ -458,7 +458,7 @@ def test_unlink_revokes_and_switches_off_without_another_way(rt, portal, fake) -
 
 def test_a_linked_account_wins_over_the_key(rt, portal, fake) -> None:
     runner_settings.set_api_key(rt, "sk-made-up-openai-key", provider="openai")
-    assert isinstance(runner._client(ai_view.runtime(rt), None, "openai"), OpenAICompatClient)
+    assert isinstance(runner._client(ai_view.runtime(rt), None, "openai"), OpenAIClient)
     _link(portal, fake)
     client = runner._client(ai_view.runtime(rt), None, "openai")
     assert isinstance(client, ResponsesClient) and client.billing == PLAN
@@ -545,6 +545,64 @@ def test_the_responses_client_maps_tools_text_and_usage(rt, portal, fake) -> Non
         "output_tokens": 30,
         "cache_read_input_tokens": 200,
     }
+
+
+class _Http:
+    """One canned answer; keeps what was sent."""
+
+    def __init__(self, status: int = 200, body: dict | None = None, text: str = "") -> None:
+        self.status_code, self._body, self.text, self.sent = status, body or {}, text, []
+
+    def __call__(self, url, **kw):
+        self.sent.append((url, kw["json"], kw["headers"]))
+        return self
+
+    def json(self):
+        return self._body
+
+    def iter_content(self, chunk_size=0):
+        yield self.text.encode()
+
+
+def _event(kind: str, **more) -> str:
+    return f"data: {json.dumps({'type': kind, **more})}\n\n"
+
+
+def test_an_openai_key_uses_the_responses_api_for_the_newer_models() -> None:
+    done = {"output": [], "usage": {"input_tokens": 10, "output_tokens": 5}}
+    http = _Http(text=_event("response.completed", response=done))
+    client = OpenAIClient(API, "sk-made-up", cache_key="made-up", http=http)
+    assert client.create({**REQUEST, "model": "gpt-6.2-sol"})["usage"]["output_tokens"] == 5
+    url, body, headers = http.sent[-1]
+    assert url.endswith("/responses") and headers["Authorization"] == "Bearer sk-made-up"
+    assert body["tools"][0]["type"] == "function" and body["prompt_cache_key"] == "made-up"
+    assert body["reasoning"] == {"effort": "medium"} and client.billing == "api"
+    chat = _Http(body={"choices": [{"message": {"content": "Hoi"}}], "usage": {}})
+    OpenAIClient(API, "sk-made-up", http=chat).create({**REQUEST, "model": "gpt-5.4"})
+    assert chat.sent[-1][0].endswith("/chat/completions")
+
+
+def test_a_paid_responses_call_never_counts_as_free() -> None:
+    request = {**REQUEST, "model": "gpt-6.2-sol"}
+    half = _Http(text=_event("response.output_text.delta", delta="Even"))
+    client = OpenAIClient(API, "sk-made-up", http=half)
+    stopped = client.stream(request, lambda _t: None, lambda: True)
+    assert stopped["stop_reason"] == "stopped" and stopped["usage"]["cost_usd"] > 0
+    with pytest.raises(ModelError) as broke:  # the stream ends without an answer
+        client.create(request)
+    assert broke.value.retry and broke.value.cost_unknown and broke.value.usage
+    # Failed at the provider halfway: what it reports counts, and without that a high estimate.
+    error = {"code": "server_error"}
+    for usage, unknown in (({"input_tokens": 70, "output_tokens": 9}, False), (None, True)):
+        event = _event("response.failed", response={"error": error, "usage": usage})
+        with pytest.raises(ModelError, match="server_error") as failed:
+            OpenAIClient(API, "sk-made-up", http=_Http(text=event)).create(request)
+        assert failed.value.usage and failed.value.cost_unknown is unknown
+        assert unknown or failed.value.usage["output_tokens"] == 9
+    refused = _Http(status=401)
+    with pytest.raises(ModelError, match="the API key was refused"):
+        OpenAIClient(API, "sk-made-up", http=refused).create(request)
+    assert len(refused.sent) == 1  # a key has nothing to refresh
 
 
 def test_a_refused_token_is_refreshed_once(rt, portal, fake) -> None:
