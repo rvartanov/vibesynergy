@@ -5,6 +5,7 @@ import { disposeChart } from "./charts.js";
 import { addDays, esc, isNum, metricLabel, metricUnit, parseDay, shortDate, value } from "./format.js";
 import { N, t } from "./i18n.js";
 import { panelChart, prepare, tableHtml, time } from "./metric_panels.js";
+import { followTheme } from "./theme_watch.js";
 
 export const PERIODS = [[28, N("4 weeks")], [91, N("3 months")], [365, N("1 year")]];
 const drawn = new Map(); // slot -> redraw, for the colour theme
@@ -142,9 +143,7 @@ let watching = false;
 function watchTheme() {
   if (watching) return;
   watching = true;
-  const redraw = () => drawn.forEach((draw, slot) => slot.isConnected && draw());
-  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  followTheme(() => drawn.forEach((draw, slot) => slot.isConnected && draw()));
 }
 
 /** Draw the charts in `log`, each when it comes near the screen: a long chat reads no more

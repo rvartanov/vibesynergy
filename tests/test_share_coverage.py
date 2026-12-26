@@ -57,9 +57,6 @@ OWNER_ONLY = {
     ("POST", "/strength/baselines/confirm"),
     # Girths and skinfolds (#955): the row on Body is not drawn in a shared view.
     ("POST", "/manual/sizes"),
-    # A part of the app under an answer in the chat (#1049): the chat is the owner's alone.
-    ("GET", "/activities"),
-    ("GET", "/activity-route"),
     ("GET", "/prefs"),  # the owner's menu and blocks; a shared view uses the defaults
     # One event with its repeat rule and workout (#424): only for the edit form, which a
     # shared view never shows.
@@ -179,6 +176,9 @@ OWNER_ONLY = {
     # the item sheet's button is as owner-only as its Save.
     ("POST", "/workouts/from-session"),
 }
+# The parts of the app under an answer in the chat (#1049) draw other pages' components. The
+# chat is the owner's alone, so what those pages ask for is no call of the shared page.
+CHAT_PARTS = JS / "chat_parts.js"
 # Diary reads and writes count under the Diary page, also where another page shows them.
 DIARY = {
     ("GET", "/diary"),
@@ -194,7 +194,7 @@ def _modules(name: str) -> set[Path]:
     todo = [(JS / "pages" / f"{name}.js").resolve()]
     while todo:
         path = todo.pop()
-        if path in seen or not path.exists() or "vendor" in path.parts:
+        if path in seen or path == CHAT_PARTS or not path.exists() or "vendor" in path.parts:
             continue
         seen.add(path)
         todo += [(path.parent / m).resolve() for m in IMPORT.findall(path.read_text())]

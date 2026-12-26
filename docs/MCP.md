@@ -2380,7 +2380,7 @@ text file or a CSV table under an answer; your own AI agent uses `files` of
 `vibesynergy_chat_reply`. Its own tool `chat_chart_show` (#1046) shows a chart under an answer: it names the
 metrics and the period, and the portal reads and draws the stored values. Its own tool `chat_show`
 (#1046, #1049) shows a part of the app as it stands on its page: a week, a month, a day with its
-workouts, activities, or exercises with their drawings; for the rest it gives a button to a page. The athlete edits an own workout in Training → Workouts, which
+workouts, activities, one activity, a night, the check-in of today, or exercises with their drawings; for the rest it gives a button to a page. The athlete edits an own workout in Training → Workouts, which
 writes a new version of the same article; the change log has an undo for each.
 
 **Where the values live** (#142). The code holds only each template's structure (which

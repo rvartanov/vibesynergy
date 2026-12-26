@@ -116,10 +116,10 @@ function historyHtml(d, tz) {
     <ol class="wt-versions">${changes}</ol></details>`;
 }
 
-export function mediaHtml(d, { shared, tz, editing = null, drafts = {} }) {
+export function mediaHtml(d, { shared, tz, editing = null, drafts = {}, titleId = "wm-title" }) {
   const photos = d.photos || [];
   const grid = photos.length ? gridHtml(photos, shared, editing, drafts) : shared ? "" : `<p class="sub">${esc(t("No photos or videos yet."))}</p>`;
-  if (shared) return `<h2 id="wm-title">${t("Photos and videos")}</h2>${grid}`;
+  if (shared) return `<h2 id="${esc(titleId)}">${t("Photos and videos")}</h2>${grid}`;
   return `<h2 id="wm-title">${t("Photos and videos")}</h2>
     <div data-wm-photos tabindex="-1">${grid}</div>
     <div class="ql-actions"><button class="btn" type="button" data-wm-add aria-describedby="wm-where">${esc(t("Add photos or videos"))}</button>
@@ -150,7 +150,7 @@ export function resultText(results, maxMb, maxVideoMb) {
 }
 
 // Mount the card into `el`. A shared page with no photos shows nothing.
-export async function workoutMedia(el, id, { stale, tz, shared = false }) {
+export async function workoutMedia(el, id, { stale, tz, shared = false, titleId }) {
   if (!el) return;
   let data;
   try {
@@ -171,7 +171,7 @@ export async function workoutMedia(el, id, { stale, tz, shared = false }) {
 
   const draw = (message, focus, error = false, undo = null) => {
     const open = el.querySelector("[data-wm-history]")?.open;
-    el.innerHTML = mediaHtml(data, { shared, tz, editing, drafts });
+    el.innerHTML = mediaHtml(data, { shared, tz, editing, drafts, titleId });
     el.hidden = false;
     if (shared) return;
     if (open) el.querySelector("[data-wm-history]").open = true;

@@ -31,6 +31,9 @@ def _ask(rt, args: dict) -> dict:  # noqa: F811
             {"part": "activities", "date": "2030-02-10", "end": "2030-02-16"},
             {"part": "activities", "date": "2030-02-10", "end": "2030-02-16"},
         ),
+        ({"part": "night", "date": "2030-02-10"}, {"part": "night", "date": "2030-02-10"}),
+        # The check-in is always the one of today.
+        ({"part": "checkin", "date": "2030-02-10"}, {"part": "checkin", "date": str(DAY)}),
         ({"part": "page", "page": "gear"}, {"part": "page", "page": "gear"}),
     ],
 )
@@ -47,6 +50,8 @@ def test_a_part_is_shown_for_fixed_days(rt, args, shown):  # noqa: F811
         {"part": "made-up"},
         {"part": "day", "date": "tomorrow"},
         {"part": "page", "page": "made-up"},
+        {"part": "activity"},
+        {"part": "activity", "id": "files:made-up"},
         {"part": "activities", "date": "2030-01-01", "end": "2030-03-01"},
         {"part": "activities", "date": "2030-02-10", "end": "2030-02-01"},
     ],
