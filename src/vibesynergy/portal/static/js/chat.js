@@ -27,6 +27,7 @@ import { renderIntro } from "./chat_intro.js";
 import { fullAiMark } from "./full_ai_mark.js";
 import { N, t } from "./i18n.js";
 import { isStructured, richTextHtml } from "./rich_text.js";
+import { SHARED, currentAthlete } from "./session_state.js";
 import { bindSpeech, readButton } from "./speech_chat.js";
 
 const DRAFT_KEY = "vibesynergy-chat-draft";
@@ -104,7 +105,11 @@ function draftKey(session) {
   return session ? `${DRAFT_KEY}-${session}` : DRAFT_KEY;
 }
 
+// A share link in the same tab is not the athlete: it sees no draft and leaves none.
+const keeps = () => currentAthlete() !== SHARED;
+
 function readDraft(session) {
+  if (!keeps()) return "";
   try {
     return localStorage.getItem(draftKey(session)) || "";
   } catch {
@@ -113,6 +118,7 @@ function readDraft(session) {
 }
 
 function keepDraft(session, text) {
+  if (!keeps()) return;
   try {
     if (text) localStorage.setItem(draftKey(session), text);
     else localStorage.removeItem(draftKey(session));

@@ -26,12 +26,20 @@ def path(data_dir: Path) -> Path:
     return data_dir / FILE
 
 
-def load(data_dir: Path) -> dict[str, Any]:
+def read(data_dir: Path) -> dict[str, Any] | None:
+    """The stored preferences, ``{}`` when there are none yet; None when the file is there but
+    cannot be read, so nobody can say what the athlete chose."""
     try:
         stored = json.loads(path(data_dir).read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
-    return _migrate(stored) if isinstance(stored, dict) else {}
+    except (OSError, ValueError):
+        return None
+    return _migrate(stored) if isinstance(stored, dict) else None
+
+
+def load(data_dir: Path) -> dict[str, Any]:
+    return read(data_dir) or {}
 
 
 def _migrate(stored: dict[str, Any]) -> dict[str, Any]:
@@ -57,7 +65,10 @@ def _migrate(stored: dict[str, Any]) -> dict[str, Any]:
 
 def save(data_dir: Path, changes: dict[str, Any]) -> dict[str, Any]:
     """Validate and merge ``changes`` (a key set to None goes back to the default)."""
-    prefs = load(data_dir)
+    found = read(data_dir)
+    # An unreadable file is replaced: what sends something out by itself then stays off until
+    # the athlete chooses it again.
+    prefs = {"garmin_routes": False} if found is None else found
     # Preferences nothing reads any more; an older file keeps them until the next save.
     for key in RETIRED:
         prefs.pop(key, None)

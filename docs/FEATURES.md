@@ -687,7 +687,9 @@ Details: [SOURCES.md](SOURCES.md).
   course named after the day and the workout, and to your watch at the next sync. A new route
   replaces it, a moved workout gives it the new date, a workout that leaves the plan takes it along, and **Take off Garmin** deletes it; under
   **Route on your watch** you switch the sending off, and then **Send to Garmin** does it on
-  your tap. Only VibeSynergy's own courses are touched. Garmin cannot tie a course to a
+  your tap. Only VibeSynergy's own courses are touched. A course that
+  Garmin does not keep private never goes to the watch: it is deleted, and while Garmin refuses that,
+  the route says so and VibeSynergy keeps trying. Garmin cannot tie a course to a
   workout: choose the course on the watch first, then the workout. **Route on your watch** says
   so, or without a Garmin link how to import the GPX yourself. **Another route**: loop or out and back, surface, flat or hilly, along the water, start
   point, past one of your places or a spot you tap on the map for this route only, or your
