@@ -45,7 +45,10 @@ def github(monkeypatch):
     sent: list[dict] = []
     state = {"next": None}
 
-    def post(url, json=None, headers=None, timeout=None, allow_redirects=True):
+    def post(url, json=None, headers=None, auth=None, timeout=None, allow_redirects=True):
+        # As the library prepares it, with whatever sign-in the server has lying around.
+        call = requests.Request("POST", url, json=json, headers=headers, auth=auth)
+        headers = requests.Session().prepare_request(call).headers
         sent.append({"url": url, "json": json, "headers": headers, "redirects": allow_redirects})
         if state["next"] is not None:
             if isinstance(state["next"], Exception):
@@ -319,3 +322,20 @@ def test_the_command_keeps_and_removes_it(runtime, monkeypatch, token):
 def test_the_right_is_never_given_by_default():
     assert "issues.file" in scopes.OPT_IN_SCOPES
     assert "issues.file" not in scopes.expand_scopes([scopes.LEGACY_SCOPE])
+
+
+def test_a_sign_in_kept_elsewhere_on_the_server_is_not_used(runtime, github, monkeypatch, tmp_path):
+    kept = tmp_path / "netrc"
+    kept.write_text("machine api.github.com login person-a password made-up\n")
+    kept.chmod(0o600)
+    monkeypatch.setenv("NETRC", str(kept))
+    keep(runtime)
+    create(runtime)
+    assert github["sent"][0]["headers"]["Authorization"] == f"Bearer {TOKEN}"
+
+
+def test_a_related_number_is_an_issue_number(runtime, github):
+    keep(runtime)
+    with pytest.raises(RuntimeError, match="numbers of issues only"):
+        create(runtime, related=[12345678901])
+    assert github["sent"] == []

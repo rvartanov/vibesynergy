@@ -156,6 +156,8 @@ def refusal(rt: Any, tool: str, arguments: dict[str, Any]) -> str | None:
         "private",
     ):
         why = "showing a photo or video to others is the athlete's own choice"
+    if tool in ("vibesynergy_issue_create", "vibesynergy_issue_comment") and arguments.get("file"):
+        why = "what others can read is filed by the athlete; make a draft (file=false)"
     if _text(arguments.get("approval_id")):
         # A reference is not tied to one change, and here nobody sits next to the AI coach.
         why = (
@@ -232,15 +234,29 @@ def _milder_complaint(rt: Any, a: dict[str, Any], waits: str | None) -> str | No
     return None
 
 
+# What stands around a score in a sentence about the pain: "is nu een 2", not "2 days".
+_SCORE_BEFORE = (
+    r"(?:is|een|a|an|nu|now|nog|still|only|maar|score|cijfer|level|of|to|naar"
+    r"|ongeveer|about|rond|around)"
+)
+_SCORE_AFTER = (
+    r"(?=\W*(?:$|(?:nu|now|vandaag|today|en|and|maar|but|bij|when|with|met|in)\b)|\s*[,)])"
+)
+
+
 def _his_score(message: str, pain: int) -> bool:
     """Whether his message gives this pain score: "4/10", "4 out of 10", the bare number as
-    an answer, or the number in a sentence about the pain. Not any number he writes."""
+    an answer, or "the pain is a 4". Not any number he writes, such as how long it hurts."""
     number = rf"(?<![\d.,:]){pain}(?![\d]|[.,:]\d)"
     if re.fullmatch(rf"\W*(?:(?:een|nu|a|now)\s+)*{number}\W*", message, re.IGNORECASE):
         return True
     return any(
         re.search(rf"{number}\s*(?:/|op de|op|out of)\s*10\b", part, re.IGNORECASE)
-        or (re.search(number, part) and re.search(r"pijn|\bpain|\bsore", part, re.IGNORECASE))
+        or re.search(
+            rf"(?:pijn|\bpain|\bsore)(?:\w*|.*?\b{_SCORE_BEFORE})\s*[:=]?\s*{number}{_SCORE_AFTER}",
+            part,
+            re.IGNORECASE,
+        )
         for part in re.split(r"[.!?;\n]+(?!\d)", message)
     )
 

@@ -43,6 +43,7 @@ SCOPES = frozenset(
     {"read", "coach.write", "diary.write", "plan.write", "plan.propose", "media.write"}
 )
 EVERY = frozenset(mcp_scopes.SCOPES)
+REPORT = {"search_id": "x", "kind": "bug", "title": "Made up", "description": "Nothing shows."}
 PUBLISH = {"id": "strava:1234567", "destination": "strava", "preview_version": "v1"}
 MADE = {"id": "synthetic", "method_version": 1}  # from a template, so not written by hand
 LEVELS = ("ask", "days", "plan")
@@ -477,10 +478,14 @@ def test_what_others_see_and_what_cannot_be_undone_is_refused(rt, level):
         ("vibesynergy_media_delete", {"media_id": "m1"}),
         ("vibesynergy_media_update", {"media_id": "m1", "visibility": "share"}),
         ("vibesynergy_harness_run", {"task": "morning"}),
+        ("vibesynergy_issue_create", {**REPORT, "file": True}),
+        ("vibesynergy_issue_comment", {"number": 1, "text": "Also here.", "file": True}),
         ("vibesynergy_log_injury", {"body_part": "knee", "status": "resolved"}),
     ):
         result = _call(rt, AGENT, EVERY, tool, **arguments)
         assert result.is_error and "in full AI mode" in _text(result), (tool, _text(result))
+    draft = {"number": 1, "text": "Also here."}
+    assert not _call(rt, AGENT, EVERY, "vibesynergy_issue_comment", **draft).is_error
 
 
 def test_only_the_athlete_says_that_a_complaint_is_over(rt):
@@ -548,6 +553,15 @@ def test_another_spelling_is_the_same_complaint_and_an_illness_may_get_worse(rt)
         ("Nu 4/10", True),
         ("Vandaag 4 op 10", True),
         ("Het gaat beter. De pijn is nog 4", True),
+        ("The pain is a 4 today", True),
+        ("Pain: 4, and stiff", True),
+        ("De pijn ging van 8 naar 4", True),
+        ("Pain started 4 days ago", False),
+        ("Ik heb al 4 dagen pijn", False),
+        ("De pijn is 4 dagen oud", False),
+        ("Pijn na 4 km", False),
+        ("Pain in 4 of my runs", False),
+        ("De pijn begon om 4 uur", False),
         ("Ik slaap 4 uur", False),
         ("Pijn is weg. Morgen 4 km", False),
         ("De pijn is 4,5", False),
