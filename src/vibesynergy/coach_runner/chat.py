@@ -71,6 +71,7 @@ from vibesynergy.coach_runner import (
     catalog,
     chat_attachments,
     chat_chart,
+    chat_app,
     chat_publish,
     chat_show,
     chat_tools,
@@ -309,8 +310,9 @@ RERENDER = "vibesynergy_workout_rerender"  # a dry run unless asked otherwise
 REFRESH = "vibesynergy_refresh"  # fetches data; it changes nothing of the athlete's
 # Every other MCP tool and why the chat does not have it. A new MCP tool goes in one of the
 # lists above or gets its reason here (``tests/test_chat_tools.py`` fails until it does).
-_SENDS = "changes what is on Strava or Garmin: the athlete does that himself, on the page"
-_MEDIA = "the chat only looks at photos and videos; the athlete adds, changes and hides them"
+_SENDS = "takes a public text off Strava or Garmin: the athlete does that himself, on the page"
+_APP = f"{chat_app.TOOL} does it: "
+_MEDIA = "he picks the file on the page"
 _ISSUES = "bug reports go to a public place and have their own permission"
 _ITSELF = "the chat is the AI coach's own voice: it answers and summarises by itself"
 NOT_IN_CHAT: dict[str, str] = {
@@ -329,17 +331,17 @@ NOT_IN_CHAT: dict[str, str] = {
     "vibesynergy_revision_tune": "works only inside the replan run",
     # Limits that stay: a permission or a step of the athlete's own.
     "vibesynergy_activity_unpublish": _SENDS,
-    "vibesynergy_garmin_retry": _SENDS,
+    "vibesynergy_garmin_retry": _APP + "garmin_send_now",
     "vibesynergy_harness_run": "starts another paid run and mails its report",
     "vibesynergy_sql": "free database queries go around the rules on private data",
     "vibesynergy_schema": "only of use with vibesynergy_sql",
-    "vibesynergy_media_delete": _MEDIA,
+    "vibesynergy_media_delete": _APP + "media_hide",
     "vibesynergy_media_download_link": "vibesynergy_media_show gives the chat the picture itself",
-    "vibesynergy_media_restore": _MEDIA,
-    "vibesynergy_media_update": _MEDIA,
+    "vibesynergy_media_restore": _APP + "media_restore",
+    "vibesynergy_media_update": _APP + "media_edit",
     "vibesynergy_media_upload_finish": _MEDIA,
     "vibesynergy_media_upload_start": _MEDIA,
-    "vibesynergy_lab_result_set": "the chat only reads lab results; the athlete enters them",
+    "vibesynergy_lab_result_set": _APP + "lab_add, lab_change",
     "vibesynergy_issue_comment": _ISSUES,
     "vibesynergy_issue_create": _ISSUES,
     "vibesynergy_issue_get": _ISSUES,
@@ -1497,6 +1499,8 @@ def conversation(
                 text += f"\n[Voorstel voor {shown['activity_id']} ({state}): {given}]"
             if t.get("publish"):
                 text += f"\n{chat_publish.note(t['publish'])}"
+            if t.get("ask"):
+                text += f"\n{chat_app.note(t['ask'])}"
             if t.get("tool") == EQUIPMENT_TOOL and shown.get("change"):
                 change = {**shown["change"], **(shown.get("saved") or {})}
                 held = equipment_plan.holds(rt.settings.data_dir, change)
@@ -2074,7 +2078,7 @@ def turn(
         live["definitions"] = (
             definitions
             + local_definitions(fn)
-            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION]
+            + [INSIGHT_DEFINITION, EQUIPMENT_DEFINITION, FILE_DEFINITION, chat_app.definition()]
             + [chat_chart.DEFINITION, chat_show.DEFINITION]
             + plan_definitions(on["pick"]["task"])
         )
@@ -2192,6 +2196,11 @@ def turn(
             return chat_tools.find(args.get("names"), live["every"])
         if name == EQUIPMENT_TOOL:
             return equipment_form(rt, args, item, day)
+        if name == chat_app.TOOL:
+            text, wrong = chat_app.do(rt, session["id"], user, args, item)
+            if str(args.get("action")).startswith("lab_"):
+                live["labs"] = True  # their values stay out of what is kept
+            return text, wrong
         if name == FILE_TOOL:
             return make_file(args, item)
         if name in SHOW_TOOLS:
@@ -2494,6 +2503,7 @@ def turn(
                     chat_tools.FIND_TOOL,
                     EQUIPMENT_TOOL,
                     FILE_TOOL,
+                    chat_app.TOOL,
                     *SHOW_TOOLS,
                 ):
                     item: dict[str, Any] = {"tool": name, "ok": True}
@@ -2569,7 +2579,11 @@ def turn(
                     found = "(read it again if you need it)" if private else text
                     if is_error:
                         live["looked_up"].append(f"- {name} {asked_for}: MISLUKT: {found}")
-                    elif name in READ_TOOLS or name in (chat_tools.FIND_TOOL, *SHOW_TOOLS):
+                    elif (
+                        name in READ_TOOLS
+                        or name in (chat_tools.FIND_TOOL, *SHOW_TOOLS)
+                        or (name == chat_app.TOOL and not item.get("write"))
+                    ):
                         live["looked_up"].append(f"- {name} {asked_for}: {found}")
                     else:
                         live["wrote"].append(

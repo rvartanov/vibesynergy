@@ -151,7 +151,7 @@ def plain_yes(text: Any, places: list[str]) -> bool:
     return not named or named == set(places)
 
 
-def _asked(text: Any, places: list[str]) -> bool:
+def asked(text: Any, places: list[str]) -> bool:
     """Whether an answer asks one question, and that question names every place."""
     found = str(text or "")
     if found.count("?") != 1:
@@ -202,6 +202,6 @@ def refusal(rt: Any, session_id: int, user: dict[str, Any], args: Any) -> str | 
     if found is None or any(found[k] != v for k, v in given.items()):
         return HOW
     places = sorted({p for o in last.values() for p in o["places"]})
-    if not _asked(row["text"], places) or not plain_yes(user.get("text"), places):
+    if not asked(row["text"], places) or not plain_yes(user.get("text"), places):
         return HOW
     return None

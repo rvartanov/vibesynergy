@@ -100,6 +100,7 @@ export function subject(entry) {
   const day = entry.date ? userDate(entry.date) : "";
   const range = day && entry.end_date && entry.end_date !== entry.date ? `${day} – ${userDate(entry.end_date)}` : day;
   const named = [entry.name, range].filter(Boolean).join(", ");
+  if (entry.label && !named) return t(entry.label); // done through the app's own door (chat_app.py)
   switch (entry.kind) {
     case "week":
       return entry.number ? t("Week {n}", { n: entry.number }) : t("A plan week");

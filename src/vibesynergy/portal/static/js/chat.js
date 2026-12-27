@@ -46,6 +46,7 @@ const DOING = [
   [/^chat_workout_save$/, N("Saving the workout")],
   [/^chat_texts_propose$/, N("Writing the text")],
   [/^chat_equipment_form$/, N("Looking at your plan")],
+  [/^chat_app_do$/, N("Doing this in the app")],
   [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
   [/^vibesynergy_chat_file$/, N("Looking at your file")],

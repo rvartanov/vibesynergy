@@ -454,7 +454,7 @@ def describe(
 
 # --- grouping -----------------------------------------------------------------------------------
 
-DETAIL_KEYS = ("name", "date", "end_date", "sport", "text", "number")
+DETAIL_KEYS = ("name", "date", "end_date", "sport", "text", "number", "label")
 
 
 def _newest_first(ids: Iterable[int | str]) -> list[int | str]:
