@@ -5,7 +5,7 @@ import { captionLines, clock } from "../src/vibesynergy/portal/static/js/speech_
 import { cleanSpeech, pieces, speakable, speechTag } from "../src/vibesynergy/portal/static/js/speech.js";
 
 test("speech is off by default and an unknown value is the default", () => {
-  const plain = { on: false, mode: "steps", listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "", liveModel: "" };
+  const plain = { on: false, mode: "steps", listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "", liveModel: "", background: "5" };
   assert.deepEqual(cleanSpeech(null), plain);
   assert.deepEqual(cleanSpeech({ on: "yes", read: "someone", pace: 9, language: "xx", voice: 3 }), plain);
   assert.equal(cleanSpeech({ on: true, auto: false }).auto, false);

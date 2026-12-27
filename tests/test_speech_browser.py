@@ -400,7 +400,10 @@ LIVE_LINE = """
       channel.send = (text) => this.sent.push(JSON.parse(text));
       return (this.channel = channel);
     }
-    addTrack() {}
+    addTrack(track) {
+      this.track = track;
+      return {replaceTrack: async (next) => { this.track = next; }};
+    }
     async createOffer() { return {type: 'offer', sdp: 'v=0 offer'}; }
     async setLocalDescription(d) { this.localDescription = d; }
     async setRemoteDescription(d) { this.answer = d.sdp; }
@@ -541,3 +544,125 @@ def test_a_live_question_survives_late_words_a_double_hand_over_and_a_lost_strea
     page.wait_for_timeout(300)
     assert started[-1] == ("hang up", "live_1")
     assert not page.errors, page.errors
+
+
+# The clock and what the page thinks is visible, both to move by hand.
+AWAY = """
+  const real = Date.now.bind(Date);
+  window.ahead = 0;
+  Date.now = () => real() + window.ahead;
+  let away = false;
+  Object.defineProperty(document, 'hidden', {get: () => away});
+  window.away = (now) => { away = now; document.dispatchEvent(new Event('visibilitychange')); };
+"""
+
+
+def _live(page, background: str | None = None):
+    box = page.locator('[data-body="speech"]')
+    box.locator('[name="on"]').check()
+    box.locator('[name="mode"]').select_option("live")
+    choice = box.locator('[name="background"]')
+    if background is None:
+        assert choice.input_value() == "5"
+    else:
+        choice.select_option(background)
+        page.reload()
+        assert choice.input_value() == background
+    _open(page)
+    page.locator(".chat-mic").click()
+    page.wait_for_function("() => window.calls.at(-1)?.answer === 'v=0 answer'")
+    page.evaluate("window.live({type: 'session.started'})")
+    panel = page.locator(".chat-live")
+    panel.get_by_text("I am listening…").wait_for()
+    return panel
+
+
+def _closes(page) -> int:
+    return page.evaluate("window.calls[0].sent.filter((e) => e.type === 'session.close').length")
+
+
+def _pass(page, seconds: int, *, words: bool) -> None:
+    """Let time go by, with or without somebody talking."""
+    page.evaluate("(s) => { window.ahead += s * 1000; }", seconds)
+    if words:
+        _talk(page, "input", " more")
+    page.wait_for_timeout(1300)
+
+
+def test_a_live_conversation_goes_on_in_the_background_as_long_as_you_chose(phone, monkeypatch):
+    _live_service(monkeypatch)
+    page = phone(DEAF + LIVE_LINE + AWAY)
+    panel = _live(page)
+    page.evaluate("window.away(true)")
+    for _ in range(5):
+        _pass(page, 55, words=True)
+    assert _closes(page) == 0  # 4:35 of talking in the background
+    _pass(page, 30, words=True)
+    assert _closes(page) == 1
+    page.evaluate("window.live({type: 'session.closed', reason: 'close_requested'})")
+    page.get_by_text("The live conversation ended in the background.").wait_for()
+    assert panel.count() == 0
+    assert page.errors == []
+
+
+def test_until_you_end_it_still_ends_after_a_minute_of_silence(phone, monkeypatch):
+    _live_service(monkeypatch)
+    page = phone(DEAF + LIVE_LINE + AWAY)
+    _live(page, "")
+    page.evaluate("window.away(true)")
+    for _ in range(8):
+        _pass(page, 55, words=True)
+    assert _closes(page) == 0
+    # The clock of a page nobody sees can stand still: it is over at the return.
+    page.evaluate("window.ahead += 61000; window.away(false)")
+    assert _closes(page) == 1
+    assert page.errors == []
+
+
+def test_a_microphone_the_device_took_is_shown_and_taken_back(phone, monkeypatch):
+    started = _live_service(monkeypatch)
+    page = phone(DEAF + LIVE_LINE + AWAY, 320)
+    panel = _live(page)
+    page.evaluate("window.first = window.calls[0].track; window.away(true)")
+    page.evaluate("window.first.dispatchEvent(new Event('mute'))")
+    panel.get_by_text("Your device paused the microphone").wait_for()
+    button = panel.get_by_role("button", name="Turn the microphone on")
+    assert button.get_attribute("aria-pressed") is None
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    _shot(page, "live-paused")
+    page.evaluate("window.away(false)")
+    panel.get_by_text("I am listening…").wait_for()
+    page.wait_for_function("() => window.calls[0].track !== window.first")
+    assert page.evaluate("window.calls[0].track.readyState") == "live"
+    assert page.evaluate("window.first.readyState") == "ended"
+    # By hand, when the device keeps it: first refused, then given.
+    page.evaluate(
+        """() => { const devices = navigator.mediaDevices, ask = devices.getUserMedia.bind(devices);
+        let refused = false;
+        devices.getUserMedia = async (what) => {
+          if (refused) return ask(what);
+          refused = true;
+          throw new Error('busy');
+        };
+        window.calls[0].track.dispatchEvent(new Event('ended')); }"""
+    )
+    button.click()
+    panel.get_by_text("The microphone did not come back.").wait_for()
+    button.click()
+    panel.get_by_text("I am listening…").wait_for()
+    assert [path for path, _ in started].count("/live/sessions") == 1  # still the same one
+    assert page.errors == []
+
+
+def test_an_app_on_the_home_screen_says_what_a_phone_can_do(phone, monkeypatch):
+    _live_service(monkeypatch)
+    page = phone(DEAF + "Object.defineProperty(navigator, 'standalone', {value: true});", 320)
+    box = page.locator('[data-body="speech"]')
+    box.locator('[name="on"]').check()
+    box.locator('[name="mode"]').select_option("live")
+    box.get_by_text("You opened VibeSynergy from the home screen.").wait_for()
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    box.locator('[name="background"]').scroll_into_view_if_needed()
+    _shot(page, "live-home-screen")
