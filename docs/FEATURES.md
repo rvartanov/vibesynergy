@@ -1079,7 +1079,9 @@ Details: [SOURCES.md](SOURCES.md).
 - The length of a strength, core or mobility session follows its exercises (#1111): sets,
   repetitions, both sides, rests and change-overs. A core or mobility session of a given length
   gets the number of sets that comes closest to it, guided by the rounds of the workout method;
-  what is shorter on purpose shows its own length. Once the same exercises were done completely
+  what is shorter on purpose shows its own length. A coming session from a template that plans
+  clearly more time than its exercises take is built again so the exercises fill that time: one
+  visible revision, with undo. A session you or your AI coach wrote keeps its exercises. Once the same exercises were done completely
   at least twice, the time they really took counts for the coming sessions; the sets stay as they
   are. A session with every set done is not "shorter than planned". Without recorded sets the
   calculated length stands.
@@ -2504,6 +2506,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   workout per day (default 3; 0 switches them off). The page shows when the insight is being
   written and the earlier insights; a new insight reaches every published section on Strava
   and Garmin by itself.
+  An insight that the monthly limit held back is written once there is room again, for the
+  last three days.
 - **Names and texts the same everywhere** (#114, Settings → Publishing and sync → *Keep
   name, texts and gear the same everywhere*, off by default): a published workout's name and
   public text are kept the same in VibeSynergy and on the places under *Publish to* (Strava,
