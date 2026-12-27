@@ -1612,6 +1612,25 @@ def test_completed_session_is_not_offered_or_changed_from_chat(rt):
         )
 
 
+def test_the_chat_changes_a_training_beyond_the_plan_horizon(rt):
+    from vibesynergy.query import horizon, plan_builder, plan_model
+    from vibesynergy.store.schema import plan_session
+
+    ids = _session_plan(rt)
+    enable(rt)
+    far = horizon.window(rt.settings.data_dir, DAY)[1] + timedelta(days=40)
+    args = {"session_id": ids[2], "date": far.isoformat(), "reason": "Asked in the chat"}
+    model = FakeModel(tool_use("vibesynergy_plan_session_move", args, 1), said("Staat er."))
+    _, answer = chat.send(rt, "Zet deze veel later", None, client=model, background=False)
+    answer = chat_q.get_message(rt.engine, answer["id"])
+    assert all(t["ok"] for t in answer["tools"]), answer["tools"]
+    with rt.engine.connect() as conn:
+        row = conn.execute(select(plan_session).where(plan_session.c.id == ids[2])).one()
+    assert row.date == far
+    plan_id = plan_model.current_plan_id(rt.engine)
+    assert plan_id and row.version in plan_builder.agreements(rt.engine, plan_id)
+
+
 @pytest.mark.parametrize("action", ["move", "skip", "swap"])
 def test_session_changes_apply_with_log_undo_and_plan_check(rt, action):
     from vibesynergy.query import chat_approval

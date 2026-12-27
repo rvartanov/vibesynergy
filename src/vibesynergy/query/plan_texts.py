@@ -713,6 +713,19 @@ def _beyond_window(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     )
 
 
+def _coach_gone(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
+    days = ", ".join(format_user_date(date.fromisoformat(d)) for d in flag["days"][:5])
+    if len(flag["days"]) > 5:
+        days += ", …"
+    return tr(
+        "The season changed here, so {n} earlier changes of the AI coach no longer fit and were "
+        "not kept ({days}). The reason then: {reasons}",
+        n=flag["n"],
+        days=days,
+        reasons=" / ".join(flag["reasons"]),
+    )
+
+
 def _hours_cap(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     from vibesynergy.query import plan_week_hours
 
@@ -872,6 +885,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "block_plan": _block_plan,
     "hours_cap": _hours_cap,
     "beyond_window": _beyond_window,
+    "coach_gone": _coach_gone,
     "recent": _recent,
 }
 

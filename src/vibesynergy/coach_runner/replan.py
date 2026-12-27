@@ -1420,7 +1420,7 @@ def _rerender(
         )
     except ValueError as exc:
         return {"error": str(exc)}
-    agreed = plan_builder.agreements(rt.engine, plan_id) if plan_id else set()
+    agreed = plan_builder.agreements(rt.engine, plan_id, asked=False) if plan_id else set()
     ids = [c["session_id"] for c in found["changes"]]
     with rt.engine.connect() as conn:
         versions = dict(

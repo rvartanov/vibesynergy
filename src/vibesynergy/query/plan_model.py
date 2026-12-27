@@ -753,6 +753,7 @@ def set_session(
         description=description,
         slot=slot,
         template=template,
+        layer=stored_layer(engine, session_id),
     )
     sport = row["sport"]
     with engine.begin() as conn:
@@ -789,6 +790,18 @@ def set_session(
         "checks": _checks(engine, plan_id, ident, days, name),
         **({"weights_filled": filled} if filled else {}),
     }
+
+
+def stored_layer(engine: Engine, session_id: str | None) -> str | None:
+    """The layer of a stored session: one of the season layer that is changed beyond the plan
+    horizon still waits for it before it goes to the calendars (``_ahead``)."""
+    if not session_id:
+        return None
+    with engine.connect() as conn:
+        workout = conn.execute(
+            select(plan_session.c.workout).where(plan_session.c.id == session_id)
+        ).scalar()
+    return (workout or {}).get("layer")
 
 
 def stored_sport(engine: Engine, session_id: str | None) -> str | None:

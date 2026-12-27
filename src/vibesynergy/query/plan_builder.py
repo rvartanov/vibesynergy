@@ -7194,7 +7194,8 @@ def draft(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
 # Applying the season (#229, phase 2) ---------------------------------------------------------
 
 # A plan version made with the athlete's yes: an approved proposal, an approval reference,
-# or the athlete's own change in the portal. A revision keeps what such a version wrote.
+# the athlete's own change in the portal, or one he asked for in a chat. A revision keeps what
+# such a version wrote.
 _AGREED = re.compile(r"approved by the athlete|goedgekeurd door de atleet", re.IGNORECASE)
 AGREED_AUTHORS = frozenset({"portal", "user"})
 
@@ -7205,18 +7206,21 @@ def own_words(reason: str) -> str:
     return _AGREED.sub("…", reason or "")
 
 
-def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
+def agreements(engine: Any, plan_id: str, *, release: bool = False, asked: bool = True) -> set[int]:
     """The plan versions that carry the athlete's agreement. ``release`` (the athlete asked
     to have agreed weeks rebuilt): leave out the versions a plan revision made, whoever
     applied them, and those that undid one: an undo puts the weeks back as they were, so
     they can be released again. What stays agreed is the athlete's own single edits (a
-    session set, moved or skipped by hand), which are no revision."""
+    session set, moved or skipped by hand), which are no revision. ``asked``: with what he
+    asked for in a chat; a limit and new training values still reach those sessions."""
     from sqlalchemy import select
 
-    from vibesynergy.query import full_ai_changes
+    from vibesynergy.query import chat_approval, full_ai_changes
     from vibesynergy.store.schema import plan_version
 
     with engine.connect() as conn:
+        # What he asked for in a chat is as much his as what he changes in the portal.
+        his = chat_approval.asked_versions(conn, plan_id) if asked else set()
         rows = conn.execute(
             select(
                 plan_version.c.n,
@@ -7231,7 +7235,7 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
         r.n
         for r in rows
         if r.n not in mine
-        and (r.author in AGREED_AUTHORS or _AGREED.search(r.reason or ""))
+        and (r.author in AGREED_AUTHORS or r.n in his or _AGREED.search(r.reason or ""))
         and not (
             release
             and isinstance(r.summary, dict)
@@ -7533,8 +7537,9 @@ def merge(
     until: date | None = None,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
-    versions with the athlete's yes) and hand edits (a session without a template, or one
-    the athlete changed). Returns the revision's weeks, targets and sessions, and what was
+    versions with the athlete's yes), hand edits (a session without a template, or one
+    the athlete changed) and what the AI coach changed with a reason that still applies
+    (``coach_changes``). Returns the revision's weeks, targets and sessions, and what was
     kept. ``only`` (#739, ``local_slots``): the slot kinds a local settings change concerns;
     the weeks, their targets and every other session stay exactly as they are stored.
     ``release_agreed``: the athlete asked to rebuild the agreed weeks too; the weeks and
@@ -7548,13 +7553,14 @@ def merge(
     from sqlalchemy import select
 
     from vibesynergy.query import (
+        chat_approval,
         group_training,
         plan_revision,
         sport_types,
         workout_method,
         workout_rerender,
     )
-    from vibesynergy.store.schema import plan_session, plan_week
+    from vibesynergy.store.schema import plan_session, plan_target, plan_week
 
     all_agreed = agreements(engine, plan_id)
     agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
@@ -7608,13 +7614,25 @@ def merge(
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     held: list[tuple[date, float, float]] = []  # (monday, stored hours, hours the settings give)
+    with engine.connect() as conn:
+        goals = {
+            (r.week, r.sport)
+            for r in conn.execute(select(plan_target).where(plan_target.c.plan_id == plan_id))
+            if r.version in agreed
+        }
+        # Asked for in a chat and written again since (new values, a limit): still his.
+        asked = chat_approval.asked_sessions(conn, plan_id)
+        asked_weeks = chat_approval.asked_weeks(conn, plan_id)
+        goals |= chat_approval.removed_targets(conn, plan_id)
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
         if only is not None:
             continue  # a local change leaves the week's phase, kind and hours as they are
         if row is not None and (
-            row["version"] in agreed or (row["version"] in undone and row["n"] in edited_weeks)
+            row["version"] in agreed
+            or row["n"] in asked_weeks
+            or (row["version"] in undone and row["n"] in edited_weeks)
         ):
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
@@ -7632,6 +7650,8 @@ def merge(
             }
         )
         for sport, hours in w["sports"].items():
+            if row is not None and (row["n"], sport) in goals:
+                continue  # a weekly goal the athlete set
             out["targets"].append(
                 {"monday": monday, "sport": sport, "time_s": round(hours * 3600) or None}
             )
@@ -7641,7 +7661,11 @@ def merge(
         why = None
         if row["date"] <= today:
             why = "past"
-        elif row["version"] in agreed or (row["version"] in undone and row["id"] in edited):
+        elif (
+            row["version"] in agreed
+            or row["id"] in asked
+            or (row["version"] in undone and row["id"] in edited)
+        ):
             why = "agreement"
         elif row["status"] == "planned" and _hand_made(engine, row, methods):
             why = "hand_edit"
@@ -7785,6 +7809,17 @@ def merge(
             out["sessions"].append({"id": ident, "date": row["date"], "remove": True})
     season.setdefault("notes", []).extend(_simulation_notes(eased, rule))
     season["notes"].extend(_simulation_test_notes(waited, test_free))
+    if not release_agreed:
+        # What the AI coach changed with a reason stays while its place in the season does.
+        from vibesynergy.query import coach_changes
+
+        out, stays, gone = coach_changes.keep(
+            engine, plan_id, out, current, weeks, held=protected_ids
+        )
+        kept.extend(stays)
+        note = coach_changes.gone_note(gone)
+        if note is not None:
+            season["notes"].append(note)
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:
         season["notes"].append(note)
