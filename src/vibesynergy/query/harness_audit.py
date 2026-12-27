@@ -110,23 +110,27 @@ def _last_week(rt, now: datetime) -> tuple[date, date]:
 
 
 def _tasks(
-    conn: Connection, start: date, end: date
+    rt, conn: Connection, start: date, end: date
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The runs that started in the week: one for an older day (an insight written again)
+    belongs to the week it ran in."""
+    zone = _zone(rt)
     now: dict[str, list[Any]] = defaultdict(list)
     for row in conn.execute(
         select(
             coach_run.c.job,
-            coach_run.c.for_date,
+            coach_run.c.started_at,
             coach_run.c.status,
             coach_run.c.error,
             coach_run.c.harness,
         )
         .where(
-            coach_run.c.for_date.between(start, end),
+            coach_run.c.started_at >= datetime.combine(start, time(), zone),
+            coach_run.c.started_at < datetime.combine(end + timedelta(days=1), time(), zone),
             coach_run.c.status != "skipped",
             coach_run.c.job.in_(audited()),
         )
-        .order_by(coach_run.c.for_date, coach_run.c.id)
+        .order_by(coach_run.c.started_at, coach_run.c.id)
     ):
         now[row.job].append(row)
     tasks, findings = [], []
@@ -157,7 +161,7 @@ def _tasks(
                     WARNING if len(hit) / len(rows) >= MOSTLY else INFO,
                     job,
                     rule,
-                    f"{last.for_date}: {said or last.status}"[:300],
+                    f"{last.started_at.astimezone(zone).date()}: {said or last.status}"[:300],
                     task=job,
                     n=len(hit),
                     total=len(rows),
@@ -314,7 +318,7 @@ def check(rt, now: datetime | None = None) -> dict[str, Any]:
     start, end = _last_week(rt, now)
     findings = _missed(rt, start, end)
     with rt.engine.connect() as conn:
-        tasks, about_tasks = _tasks(conn, start, end)
+        tasks, about_tasks = _tasks(rt, conn, start, end)
         findings += about_tasks
         findings += _rules(rt, conn, start, end)
         findings += _waiting(conn, now)
