@@ -361,6 +361,16 @@ def test_the_coachs_week_hours_stay_until_the_week_changes(plan) -> None:
     assert found["weeks"] and season["notes"][0]["kind"] == "coach_gone"
 
 
+def test_an_easier_training_stays_with_the_coachs_recovery_week(plan) -> None:
+    rt, plan_id, revision = plan
+    week = {"monday": MONDAY, "kind": "recovery", "hours": {"run": 3.0}}
+    _tune(rt, revision, weeks=[week], sessions=[_other(rt, plan_id)])
+    found, _ = _merge(rt, plan_id)
+    assert found["weeks"] == []
+    kept = [k for k in found["kept"] if k["why"] == "coach"]
+    assert {"session", "week"} <= {key for k in kept for key in k}
+
+
 def test_the_coachs_goal_stays(plan) -> None:
     rt, plan_id, revision = plan
     _tune(rt, revision, targets=[{"monday": MONDAY, "sport": "run", "time_s": 14400}])

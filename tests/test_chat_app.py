@@ -119,6 +119,23 @@ def test_an_action_is_described_first_then_done_and_shown_with_where_to_undo(rt)
     assert (entry["kind"], entry["action"], entry["label"]) == ("route", "add", "A start point")
 
 
+def test_asking_what_an_action_takes_carries_nothing_out(rt, monkeypatch):  # noqa: F811
+    from vibesynergy.query import inbox
+
+    seen = []
+    monkeypatch.setattr(inbox, "mark_seen", lambda *a, **k: seen.append(a))
+    model, _ = _send(
+        rt,
+        "Kun je meldingen op gelezen zetten?",
+        _do(action="notices_read"),
+        _do(2, action="workout_gear_read"),
+        said("Ja, dat kan."),
+    )
+    assert not seen
+    assert '"until"' in _told(model)
+    assert '"required": ["id"]' in _told(model, 2)
+
+
 def test_without_an_action_it_lists_them(rt):  # noqa: F811
     model, answer = _send(rt, "Wat kun je?", _do(), said("Veel."))
     assert answer["tools"][0]["ok"] and "gear_default: " in _told(model)

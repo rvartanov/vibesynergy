@@ -21,6 +21,7 @@ answers with little more than its ids.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import typing
@@ -615,6 +616,7 @@ def parameters(action: Action, endpoint: Callable[..., Any]) -> dict[str, Any]:
     """What a call takes, as JSON schema: the path's parts and the body's fields together."""
     _, model, rest = _parts(endpoint)
     hidden = {*action.without, *(action.fixed or {})}
+    signature = inspect.signature(endpoint).parameters
     names = {int: "integer", float: "number", bool: "boolean", str: "string"}
     schema: dict[str, Any] = {"type": "object", "properties": {}, "required": []}
     if model is dict:
@@ -628,7 +630,7 @@ def parameters(action: Action, endpoint: Callable[..., Any]) -> dict[str, Any]:
     for name, kind in rest.items():
         if kind is not None:
             schema["properties"][name] = {"type": names[kind]}
-            if "{" + name + "}" in action.path:
+            if signature[name].default is inspect.Parameter.empty:  # the path's, or a query's
                 schema["required"].append(name)
     for name in hidden:
         schema["properties"].pop(name, None)
@@ -649,7 +651,7 @@ def definition() -> dict[str, Any]:
             "Do what he can do in the app and no other tool does: approve or reject what waits, "
             "undo, settings, gear, start points, thresholds, lab results, photos, own articles, "
             "your manner. Call it without action for the list; with action only for its "
-            "parameters; then with params."
+            "parameters; then with params ({} when it takes none)."
         ),
         "input_schema": {
             "type": "object",
@@ -804,7 +806,8 @@ def do(
             params = json.loads(params or "{}")
         except ValueError:
             params = None
-    if "params" not in args and parameters(action, endpoint)["required"]:
+    # A write without ``params`` only asks what it takes, also when it needs none.
+    if "params" not in args and (not action.reads or parameters(action, endpoint)["required"]):
         return json.dumps(_describe(name, action, endpoint)), False
     params = {} if params is None and "params" not in args else params
     if not isinstance(params, dict):
