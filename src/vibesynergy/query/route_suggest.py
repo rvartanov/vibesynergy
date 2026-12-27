@@ -171,6 +171,8 @@ def use(
         raise ValueError("this route is not there any more")
     if family is None or family != outdoor_family(_session(engine, source_id)["sport"]):
         raise ValueError("this route is for another sport")
+    if session_id == source_id:  # its own route: nothing changes, and undo keeps its version
+        return source
     steps = (session["workout"] or {}).get("steps") or []
     blocks = hard_blocks(steps, usual_speed(engine, family, today))
     crossings = source["params"].get("crossings_at_m") or []

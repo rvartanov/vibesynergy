@@ -1147,7 +1147,7 @@ def _sleep_mark(engine: Engine, metric: str, when: date, raw, timezone: str) -> 
             "counts": group not in mark["not_counted"],
         }
     }
-    if mark.get("override") == "incomplete":
+    if mark.get("override") == "incomplete" and group in mark["not_counted"]:
         out["marked_incomplete"] = {
             "by": "athlete",
             "note": "marked as an incomplete measurement; not counted for that day's advice",

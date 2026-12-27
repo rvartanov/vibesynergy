@@ -331,7 +331,9 @@ def _checkin(found: Any, cache: dict[str, Any]) -> Any:
 
 def _readiness_parts(found: Any) -> dict[str, Any]:
     """The parts of the morning readiness, only after a night that takes some of them out."""
-    if not isinstance(found, dict) or all(p.get("counts") for p in found.get("parts") or []):
+    if not isinstance(found, dict):
+        return {}
+    if found.get("score_counts", True) and all(p.get("counts") for p in found.get("parts") or []):
         return {}
     return {"readiness_parts": found}
 
