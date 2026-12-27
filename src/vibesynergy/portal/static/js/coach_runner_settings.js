@@ -15,7 +15,7 @@ import { advicePlan, chosen, follows, levelOf, modelRoles, ownTasks, roleChoice,
 import { bindAutosave } from "./settings_autosave.js";
 import { signInUrl } from "./sign_in_url.js";
 
-export const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
+export const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", compatible: N("OpenAI-compatible API"), local: N("Local server") };
 
 const JOBS = {
   morning: N("Morning advice"),
@@ -137,6 +137,7 @@ const CACHE_CONTROL_TEXT = {
   google: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same. The provider sets how long it lasts."),
   xai: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same and sends a conversation id. The provider sets how long it lasts."),
   openrouter: N("Passes each request to the model's own provider, which caches the same start of a request where it can; VibeSynergy keeps that start the same."),
+  compatible: N("The cache of the service itself; VibeSynergy keeps the start of a request the same."),
   local: N("Your server's own cache. Switch on the cache hints if your server knows them."),
 };
 const TTL_CHOICES = [
@@ -201,32 +202,44 @@ function deviceHtml(p, pending) {
     <div class="settings-save" data-signin-retry="${esc(p)}" hidden><button class="btn primary" type="button" data-signin-again="${esc(p)}">${esc(t("Try again"))}</button></div>`;
 }
 
+// The providers reached at an address you give yourself: the setting, its label and an example.
+const ADDRESSES = {
+  compatible: { setting: "compatible_url", label: N("Address of the API"), example: "https://api.example.com/v1" },
+  local: { setting: "local_url", label: N("Address of the local server"), example: "http://localhost:11434/v1" },
+};
+
+// The addresses as typed, for a save.
+const typedAddresses = (el) => Object.fromEntries(Object.values(ADDRESSES).map(({ setting }) => [setting, el.querySelector(`[name="${setting}"]`)?.value.trim() ?? ""]));
+
 function providerHtml(p, data) {
   const set = (data.keys || {})[p];
   const linked = ((data.signin || {})[p] || {}).linked;
   const id = `coach-runner-key-${p}`;
-  const url = p === "local"
-    ? `<label for="coach-runner-local-url">${esc(t("Address of the local server"))}</label>
-       <input class="btn" id="coach-runner-local-url" name="local_url" type="url" placeholder="http://localhost:11434/v1" value="${esc(data.local_url || "")}">`
+  const place = ADDRESSES[p];
+  const address = place && data[place.setting];
+  const url = place
+    ? `${p === "compatible" ? `<p class="sub">${esc(t("Any service or gateway that speaks the OpenAI format (chat completions). Costs count only when the service reports them."))}</p>` : ""}
+       <label for="coach-runner-url-${p}">${esc(t(place.label))}</label>
+       <input class="btn" id="coach-runner-url-${p}" name="${place.setting}" type="url" placeholder="${place.example}" value="${esc(address || "")}">`
     : "";
   // Folded once set up; the first time, Anthropic is open so the first key is one step away.
   const open = !data.api_key_set && p === "anthropic";
-  const state = p === "local" && data.local_url ? data.local_url : linked ? t("Signed in") : set ? t("Key saved") : t("Not set");
-  return `<details class="settings-field coach-task" name="coach-providers" data-autosave-skip${open ? " open" : ""}>
+  const state = address ? address : linked ? t("Signed in") : set ? t("Key saved") : t("Not set");
+  return `<details class="settings-field coach-task" name="coach-providers" data-provider-card="${esc(p)}" data-autosave-skip${open ? " open" : ""}>
     <summary><strong>${esc(t(PROVIDER_NAMES[p] || p))}</strong> <span class="sub">${esc(state)}</span></summary>
     ${url}
     ${signinHtml(p, data)}
-    <label for="${id}">${esc(p === "local" ? t("API key (if the server asks for one)") : t("API key"))}</label>
+    <label for="${id}">${esc(place ? t("API key (if the server asks for one)") : t("API key"))}</label>
     <input class="btn" id="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(set ? t("Saved. Type a new one to replace it.") : t("Not set"))}">
-    <div class="settings-save"><button class="btn" type="button" data-key-save="${esc(p)}">${esc(t("Save key"))}</button>${set ? `<button class="btn" type="button" data-key-clear="${esc(p)}">${esc(t("Remove key"))}</button>` : ""}</div>
+    <div class="settings-save"><button class="btn" type="button" data-key-save="${esc(p)}">${esc(place ? t("Save") : t("Save key"))}</button>${set ? `<button class="btn" type="button" data-key-clear="${esc(p)}">${esc(t("Remove key"))}</button>` : ""}</div>
     <p class="sub" data-models-state="${esc(p)}">${esc(listStateText((data.catalog || {})[p]))}</p>
     <div class="settings-save"><button class="btn" type="button" data-models-refresh="${esc(p)}"${usable(p, data) ? "" : " disabled"}>${esc(t("Refresh model list"))}</button></div>
   </details>`;
 }
 
-// Whether a provider can be asked for its list: a key, or the local server's address.
+// Whether a provider can be asked for its list: a key, or the server's address.
 function usable(p, data) {
-  return p === "local" ? Boolean(data.local_url) : Boolean((data.keys || {})[p] || ((data.signin || {})[p] || {}).linked);
+  return ADDRESSES[p] ? Boolean(data[ADDRESSES[p].setting]) : Boolean((data.keys || {})[p] || ((data.signin || {})[p] || {}).linked);
 }
 
 // The provider's model list (#295): when it was fetched, or why the known list shows.
@@ -928,6 +941,8 @@ function draw(el, stale, data, part = "tasks") {
   // A save draws the page again: the cards you were in stay open.
   const open = [...el.querySelectorAll("details[data-task-card][open], details[data-group-card][open]")]
     .map((d) => (d.dataset.taskCard ? `[data-task-card="${d.dataset.taskCard}"]` : `[data-group-card="${d.dataset.groupCard}"]`));
+  const provider = el.querySelector("details[data-provider-card][open]")?.dataset.providerCard;
+  if (provider) open.push(`[data-provider-card="${provider}"]`);
   el.innerHTML = PARTS[part](data);
   for (const card of open) el.querySelector(`details${card}`)?.setAttribute("open", "");
   const status = el.querySelector("[data-runner-status]");
@@ -1046,14 +1061,26 @@ function draw(el, stale, data, part = "tasks") {
     button.addEventListener("click", async () => {
       const provider = button.dataset.keySave;
       const input = el.querySelector(`#coach-runner-key-${provider}`);
-      if (!input.value.trim()) {
+      const place = ADDRESSES[provider];
+      const address = place && typedAddresses(el)[place.setting];
+      const moved = place && address !== (data[place.setting] || "");
+      if (!input.value.trim() && !moved) {
+        if (place && address) return say(t("Saved."));
+        if (place) {
+          say(t("Type the address first."));
+          return el.querySelector(`[name="${place.setting}"]`).focus();
+        }
         say(t("Paste the key first."));
         input.focus();
         return;
       }
       try {
-        const { data: next } = await post("coach-runner/key", { value: input.value, provider });
+        // The address first: a key belongs to the server it is typed for.
+        let next = null;
+        if (moved) ({ data: next } = await post("coach-runner/settings", { [place.setting]: address }));
+        if (input.value.trim()) ({ data: next } = await post("coach-runner/key", { value: input.value, provider }));
         input.value = "";
+        if (place) refreshed.delete(provider); // its list of models is fetched again
         redraw(next);
         el.querySelector("[data-runner-status]").textContent = t("Saved.");
       } catch (error) {
@@ -1074,7 +1101,7 @@ function draw(el, stale, data, part = "tasks") {
   }
 }
 
-// Limits: the switches save at once; the amount of the monthly limit, the local server's address and the
+// Limits: the switches save at once; the amount of the monthly limit, the servers' addresses and the
 // contact window save with the Save button.
 function bindLimits(el, data, say, redraw) {
   const save = async (changes, focus) => {
@@ -1100,7 +1127,7 @@ function bindLimits(el, data, say, redraw) {
     const cap = el.querySelector('input[name="monthly_cap_usd"]');
     save({
       ...(cap.disabled ? {} : { monthly_cap_usd: Number(cap.value) }),
-      local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
+      ...typedAddresses(el),
       contact: {
         on: el.querySelector('[name="contact_on"]').checked,
         start: el.querySelector('[name="contact_start"]').value,

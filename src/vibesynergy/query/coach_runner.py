@@ -58,6 +58,7 @@ def overview(rt) -> dict[str, Any]:
         # Sign-in instead of a key (#399): linked or not, when, and whether it can start.
         "signin": signin.statuses(rt),
         "local_url": cfg.local_url,
+        "compatible_url": cfg.compatible_url,
         # The provider's own model lists, cached (#295), and the reasoning each model takes:
         # from the list, else the hints (#291). Defaults per task for "Default (…)".
         "catalog": catalog.state(rt),

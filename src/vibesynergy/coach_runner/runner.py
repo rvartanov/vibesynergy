@@ -735,15 +735,17 @@ def _provider_client(rt, client: ModelClient | None, provider: str) -> ModelClie
         if not key:
             raise RunnerError(f"no {provider} API key", retry=False)
         return AnthropicClient(key)
-    if provider == "local":
+    if provider in runner_settings.ADDRESSES:
         cfg = runner_settings.load(rt)
-        if not cfg.local_url:
-            raise RunnerError("no address for the local server", retry=False)
+        address = cfg.address(provider)
+        if not address:
+            of = "local server" if provider == "local" else "OpenAI-compatible API"
+            raise RunnerError(f"no address for the {of}", retry=False)
         return OpenAICompatClient(
-            cfg.local_url,
+            address,
             key,
-            provider="local",
-            local_hints=bool((cfg.caching or {}).get("local_hints")),
+            provider=provider,
+            local_hints=provider == "local" and bool((cfg.caching or {}).get("local_hints")),
         )
     if not key:
         raise RunnerError(f"no {provider} API key", retry=False)
@@ -781,10 +783,14 @@ def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str 
     """What a call cost in dollars: nothing on a local server, and nothing extra on a
     signed-in account, whose use is part of the athlete's plan (#399). The cost a provider
     reports with the answer (OpenRouter) counts as it is; otherwise the model's price, from
-    the provider's list where it has one (``prices`` on the client), else ``pricing``."""
+    the provider's list where it has one (``prices`` on the client), else ``pricing``. Another
+    OpenAI-compatible API counts only what it reports: behind it may be a paid service, a plan
+    or a machine of the athlete's own, and its model names tell nothing about the price."""
     if isinstance(model, FallbackClient):
         return model.call_cost(counts, model_name)
     if provider == "local" or getattr(model, "billing", None) == PLAN:
+        return 0.0
+    if provider == "compatible" and "reported_micro_usd" not in counts:
         return 0.0
     listed = getattr(model, "prices", None) or {}
     return pricing.cost_usd(counts, model_name, listed.get(model_name or ""))

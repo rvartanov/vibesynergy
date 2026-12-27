@@ -32,6 +32,7 @@ class RunnerChange(BaseModel):
     # The model that takes over when a provider fails (#1062); {} switches it off
     fallback: dict[str, str] | None = None
     local_url: str | None = None
+    compatible_url: str | None = None
     # {"limited": the tick box, "max_runs": updates per day, "collapse_minutes": the wait, #260}
     advice: dict[str, int | bool] | None = None
     contact: dict[str, Any] | None = None  # the contact window: {"on", "start", "end"}

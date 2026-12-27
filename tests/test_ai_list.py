@@ -60,13 +60,14 @@ def rt(runtime):
 # -- order, names and the word for thinking --------------------------------------------------
 
 
-def test_six_providers_in_the_lists_order_with_its_names() -> None:
+def test_the_providers_in_the_lists_order_with_its_names() -> None:
     assert runner_settings.PROVIDERS == (
         "anthropic",
         "openai",
         "google",
         "xai",
         "openrouter",
+        "compatible",
         "local",
     )
     page = (STATIC / "js" / "coach_runner_settings.js").read_text(encoding="utf-8")
@@ -79,6 +80,7 @@ def test_six_providers_in_the_lists_order_with_its_names() -> None:
         ("google", "Google (Gemini)"),
         ("xai", "xAI (Grok)"),
         ("openrouter", "OpenRouter"),
+        ("compatible", "OpenAI-compatible API"),
         ("local", "Local server"),
     ]
     nl = dutch_catalogue()
@@ -92,7 +94,7 @@ def test_six_providers_in_the_lists_order_with_its_names() -> None:
     assert '"Thinking level"' in page and '"Reasoning"' not in page
 
 
-def test_the_overview_lists_all_six_providers(rt) -> None:
+def test_the_overview_lists_every_provider(rt) -> None:
     client = TestClient(create_portal_app(rt), base_url=LOCAL)
     page = client.get("/api/coach-runner").json()["data"]
     assert page["providers"] == list(runner_settings.PROVIDERS)

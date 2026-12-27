@@ -1,0 +1,1 @@
+- Connect any OpenAI-compatible API or gateway as an AI provider: its address, a key when it asks for one, its own model list, and the thinking level for the models it is known for (Settings → AI coach → Limits and provider). Costs count only when the service reports them.

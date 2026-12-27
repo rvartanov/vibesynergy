@@ -83,6 +83,7 @@ CACHE_CONTROL = {
     "google": (),
     "xai": ("conversation_id",),
     "openrouter": (),
+    "compatible": (),
     "local": ("server_hints",),
 }
 
@@ -450,7 +451,8 @@ def stream(
 
 class OpenAICompatClient:
     """OpenAI's Chat Completions format: OpenAI, Google (its OpenAI-compatible endpoint), xAI,
-    OpenRouter and local servers (Ollama, LM Studio, vLLM) speak it. The runner keeps
+    OpenRouter, any other OpenAI-compatible API and local servers (Ollama, LM Studio, vLLM)
+    speak it. The runner keeps
     talking in Anthropic's Messages shape; this client
     translates the request (system, messages with tool_use / tool_result, tools) and the
     answer (text, tool_calls, finish_reason, usage) both ways. The reasoning level goes as

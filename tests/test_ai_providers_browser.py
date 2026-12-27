@@ -11,6 +11,7 @@ with made-up keys and model lists put in the store directly: no provider is reac
 """
 
 import json
+import os
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
@@ -29,6 +30,7 @@ NAMES = [
     "Google (Gemini)",
     "xAI (Grok)",
     "OpenRouter",
+    "OpenAI-compatibele API",
     "Lokale server",
 ]
 SAVED = "() => document.querySelector('[data-runner-status]').textContent === 'Opgeslagen.'"
@@ -108,6 +110,23 @@ def test_task_rows_at_phone_width(runtime):
             page.locator("details[name=coach-providers]").first.wait_for()
             names = page.locator("details[name=coach-providers] > summary strong").all_inner_texts()
             assert names == NAMES
+            # A provider with an address of its own: address and key save together.
+            card = page.locator("details[name=coach-providers]:has([name=compatible_url])")
+            card.locator("> summary").click()
+            card.locator("[name=compatible_url]").fill("http://127.0.0.1:9/v1")
+            card.locator("input[type=password]").fill("made-up-gateway-key")
+            assert page.evaluate(NO_OVERFLOW)
+            assert run_axe(page) == []
+            shots = os.environ.get("PART_SHOT")
+            if shots:
+                card.screenshot(path=f"{shots}/compatible.png")
+            card.locator("[data-key-save]").click()
+            page.locator("[data-runner-status]", has_text="Opgeslagen.").wait_for()
+            assert card.locator("[data-models-refresh]").is_enabled()  # the card stays open
+            assert card.get_attribute("open") is not None
+            assert runner_settings.load(runtime).compatible_url == "http://127.0.0.1:9/v1"
+            assert runner_settings.api_key(runtime, "compatible") == "made-up-gateway-key"
+            assert "http://127.0.0.1:9/v1" in card.locator("> summary").inner_text()
             page.goto(base + "/#/coach/tasks")
             page.locator("[data-unchosen]").wait_for()
             page.locator("[data-group-card=daily]").wait_for()

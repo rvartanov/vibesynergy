@@ -192,6 +192,10 @@ def test_role_check_knows_role_from_thing() -> None:
 PROVIDER_SETTINGS_TEXTS = {
     # What a key of each provider starts with.
     "This does not look like a key for this provider (it should start with xai-).",
+    # The format an API must speak to be connected as a provider.
+    "OpenAI-compatible API",
+    "Any service or gateway that speaks the OpenAI format (chat completions). "
+    "Costs count only when the service reports them.",
 }
 # "Your coach" as a person: the calendar's own appointments and who a share link is for.
 HUMAN_COACH_TEXTS = {

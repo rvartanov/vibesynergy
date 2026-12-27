@@ -4,7 +4,8 @@ Coach → Settings picks a model from the provider's own list, fetched with the 
 from the provider's model-list endpoint: Anthropic ``GET /v1/models``; Google its own
 ``GET /v1beta/models`` (it says per model whether it thinks); OpenRouter ``GET /api/v1/models``
 (it says per model whether it takes tools, which thinking levels and what a token costs); the
-OpenAI format ``GET {base}/models`` for OpenAI, xAI and a local server. The list is kept in
+OpenAI format ``GET {base}/models`` for OpenAI, xAI, another OpenAI-compatible API and a local
+server. The list is kept in
 the runner's store for ``TTL`` and fetched again on the page's refresh button and after a
 sign-in or unlink; when a fetch fails the last list stays, with the error and when it
 happened. No list is written into the code: before the first fetch the list is empty and the
@@ -72,6 +73,13 @@ REASONING_HINTS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("xai", r"^grok-4\.5", "effort", ("low", "medium", "high")),
     ("xai", r"^grok-4\.3", "effort", ("off", "low", "medium")),
     ("xai", r"^grok-3-mini", "effort", ("low", "high")),
+)
+# Another OpenAI-compatible API serves models of any maker, often as ``maker/model``: known by
+# the same names, at the levels that go as ``reasoning_effort``.
+REASONING_HINTS += tuple(
+    ("compatible", pattern.replace("^", "^(?:.*/)?", 1), kind, values)
+    for _, pattern, kind, values in REASONING_HINTS
+    if kind == "effort"
 )
 # The kind of a model (#421): light (fast and economical), medium (balanced) or heavy (most
 # thorough), for the recommendation per task. Told from the provider's own family or tier in
@@ -178,8 +186,10 @@ def reads_images(rt, provider: str, model: str) -> bool | None:
     for found in (_saved(rt).get(provider) or {}).get("models") or []:
         if found.get("id") == model and isinstance(found.get("images"), bool):
             return found["images"]
+    any_maker = provider == "compatible"
+    name = model.rsplit("/", 1)[-1] if any_maker else model
     for of, pattern, reads in IMAGE_HINTS:
-        if of == provider and re.match(pattern, model):
+        if (any_maker or of == provider) and re.match(pattern, name):
             return reads
     return None
 
@@ -427,7 +437,7 @@ def fetch_models(provider: str, key: str | None, base_url: str | None) -> list[d
         return _google(key) if provider == "google" else _openrouter(key)
     if not base_url:
         raise CatalogError("no address for the server")
-    if provider != "local" and not key:
+    if provider not in ("compatible", "local") and not key:
         raise CatalogError("no API key")
     return _openai_format(provider, base_url, key)
 
@@ -554,6 +564,13 @@ def _saved(rt) -> dict[str, Any]:
     return dict(doc) if isinstance(doc, dict) else {}
 
 
+def forget(rt, provider: str) -> None:
+    """Drop the kept list of a provider: it is fetched again when the page needs it."""
+    doc = _saved(rt)
+    if doc.pop(provider, None) is not None:
+        _store(rt).set(CACHE_DOC, doc)
+
+
 def refresh(rt, provider: str) -> dict[str, Any]:
     """Fetch the provider's list now and keep it; on failure keep the last list and note the
     error. Returns the provider's view (``view``)."""
@@ -565,8 +582,8 @@ def refresh(rt, provider: str) -> dict[str, Any]:
     entry = dict(doc.get(provider) or {})
     now = utc_now().isoformat()
     base_url = (
-        runner_settings.load(rt).local_url
-        if provider == "local"
+        runner_settings.load(rt).address(provider)
+        if provider in runner_settings.ADDRESSES
         else runner_settings.PROVIDER_URLS.get(provider)
     )
     from vibesynergy.coach_runner import signin
@@ -627,11 +644,12 @@ def view(rt, provider: str) -> dict[str, Any]:
     fetched = bool(entry.get("fetched_at"))
     found = list(entry.get("models") or []) if fetched else []
     sorts = kinds(found)
+    guess = provider not in ("compatible", "local")  # their names may tell nothing
     models = [{**m, "kind": sorts.get(str(m.get("id")))} for m in found]
     return {
         "source": "provider" if fetched else "none",
         "models": models,
-        "suggested": {k: suggest(models, k, nearest=provider != "local") for k in KINDS},
+        "suggested": {k: suggest(models, k, nearest=guess) for k in KINDS},
         "fetched_at": entry.get("fetched_at"),
         "error": entry.get("error"),
         "error_at": entry.get("error_at"),

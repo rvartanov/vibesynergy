@@ -471,7 +471,7 @@ uses only when the provider has it:
 `coach_runner.model.capabilities(provider, model)` says what a model has and
 `request_options` builds only those request fields, so the runner itself has no
 provider-specific branch. The API key check when a key is saved is per provider (each has
-its own key form), and the runner switches on with a key of any provider or a local server.
+its own key form), and the runner switches on with a key of any provider or a server's address.
 A test runs a whole morning task over HTTP through the OpenAI-format client against a stub
 server: the first entry misses the contract and is refused, the second passes, and nothing
 on the wire names a model or carries a field the provider lacks.
