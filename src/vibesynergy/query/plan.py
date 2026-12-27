@@ -306,6 +306,21 @@ def deviation(
     return None
 
 
+def all_sets_done(
+    engine: Engine, item: dict[str, Any], differs: dict[str, Any], refs: list[Any]
+) -> bool:
+    """Whether a "shorter" exercise session was in fact done completely (#1111)."""
+    from vibesynergy.query import exercise_time
+
+    text = (item.get("extra") or {}).get("description") or item.get("description")
+    if differs.get("kind") != "shorter" or not text:
+        return False
+    try:
+        return exercise_time.all_sets_done(engine, text, refs)
+    except Exception:  # the plan still answers; the length then decides
+        return False
+
+
 def departs_from_plan(item: dict[str, Any], activity: dict[str, Any]) -> bool:
     """True when the matched activity is not the session that was planned (``deviation``)."""
     return deviation(item, activity) is not None
@@ -446,6 +461,7 @@ def plan(
         bucket.setdefault((day, family(sport)), []).append(found)
     effort = _effort_of(engine, matched)
     laps = _laps_of(engine, items, done, today)
+    refs_of = {group["id"]: group["sources"] for group in matched}
 
     planned_counts = Counter(
         (i["date"], item_family(i)) for i in items if i["kind"] in TRAINING_KINDS
@@ -483,6 +499,8 @@ def plan(
                 coached=bool(item.get("coached")),
             )
             differs = deviation(item, found, compared)
+            if differs and all_sets_done(engine, item, differs, refs_of[found["id"]]):
+                differs = None
             item["status"] = "changed" if differs else "done"
             if differs:
                 item["deviation"] = differs

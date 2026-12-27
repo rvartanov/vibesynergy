@@ -31,7 +31,7 @@ from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import change_entry, plan_model, season_method, strength_fill
+from vibesynergy.query import change_entry, plan_lint, plan_model, season_method, strength_fill
 from vibesynergy.store.schema import (
     plan,
     plan_link,
@@ -1041,7 +1041,17 @@ def _kept_reason(
     now, after = _current(conn, plan_id, kind, item), item["after"]
     if kind == "sessions" and now and after:  # a filled weight worked out again is no change (#963)
         now, after = (
-            {**state, "workout": strength_fill.written(state["workout"])} for state in (now, after)
+            {
+                **state,
+                "workout": strength_fill.written(state["workout"]),
+                # Nor is a length that follows the time it really took (#1111).
+                **(
+                    {"name": plan_lint.restated(state["name"] or "", 0), "duration_s": None}
+                    if (state["workout"] or {}).get("garmin_block")
+                    else {}
+                ),
+            }
+            for state in (now, after)
         )
     if now != after:
         return "changed since"

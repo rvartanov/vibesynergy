@@ -108,6 +108,16 @@ def with_minutes(name: str, minutes: int) -> str:
     return f"{' '.join(stem.split())} {minutes}'"
 
 
+def restated(name: str, minutes: int) -> str:
+    """The name with the total it states changed to ``minutes`` where it stands ("Kracht 55'
+    (squat)" → "Kracht 40' (squat)")."""
+    if name_minutes(name) is None:
+        return name
+    if _HOURS.search(name):
+        return with_minutes(name, minutes)
+    return _MINUTES.sub(lambda m: m[0].replace(m[1], str(minutes), 1), name)
+
+
 def _text(row: dict[str, Any]) -> str:
     workout = row.get("workout") or {}
     return f"{row.get('description') or ''}\n{workout.get('garmin_block') or ''}"

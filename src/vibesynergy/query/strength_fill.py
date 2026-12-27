@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.engine import Engine
 
-from vibesynergy.query import garmin_strength, strength_load
+from vibesynergy.query import exercise_time, garmin_strength, strength_load
 from vibesynergy.store.schema import (
     activity,
     activity_effort,
@@ -41,6 +41,9 @@ log = logging.getLogger(__name__)
 KEY = "filled"  # ``workout.filled``: the lines VibeSynergy filled in
 AUTHOR = "VibeSynergy"
 REASON = "Strength weights filled in from your last sessions: {sessions}"
+TIME_REASON = "Planned time set to what the exercises take: {sessions}"
+# The sports whose exercises have sets to learn from.
+EXERCISE_SPORTS = ("strength_training", "mobility", "pilates", "yoga")
 
 Filled = list[dict[str, str]]
 
@@ -111,10 +114,27 @@ def _emptied(line: str, item: dict[str, str]) -> str | None:
 
 
 def unfilled(row: dict[str, Any]) -> str:
-    """A stored session's text without the filled weights: what its template or author wrote."""
+    """A stored session's text without the filled weights and the learned length: what its
+    template or author wrote."""
     from vibesynergy.query import plan_model
 
-    return restore(plan_model.session_text(row), (row.get("workout") or {}).get(KEY))
+    workout = row.get("workout") or {}
+    plain = {**row, "workout": exercise_time.as_estimated(workout)}  # a learned time is ours too
+    return restore(plan_model.session_text(plain), workout.get(KEY))
+
+
+def timed(engine: Engine, row: dict[str, Any]) -> dict[str, Any]:
+    """The name, length and workout of a session about to be stored, by what its exercises
+    take (``exercise_time.fit``). A failure leaves the session as written."""
+    from vibesynergy.core.timeutil import user_today
+
+    if not (row.get("workout") or {}).get("garmin_block"):
+        return {}
+    try:
+        return exercise_time.fit(row, exercise_time.learned(engine, user_today()))
+    except Exception:
+        log.warning("working out the length of %s failed", row.get("name"), exc_info=True)
+        return {}
 
 
 def writers(engine: Engine, plan_id: str, rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -215,7 +235,10 @@ def stored(engine: Engine, session_id: str | None) -> Filled:
 
 def written(workout: dict[str, Any] | None) -> dict[str, Any] | None:
     """A stored ``workout`` as it was written, so a new weight is no change of the session."""
-    if not workout or KEY not in workout:
+    if not workout:
+        return workout
+    workout = exercise_time.as_estimated(workout)
+    if KEY not in workout:
         return workout
     block_text = restore(workout.get("garmin_block") or "", workout[KEY])
     return {**{k: v for k, v in workout.items() if k != KEY}, "garmin_block": block_text}
@@ -293,10 +316,10 @@ def _apply(checker: strength_load.Checker, day: date, workout: dict[str, Any]) -
 
 
 def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) -> list[str] | None:
-    """Work out the filled weights of the coming sessions again, and fill the ones that came
-    within the window. Returns the ids of the sessions that changed, or None while a revision
-    runs. They keep their own plan version: a weight says nothing about whether the athlete
-    agreed to or edited a session."""
+    """Work out the filled weights and the length of the coming sessions again, and fill the
+    ones that came within the window. The sets never change here. Returns the ids of the
+    sessions that changed, or None while a revision runs. They keep their own plan version: a
+    weight or a length says nothing about whether the athlete agreed to or edited a session."""
     from vibesynergy.query import plan_model
 
     plan_id = plan_model.current_plan_id(engine)
@@ -306,7 +329,10 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
         return []
     checker = strength_load.Checker(engine)
     first, last = _window(checker, today)
-    changed: list[tuple[str, str, dict[str, Any]]] = []
+    known = exercise_time.learned(engine, today)
+    weighed: list[str] = []
+    retimed: list[str] = []
+    changed: list[tuple[str, dict[str, Any]]] = []
     with engine.begin() as conn:
         rows = conn.execute(
             select(plan_session)
@@ -327,13 +353,24 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
             except Exception:  # one broken block must not keep the others without weights
                 log.warning("filling the weights of %s failed", row["id"], exc_info=True)
                 continue
+            values: dict[str, Any] = {"workout": after}
             if after != before:
-                changed.append((row["id"], row["name"], after))
+                weighed.append(row["name"])
+            if row["date"] > today:  # one of today may be under way
+                fitted = exercise_time.fit({**row, "workout": after}, known)
+                if any(fitted[k] != row[k] for k in fitted.keys() - {"workout"}):
+                    retimed.append(row["name"])
+                    values = fitted
+            if any(value != row[key] for key, value in values.items()):
+                changed.append((row["id"], values))
         if not changed:
             return []
-        names = ", ".join(dict.fromkeys(name for _, name, _ in changed))
-        reason = (say or str.format)(REASON, sessions=names)
-        ids = [ident for ident, _, _ in changed]
+        reason = ". ".join(
+            (say or str.format)(text, sessions=", ".join(dict.fromkeys(names)))
+            for text, names in ((REASON, weighed), (TIME_REASON, retimed))
+            if names
+        )
+        ids = [ident for ident, _ in changed]
         version = plan_model._bump(
             conn, plan_id, author=AUTHOR, reason=reason, summary={"weights": ids}
         )
@@ -345,10 +382,8 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
             version=version,
             change={"action": "weights", "sessions": ids},
         )
-        for ident, _, workout in changed:
-            conn.execute(
-                update(plan_session).where(plan_session.c.id == ident).values(workout=workout)
-            )
+        for ident, values in changed:
+            conn.execute(update(plan_session).where(plan_session.c.id == ident).values(**values))
     return ids
 
 
@@ -378,7 +413,7 @@ def _after_derive(rt: Any) -> list[str]:
             today,
             conn.execute(
                 select(func.max(activity.c.updated_at)).where(
-                    activity.c.source == "garmin", activity.c.sport == "strength_training"
+                    activity.c.source == "garmin", activity.c.sport.in_(EXERCISE_SPORTS)
                 )
             ).scalar(),
             conn.execute(select(func.max(strength_baseline.c.id))).scalar(),

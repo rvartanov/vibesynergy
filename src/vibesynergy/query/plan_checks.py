@@ -759,10 +759,14 @@ def _session(
     workout_rerender: Any,
 ) -> dict[str, Any]:
     """One stored session in the draft's shape, with its role and load where derived."""
+    from vibesynergy.query import strength_fill
+
     stamp = (row.get("workout") or {}).get("template")
     text = plan_model.session_text(row)
     if not isinstance(stamp, dict) or not stamp.get("id"):
-        stamp = workout_rerender.recognise(row["name"], row["date"], text, methods)
+        stamp = workout_rerender.recognise(
+            row["name"], row["date"], strength_fill.unfilled(row), methods
+        )
         stamp = {"id": stamp["template"], "params": stamp["params"]} if stamp else None
     sport_family = "core" if plan_core_family(row.get("slot")) else family(row.get("sport"))
     where = {

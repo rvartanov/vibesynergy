@@ -35,6 +35,7 @@ from sqlalchemy.engine import Engine
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import (
+    exercise_time,
     garmin_strength,
     kb_seeds,
     kb_wiki,
@@ -126,7 +127,8 @@ def _seconds(sport: str, text: str) -> int | None:
     seconds, _metres = workout_model.planned_totals(
         workout_model.parse_intervals(text).steps, swim=sport == "swim"
     )
-    return seconds
+    taken = exercise_time.minutes(text) if garmin_strength.MARKER in text else None
+    return taken * 60 if taken else seconds
 
 
 def _summary(row: Any, values: dict[str, Any]) -> dict[str, Any]:

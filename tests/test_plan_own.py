@@ -325,7 +325,7 @@ def test_a_core_session_garmin_calls_strength_training_is_found_by_its_number(ru
         runtime.engine,
         session_id=None,
         day=WEDNESDAY,
-        name="Core 20'",
+        name="Core 1'",
         sport="WeightTraining",
         description='Main set\n- 20m free\n\n[garmin]\nsport core\ntimed sets=2 time=30s "Plank"',
         slot="core",
@@ -344,7 +344,7 @@ def test_a_core_session_garmin_calls_strength_training_is_found_by_its_number(ru
             conn,
             [
                 PlannedItem(
-                    "workout:501", WEDNESDAY, "workout", "Core 20'", sport="strength_training"
+                    "workout:501", WEDNESDAY, "workout", "Core 1'", sport="strength_training"
                 )
             ],
             source="garmin",
@@ -357,7 +357,7 @@ def test_a_core_session_garmin_calls_strength_training_is_found_by_its_number(ru
         return [m["title"] for m in guard["missing"]]
 
     # Another sport and no delivery of ours: somebody else's workout.
-    assert "Core 20'" in missing()
+    assert "Core 1'" in missing()
     with runtime.engine.begin() as conn:
         conn.execute(
             garmin_strength_delivery.insert().values(
@@ -369,7 +369,7 @@ def test_a_core_session_garmin_calls_strength_training_is_found_by_its_number(ru
                 updated_at=utc_now(),
             )
         )
-    assert "Core 20'" not in missing()
+    assert "Core 1'" not in missing()
     out = plan.plan(runtime.engine, Window(MONDAY, WEDNESDAY), MONDAY)
     row = next(i for i in _sessions(out) if i["session_id"] == core)
     assert [c["source_id"] for c in row["garmin_copies"]] == ["workout:501"]
