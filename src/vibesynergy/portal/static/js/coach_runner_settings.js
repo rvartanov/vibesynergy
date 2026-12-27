@@ -640,7 +640,7 @@ function foundHtml(found) {
     const day = longDate(f.date);
     return `<li><strong>${esc(f.name ? `${f.name}, ${day}` : t("The week of {day}", { day }))}</strong><br>${esc(f.found)} ${esc(f.fix)}</li>`;
   });
-  return `<details class="settings-more" data-review-found><summary>${esc(t("What your AI coach still looks at"))} <span class="sub">${esc(number(found.length))}</span></summary><ul class="sub">${rows.join("")}</ul></details>`;
+  return `<details class="settings-more" name="review-found" data-review-found><summary>${esc(t("What your AI coach still looks at"))} <span class="sub">${esc(number(found.length))}</span></summary><ul class="sub">${rows.join("")}</ul></details>`;
 }
 
 function purposeHtml(task) {
