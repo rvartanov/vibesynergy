@@ -98,6 +98,8 @@ def test_a_queued_strava_run_is_cancelled_and_nothing_is_deleted(strava) -> None
     assert {history.get(rt, i)["status"] for i in (stuck, paused)} == {"cancelled"}
     with pytest.raises(ValueError, match="Strava archive"):
         history.act(rt, paused, "resume")
+    reasons = {f["id"]: f["api_off"] for f in history.fills(rt)}  # the page greys the button
+    assert "Strava archive" in reasons[paused] and reasons[garmin] is None
 
 
 def test_the_portal_refuses_strava_history_but_allows_recent_syncs(strava) -> None:

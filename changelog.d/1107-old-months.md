@@ -1,0 +1,1 @@
+- Data: an old Strava run no longer offers to fetch its months again, which was always refused; the button is grey and says that the Strava archive brings in the past.

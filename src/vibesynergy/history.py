@@ -650,6 +650,8 @@ def _out(row: dict[str, Any]) -> dict[str, Any]:
     for key in ("wait_until", "created_at", "updated_at", "finished_at"):
         out[key] = out[key].isoformat() if out[key] else None
     out["name"] = ARCHIVES.get(row["source"], row["source"])
+    # Why this run cannot fetch again (None: it can), so the page does not offer it.
+    out["api_off"] = API_HISTORY_OFF.get(row["source"]) if row["method"] == "api" else None
     total, done = row["total"], row["done"]
     out["progress"] = round(done / total, 3) if total else None
     remaining = (total - done) + len(row["retry"]) if total else None
