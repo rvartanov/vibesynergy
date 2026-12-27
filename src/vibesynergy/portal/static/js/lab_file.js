@@ -238,6 +238,8 @@ export function toItem(raw, today, options) {
     unclear: reference && low === null && high === null ? reference : null,
     date: parseDate(raw.date, today, options),
     problem: problem ?? (unit ? (raw.guessed ? "name" : null) : "unit"),
+    // The name is to be checked as well, also when something else is open first.
+    guessed: Boolean(raw.guessed),
     shown: String(raw.value ?? "").trim(),
   };
 }
@@ -517,7 +519,12 @@ export function readCopied(pages, { today }) {
     const watch = sampleWatch();
     if (date) days.add(date);
     // Nothing legible is a result to fill in, not one to leave out.
-    const raws = results.map(({ sample, ...raw }) => watch.row({ ...EMPTY, ...raw, name: raw.name || "?", value: raw.value || "?", guessed: !raw.name }, [raw.name, sample]));
+    // Results have a date of their own when the page has a column per date. One without is then
+    // of a column whose date could not be read, and no other date holds for it.
+    const columns = results.some((raw) => raw.date);
+    const raws = results.map(({ sample, ...raw }) =>
+      watch.row({ ...EMPTY, ...raw, name: raw.name || "?", value: raw.value || "?", guessed: !raw.name, undated: columns && !raw.date }, [raw.name, sample]),
+    );
     return { raws, here: new Set(date ? [date] : []) };
   });
   return fromTables(tables, days, today, false);
@@ -530,9 +537,9 @@ function fromTables(tables, days, today, partial) {
   const raws = tables.flatMap(({ raws: found, here }) => {
     const from = apart ? here : days;
     const day = from.size === 1 ? [...from][0] : "";
-    return found.map((raw) => ({ ...raw, date: raw.date || day }));
+    return found.map((raw) => ({ ...raw, date: raw.date || (raw.undated ? "" : day) }));
   });
-  const found = toItems(raws, today, apart);
+  const found = toItems(raws, today, apart || raws.some((raw) => raw.undated));
   return found.problem ? found : { ...found, partial };
 }
 

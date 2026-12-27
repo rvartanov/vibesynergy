@@ -371,6 +371,7 @@ class Reader:
 
     def __init__(self):
         self.pictures = []
+        self.copied = COPIED
 
     def create(self, request):
         import base64
@@ -380,7 +381,7 @@ class Reader:
         source = request["messages"][0]["content"][0]["source"]
         data = base64.b64decode(source["data"])
         self.pictures.append((data, Image.open(io.BytesIO(data)).convert("RGB")))
-        text = json.dumps(COPIED if len(self.pictures) == 1 else {"date": None, "results": []})
+        text = json.dumps(self.copied if len(self.pictures) == 1 else {"date": None, "results": []})
         return {
             "content": [{"type": "text", "text": text}],
             "stop_reason": "end_turn",
@@ -525,6 +526,101 @@ def test_a_scanned_pdf_shows_its_pages_and_sends_the_chosen_ones(runtime, reader
         assert len(reader.pictures) == 3
         page.locator("[data-import-cancel]").click()
         assert page.locator("[data-lab-import-host]").inner_html() == ""
+        assert not errors, errors
+        browser.close()
+
+
+def _held(page) -> None:
+    """Until the page waits for the test (``wait_for_function`` needs the eval the CSP bars)."""
+    for _ in range(100):
+        if page.evaluate("Boolean(window.go)"):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("nothing is held")
+
+
+def test_a_urine_result_is_checked_and_an_older_scan_never_replaces_a_newer_file(runtime, reader):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    sodium = {"name": "Natrium", "value": "40", "unit": None, "range": None, "date": None}
+    reader.copied = {"date": "01-09-2026", "results": [{**sodium, "sample": "urine"}]}
+    photo = {"name": "a.jpg", "mimeType": "image/jpeg", "buffer": _saved(_picture(), "JPEG")}
+    csv = {
+        "name": "b.csv",
+        "mimeType": "text/csv",
+        "buffer": b"Datum;Test;Uitslag;Eenheid\n2026-08-01;Kalium;4,5;mmol/L\n",
+    }
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        # Reading a file and the AI's answer wait until the test lets them go on.
+        page.add_init_script(
+            """const [read, call] = [Blob.prototype.arrayBuffer, window.fetch];
+            window.hold = {};
+            const held = (key) =>
+              window.hold[key] ? new Promise((go) => { window.go = go; }) : null;
+            Blob.prototype.arrayBuffer = async function () {
+              await held("file");
+              return read.call(this);
+            };
+            window.fetch = async (...args) => {
+              const answer = await call(...args);
+              if (String(args[0]).includes("lab-results/reader")) await held("reader");
+              return answer;
+            };"""
+        )
+        page.goto(f"{base}/#/lab")
+        host = page.locator("[data-lab-import-host]")
+        file = host.locator("input[type=file]:not([capture])")
+
+        # Cancel while the file is still being prepared: it does not come back.
+        page.locator("[data-lab-import]").click()
+        page.evaluate("window.hold.file = true")
+        file.set_input_files(photo)
+        _held(page)
+        page.locator("[data-import-cancel]").click()
+        page.evaluate("window.hold.file = false; window.go(); window.go = null")
+        page.wait_for_timeout(700)
+        assert host.inner_html() == ""
+
+        # The unit filled in leaves the name to check: this is no blood result.
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(photo)
+        page.get_by_role("button", name="Laat AI dit lezen").click()
+        row = page.locator("[data-import-row]")
+        row.get_by_role("button", name="Invullen").click()
+        row.locator("[name=unit]").fill("mmol/L")
+        row.locator("button[type=submit]").click()
+        assert "naam van de test is niet duidelijk" in row.inner_text()
+        assert page.locator("[data-import-save]").is_disabled()
+        row.get_by_role("button", name="Invullen").click()
+        row.locator("button[type=submit]").click()
+        assert page.locator("[data-import-save]").is_enabled()
+        page.locator("[data-import-cancel]").click()
+
+        # Left while the AI reads one report; another file is being checked when it is done.
+        reader.pictures.clear()
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(photo)
+        page.get_by_role("button", name="Laat AI dit lezen").wait_for()
+        page.evaluate("window.hold.reader = true")
+        page.get_by_role("button", name="Laat AI dit lezen").click()
+        _held(page)
+        page.evaluate("location.hash = '#/settings'")
+        host.wait_for(state="detached")
+        page.evaluate("window.hold.reader = false; location.hash = '#/lab'")
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(csv)
+        page.get_by_role("heading", name="Kijk 1 uitslag na").wait_for()
+        page.evaluate("window.go()")
+        page.wait_for_timeout(500)
+        page.reload()
+        page.get_by_role("heading", name="Kijk 1 uitslag na").wait_for()
+        assert "Kalium" in page.locator("[data-import-row]").inner_text()
         assert not errors, errors
         browser.close()
 

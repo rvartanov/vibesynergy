@@ -24,6 +24,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   let pictures = [];
   let shots = [];
   let reading = null; // ends the reading on Cancel
+  let turn = 0; // the file chosen last; Cancel and another file end the one before
 
   const keep = () => {
     keepUnsaved(kept, work);
@@ -44,6 +45,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   const close = () => {
     dropUnsaved(kept);
     work = null;
+    turn += 1;
     reading?.abort();
     forget();
     host.innerHTML = "";
@@ -78,6 +80,8 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
   };
 
   const check = (found, more = {}) => {
+    // Left while the AI was reading, and another file is being checked since: that one stays.
+    if (!host.isConnected && storedUnsaved(kept)?.items?.length) return forget();
     work = { shared: found.shared, partial: found.partial, items: found.items.map((item) => ({ ...item, picked: true })), ...more };
     keep();
     // Left while the AI was reading: the list waits for the athlete's return.
@@ -116,24 +120,28 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
 
   const read = async (file) => {
     if (file.size > MAX_BYTES) return open(t("This file is too large for a lab report."));
+    turn += 1;
+    const mine = turn;
+    const current = () => host.isConnected && mine === turn;
     let found;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const today = { today: state.today };
       if (isPhoto(file, bytes)) {
         const page = await photoPage(file);
-        return host.isConnected ? scan([page]) : dropPages([page]);
+        return current() ? scan([page]) : dropPages([page]);
       }
       found = isPdf(bytes) ? readPages(await pdfWords(bytes), today) : readCsv(decodeText(bytes), today);
       if (found.problem === "scan") {
         const { pages, partial } = await scanPages(bytes);
-        return host.isConnected ? scan(pages, partial) : dropPages(pages);
+        return current() ? scan(pages, partial) : dropPages(pages);
       }
     } catch (error) {
+      if (!current()) return;
       if (error?.name === "PasswordException") return open(PROBLEMS.locked());
       return open(t("This file could not be read. Try another file, or add the results by hand."));
     }
-    if (!host.isConnected) return;
+    if (!current()) return;
     if (found.problem) return open(PROBLEMS[found.problem]());
     check(found);
   };
@@ -288,7 +296,11 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
       return;
     }
     const listed = state.tests.some((x) => x.test === entry.test);
-    Object.assign(item, entry, { test: listed ? entry.test : CUSTOM, name: listed ? item.name : entry.test, problem: null, unclear: null, picked: true });
+    // With another gap filled in, a name that was not clear is still to be checked, unless the
+    // athlete chose another test or name just now.
+    const same = listed ? entry.test === item.test : entry.test.toLowerCase() === item.name.toLowerCase();
+    const unchecked = item.guessed && item.problem !== "name" && same;
+    Object.assign(item, entry, { test: listed ? entry.test : CUSTOM, name: listed ? item.name : entry.test, problem: unchecked ? "name" : null, unclear: null, picked: true });
     delete item.draft;
     keep();
     drawRows();
