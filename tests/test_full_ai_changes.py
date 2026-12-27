@@ -451,10 +451,18 @@ def test_the_second_day_of_a_race_is_a_race_day_too(rt, plan):
     assert not full_ai_changes.race_day(rt, day + timedelta(days=2))
 
 
-def test_a_core_session_follows_the_pause_of_core(rt, plan):
-    session = {"sport": "WeightTraining", "slot": "core"}
-    assert full_ai_changes.pause_family(session) == "core"
-    assert full_ai_changes.pause_family({"sport": "WeightTraining", "slot": "strength"}) != "core"
+@pytest.mark.parametrize("pause", ["Geen core", "Geen krachttraining"])
+@pytest.mark.parametrize("slot", ["core", "strength", None])
+def test_a_core_session_follows_the_pause_of_core_and_of_strength(rt, plan, pause, slot):
+    limits.add(rt.engine, pause, author="portal", today=_today(rt), confirm_sports=True)
+    row = {"sport": "WeightTraining", "slot": slot, "name": "Core stability"}
+    assert full_ai_changes.paused(rt, _today(rt), row)
+
+
+def test_a_strength_session_does_not_follow_the_pause_of_core(rt, plan):
+    limits.add(rt.engine, "Geen core", author="portal", today=_today(rt), confirm_sports=True)
+    row = {"sport": "WeightTraining", "slot": "strength", "name": "Legs"}
+    assert not full_ai_changes.paused(rt, _today(rt), row)
 
 
 # --- section 3: always the athlete's, at every level -----------------------------------------

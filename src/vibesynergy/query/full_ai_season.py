@@ -211,7 +211,7 @@ def blockers(
             continue
         if rules.blocked_day(rt, day):
             out.append("rest_day")
-        if rules.paused(rt, day, rules.pause_family(state)):
+        if rules.paused(rt, day, state):
             out.append("limit")
         floor = chat_approval._floor_blocker(  # pyright: ignore[reportPrivateUsage]
             rt, day, state["name"], state.get("sport"), plan_model.session_text(state)
