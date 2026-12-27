@@ -126,6 +126,7 @@ def test_a_route_becomes_a_private_course(runtime, garmin) -> None:
         "name": "16-03 Long ride",
         "queued": True,
         "pending": False,
+        "not_private": False,
     }
 
 
@@ -401,3 +402,99 @@ def test_switched_off_the_course_of_the_route_it_has_stays(runtime, garmin) -> N
     garmin.locked = 0
     assert _work(runtime) == [] and len(garmin.ours()) == 1
     assert _state(runtime)["sent"] == "this"
+
+
+def test_preferences_that_cannot_be_read_send_nothing(runtime, garmin) -> None:
+    data_dir = runtime.settings.data_dir
+    prefs.save(data_dir, {"garmin_routes": False})
+    prefs.path(data_dir).write_text("{")
+    _new_route(runtime)
+    garmin_course.changed(runtime, "ride")
+    garmin_course.run(runtime, "ride")
+    assert not _state(runtime)["pending"] and garmin.ours() == []
+    prefs.save(data_dir, {"language": "nl"})  # saving something else does not switch it on
+    assert not garmin_course.by_itself(runtime)
+    prefs.save(data_dir, {"garmin_routes": True})
+    assert garmin_course.by_itself(runtime)
+
+
+def test_switched_off_while_the_job_waits_for_its_turn(runtime, garmin, monkeypatch) -> None:
+    _new_route(runtime)
+
+    def turn(rt):  # the athlete switches it off just before the job gets the lock
+        prefs.save(rt.settings.data_dir, {"garmin_routes": False})
+        return garmin
+
+    monkeypatch.setattr(garmin_course, "_api", turn)
+    garmin_course.run(runtime, "ride")
+    assert garmin.ours() == [] and garmin.messages == []
+
+
+@pytest.mark.parametrize("tap", [True, False])
+def test_a_route_removed_during_its_first_upload_goes_off(
+    runtime, garmin, monkeypatch, tap
+) -> None:
+    _new_route(runtime)
+    create = garmin.create_course
+
+    def removed(course):
+        routes.remove(runtime.engine, "ride")
+        garmin_course.changed(runtime, "ride")
+        return create(course)
+
+    monkeypatch.setattr(garmin, "create_course", removed)
+    if tap:
+        garmin_course.send(runtime, "ride")
+    else:
+        garmin_course.run(runtime, "ride")
+    assert garmin.messages == [] and _state(runtime)["pending"]
+    assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_a_course_without_a_route_is_seen_later(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    routes.remove(runtime.engine, "ride")
+    garmin_course.follow_plan(runtime)
+    assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_the_course_holds_the_route_it_is_kept_as(runtime, garmin, monkeypatch) -> None:
+    _new_route(runtime)
+    first = routes.current(runtime.engine, "ride")
+    holder = routes.holder
+
+    def replaced(engine, session_id):  # another one is set after the first was read
+        if routes.current(engine, session_id)["id"] == first["id"]:
+            _new_route(runtime)
+            with engine.begin() as conn:
+                newest = routes.current(engine, session_id)["id"]
+                conn.execute(
+                    update(routes.route)
+                    .where(routes.route.c.id == newest)
+                    .values(gpx=GPX.replace('lat="1.5"', 'lat="1.6"'))
+                )
+        return holder(engine, session_id)
+
+    monkeypatch.setattr(garmin_course.routes, "holder", replaced)
+    garmin_course.send(runtime, "ride")
+    with runtime.engine.connect() as conn:
+        assert conn.execute(select(ledger.c.route_id)).scalars().all() == [first["id"]]
+    (course,) = [c for key, c in garmin.courses.items() if key != "1"]
+    assert course["startPoint"]["latitude"] == 1.5
+
+
+@pytest.mark.parametrize("auto", [True, False])
+def test_a_public_course_garmin_keeps_is_told_and_tried_again(runtime, garmin, auto) -> None:
+    prefs.save(runtime.settings.data_dir, {"garmin_routes": auto})
+    _new_route(runtime)
+    garmin.public, garmin.locked = True, 99
+    with pytest.raises(ValueError, match="did not delete it"):
+        garmin_course.send(runtime, "ride")
+    assert _state(runtime)["not_private"] and _state(runtime)["sent"] != "this"
+    garmin_course.follow_plan(runtime)
+    assert _work(runtime) and len(garmin.ours()) == 1  # and no second one in public
+    garmin.locked = 0
+    with runtime.engine.begin() as conn:
+        conn.execute(update(job).values(run_after=job.c.created_at))
+    assert _work(runtime) == [] and garmin.ours() == [] and garmin.messages == []

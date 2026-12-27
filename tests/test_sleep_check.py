@@ -595,6 +595,10 @@ def test_the_parts_reach_the_page_the_brief_and_the_coach(runtime):
     broken = coach_brief.today_brief(runtime, day)["readiness_parts"]
     assert {p["key"]: p["counts"] for p in broken["parts"]} == {"sleep": False, "acute_load": True}
     assert context._readiness_parts(broken) == {"readiness_parts": broken}
+    # A source that leaves out the parts of the night: the others are still usable.
+    left = {**broken, "parts": [p for p in broken["parts"] if p["counts"]]}
+    assert not left["score_counts"]
+    assert context._readiness_parts(left) == {"readiness_parts": left}
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     assert api.get("/api/recovery").json()["data"]["readiness_parts"] == broken
 

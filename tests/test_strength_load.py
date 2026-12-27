@@ -122,6 +122,44 @@ def test_step_ups_go_without_weight_when_the_dumbbells_are_switched_off(
     assert _suggest(runtime, exercise)["tokens"].startswith("weight=bw ")
 
 
+def test_a_light_weight_is_never_rounded_up() -> None:
+    method, library = sl.load(None), exercise_library.load(None)
+    known = sl.History(DAY)
+    for last, allowed in ((2.0, 2.0), (0.04, None)):
+        known.records["goblet_squat"] = [
+            sl.Record("goblet_squat", DAY - timedelta(days=7), last, 8, 2.0, "session")
+        ]
+        held = sl.suggest(method, library, known, "goblet_squat", reps=6, hold=True)
+        assert held["weight_kg"] == allowed
+
+
+def test_a_later_day_goes_by_what_the_athlete_has_that_day(runtime, monkeypatch) -> None:
+    from vibesynergy.query import equipment
+
+    today = date.today()
+    _session(runtime, "1", today - timedelta(days=7), [(GOBLET, 20.0, 10)], rpe=8)
+    asked = []
+    monkeypatch.setattr(
+        equipment, "liftable", lambda kg, codes, needs, choice, day: asked.append(day) or (True, kg)
+    )
+    method, library = sl.load(None), exercise_library.load(None)
+    method.equipment = {"off": ["bench"]}
+    later = today + timedelta(days=20)
+    known = sl.history(runtime.engine, later, library, method)
+    found = sl.suggest(method, library, known, "goblet_squat", reps=8)
+    assert asked == [later] and found["reduced_percent"] == 0
+
+
+def test_an_exercise_a_limit_names_as_fine_is_not_held_back(runtime) -> None:
+    from vibesynergy.query import limits
+
+    limits.add(runtime.engine, "no squats, goblet squat is fine", author="portal", today=DAY)
+    situation, library = sl.Situation(runtime.engine), exercise_library.load(None)
+    back = sl.resolve(library, "SQUAT/BARBELL_BACK_SQUAT")
+    assert situation.limits(library, back, DAY)
+    assert not situation.limits(library, "goblet_squat", DAY)
+
+
 def test_step_1_never_jumps_far_above_the_last_load() -> None:
     import copy
 

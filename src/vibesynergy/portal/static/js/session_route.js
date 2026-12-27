@@ -112,6 +112,10 @@ function choices(name, options, chosen) {
 function garminHtml({ route, garmin, own }) {
   if (!garmin) return "";
   const send = (label) => `<button class="btn small" type="button" data-route-send>${esc(t(label))}</button>`;
+  if (garmin.not_private) {
+    return `<div class="session-route-text" data-route-garmin><p class="notice error" role="alert">${esc(t("Garmin did not keep this route private and has not deleted it yet. VibeSynergy keeps trying. To be sure, delete “{name}” in Garmin Connect under Courses.", { name: garmin.name }))}</p>
+      ${garmin.connected ? `<p class="actions"><button class="btn small" type="button" data-route-unsend>${esc(t("Take off Garmin"))}</button></p>` : ""}</div>`;
+  }
   if (garmin.pending && !(garmin.sent === "this" && garmin.queued)) {
     return `<div class="session-route-text" data-route-garmin><p role="status">${esc(route ? t("On its way to Garmin. Sync your watch in a few minutes to get it.") : t("Being taken off Garmin."))}</p></div>`;
   }

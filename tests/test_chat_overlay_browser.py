@@ -9,6 +9,7 @@ fake, so nothing leaves the test.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date
 
@@ -79,6 +80,9 @@ def rt(runtime):
     rt = Runtime.open(settings)
     yield rt
     rt.close()
+
+
+META = re.compile(r"/api/(v1/)?meta(\?|$)")
 
 
 def _open(page) -> None:
@@ -156,6 +160,27 @@ def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
         page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
         _open(page)
         assert page.locator("#chat-input").input_value() == DRAFT
+
+        # Behind a share link in the same tab the owner's draft is not shown, and it stays.
+        def shared(route):
+            reply = route.fetch()
+            body = reply.json()
+            body["data"]["athlete"] = None
+            route.fulfill(response=reply, json=body)
+
+        for link, shown in ((True, ""), (False, DRAFT)):
+            if link:
+                page.route(META, shared)
+            else:
+                page.unroute(META)
+            page.keyboard.press("Escape")
+            page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
+            page.reload()
+            page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+            _open(page)
+            assert page.locator("#chat-input").input_value() == shown
+            if link:
+                page.locator("#chat-input").fill("Van een ander")
 
         # Sent: the message and the answer show, the field is empty again.
         page.locator("dialog.chat-dialog [data-chat-send]").click()

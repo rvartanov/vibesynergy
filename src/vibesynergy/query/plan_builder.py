@@ -7241,12 +7241,12 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False) -> set[int]:
 
 
 def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int], set[int]]:
-    """The sessions the athlete edited one by one (set, moved, put back), the weeks (their
-    number) they edited so, and the versions that undid a revision. One of those sessions or
-    weeks that an undo put back is still their own."""
+    """The sessions the athlete edited one by one (set, moved, put back, skipped and still
+    so), the weeks (their number) they edited so, and the versions that undid a revision. One
+    of those sessions or weeks that an undo put back is still their own."""
     from sqlalchemy import select
 
-    from vibesynergy.store.schema import plan_version
+    from vibesynergy.store.schema import plan_session, plan_version
 
     with engine.connect() as conn:
         rows = conn.execute(
@@ -7254,6 +7254,13 @@ def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int], set[int]]:
                 plan_version.c.plan_id == plan_id
             )
         ).all()
+        off = set(
+            conn.execute(
+                select(plan_session.c.id).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.status == "skipped"
+                )
+            ).scalars()
+        )
     summaries = {r.n: r.summary for r in rows if isinstance(r.summary, dict)}
     undone = {n for n, said in summaries.items() if "revert" in said}
     edited = set()
@@ -7262,6 +7269,8 @@ def own_edits(engine: Any, plan_id: str) -> tuple[set[str], set[int], set[int]]:
         said = summaries[n]
         weeks.add(said.get("week"))
         edited.add(said.get("session") or said.get("put_back") or (said.get("move") or [None])[0])
+        if said.get("skip") in off:
+            edited.add(said["skip"])
     return edited - {None}, weeks - {None}, undone
 
 
@@ -7338,9 +7347,8 @@ def _filled_for(
     filled: list[dict[str, Any]], moment: str | None, others: list[dict[str, Any]]
 ) -> dict[str, Any] | None:
     """The filled session of this moment, taken from the day's ``filled``: by the moment's key,
-    else one that is not of the day's other moments (``others``), by key or, for a session
-    stored without one, by name."""
-    keys = {o.get("moment") for o in others}
+    else one stored without a key that is not one of the day's other moments (``others``) by
+    name. A session with the key of another moment is never this one's."""
     names = {o["name"] for o in others}
 
     def key(row: dict[str, Any]) -> str | None:
@@ -7349,11 +7357,7 @@ def _filled_for(
     found = next((r for r in filled if key(r) is not None and key(r) == moment), None)
     if found is None:
         found = next(
-            (
-                r
-                for r in filled
-                if (r["name"] not in names if key(r) is None else key(r) not in keys)
-            ),
+            (r for r in filled if (key(r) is None or moment is None) and r["name"] not in names),
             None,
         )
     if found is not None:

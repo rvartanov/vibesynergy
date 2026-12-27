@@ -14,7 +14,7 @@ export const DRAFT_PREFIX = "vs:draft:";
 export const PENDING_CACHE = "vibesynergy-pending-open";
 const LAST = "vs:athlete";
 // Whose drafts a shared view holds: the portal names no athlete there (`athlete: null`).
-const SHARED = "shared";
+export const SHARED = "shared";
 // Draft keys from before the athlete prefix: carried over once, so an update loses nothing.
 const LEGACY = [["vibesynergy-unsaved:", ""], ["vs-workout-draft:", "vs-workout-draft:"]];
 // chat.js keeps what you typed and did not send in localStorage, one per chat session.

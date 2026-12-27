@@ -900,6 +900,8 @@ def register(kit: ToolKit) -> None:
                         "nl",
                         method,
                         on=_date(date),
+                        # What the athlete trains around that day, as the season builder does.
+                        limits=limits.exercise_rules(limits.active_rows(engine), _date(date)),
                         **(template_params or {}),
                     )
             except ValueError as exc:

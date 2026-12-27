@@ -276,6 +276,10 @@ def test_a_route_without_a_workout(rt, asked) -> None:
     taken = post("plan/session/run/route/use", source_id=own)["route"]
     assert taken["session_id"] == "run" and taken["params"]["hard_blocks_m"]
     assert {r["id"] for r in listed()} == {own, "run"}
+    # Taking its own route changes nothing, so undo still has the version before it.
+    before = client.get("/api/plan/session/run/route").json()["data"]
+    post("plan/session/run/route/use", source_id="run")
+    assert client.get("/api/plan/session/run/route").json()["data"] == before
     ride = post("routes", name="Ride", sport="Ride")["id"]
     wrong = client.post(
         f"/api/plan/session/{ride}/route/use", json={"source_id": own}, headers=WRITE

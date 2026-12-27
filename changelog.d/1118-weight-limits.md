@@ -1,0 +1,1 @@
+- Weights for coming strength sessions are never rounded up above what is allowed, follow the equipment you have on that day, and are no longer held back for an exercise your limit names as fine.

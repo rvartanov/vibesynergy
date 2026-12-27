@@ -1234,3 +1234,28 @@ def test_a_quote_in_a_substitute_or_instruction_keeps_the_watch_block_readable()
     block = garmin_strength.parse_block(done["text"])
     assert block is not None
     assert "Curl on 12' bench /" in {step.label for step in block.steps}
+
+
+def test_a_library_session_an_ai_coach_writes_keeps_to_the_limits(runtime) -> None:
+    from vibesynergy.query import plan_concepts
+
+    _plan(runtime)
+    day = (date.today() + timedelta(days=3)).isoformat()
+    limits.add(runtime.engine, "no planks", author="portal", today=date.today())
+    session = {"date": day, "template_id": "core_runner", "template_params": {"minutes": 20}}
+
+    async def write():
+        async with Client(build_server(runtime)) as client:
+            return await client.call_tool(
+                "vibesynergy_plan_session_set", {"reason": "r", **session}
+            )
+
+    done = anyio.run(write)
+    ident = _data(done)["session_id"]
+    with runtime.engine.connect() as conn:
+        row = conn.execute(select(plan_session).where(plan_session.c.id == ident)).mappings().one()
+    items, _, _ = plan_concepts.parse_items(
+        runtime.engine, sessions=[session], weeks=None, targets=None
+    )
+    for text_ in (plan_model.session_text(dict(row)), items[0]["description"]):
+        assert "Aangepast voor je beperking" in text_ and "PLANK/" not in text_

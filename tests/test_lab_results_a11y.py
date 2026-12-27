@@ -527,6 +527,27 @@ def test_a_scanned_pdf_shows_its_pages_and_sends_the_chosen_ones(runtime, reader
         page.locator("[data-import-cancel]").click()
         assert page.locator("[data-lab-import-host]").inner_html() == ""
         assert not errors, errors
+
+        # The session is revoked before the second page: the first page's results go too.
+        reader.pictures.clear()
+        calls = []
+
+        def second_refused(route):
+            if route.request.method != "POST":
+                return route.continue_()
+            calls.append(1)
+            if len(calls) == 1:
+                return route.continue_()
+            body = json.dumps({"error": "signed out", "code": "session_revoked"})
+            return route.fulfill(status=401, content_type="application/json", body=body)
+
+        page.route("**/lab-results/reader*", second_refused)
+        page.locator("[data-lab-import]").click()
+        file.set_input_files(scan)
+        page.get_by_role("button", name="Laat AI dit lezen").click()
+        page.get_by_role("alert").filter(has_text="AI kon dit niet lezen").wait_for()
+        assert len(calls) == 2 and page.locator("[data-import-save]").count() == 0
+        assert not page.evaluate("JSON.stringify(sessionStorage).includes('Ferritine')")
         browser.close()
 
 

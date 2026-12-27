@@ -987,3 +987,11 @@ def test_the_watch_words_follow_the_language() -> None:
     assert "Rust " in dutch or "Herstel minstens" in dutch
     assert "Rust " not in english and "Herstel minstens" not in english
     assert "Rest " in english
+
+
+def test_an_equals_sign_in_the_text_is_no_option() -> None:
+    block = gs.parse_block(
+        '[garmin]\nLEG_CURL/LEG_CURL sets=2 reps=8 "Leg curl: RPE = 5, load=light"'
+    )
+    assert block is not None
+    assert block.steps[0].label == "Leg curl: RPE = 5, load=light" and block.steps[0].reps == 8
