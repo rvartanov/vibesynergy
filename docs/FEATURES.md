@@ -2503,6 +2503,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   workout per day (default 3; 0 switches them off). The page shows when the insight is being
   written and the earlier insights; a new insight reaches every published section on Strava
   and Garmin by itself.
+  An insight that the monthly limit held back is written once there is room again, for the
+  last three days.
 - **Names and texts the same everywhere** (#114, Settings → Publishing and sync → *Keep
   name, texts and gear the same everywhere*, off by default): a published workout's name and
   public text are kept the same in VibeSynergy and on the places under *Publish to* (Strava,
