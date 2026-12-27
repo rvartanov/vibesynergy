@@ -200,3 +200,24 @@ def test_dashboard_and_daily_coaching_return_the_same_level(runtime):
     assert "go ahead" not in dash["verdict"]["advice"].lower()
     assert "sore" in dash["safety"]["rules"]
     assert "sore" in coaching["morning"]["safety"]["rules"]
+
+
+def test_a_vendor_score_supports_and_does_not_decide() -> None:
+    """#322: with own night measurements a low readiness is a note; alone it still decides."""
+    night = {"hrv_z": 0.4, "hrv": 60, "sleep_s": 8 * 3600, "rhr_up_bpm": 0}
+    for low in ({"readiness": 10}, {"readiness": 40, "readiness_z": -2.0}):
+        found = safety_floor.evaluate({**night, **low})
+        assert (found["level"], found["rules"]) == ("ok", [])
+        assert [n["rule"] for n in found["notes"]] == ["readiness_supports"]
+    assert safety_floor.evaluate({"readiness": 10})["level"] == "flag"
+    assert safety_floor.evaluate({"readiness": 40, "readiness_z": -2.0})["level"] == "ease"
+
+
+def test_own_measurements_go_before_the_checkin() -> None:
+    """A poor answer moves the level only when the night was not measured."""
+    poor = {"sleep_quality": 1, "soreness": 1, "mood": 1}
+    measured = safety_floor.evaluate({"hrv_z": 0.2, "sleep_s": 8 * 3600, "checkin": poor})
+    assert (measured["level"], measured["picture"]) == ("ok", "measured")
+    told = safety_floor.evaluate({"checkin": poor})
+    assert (told["level"], told["picture"]) == ("ease", "checkin")
+    assert safety_floor.evaluate({})["picture"] == "none"

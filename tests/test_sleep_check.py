@@ -310,7 +310,9 @@ def test_17_11_the_floor_does_not_count_the_broken_night():
         "rhr_up_bpm": 1,
     }
     plain = safety_floor.evaluate(signals)
-    assert {"short_sleep", "low_readiness", "low_hrv"} <= set(plain["rules"])
+    # The vendor's readiness is a note beside the night's own measurements (#322).
+    assert {"short_sleep", "low_hrv"} <= set(plain["rules"])
+    assert "readiness_supports" in {n["rule"] for n in plain["notes"]}
     mark = sq.decide(check(_17_11()), None)
     marked = safety_floor.evaluate({**signals, "sleep_check": mark})
     assert not {"short_sleep", "low_readiness", "low_hrv"} & set(marked["rules"])
@@ -319,7 +321,7 @@ def test_17_11_the_floor_does_not_count_the_broken_night():
     assert note["metrics"] == ["sleep", "HRV", "readiness"]
     # "No, it's right": everything counts again.
     right = safety_floor.evaluate({**signals, "sleep_check": sq.decide(check(_17_11()), "ok")})
-    assert {"short_sleep", "low_readiness", "low_hrv"} <= set(right["rules"])
+    assert {"short_sleep", "low_hrv"} <= set(right["rules"])
 
 
 def test_a_suspect_night_still_counts_and_is_named():

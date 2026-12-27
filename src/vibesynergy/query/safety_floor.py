@@ -7,6 +7,11 @@ call ``evaluate``. A missing check-in score is not zero.
 Levels, from mild to strict: ok, ease, flag, refuse. ``ease`` means take it easier.
 ``flag`` means no hard training. ``refuse`` means rest or very easy. Callers that
 still speak in green / amber / red map ok → green, ease and flag → amber, refuse → red.
+
+The rules work without data only one brand has (#322): a vendor's readiness score decides
+only when the night has no HRV, sleep or resting heart rate of its own to judge, and is a
+note otherwise. Without any night measurement the morning check-in is the recovery picture.
+``picture`` in the result says which of the two it was, or that there was neither.
 """
 
 from __future__ import annotations
@@ -27,6 +32,9 @@ THRESHOLDS = {
     "readiness_low": 25,
     "readiness_z": -1.0,  # ease when the score itself is not already low
     "soreness": 4,
+    # Without night measurements the check-in is the picture; these answers (1-5) are poor.
+    "checkin_low": 2,  # sleep quality, mood, motivation: at or below
+    "checkin_high": 4,  # stress: at or above (soreness has its own rule)
     "pain_flag": injury_assessment.DAY_FLAG_FROM,  # from 3/10; the diary warns above 3
     "pain_refuse": injury_assessment.DAY_HIGH_FROM,
     "acwr_high": 1.5,
@@ -52,6 +60,15 @@ HARD_WORDS = (
 EASY_WORDS = ("basis", "base", "herstel", "recovery", "easy", "rustig", "mobiliteit", "mobility")
 REFUSE_TAGS = {"fever", "chest_pain", "dizzy", "dizziness"}
 LEVELS = ("ok", "ease", "flag", "refuse")
+# The poor answers of a check-in, in the words of the reason.
+_POOR = {
+    "sleep_quality": "poor sleep",
+    "mood": "a low mood",
+    "motivation": "little motivation",
+    "stress": "a lot of stress",
+}
+# At least one of these makes a check-in a recovery picture: a mood alone says too little.
+_BODY_ANSWERS = ("sleep_quality", "soreness")
 _RANK = {level: index for index, level in enumerate(LEVELS)}
 _HILL = re.compile(r"\bhills?\b")
 
@@ -87,6 +104,7 @@ def signals_from_coach_inputs(inputs: dict) -> dict[str, Any]:
         "readiness": recovery.get("recovery.readiness"),
         "readiness_z": ready.get("z") if isinstance(ready, dict) else None,
         "hrv_z": hrv.get("z") if isinstance(hrv, dict) else None,
+        "hrv": hrv.get("value") if isinstance(hrv, dict) else None,
         "hrv_low_days": inputs.get("hrv_low_days") or 0,
         "rhr_up_bpm": rhr_up,
         "sleep_check": inputs.get("sleep_check"),
@@ -144,6 +162,7 @@ def signals_from_dashboard(
         "measurement": measurement,
         "sleep_check": sleep_check,
         "hrv_z": hrv.get("z"),
+        "hrv": hrv.get("value"),
         "hrv_low_days": recovery.get("hrv_low_days") or 0,
         "rhr_up_bpm": rhr_up,
         "tsb": (load or {}).get("tsb"),
@@ -161,6 +180,24 @@ def _readiness_level(value: float | None, z: float | None) -> str | None:
     if z is not None and z < THRESHOLDS["readiness_z"]:
         return "ease"
     return None
+
+
+def poor_answers(checkin: Any) -> list[str]:
+    """The check-in fields with a poor answer, soreness apart (it has its own rule)."""
+    answers = checkin if isinstance(checkin, dict) else {}
+    out = []
+    for field in _POOR:
+        value = answers.get(field)
+        if value is None:
+            continue
+        poor = (
+            value >= THRESHOLDS["checkin_high"]
+            if field == "stress"
+            else value <= THRESHOLDS["checkin_low"]
+        )
+        if poor:
+            out.append(field)
+    return out
 
 
 def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
@@ -302,6 +339,8 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
 
     incomplete = "readiness" in dropped
     sleep = None if "sleep" in dropped else signals.get("sleep_s")
+    # Whether the night has a measurement of its own to judge, without a vendor's score.
+    own_night = sleep is not None or hrv_z is not None or rhr_up is not None
     if sleep is not None and sleep < THRESHOLDS["short_sleep_s"]:
         hit("short_sleep", "flag", "only {time} of sleep", seconds=sleep)
     # Measurement gaps (#88): a readiness computed before the night was complete does not
@@ -356,7 +395,15 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     ready = None if incomplete or partial else signals.get("readiness")
     ready_z = None if incomplete or partial else signals.get("readiness_z")
     ready_level = _readiness_level(ready, ready_z)
-    if ready_level:
+    if ready_level and own_night:
+        notes.append(
+            {
+                "rule": "readiness_supports",
+                "key": "Your watch's readiness score is low, but your own measurements "
+                "decide today's advice.",
+            }
+        )
+    elif ready_level:
         hit("low_readiness", ready_level, "readiness below normal")
     if hrv_z is not None and hrv_z < THRESHOLDS["hrv_z"]:
         hit("low_hrv", "flag", "HRV below your usual range")
@@ -366,6 +413,21 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     soreness = checkin.get("soreness")
     if soreness is not None and soreness >= THRESHOLDS["soreness"]:
         hit("sore", "flag", "Your legs are very sore, so keep today easy.")
+    hrv_known = hrv_z is not None or ("hrv" not in dropped and signals.get("hrv") is not None)
+    if sleep is not None or hrv_known or ready is not None:
+        picture = "measured"
+    elif any(checkin.get(field) is not None for field in _BODY_ANSWERS):
+        picture = "checkin"
+    else:
+        picture = "none"
+    poor = poor_answers(checkin) if picture == "checkin" else []
+    if poor:
+        hit(
+            "checkin_low",
+            "ease",
+            "your check-in says {answers}",
+            answers=[_POOR[field] for field in poor],
+        )
     ramp = signals.get("ramp_pct")
     planned, recent = signals.get("planned_s"), signals.get("recent_s")
     # Within the plan's own hours (+15%) a steep rise is the build the plan asks for.
@@ -393,6 +455,7 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     }
     return {
         "level": level,
+        "picture": picture,
         "rules": sorted(rules),
         "reasons": reasons,
         "notes": notes,

@@ -315,6 +315,10 @@ Details: [SOURCES.md](SOURCES.md).
   Under a safety restriction the text follows its cause: a reported complaint, pain or
   illness points to a physio or doctor; measurements alone are about recovery; load alone
   about load.
+- **Today's advice without a watch's own scores** (#322): it rests on HRV, sleep and resting
+  heart rate; a readiness score from a watch is a note beside them. Without night measurements
+  the advice follows your check-in, and with neither it says that your recovery is unknown and
+  leaves the plan as it is.
 - **Today's advice from your AI coach** (#89): with the setting "Daily advice" on AI (the
   default), the AI coach's advice decides the colour, the safety level and the reasons. When
   there is no valid advice from it, the fixed rules give it and the page says why (no advice

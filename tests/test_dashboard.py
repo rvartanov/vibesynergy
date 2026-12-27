@@ -458,7 +458,10 @@ def test_missing_recovery_is_not_a_green_light() -> None:
     recovery["hrv_low_days"] = 0
     verdict = dashboard._verdict(recovery, LOAD, _plan(title=None), [], sick=False)
     assert verdict["level"] == "amber"
-    assert "not enough recovery data" in verdict["reasons"][0]
+    assert verdict["headline"] == "Recovery unknown"
+    assert verdict["picture"] == "none"
+    assert "check-in" in verdict["reasons"][0]
+    assert "easy" not in verdict["advice"]
     assert "quality" not in verdict["advice"]
 
 
@@ -476,7 +479,8 @@ def test_null_hrv_sleep_and_readiness_are_not_well_recovered() -> None:
     assert verdict["level"] == "amber"
     assert verdict["headline"] != "Well recovered"
     assert verdict["safety_level"] == "ok"
-    assert "not enough recovery data" in verdict["reasons"][0]
+    assert "no measurements" in verdict["reasons"][0]
+    assert "Today's plan stays" in verdict["advice"]
     assert "go ahead" not in verdict["advice"]
     assert "quality" not in verdict["advice"]
 
@@ -486,8 +490,36 @@ def test_null_hrv_sleep_and_readiness_are_not_well_recovered() -> None:
     null_verdict = dashboard._verdict(nulls, LOAD, _plan(title=None), [], sick=False)
     assert null_verdict["level"] == "amber"
     assert null_verdict["headline"] != "Well recovered"
-    assert "not enough recovery data" in null_verdict["reasons"][0]
+    assert "no measurements" in null_verdict["reasons"][0]
     assert "quality" not in null_verdict["advice"]
+
+
+GOOD_CHECKIN = {"sleep_quality": 4, "soreness": 2, "mood": 4, "stress": 2, "motivation": 4}
+
+
+def _no_night() -> dict:
+    return {**{k: None for k in _recovery()}, "hrv_low_days": 0}
+
+
+def test_a_good_checkin_counts_without_night_measurements() -> None:
+    """#322: no watch, a check-in with good answers: that is a recovery picture."""
+    verdict = dashboard._verdict(_no_night(), LOAD, _plan(), [], sick=False, checkin=GOOD_CHECKIN)
+    assert (verdict["level"], verdict["picture"]) == ("green", "checkin")
+    assert "check-in" in verdict["reasons"][0]
+    assert "go ahead" in verdict["advice"]
+
+
+def test_a_poor_checkin_eases_the_day_without_night_measurements() -> None:
+    poor = {**GOOD_CHECKIN, "sleep_quality": 2, "stress": 5}
+    verdict = dashboard._verdict(_no_night(), LOAD, _plan(), [], sick=False, checkin=poor)
+    assert (verdict["level"], verdict["safety_level"]) == ("amber", "ease")
+    assert verdict["rules"] == ["checkin_low"]
+    assert "poor sleep and a lot of stress" in verdict["reasons"][0]
+
+
+def test_a_mood_alone_is_no_recovery_picture() -> None:
+    verdict = dashboard._verdict(_no_night(), LOAD, _plan(), [], sick=False, checkin={"mood": 5})
+    assert (verdict["level"], verdict["picture"]) == ("amber", "none")
 
 
 def test_uncertain_completion_does_not_invite_more_training():

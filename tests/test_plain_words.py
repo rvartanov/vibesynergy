@@ -21,6 +21,7 @@ def test_every_level_and_rule_has_a_meaning_in_both_languages():
         "low_readiness",
         "low_hrv",
         "sore",
+        "checkin_low",
         "load_spike",
         "acwr_high",
         "tsb_deep",
