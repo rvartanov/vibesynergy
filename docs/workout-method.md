@@ -75,6 +75,14 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   (onder meer `PLANK`, `CORE`, `HIP_STABILITY`, `HIP_RAISE`, `HYPEREXTENSION`) of `timed`
   voor een stap zonder Garmin-oefening. Op Garmin is het een krachtworkout die zonder
   lap-pauze van oefening naar oefening gaat.
+- Opbouw van een core-sessie: zes tot acht oefeningen in ongeveer drie rondes, 8 tot 12
+  herhalingen of 25 tot 30 seconden vasthouden per kant, zodat 20 minuten ook ongeveer 20
+  minuten werk is. Drie rondes en 5 tot 10 herhalingen per kant komen overeen met de sessies die
+  U.S. Masters Swimming beschrijft (usms.org, "How Swimmers Can Build Core Strength"). Kleine
+  onderzoeken vonden winst op 5 km hardlopen (doi:10.1519/JSC.0b013e31818eb0c5) en 50 m zwemmen
+  (doi:10.1123/ijspp.2013-0488, doi:10.1371/journal.pone.0227394); een groot onderzoek met 10
+  minuten per keer vond geen effect op blessures (doi:10.1177/1941738119877180). Het aantal
+  oefeningen en minuten is een eigen keuze.
 - `[core]`: de standaard van de planbouwer als de atleet core en stabiliteit aanzet en zelf
   niets kiest: `per_week`, `minutes`, `placement` (`after_easy`: na een rustige training;
   `rest_day`: op een rustdag; `with_strength`: op een dag met krachttraining, erachteraan),
