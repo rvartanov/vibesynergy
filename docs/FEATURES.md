@@ -1875,7 +1875,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   listening and the reading; its maker may get the sound for that, VibeSynergy does not. For
   each of the two you can choose a paid service instead, with your own key: your recording or
   the text of the answer then goes to that service, and VibeSynergy keeps neither. It bills your
-  own account there. Listening with it also works in an app on a phone's home screen.
+  own account there. Listening with it also works in an app on a phone's home screen: your words
+  appear while you talk, and when you are done the whole recording is written out once more. For
+  listening, for those first words and for reading aloud you choose the model from the provider's
+  own list. The chat says whether it listens, writes down or reads aloud.
   Where the browser cannot listen, as can happen in an app on a phone's home screen, the chat
   points to the microphone on the keyboard.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page

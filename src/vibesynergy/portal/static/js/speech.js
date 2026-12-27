@@ -9,7 +9,7 @@ import { allowPlaying, canRecord, record, speak } from "./speech_service.js";
 const KEY = "vibesynergy-speech";
 export const PACES = [["0.85", N("Slow")], ["1", N("Normal")], ["1.2", N("Fast")]];
 export const SPOKEN = [["auto", N("As the app")], ["en", "English"], ["nl", "Nederlands"]];
-const DEFAULTS = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin" };
+const DEFAULTS = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "" };
 const TAGS = { nl: "nl-NL", en: "en-GB" };
 const CHUNK = 200; // some browsers stop in a long text: it is read in pieces of whole sentences
 const SERVICE_CHUNK = 500; // the first sound comes sooner than with the whole answer
@@ -18,6 +18,8 @@ const START_MS = 5000; // no sign of life after this: listening does not work he
 /** What is stored, made whole: an unknown value is the default. */
 export function cleanSpeech(value) {
   const v = value && typeof value === "object" ? value : {};
+  // "" is the recommended model, also when that changes later.
+  const model = (key) => (typeof v[key] === "string" && /^[\w.-]{1,64}$/.test(v[key]) ? v[key] : "");
   const one = (key, choices) => (choices.includes(v[key]) ? v[key] : DEFAULTS[key]);
   return {
     on: v.on === true,
@@ -28,6 +30,9 @@ export function cleanSpeech(value) {
     pace: one("pace", PACES.map(([id]) => id)),
     voice: typeof v.voice === "string" ? v.voice : "",
     serviceVoice: typeof v.serviceVoice === "string" ? v.serviceVoice : DEFAULTS.serviceVoice,
+    listenModel: model("listenModel"),
+    captionModel: model("captionModel"),
+    readModel: model("readModel"),
   };
 }
 
@@ -123,7 +128,7 @@ export function stopReading() {
  * the service's own sentence when it has one. */
 export function readAloud(text, id, failed = () => {}) {
   if (!canRead()) return failed("");
-  const { pace, voice, read, serviceVoice } = speechSettings();
+  const { pace, voice, read, serviceVoice, readModel } = speechSettings();
   const parts = pieces(speakable(text), read === "service" ? SERVICE_CHUNK : CHUNK);
   if (!parts.length) return undefined;
   const tag = speechTag();
@@ -131,7 +136,7 @@ export function readAloud(text, id, failed = () => {}) {
     stopReading();
     const own = { id };
     reading = own;
-    own.stop = speak(parts, { voice: serviceVoice, tag, pace: Number(pace) }, (problem) => {
+    own.stop = speak(parts, { voice: serviceVoice, tag, pace: Number(pace), model: readModel }, (problem) => {
       if (reading !== own) return;
       reading = null;
       changed();
@@ -182,7 +187,8 @@ export function allowReading() {
  * was said so far; `end(problem)` comes once: "" (done), "denied", "broken", "silent" or a
  * sentence of the service. `busy()`: the listening is over, the words are on their way. */
 export function listen({ words, end, busy = () => {}, tag = speechTag(), startMs = START_MS }) {
-  if (speechSettings().listen === "service") return record({ words, end, busy, tag });
+  const { listen: who, listenModel: model, captionModel } = speechSettings();
+  if (who === "service") return record({ words, end, busy, tag, model, captionModel });
   let over = false;
   let alive = false;
   let heard = "";

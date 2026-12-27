@@ -2,8 +2,10 @@
 
 ``GET /speech`` says whether there is a key and which voices there are; ``POST /speech/key`` and
 ``/speech/key/clear`` keep and remove the key (write-only, never given back). ``POST
-/speech/listen`` takes one recording as its body and gives its words, ``POST /speech/read`` gives
-a piece of text as an MP3. Never part of a share link.
+/speech/listen`` takes one recording as its body and gives its words, ``POST /speech/captions``
+answers the browser's offer for a connection that gives the words during the talking, ``GET
+/speech/models`` lists the models to choose from and ``POST /speech/read`` gives a piece of text
+as an MP3. Never part of a share link.
 """
 
 from __future__ import annotations
@@ -29,6 +31,14 @@ class Read(BaseModel):
     text: str
     voice: str = ""
     language: str = ""
+    model: str = ""
+
+
+class Offer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sdp: str
+    language: str = ""
+    model: str = ""
 
 
 def _error(exc: speech.SpeechError) -> JSONResponse:
@@ -53,8 +63,22 @@ def build_speech_router(rt: Runtime) -> APIRouter:
     def speech_key_clear() -> dict[str, Any]:
         return {"data": speech.clear_key(rt)}
 
+    @router.get("/speech/models")
+    def speech_models() -> Any:
+        try:
+            return {"data": speech.models(rt)}
+        except speech.SpeechError as exc:
+            return _error(exc)
+
+    @router.post("/speech/captions")
+    def speech_captions(body: Offer) -> Any:
+        try:
+            return {"data": {"sdp": speech.captions(rt, body.sdp, body.language, body.model)}}
+        except speech.SpeechError as exc:
+            return _error(exc)
+
     @router.post("/speech/listen")
-    async def speech_listen(request: Request, language: str = "") -> Any:
+    async def speech_listen(request: Request, language: str = "", model: str = "") -> Any:
         audio = bytearray()
         async for chunk in request.stream():
             audio.extend(chunk)
@@ -62,7 +86,7 @@ def build_speech_router(rt: Runtime) -> APIRouter:
                 return _error(speech.SpeechError("This recording is too long.", "too_large", 413))
         kind = request.headers.get("content-type", "")
         try:
-            text = await run_in_threadpool(speech.listen, rt, bytes(audio), kind, language)
+            text = await run_in_threadpool(speech.listen, rt, bytes(audio), kind, language, model)
         except speech.SpeechError as exc:
             return _error(exc)
         return {"data": {"text": text}}
@@ -70,7 +94,7 @@ def build_speech_router(rt: Runtime) -> APIRouter:
     @router.post("/speech/read")
     def speech_read(body: Read) -> Response:
         try:
-            sound = speech.read(rt, body.text, body.voice, body.language)
+            sound = speech.read(rt, body.text, body.voice, body.language, body.model)
         except speech.SpeechError as exc:
             return _error(exc)
         return Response(sound, media_type="audio/mpeg", headers={"cache-control": "no-store"})
