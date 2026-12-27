@@ -376,3 +376,59 @@ app()
         _cleanup(process)
         process.stderr.close()
         rt.close()
+
+
+def test_an_answer_being_written_does_not_hold_up_a_stop(tmp_path, monkeypatch):
+    """Its open stream ends by itself: nothing has to be cut off, so nothing is logged as an
+    error, and the browser connects again."""
+    port, portal_port = _distinct_ports()
+    env = _environment(tmp_path, monkeypatch, portal_port)
+    script = """
+import sys, threading
+import pytest
+import uvicorn
+from tests_helpers import portal_login_off
+from vibesynergy.cli.server import ServiceServer
+from vibesynergy.coach_runner import chat
+from vibesynergy.core.config import load_settings
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import chat as chat_q
+from vibesynergy.runtime import Runtime
+
+portal_login_off(pytest.MonkeyPatch())
+rt = Runtime.open(load_settings())
+session = chat_q.main_session(rt.engine)
+answer = chat_q.start_turn(rt.engine, session['id'], 'Hello')[1]['id']
+lane = chat._LANES[answer] = chat.Lane(session['id'], answer)
+lane.publish('delta', {'text': 'Half an'})
+print(answer, flush=True)
+config = uvicorn.Config(
+    create_portal_app(rt), host='127.0.0.1', port=int(sys.argv[1]), timeout_graceful_shutdown=3
+)
+ServiceServer(config, threading.Event()).run()
+"""
+    process = subprocess.Popen(
+        [sys.executable, "-c", script, str(port)],
+        env=env | {"PYTHONPATH": str(Path(__file__).parent)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        answer = int(process.stdout.readline())
+        _wait_for_answer(process, f"http://127.0.0.1:{port}/version", lambda b: "build_id" in b)
+        address = f"http://127.0.0.1:{port}/api/chat/messages/{answer}/stream"
+        with requests.get(address, stream=True, timeout=20) as stream:
+            assert stream.ok, stream.text
+            lines = stream.iter_lines()
+            while b"Half an" not in next(lines):
+                pass
+            assert _stop(process) < 10
+            list(lines)  # ends as a whole, not as a broken connection
+        log = process.stderr.read().decode()
+        assert "Finished server process" in log
+        assert "Cancel " not in log and "Exception" not in log
+    finally:
+        _cleanup(process)
+        process.stdout.close()
+        process.stderr.close()

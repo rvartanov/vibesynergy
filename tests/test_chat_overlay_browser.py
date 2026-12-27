@@ -295,3 +295,49 @@ def test_a_chat_the_own_agent_answers_takes_messages_without_an_ai_coach(rt) -> 
         assert run_axe(page) == []
         assert not errors, errors
         browser.close()
+
+
+def test_an_answer_survives_a_restart_of_the_app(rt, monkeypatch) -> None:
+    """The stream ends in the middle and a proxy answers 502 while the app starts again."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    prefs.save(rt.settings.data_dir, {"language": "en"})
+    fake = Fake()
+    fake.calls = 1  # answers at once
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    down = []
+
+    def answer(route):
+        if down and down[0] == "down":
+            route.fulfill(status=502, body="Bad gateway")
+        else:
+            route.continue_()
+
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True).new_page()
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        _open(page)
+        page.locator(".chat-empty").wait_for(timeout=10000)
+
+        def cut(route):
+            down.append("down")
+            route.fulfill(status=502, body="Bad gateway")
+
+        page.route("**/version", answer)
+        page.route("**/api/chat?*", answer)
+        page.route("**/api/chat", answer)
+        page.route("**/api/chat/messages/*/stream*", cut)
+        page.locator("#chat-input").fill(DRAFT)
+        page.locator("dialog.chat-dialog [data-chat-send]").click()
+        page.get_by_text("The app restarts. Your answer follows in a moment.").wait_for()
+        assert page.locator(".chat-dialog .notice.error").count() == 0
+        page.unroute("**/api/chat/messages/*/stream*")
+        down[:] = ["up"]
+        page.get_by_text("Prima: donderdag staat").wait_for(timeout=15000)
+        assert page.locator(".chat-dialog .notice.error").count() == 0
+        browser.close()

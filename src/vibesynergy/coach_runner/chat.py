@@ -122,6 +122,8 @@ TRIGGER = "chat"
 FAMILY = "chat"  # its own tool list, so its own cached prefix (caching.family)
 SUMMARY_SLACK = 6  # messages beyond the window before the summary is rewritten
 HEARTBEAT_SECONDS = 15.0
+STOP_LOOK_SECONDS = 0.25  # how soon an open stream sees that the service stops
+LAST_WORDS_SECONDS = 1.5  # an answer that is almost there still arrives; the server waits 3 s
 # Why a turn ended early (``chat_message.note``); the portal says it in words.
 NOTE_MAX_ROUNDS = "max_rounds"
 NOTE_MAX_OUTPUT = "max_output"
@@ -1129,17 +1131,28 @@ class Lane:
         self, wait: float = HEARTBEAT_SECONDS
     ) -> Iterator[tuple[str, dict[str, Any]] | None]:
         """Every event from the first, then the new ones as they come; ``None`` after
-        ``wait`` seconds without one (a heartbeat). Ends after ``done``."""
+        ``wait`` seconds without one (a heartbeat). Ends after ``done``, and soon after the
+        service starts to stop: an open stream would hold the restart until it is cut off.
+        The page connects again and reads the answer as it was stored."""
         seen = 0
+        beat = time.monotonic() + wait
+        last: float | None = None  # when to end, once the service stops
         while True:
             with self._cond:
                 if seen >= len(self.events) and not self.done:
-                    self._cond.wait(wait)
+                    self._cond.wait(min(wait, STOP_LOOK_SECONDS))
                 fresh = self.events[seen:]
                 seen = len(self.events)
-            if not fresh:
+            now = time.monotonic()
+            if fresh:
+                beat = now + wait
+            elif now >= beat:
+                beat = now + wait
                 yield None
-                continue
+            if restart.draining():
+                last = last or now + LAST_WORDS_SECONDS
+                if now >= last and not self.done:
+                    return
             for item in fresh:
                 yield item
                 if item[0] == "done":
