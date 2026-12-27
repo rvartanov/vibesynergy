@@ -882,7 +882,7 @@ def api_key(rt, provider: str = "anthropic") -> str | None:
     return str(value) if value else None
 
 
-def _audit(rt, action: str, fields: list[str], actor: str) -> None:
+def audit(rt, action: str, fields: list[str], actor: str) -> None:
     with rt.engine.begin() as conn:
         conn.execute(
             audit_log.insert().values(
@@ -1069,7 +1069,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         doc["choice_version"] = CHOICE_VERSION
     doc["updated_at"] = utc_now().isoformat()
     store(rt).set(SETTINGS_DOC, doc)
-    _audit(rt, "coach_runner.settings", sorted(changes), actor)
+    audit(rt, "coach_runner.settings", sorted(changes), actor)
     return load(rt)
 
 
@@ -1093,7 +1093,7 @@ def set_api_key(
     if len(text) < 8 or len(text) > 512 or " " in text:
         raise RunnerSettingsError("This does not look like an API key.")
     store(rt).set(_key_doc(provider), {"key": text, "set_at": utc_now().isoformat()})
-    _audit(rt, "coach_runner.api_key", [f"api_key:{provider}"], actor)
+    audit(rt, "coach_runner.api_key", [f"api_key:{provider}"], actor)
     return load(rt)
 
 
@@ -1101,7 +1101,7 @@ def clear_api_key(rt, *, provider: str = "anthropic", actor: str = "portal") -> 
     """Remove a key; the runner switches off when no provider is left."""
     store(rt).delete(_key_doc(provider))
     switch_off_without_access(rt)
-    _audit(rt, "coach_runner.api_key.clear", [f"api_key:{provider}"], actor)
+    audit(rt, "coach_runner.api_key.clear", [f"api_key:{provider}"], actor)
     return load(rt)
 
 

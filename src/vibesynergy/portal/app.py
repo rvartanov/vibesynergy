@@ -56,6 +56,7 @@ from vibesynergy.portal.hosts import allowed_hosts, redirect_target
 from vibesynergy.portal.runsynergy_api import build_runsynergy_router
 from vibesynergy.portal.settings_api import build_settings_router
 from vibesynergy.portal.slow_requests import SlowRequests
+from vibesynergy.portal.speech_api import build_speech_router
 from vibesynergy.portal.start_api import build_start_router
 from vibesynergy.portal.thresholds_api import build_thresholds_router
 from vibesynergy.portal.tiles import TileError
@@ -130,6 +131,8 @@ def content_security_policy(tile_origins: list[str]) -> str:
             f"connect-src 'self' {tiles}".strip(),
             "worker-src 'self' blob:",
             "font-src 'self'",
+            # An answer read aloud by the speech service plays from memory (#1047).
+            "media-src 'self' blob:",
             "frame-ancestors 'none'",
             "base-uri 'none'",
             "form-action 'self'",
@@ -344,6 +347,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         app.include_router(build_coach_runner_router(rt), prefix="/api")
         app.include_router(build_chat_router(rt), prefix="/api")
         app.include_router(build_chat_files_router(rt), prefix="/api")
+        app.include_router(build_speech_router(rt), prefix="/api")
 
     @app.get("/", include_in_schema=False)
     def index() -> HTMLResponse:

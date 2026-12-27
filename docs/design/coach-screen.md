@@ -51,5 +51,5 @@ a password is only ever typed on its own page.
 
 ## Not in this step
 
-Speech services and live conversation (#1047, #1048). The device itself listens and reads aloud
-(`speech.js`).
+Live conversation (#1048). The device itself listens and reads aloud (`speech.js`), or a paid
+service does, chosen per device (`speech_service.js`, `coach_runner/speech.py`).

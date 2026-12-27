@@ -1,0 +1,22 @@
+{
+  "Speech service": "Spraakdienst",
+  "Writing down what you said…": "Ik schrijf op wat je zei…",
+  "Key for {name}": "Sleutel voor {name}",
+  "Uses the key of your AI coach": "Gebruikt de sleutel van je AI-coach",
+  "{name} bills listening and reading to your own account there, by use. A subscription to its chat app does not cover it. A key you save here is for speech only.": "{name} rekent luisteren en voorlezen af op je eigen account daar, naar gebruik. Een abonnement op hun chat-app dekt dit niet. Een sleutel die je hier bewaart, is alleen voor spraak.",
+  "{name} (paid)": "{name} (betaald)",
+  "{name} (paid): add a key below": "{name} (betaald): voeg hieronder een sleutel toe",
+  "Your recording goes to {name}, which turns it into text. VibeSynergy does not keep it.": "Je opname gaat naar {name}, dat er tekst van maakt. VibeSynergy bewaart hem niet.",
+  "The text of the answer goes to {name}. You hear a computer voice, not a person.": "De tekst van het antwoord gaat naar {name}. Je hoort een computerstem, geen mens.",
+  "The speech service refused the key. Check it in Settings.": "De spraakdienst weigerde de sleutel. Controleer hem bij Instellingen.",
+  "There is no credit left at the speech service.": "Er is geen tegoed meer bij de spraakdienst.",
+  "The speech service is too busy. Try again in a moment.": "De spraakdienst is te druk. Probeer het zo nog eens.",
+  "The speech service could not do this.": "De spraakdienst kon dit niet doen.",
+  "There is no key for the speech service yet.": "Er is nog geen sleutel voor de spraakdienst.",
+  "The speech service could not be reached.": "De spraakdienst is niet bereikbaar.",
+  "This recording has a format that is not known.": "Deze opname heeft een onbekend formaat.",
+  "This recording is too long.": "Deze opname is te lang.",
+  "There is no text to read, or too much at once.": "Er is geen tekst om voor te lezen, of te veel tegelijk.",
+  "The speech service gave no sound.": "De spraakdienst gaf geen geluid.",
+  "The voice did not read the text as it is written.": "De stem las de tekst niet voor zoals die er staat."
+}
