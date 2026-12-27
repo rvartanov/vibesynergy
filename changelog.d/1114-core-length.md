@@ -1,0 +1,1 @@
+- The core sessions for runners and swimmers and the anti-rotation session have more exercises, so a session of 20 minutes really takes about 20 minutes (#1111).

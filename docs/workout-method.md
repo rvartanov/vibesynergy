@@ -1074,6 +1074,7 @@ exercises = [
   { code = "timed", sets = "sets", time = "30s", side = "both", rest_s = 15, label = { nl = "Pallof-hold met band: armen gestrekt voor de borst, laat de band je niet draaien", en = "Pallof hold with band: arms straight in front of your chest, do not let the band turn you" }, kit = { any = ["band"], instead = { code = "HIP_RAISE/MARCHING_HIP_RAISE", reps = 10, label = { nl = "Heupbrug met marcheren: bekken blijft hoog en recht terwijl je de knieën om de beurt optilt", en = "Marching glute bridge: pelvis stays high and level as you lift your knees in turn" } } } },
   { code = "HIP_STABILITY/DEAD_BUG", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Dead bug: onderrug blijft op de mat, arm en been langzaam uitstrekken", en = "Dead bug: lower back stays on the mat, extend arm and leg slowly" } },
   { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", sets = "sets", reps = 8, side = "both", rest_s = 15, label = { nl = "Bird dog: tegenovergestelde arm en been lang, bekken stil", en = "Bird dog: opposite arm and leg long, pelvis still" } },
+  { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", sets = "sets", reps = 10, side = "both", rest_s = 15, label = { nl = "Heupbrug op een been: bekken zakt niet weg", en = "Single-leg glute bridge: pelvis does not drop" } },
   { code = "PLANK/STRAIGHT_ARM_PLANK_WITH_SHOULDER_TOUCH", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Hoge plank met schoudertik: voeten breed, heupen draaien niet mee", en = "High plank with shoulder tap: feet wide, hips do not rotate" } },
 ]
 
@@ -1109,6 +1110,7 @@ exercises = [
   { code = "HIP_STABILITY/DEAD_BUG", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Dead bug: onderrug blijft op de mat", en = "Dead bug: lower back stays on the mat" } },
   { code = "HIP_RAISE/MARCHING_HIP_RAISE", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Heupbrug met marcheren: bekken blijft hoog en recht terwijl je de knieën om de beurt optilt", en = "Marching glute bridge: pelvis stays high and level as you lift your knees in turn" } },
   { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", sets = "sets", reps = 8, side = "both", rest_s = 15, label = { nl = "Bird dog: tegenovergestelde arm en been lang, bekken stil", en = "Bird dog: opposite arm and leg long, pelvis still" } },
+  { code = "HIP_STABILITY/SIDE_LYING_LEG_RAISE", sets = "sets", reps = 12, side = "both", rest_s = 15, label = { nl = "Been heffen in zijlig: tenen naar voren, been iets achter de romp", en = "Side-lying leg raise: toes forward, leg slightly behind your body" } },
   { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", sets = "sets", reps = 12, side = "both", rest_s = 15, label = { nl = "Kuitheffing op één been: rustig omhoog, langzaam zakken", en = "Single-leg calf raise: up gently, lower slowly" } },
 ]
 
@@ -1124,8 +1126,10 @@ exercises = [
   { code = "PLANK/PLANK", sets = "sets", time = "30s", rest_s = 15, label = { nl = "Plank op de onderarmen: duw de vloer weg, schouderbladen breed", en = "Forearm plank: push the floor away, shoulder blades wide" } },
   { code = "CRUNCH/HOLLOW_ROCK", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Hollow rock: onderrug op de mat, armen lang naast de oren, klein wiegen", en = "Hollow rock: lower back on the mat, arms long by your ears, small rocking" } },
   { code = "CRUNCH/FLUTTER_KICKS", sets = "sets", time = "30s", rest_s = 15, label = { nl = "Fladderen op de rug: onderrug op de mat, kleine beenslag vanuit de heup", en = "Flutter kicks: lower back on the mat, small kicks from the hip" } },
+  { code = "HIP_STABILITY/DEAD_BUG", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Dead bug: onderrug blijft op de mat", en = "Dead bug: lower back stays on the mat" } },
   { code = "HYPEREXTENSION/SUPERMAN_FROM_FLOOR", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Superman: armen en benen een paar centimeter op, kijk naar de mat", en = "Superman: arms and legs a few centimetres up, look at the mat" } },
   { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = "sets", reps = 10, rest_s = 15, label = { nl = "Y-raise op de buik: duimen omhoog, schouderbladen naar achteren en omlaag", en = "Prone Y raise: thumbs up, shoulder blades back and down" } },
+  { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", sets = "sets", reps = 8, side = "both", rest_s = 15, label = { nl = "Bird dog: tegenovergestelde arm en been lang, bekken stil", en = "Bird dog: opposite arm and leg long, pelvis still" } },
   { code = "PLANK/SIDE_PLANK", sets = "sets", time = "25s", side = "both", rest_s = 15, label = { nl = "Zijplank: heup hoog, bovenste arm lang naar het plafond", en = "Side plank: hips high, top arm long to the ceiling" } },
 ]
 

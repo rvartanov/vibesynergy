@@ -193,3 +193,13 @@ def test_a_corrected_length_keeps_a_template_session_as_it_is(runtime, today) ->
         conn.execute(plan_session.update().where(plan_session.c.id == ident).values(**fitted))
     found = workout_rerender.changes(runtime.engine, day, today)
     assert [c for c in found["changes"] if c["session_id"] == ident] == []
+
+
+@pytest.mark.parametrize(
+    "template", ["core_runner", "core_swimmer", "core_anti_rotation", "core_hip_stability"]
+)
+def test_a_core_session_of_the_method_holds_the_minutes_it_plans(template: str) -> None:
+    """The method's own length (20 minutes) is what the exercises of the session take."""
+    planned = workout_method.seed_method().settings["core"]["minutes"]
+    done = workout_library.render(template, "en", workout_method.seed_method(), minutes=planned)
+    assert abs((exercise_time.minutes(done["text"]) or 0) - planned) <= 2
