@@ -7622,13 +7622,17 @@ def merge(
         }
         # Asked for in a chat and written again since (new values, a limit): still his.
         asked = chat_approval.asked_sessions(conn, plan_id)
+        asked_weeks = chat_approval.asked_weeks(conn, plan_id)
+        goals |= chat_approval.removed_targets(conn, plan_id)
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
         if only is not None:
             continue  # a local change leaves the week's phase, kind and hours as they are
         if row is not None and (
-            row["version"] in agreed or (row["version"] in undone and row["n"] in edited_weeks)
+            row["version"] in agreed
+            or row["n"] in asked_weeks
+            or (row["version"] in undone and row["n"] in edited_weeks)
         ):
             kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
