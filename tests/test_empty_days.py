@@ -247,3 +247,18 @@ def test_an_undo_after_fine_tuning_over_a_hand_move_is_the_reason(runtime, plan,
         runtime.engine, revision, author="portal", today=today, reason="Put it back"
     )
     assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["Put it back"]
+
+
+def test_a_move_the_undo_left_alone_keeps_its_reason(runtime, plan, day) -> None:
+    ident = _run(runtime, day)
+    more = {"id": f"{plan}:x", "date": day + timedelta(days=2), "name": "Ride", "sport": "Ride",
+            "description": "Ride.\n\n- 60m 65%"}  # fmt: skip
+    revision = _revise(runtime, plan, [_easy(ident, day + timedelta(days=1)), more], "New season")
+    plan_model.move_session(
+        runtime.engine, session_id=ident, day=day + timedelta(days=3), reason="Hand move",
+        author="portal",
+    )  # fmt: skip
+    plan_revision.revert(
+        runtime.engine, revision, author="portal", today=user_today(), reason="Put it back"
+    )
+    assert [x["why"] for x in _one(runtime, day)["taken_out"]] == ["New season"]

@@ -153,6 +153,7 @@ def every(engine: Engine, since: date | None = None) -> list[dict[str, Any]]:
             "distance_m": row["distance_m"],
             "ascent_m": row["ascent_m"],
             "start": row["start_name"],
+            "route_id": row["id"],  # another line, however much it looks like the one before
         }
         for row, of in found
         if of and (of["own"] or since is None or of["date"] >= since)

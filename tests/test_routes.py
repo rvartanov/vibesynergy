@@ -154,3 +154,13 @@ def test_an_ai_gets_no_places(runtime, engine) -> None:
     assert "1.234" not in seen and "2.345" not in seen and "gpx" not in seen
     for table in ("route", "route_start", "session_route", "garmin_course"):
         assert table not in sql.TABLES
+
+
+def test_a_replaced_route_shows_in_the_list(engine) -> None:
+    """Same length, climb and start: the page still has to see that it is another line."""
+    start = routes.add_start(engine, name="Home", latitude=1.5, longitude=2.5)["id"]
+    seen = []
+    for _ in range(2):
+        _save(engine, start)
+        seen.append(routes.every(engine)[0])
+    assert seen[0] != seen[1]
