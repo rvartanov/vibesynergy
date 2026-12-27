@@ -31,6 +31,7 @@ from vibesynergy.query import (
 from vibesynergy.store.schema import (
     chat_message,
     coach_decision_log,
+    injury,
     plan_chat_change,
     plan_proposal,
     plan_session,
@@ -193,6 +194,16 @@ def test_a_session_in_the_coming_days_changes_at_once_with_undo(rt, plan, level)
     assert [n["by"] for n in notices] == ["full_ai"] and notices[0]["undo_available"]
     chat_approval.undo(rt, done["change_id"])
     assert row(rt, plan[0])["date"] == _monday(rt)
+
+
+def test_a_complaint_leaves_the_plan_to_the_athlete(rt, plan):
+    """Logged is not agreed: what the AI coach would change for it waits for his yes."""
+    from vibesynergy.query import journal
+
+    journal.log_injury(rt.engine, today=_today(rt), body_part="calf", side="left", pain=3)
+    held(rt, call(rt, SKIP, session_id=plan[1]), "complaint")
+    held(rt, set_ride(rt, plan[0], _monday(rt), 40), "complaint")
+    assert row(rt, plan[1])["status"] == "planned"
 
 
 def test_easing_and_skipping_apply_at_once(rt, plan):
@@ -806,6 +817,8 @@ def test_after_its_own_diary_entry_only_easier_applies_at_once(rt, plan):
     knee = {"body_part": "knee", "side": "left", "pain": 1}
     assert not call(rt, "vibesynergy_log_injury", **knee).is_error
     held(rt, set_ride(rt, plan[0], _monday(rt), 80), "diary")
+    with rt.engine.begin() as conn:  # an open complaint holds every change by itself
+        conn.execute(update(injury).values(status="resolved"))
     assert _data(set_ride(rt, plan[0], _monday(rt), 40))["status"] == "applied"
     assert _data(call(rt, SKIP, session_id=plan[1]))["status"] == "applied"
 

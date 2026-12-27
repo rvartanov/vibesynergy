@@ -6,6 +6,7 @@ point ("Startpunt") belonged to the former settings form.) A throwaway portal wi
 data."""
 
 import json
+import os
 from datetime import timedelta
 
 import pytest
@@ -108,4 +109,45 @@ def test_the_recent_checkbox_and_the_starting_point_by_keyboard(runtime):
             assert "begint bij nul" in line, line
             assert not errors, errors
             context.close()
+        browser.close()
+
+
+def test_a_calmer_start_is_offered_with_an_open_complaint_and_is_off(runtime):
+    """The athlete decides: the choice shows only while a complaint is open, and is off."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.query import journal
+
+    name = "Eerste weken rustiger opbouwen"
+    _setup(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+
+        def opened():
+            page.goto(f"{base}/#/planning/builder")
+            page.reload()
+            page.locator("[data-plan-details]").wait_for(timeout=20000)
+            open_plan_group(page, "tests")
+            page.get_by_role("checkbox", name="Bouw verder op je recente training").wait_for()
+            return page.get_by_role("checkbox", name=name)
+
+        assert opened().count() == 0
+        journal.log_injury(
+            runtime.engine, today=_today(runtime), body_part="calf", side="left", pain=3
+        )
+        box = opened()
+        assert not box.is_checked()
+        page.evaluate("window.scrollTo(0, 0)")
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        box.focus()
+        page.keyboard.press("Space")
+        assert box.is_checked()
+        if shot := os.environ.get("VS_SHOT"):
+            box.scroll_into_view_if_needed()
+            page.screenshot(path=f"{shot}-calm.png")
         browser.close()

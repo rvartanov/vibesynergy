@@ -416,7 +416,7 @@ const FIRST_OPEN = new Set(["section-goal"]);
 // The plan settings beyond the plan form's choices (#417, #433): one form with them. These
 // keys are what the plan form sends with its answers; the race, sport, method, hours and days
 // are the form's own choices.
-const DETAIL_KEYS = ["tests", "recent", "rhythm", "taper_weeks", "preferences", "block_sports", "sport_methods", "equipment"];
+const DETAIL_KEYS = ["tests", "recent", "calm_start", "rhythm", "taper_weeks", "preferences", "block_sports", "sport_methods", "equipment"];
 const SECTION_KEYS = SECTIONS.map(([key]) => `section-${key}`);
 
 const numberText = (x) => (Number.isFinite(Number(x)) ? Number(x).toLocaleString(locale()) : "–");
@@ -532,6 +532,15 @@ function recentHtml(s) {
   return `<label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>`;
 }
 
+// A calmer start, offered while a complaint is open: off until the athlete chooses it.
+function calmStartHtml(s, c) {
+  if (!c.open_complaint && !s.calm_start) return "";
+  const help = c.open_complaint
+    ? t("You have an open complaint. Your plan does not change for it unless you choose this: then the hours do not rise until the first recovery week.")
+    : t("The hours do not rise until the first recovery week.");
+  return `<label class="check"><input type="checkbox" name="calm_start"${s.calm_start ? " checked" : ""}> <span>${esc(t("Build up more calmly in the first weeks"))}<br><span class="sub">${esc(help)}</span></span></label>`;
+}
+
 // What the hours cover (#731): all training, or the endurance sports only.
 function hoursCoversHtml(s) {
   const now = s.hours_covers === "endurance" ? "endurance" : "all";
@@ -593,6 +602,7 @@ function formHtml(data) {
       ${lightTick("mobility", s, c)}
       ${lightTick("core", s, c)}
       ${recentHtml(s)}
+      ${calmStartHtml(s, c)}
     </div>`,
     hours: `<div class="settings-grid">
       <label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
@@ -662,6 +672,7 @@ function collect(form, sports, current) {
     strength: f("strength").checked && !f("strength").disabled,
     tests: f("tests").checked && !f("tests").disabled,
     recent: f("recent").checked,
+    calm_start: Boolean(f("calm_start")?.checked),
     mobility: collectLight("mobility", form),
     core: collectLight("core", form),
     // No longer used (#339): this save removes what was stored.
@@ -1039,7 +1050,7 @@ function detailSummaries(s, data) {
 function detailBodies(s, data) {
   const c = data.choices;
   return {
-    tests: `<div class="settings-grid">${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}${recentHtml(s)}</div>`,
+    tests: `<div class="settings-grid">${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}${recentHtml(s)}${calmStartHtml(s, c)}</div>`,
     rhythm: `<div class="settings-grid">${rhythmTaperHtml(s, c)}</div>`,
     prefs: prefsHtml(s, c, null),
     equipment: equipmentHtml(s, c),
@@ -1055,6 +1066,7 @@ function detailsOf(root, data, goal) {
   const settings = {
     tests: Boolean(field("tests")?.checked) && !field("tests")?.disabled,
     recent: Boolean(field("recent")?.checked),
+    calm_start: Boolean(field("calm_start")?.checked),
     rhythm: field("rhythm")?.value || s.rhythm,
     taper_weeks: Number(field("taper_weeks")?.value || s.taper_weeks),
     ...blocksOf(root, data),

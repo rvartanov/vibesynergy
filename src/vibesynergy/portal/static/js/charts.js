@@ -130,7 +130,7 @@ const LIMIT_WORDS = {
   rhr_up: N("Resting heart rate well above your usual"),
   short_sleep: N("Short night"),
   low_readiness: N("Low readiness"),
-  pain_flag: N("Pain: keep hard work easy"),
+  pain_flag: N("Pain: weigh it before hard work"),
   pain_refuse: N("Pain: rest or very easy"),
   bp_stage1: N("High blood pressure, stage 1"),
   bp_stage2: N("High blood pressure, stage 2"),

@@ -20,7 +20,13 @@ from tests_helpers import add_race
 from vibesynergy.coach_runner import replan, replan_triggers, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.portal import prefs
-from vibesynergy.query import athlete_threshold, knowledge, plan_model, plan_revision
+from vibesynergy.query import (
+    athlete_threshold,
+    knowledge,
+    plan_model,
+    plan_proposals,
+    plan_revision,
+)
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import (
     activity_load,
@@ -330,7 +336,7 @@ def test_a_missed_key_session_the_ai_coach_did_not_move(runtime) -> None:
         replan_triggers._missed_key(_ctx(runtime, []), inst)  # pyright: ignore[reportPrivateUsage]
 
 
-def test_unplanned_extra_load_fires_and_a_planned_one_does_not(runtime) -> None:
+def test_unplanned_extra_load_is_seen_but_changes_nothing_by_itself(runtime) -> None:
     _kb(runtime)
     _plan(runtime)
     today = _today(runtime)
@@ -341,10 +347,9 @@ def test_unplanned_extra_load_fires_and_a_planned_one_does_not(runtime) -> None:
     assert not _fired(_check(runtime))
     big = _activity(runtime, today - timedelta(days=2), "cycling", 1.5, load=240)
     race = _activity(runtime, today - timedelta(days=3), "running", 0.5, purpose="race")
-    found = _check(runtime)
-    fired = found["triggers"]["fired"]  # pyright: ignore[reportOptionalSubscript]
-    names = sorted(n for n in fired if n.startswith("extra_load:"))
-    assert names == sorted([f"extra_load:{big}", f"extra_load:{race}"])
+    assert "extra_load" not in _fired(
+        _check(runtime)
+    )  # one extra training is no reason for a proposal
     info = replan.state(runtime)["fingerprint"]["signals"]["on"]["extra_load"]["data"]
     assert info[big]["why"] == ["load"] and info[race]["why"] == ["race"]
 
@@ -605,7 +610,7 @@ def rt(runtime):
     opened.close()
 
 
-def test_a_tune_trigger_goes_to_the_ai_coach_and_the_revision_names_it(rt) -> None:
+def test_a_half_week_gives_a_proposal_that_names_it_and_changes_nothing(rt) -> None:
     _kb(rt)
     _plan(rt)
     today = _today(rt)
@@ -626,20 +631,26 @@ def test_a_tune_trigger_goes_to_the_ai_coach_and_the_revision_names_it(rt) -> No
         "reason": "Rustiger na een halve week.",
         "sessions": [{"session_id": session, "remove": True}],
     }
+    before = plan_revision.latest(rt.engine, 1)
     model = FakeModel(tool_use("vibesynergy_revision_tune", args), done())
     payload = {"changes": {"triggers": {"fired": [name]}}, "trigger_info": info}
     result = runner.run(
         rt, "replan", "replan-partial", today, trigger="replan", payload=payload, client=model
     )
     assert result.status == "done", result.error
+    assert plan_revision.latest(rt.engine, 1) == before
+    waiting = plan_proposals.pending(rt.engine)
+    assert len(waiting) == 1 and waiting[0]["summary"]["action"] == "adjust"
+    text = waiting[0]["summary"]["cause"]
+    assert "1.0" in text and "4.0" in text
+    first = model.requests[0]
+    assert "Signaal partial_week" in str(first)
+    # His yes carries it out, with the cause in the revision.
+    plan_proposals.approve(rt, waiting[0]["id"])
     newest = plan_revision.latest(rt.engine, 1)[0]
     assert newest["cause"]["kind"] == "trigger"
     item = newest["cause"]["items"][0]
     assert item["trigger"] == "partial_week" and item["data"]["planned_h"] == 4.0
-    assert "1.0" in item["text"] and "4.0" in item["text"]
-    assert not any(f["kind"] == "no_clear_cause" for f in newest["flags"])
-    first = model.requests[0]
-    assert "Signaal partial_week" in str(first)
 
 
 def test_a_rerender_without_changes_needs_no_model_call(rt) -> None:

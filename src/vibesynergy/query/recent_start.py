@@ -6,8 +6,9 @@ from zero. The first new week starts from the hours he actually trained over the
 rhythm goes on where it is (after a recovery week load week 1, in load week 2 of a 3:1 load
 week 3), the base and build weeks already done count, so a revision does not restart base,
 the long sessions start from the long session he does now (``long_now``, #290), and a
-recent A race, an open injury, his fitness and form, a recent test and missed weeks
-count too. Agreements and hand edits stay protected by ``plan_builder.merge`` as before.
+recent A race, his fitness and form, a recent test and missed weeks count too. A logged
+complaint changes nothing by itself: the athlete may choose a calmer start
+(``calm_start``). Agreements and hand edits stay protected by ``plan_builder.merge`` as before.
 
 Every coaching value comes from the KB ``season-method`` article, table ``[recent]``
 (``REQUIRED``). Without it the build names the missing rule (``kb_rule_missing``) and builds
@@ -206,11 +207,13 @@ def _fitness(engine: Engine, today: date) -> dict[str, Any]:
     return {k: current.get(k) for k in ("ctl", "atl", "form_pct")}
 
 
-def _open_injuries(engine: Engine) -> int:
+def open_complaint(engine: Engine) -> bool:
+    """Whether a complaint is open, so the builder can offer the calmer start."""
     from vibesynergy.store.schema import injury
 
     with engine.connect() as conn:
-        return len(conn.execute(select(injury.c.id).where(injury.c.status != "resolved")).all())
+        found = conn.execute(select(injury.c.id).where(injury.c.status != "resolved")).first()
+    return found is not None
 
 
 def last_tests(engine: Engine) -> dict[str, date]:
@@ -355,11 +358,11 @@ def start_point(
 
     # How fast the first weeks may rise.
     fitness = _fitness(engine, today)
-    injuries = _open_injuries(engine)
+    calm = current.get("calm_start") is True
     ramp = float(values["max_ramp"])
     first_ramp = ramp
     block_ramp = None
-    if injuries:
+    if calm:
         block_ramp = float(values["injury_max_ramp"])
         first_ramp = min(first_ramp, block_ramp)
     form = fitness.get("form_pct")
@@ -423,7 +426,7 @@ def start_point(
         "missed_counted": bool(values["missed_in_average"]),
         "fitness": fitness,
         "held": held,
-        "injuries": injuries,
+        "calm": calm,
         "race": {"title": race["title"], "date": race["date"].isoformat()} if race else None,
         "race_recovery_weeks": recovery,
         "phase": phase,
@@ -507,7 +510,7 @@ LINE_KEYS = (
     "first",
     "next_recovery",
     "race_recovery_weeks",
-    "injuries",
+    "calm",
     "held",
     "missed",
     "missed_counted",

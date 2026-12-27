@@ -23,7 +23,7 @@ from vibesynergy.core.config import ConfigError
 from vibesynergy.core.config import _validate as validate
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
-from vibesynergy.query import plan_builder, plan_model, plan_revision
+from vibesynergy.query import plan_builder, plan_model, plan_proposals, plan_revision
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import audit_log, coach_decision_log, plan_session
 
@@ -327,30 +327,101 @@ def test_nothing_changed_means_no_model_call(rt) -> None:
     assert model.requests == []
 
 
-def test_an_injury_goes_to_the_ai_coach_which_makes_the_revision(rt) -> None:
-    _season(rt)
+COMPLAINT = {"changes": {"injury": {"started": ["inj_x@2026-12-01"]}}}
+
+
+def _planned(rt) -> list[dict[str, Any]]:
     today = _today(rt)
-    session = next(
-        s
-        for s in plan_model.view(rt.engine, today + timedelta(days=2), today + timedelta(days=20))[
-            "sessions"
-        ]
-        if s.get("status") == "planned"
-    )
-    args = {
-        "reason": "Lichter na de blessure.",
+    view = plan_model.view(rt.engine, today + timedelta(days=2), today + timedelta(days=20))
+    return [s for s in view["sessions"] if s.get("status") == "planned"]
+
+
+def _complaint_run(rt, key: str, *calls: dict[str, Any]) -> tuple[Any, FakeModel]:
+    model = FakeModel(*(tool_use("vibesynergy_revision_tune", c) for c in calls), done())
+    today = _today(rt)
+    result = runner.run(rt, "replan", key, today, trigger="replan", payload=COMPLAINT, client=model)
+    assert result.status == "done", result.error
+    return result, model
+
+
+def _drop(session: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "reason": "Lichter, als je dat wilt.",
         "sessions": [{"session_id": session["session_id"], "remove": True}],
     }
-    model = FakeModel(tool_use("vibesynergy_revision_tune", args), done())
-    payload = {"changes": {"injury": {"started": ["inj_x@2026-12-01"]}}}
-    result = runner.run(
-        rt, "replan", "replan-injury", today, trigger="replan", payload=payload, client=model
-    )
-    assert result.status == "done", result.error
+
+
+def test_a_complaint_gives_one_proposal_and_the_athlete_decides(rt) -> None:
+    _season(rt)
+    first, second = _planned(rt)[:2]
+    revision = plan_revision.latest(rt.engine, 1)
+    # A second call takes the place of the first: one proposal waits.
+    _, model = _complaint_run(rt, "replan-injury", _drop(first), _drop(second))
+    assert "verandert niets aan het plan" in str(model.requests[0])
+    assert plan_revision.latest(rt.engine, 1) == revision
+    assert {first["session_id"], second["session_id"]} <= {s["session_id"] for s in _planned(rt)}
+    waiting = plan_proposals.pending(rt.engine)
+    assert [p["tool"] for p in waiting] == [plan_proposals.ADJUST_TOOL]
+    assert [i["what"] for i in waiting[0]["summary"]["items"]] == ["removed"]
+    # A new run about a complaint replaces it too.
+    _complaint_run(rt, "replan-injury-2", _drop(second))
+    waiting = plan_proposals.pending(rt.engine)
+    assert len(waiting) == 1
+    plan_proposals.approve(rt, waiting[0]["id"])
     newest = plan_revision.latest(rt.engine, 1)[0]
-    assert newest["cause"]["kind"] == "injury"
-    assert not any(f["kind"] == "no_clear_cause" for f in newest["flags"])
-    assert newest["counts"]["sessions"] == 1
+    assert newest["cause"]["kind"] == "injury" and newest["counts"]["sessions"] == 1
+    left = {s["session_id"] for s in _planned(rt)}
+    assert first["session_id"] in left and second["session_id"] not in left
+
+
+def test_a_complaint_that_needs_nothing_leaves_everything_as_it_is(rt) -> None:
+    _season(rt)
+    revision = plan_revision.latest(rt.engine, 1)
+    _complaint_run(rt, "replan-injury")
+    assert plan_revision.latest(rt.engine, 1) == revision
+    assert plan_proposals.pending(rt.engine) == []
+
+
+def test_a_proposal_for_a_week_that_changed_since_is_refused(rt) -> None:
+    _season(rt)
+    session = _planned(rt)[0]
+    _complaint_run(rt, "replan-injury", _drop(session))
+    waiting = plan_proposals.pending(rt.engine)[0]
+    plan_model.set_session(
+        rt.engine,
+        session_id=session["session_id"],
+        day=session["date"]
+        if isinstance(session["date"], date)
+        else date.fromisoformat(session["date"]),
+        name="Duurloop Z2 40'",
+        sport="Run",
+        description="- 40m Z2 HR",
+        reason="mijn keuze",
+        author="portal",
+    )
+    with pytest.raises(ValueError, match="plan changed"):
+        plan_proposals.approve(rt, waiting["id"])
+    assert session["session_id"] in {s["session_id"] for s in _planned(rt)}
+
+
+def test_what_the_athlete_chose_runs_apart_from_what_is_only_weighed() -> None:
+    found = {
+        "settings": {"changed": ["hours_max"]},
+        "injury": {"started": ["inj_x@2026-12-01"]},
+        "triggers": {"fired": ["new_threshold:bike.ftp=262", "low_readiness:2026-12-01"]},
+    }
+    own, weighed = replan.split(found)
+    assert own == {
+        "settings": found["settings"],
+        "triggers": {"fired": ["new_threshold:bike.ftp=262"]},
+    }
+    assert weighed == {
+        "injury": found["injury"],
+        "triggers": {"fired": ["low_readiness:2026-12-01"]},
+    }
+    assert replan.proposes(weighed) and not replan.proposes(own) and not replan.proposes(found)
+    # A limit is the athlete's own signal: the plan follows it at once.
+    assert not replan.proposes({"limits": {"started": ["lim_1"]}})
 
 
 def test_the_replan_run_writes_the_plan_only_through_its_revision(rt) -> None:

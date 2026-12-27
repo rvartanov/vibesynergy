@@ -143,7 +143,10 @@ How to use it well:
   leave out sick days; statistics tools take exclude_tags. Check-in scores (checkin.*) and
   the day's worst pain (pain.max) are metrics like any other, e.g. for vibesynergy_correlate.
   Save what the user tells you with vibesynergy_add_note, vibesynergy_checkin or
-  vibesynergy_log_injury, only after they said or confirmed it.
+  vibesynergy_log_injury, only after they said or confirmed it. A complaint, an illness, poor
+  recovery or missed training is a diary entry, no reason to change the plan yourself:
+  propose the change with its reason, and make it when they say yes or ask for it. Their
+  limits (vibesynergy_limits) do apply to the sessions at once.
 - Every night gets an automatic sleep check (ok, suspect, incomplete, bad): in
   vibesynergy_today (sleep_check), vibesynergy_sleep and vibesynergy_explain. A metric of a
   bad or incomplete night does not count for the advice or the baselines; weigh it less and

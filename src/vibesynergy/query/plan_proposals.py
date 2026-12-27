@@ -25,7 +25,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, func, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
@@ -314,6 +314,9 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
 SETTINGS_TOOL = "vibesynergy_plan_settings_set"
 # The season engine run again from a day on (#643): the replan builder as a tool.
 REPLAN_TOOL = "vibesynergy_plan_replan_apply"
+# The AI coach's one proposal after a complaint, missed weeks or poor recovery: several sessions
+# and weeks together, stored by its replan run (``propose_adjustment``) and never by an AI app.
+ADJUST_TOOL = "vibesynergy_revision_tune"
 # These change whole weeks, not one session or week (``week_note_follow``, #1002).
 WHOLE_WEEKS = frozenset({SETTINGS_TOOL, "vibesynergy_plan_revision_revert"})
 
@@ -502,6 +505,8 @@ def _execute(
                 equipment_before=before,
             )["revision"]
         return saved
+    if tool == ADJUST_TOOL:
+        return _adjust(engine, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt)
     if tool == REPLAN_TOOL:
         from vibesynergy.query import plan_replan
 
@@ -813,6 +818,156 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
 
 
 # --- proposals -------------------------------------------------------------------------------
+
+
+def _adjust(
+    engine: Engine,
+    arguments: dict[str, Any],
+    *,
+    author: str,
+    reason: str,
+    data_dir: Any = None,
+    rt: Any = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Carry out (or with ``dry_run`` only work out) a proposed adjustment as one plan revision.
+    ``ValueError`` when the plan is no longer the one it was made for."""
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.query import horizon, plan_changes, plan_concepts, plan_model, plan_revision
+
+    zone = getattr(getattr(rt, "settings", None), "timezone", None)
+    today = today_in(zone) if zone else utc_now().date()
+    language = plan_changes.plan_language(data_dir) if data_dir else "nl"
+    sessions, weeks, targets = plan_concepts.parse_items(
+        engine,
+        sessions=arguments.get("sessions"),
+        weeks=arguments.get("weeks"),
+        targets=arguments.get("targets"),
+        language=language,
+        data_dir=data_dir,
+    )
+    if not (sessions or weeks or targets):
+        raise ValueError("a proposal needs at least one session, week or target")
+    if not dry_run:
+        same_plan = plan_model.current_plan_id(engine) == arguments.get("plan_id")
+        if not same_plan or _versions(engine, arguments) != arguments.get("versions"):
+            raise ValueError("The plan changed after this proposal was made.")
+    end = horizon.window(data_dir, today)[1] if data_dir else today
+    return plan_revision.apply(
+        engine,
+        reason=reason,
+        author=author,
+        cause=arguments.get("cause") or {"kind": "replan"},
+        today=today,
+        horizon_end=end,
+        weeks=weeks,
+        targets=targets,
+        sessions=sessions,
+        dry_run=dry_run,
+        language=language,
+    )
+
+
+def _versions(engine: Engine, arguments: dict[str, Any]) -> dict[str, int]:
+    """The newest version of each week an adjustment touches (its sessions, note, hours and
+    targets), by its Monday: a session is only right among the others of its week, so a later
+    change there makes the proposal out of date."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session, plan_target, plan_week
+
+    items = [i for key in ("sessions", "weeks", "targets") for i in arguments.get(key) or []]
+    ids = [str(i.get("session_id") or i.get("id")) for i in items]
+    days = {_day(i.get("monday") or i["date"]) for i in items if i.get("monday") or i.get("date")}
+    plan_id = plan_model.current_plan_id(engine)
+    s, w, t = plan_session.c, plan_week.c, plan_target.c
+    out: dict[str, int] = {}
+    with engine.connect() as conn:
+        days |= set(conn.scalars(select(s.date).where(s.plan_id == plan_id, s.id.in_(ids))))
+        for monday in {day - timedelta(days=day.weekday()) for day in days}:
+            week = select(w.n).where(w.plan_id == plan_id, w.monday == monday).scalar_subquery()
+            found = [
+                conn.scalar(query)
+                for query in (
+                    select(func.max(s.version)).where(
+                        s.plan_id == plan_id, s.date.between(monday, monday + timedelta(days=6))
+                    ),
+                    select(func.max(w.version)).where(w.plan_id == plan_id, w.monday == monday),
+                    select(func.max(t.version)).where(t.plan_id == plan_id, t.week == week),
+                )
+            ]
+            out[monday.isoformat()] = max((v for v in found if v is not None), default=0)
+    return out
+
+
+def propose_adjustment(
+    rt: Any,
+    *,
+    reason: str,
+    cause: dict[str, Any] | None,
+    sessions: list[dict[str, Any]] | None,
+    weeks: list[dict[str, Any]] | None,
+    targets: list[dict[str, Any]] | None,
+    author: str,
+) -> dict[str, Any]:
+    """Store the AI coach's adjustment as one proposal: nothing in the plan changes until the
+    athlete approves it. At most one waits: a newer one takes the place of an open one."""
+    from vibesynergy.query import plan_model
+
+    engine, data_dir = rt.engine, rt.settings.data_dir
+    arguments: dict[str, Any] = {
+        "sessions": sessions or [],
+        "weeks": weeks or [],
+        "targets": targets or [],
+        "cause": cause or {"kind": "replan"},
+        "plan_id": plan_model.current_plan_id(engine),
+    }
+    tried = _adjust(
+        engine, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt, dry_run=True
+    )
+    items = [
+        {"what": what, **{k: line.get(k) for k in ("name", "date", "from") if line.get(k)}}
+        for week in tried["weeks"]
+        for what in ("added", "changed", "moved", "removed")
+        for line in week[what]
+    ]
+    changed_weeks = [
+        w["monday"] for w in tried["weeks"] if w["before"] or w["after"] or w["targets"]
+    ]
+    if not (items or changed_weeks):
+        raise ValueError("this changes nothing in the plan")
+    arguments["versions"] = _versions(engine, arguments)
+    summary = {
+        "action": "adjust",
+        "cause": (cause or {}).get("text") or "",
+        "items": items,
+        "weeks": changed_weeks,
+    }
+    with engine.begin() as conn:
+        open_now = conn.scalars(
+            select(plan_proposal.c.id).where(
+                plan_proposal.c.status == OPEN,
+                plan_proposal.c.author == author,
+                plan_proposal.c.tool == ADJUST_TOOL,
+            )
+        ).all()
+        ident = conn.execute(
+            plan_proposal.insert()
+            .values(
+                created_at=utc_now(),
+                author=author,
+                author_name=None,
+                role=roles.PRIMARY,
+                tool=ADJUST_TOOL,
+                arguments=arguments,
+                reason=reason.strip(),
+                summary=summary,
+                status=OPEN,
+            )
+            .returning(plan_proposal.c.id)
+        ).scalar_one()
+        for old in open_now:
+            _decide(conn, old, REJECTED, {"replaced_by": ident})
+    return {**(get(engine, ident) or {}), "flags": tried["flags"]}
 
 
 def _row(row: Any) -> dict[str, Any]:

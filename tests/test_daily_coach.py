@@ -38,8 +38,8 @@ def test_safety_rules_are_deterministic():
         "low_hrv": inputs(hrv_baseline={"z": -2.0}),
         "sore": inputs(checkin={"soreness": 4}),
         "load_spike": inputs(week={"volume_ramp_pct": 60}),
-        "injury_warning": inputs(
-            injuries=[{"latest_pain": 4, "flags": [{"level": "warn", "rule": "pain_above_3"}]}]
+        "pain_worsening": inputs(
+            injuries=[{"latest_pain": 4, "flags": [{"level": "warn", "rule": "worsening"}]}]
         ),
     }
     for rule, data in flag.items():

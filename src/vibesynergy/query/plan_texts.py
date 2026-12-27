@@ -813,8 +813,8 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
         extra.append(tr("first 1 recovery week after your race"))
     elif after:
         extra.append(tr("first {n} recovery weeks after your race", n=after))
-    if info.get("injuries"):
-        extra.append(tr("with an open injury the first weeks do not build up faster"))
+    if info.get("calm"):
+        extra.append(tr("the first weeks do not build up faster, as you chose"))
     if info.get("held"):
         extra.append(tr("you are tired, so the first week does not build"))
     missed = int(info.get("missed") or 0)

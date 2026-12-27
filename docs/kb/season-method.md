@@ -74,7 +74,7 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   gedeeltelijke week telt altijd mee met de uren die gedaan zijn), `missed_is_recovery` (telt
   een gemiste week in het ritme als herstelweek; zo niet, dan slaat het ritme hem over; als
   gedane basis- of opbouwweek telt hij nooit), `injury_max_ramp` (de stijging per laadweek
-  met een open blessure, tot de eerste herstelweek), `hold_below_form_pct` (vorm als % van de
+  als de atleet voor een rustige start kiest, tot de eerste herstelweek), `hold_below_form_pct` (vorm als % van de
   fitheid; daaronder bouwt de eerste week niet op) en `test_fresh_weeks` (zoveel weken na een
   nieuwe drempel van een sport plant de bouwer voor die sport nog geen nieuwe test). Ontbreekt
   er een, dan noemt de bouwer de ontbrekende regel en bouwt hij alleen vanuit de instellingen.

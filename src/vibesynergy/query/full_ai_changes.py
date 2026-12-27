@@ -103,6 +103,7 @@ HELD = {
     "limit": "a limit of the athlete pauses this sport on that day",
     "over_target": "it would take the week above its target for this sport",
     "no_target": "the week has no target for this sport to stay within",
+    "complaint": "the athlete logged a complaint: the plan stays as it is until he agrees",
     "diary": "you wrote in his diary yourself today, so only an easier session applies at once",
     "hours": "it would take the week above the hours the athlete has",
     "hours_unknown": "it cannot be checked against the hours the athlete has",
@@ -853,6 +854,12 @@ def blockers(
                     out.append(over)
                 if not _easier(planned, after) and wrote_diary(conn):
                     out.append("diary")
+        # A complaint is a line in his diary, no reason to change what is planned (a session in
+        # an empty slot still may, within a limit he set).
+        if (before is not None or (tool in WEEK_TOOLS and set(a) - {"week", "note"})) and (
+            conn.execute(select(injury.c.id).where(injury.c.status != "resolved")).first()
+        ):
+            out.append("complaint")
         subjects = _subjects(tool, a, before, after)
         if undone(conn, plan_id, subjects):
             out.append("undone")

@@ -217,11 +217,12 @@ def test_phase_progress_is_kept_so_base_does_not_restart(runtime) -> None:
     assert _season(runtime)["weeks"][0]["phase"] == "base"
 
 
-def test_an_open_injury_holds_the_first_block(runtime) -> None:
+def test_an_open_complaint_changes_nothing_unless_the_athlete_chooses_it(runtime) -> None:
     _kb(runtime)
     _settings(runtime)
     _plan(runtime, [("base", "recovery")])
     _trained(runtime)
+    before = [w["hours"] for w in _season(runtime)["weeks"][:3]]
     now = utc_now()
     with runtime.engine.begin() as conn:
         conn.execute(
@@ -241,10 +242,16 @@ def test_an_open_injury_holds_the_first_block(runtime) -> None:
             },
         )
     season = _season(runtime)
-    # injury_max_ramp 0: the load weeks up to the first recovery week stay at 8 hours.
-    assert [w["hours"] for w in season["weeks"][:3]] == [8.0, 8.0, 8.0]
-    assert season["start_point"]["injuries"] == 1
-    assert "open blessure" in season["start_point"]["text"]
+    assert [w["hours"] for w in season["weeks"][:3]] == before
+    offered = plan_builder.settings(runtime.engine, runtime.settings.data_dir, TODAY)
+    assert offered["choices"]["open_complaint"] is True
+    assert offered["settings"]["calm_start"] is False
+    # His choice. injury_max_ramp 0: the load weeks up to the first recovery week stay at 8 hours.
+    _settings(runtime, calm_start=True)
+    season = _season(runtime)
+    assert [w["hours"] for w in season["weeks"][:3]] == [8.0, 8.0, 8.0] != before
+    assert season["start_point"]["calm"] is True
+    assert "zoals je koos" in season["start_point"]["text"]
 
 
 def test_a_recent_a_race_brings_its_recovery_weeks_first(runtime) -> None:

@@ -310,7 +310,8 @@ def register(kit: ToolKit) -> None:
         pain_night false, rests
         just the sports that load the region (from the knowledge base) instead of the whole
         day. Ask for side and pain when missing. Returns the injury with its warning flags;
-        relay them. Never diagnose."""
+        relay them calmly. This is a diary entry: the plan stays as it is; propose a change
+        when one makes sense, and make it when the user says yes. Never diagnose."""
         pattern = {
             "pain_rest": pain_rest,
             "pain_movement": pain_movement,

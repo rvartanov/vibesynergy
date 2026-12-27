@@ -1,7 +1,7 @@
 """One meaning for a pain score and for the load flag on every screen and path (#684).
 
-Pain 3/10 has no diary warning (that starts above 3) but keeps today's hard work off in the
-day's assessment: a deliberate difference, defined once in ``injury_assessment`` and pinned here
+Pain 3/10 has no diary warning (that starts above 3) but is named beside today's advice as
+something to weigh: a deliberate difference, defined once in ``injury_assessment`` and pinned here
 for each path. The ACWR flag is the same number everywhere it is read.
 """
 
@@ -25,49 +25,31 @@ def test_the_register_is_the_one_definition() -> None:
     assert safety_floor.THRESHOLDS["acwr_high"] == dashboard.ACWR_HIGH
 
 
-@pytest.mark.parametrize(
-    ("score", "diary", "day"),
-    [
-        (None, False, "ok"),
-        (0, False, "ok"),
-        (2, False, "ok"),
-        (3, False, "flag"),
-        (4, True, "flag"),
-        (6, True, "flag"),
-        (7, True, "high"),
-        (10, True, "high"),
-    ],
-)
-def test_pain_meaning_per_score(score, diary, day) -> None:
-    meaning = injury_assessment.pain_meaning(score)
-    assert (meaning["diary_warning"], meaning["day"]) == (diary, day)
-
-
 @pytest.mark.parametrize("score", [0, 2, 3, 4, 6, 7, 10])
 def test_the_diary_path_follows_the_register(engine, score) -> None:  # noqa: F811
     out = journal.log_injury(
         engine, today=PAIN_TODAY, body_part="achilles", side="right", pain=score, when=PAIN_TODAY
     )
     warned = "pain_above_3" in {f["rule"] for f in out["flags"]}
-    assert warned == injury_assessment.pain_meaning(score)["diary_warning"]
+    assert warned == (score > injury_assessment.JOURNAL_WARNING_ABOVE)
 
 
 @pytest.mark.parametrize("score", [0, 2, 3, 4, 6, 7, 10])
 def test_the_day_path_follows_the_register(score) -> None:
     # The same score through the safety floor, without the diary's warning flag at 3.
     floor = safety_floor.evaluate({"injuries": [_item(pain=score, method=METHOD)], "tags": []})
-    expected = injury_assessment.pain_meaning(score)["day"]
+    expected = "high" if score >= 7 else "consider" if score >= 3 else "ok"
     # A score without a pattern (an old entry) is never narrowed: high pain rests the day.
-    assert floor["level"] == {"ok": "ok", "flag": "flag", "high": "refuse"}[expected]
+    assert floor["level"] == {"ok": "ok", "consider": "ok", "high": "refuse"}[expected]
+    named = [n["values"] for n in floor["notes"] if n["rule"] == "injury_open"]
+    assert named == ([{"n": score}] if expected == "consider" else [])
 
 
-def test_three_is_explained_as_a_step_before_the_diary_warning() -> None:
-    floor = safety_floor.evaluate({"injuries": [_item(pain=3)], "tags": []})
-    assert floor["rules"] == ["injury_warning"]
-    reason = floor["reasons"][0]
-    assert "{flag}" in reason["key"] and reason["values"] == {"n": 3, "flag": 3}
-    four = safety_floor.evaluate({"injuries": [_item(pain=4, flags=("pain_above_3",))]})
-    assert four["reasons"][0]["key"] == "An open complaint means keeping hard work easy."
+def test_a_mild_steady_complaint_is_something_to_weigh_not_a_limit() -> None:
+    """The athlete decides: the complaint is named, the day's level and reasons stay."""
+    floor = safety_floor.evaluate({"injuries": [_item(pain=4, flags=("pain_above_3",))]})
+    assert floor["level"] == "ok" and floor["rules"] == [] and floor["reasons"] == []
+    assert "You decide" in floor["notes"][0]["key"]
 
 
 @pytest.mark.parametrize("worse", ["course", "diary"])
@@ -76,8 +58,8 @@ def test_low_pain_that_gets_worse_is_not_explained_by_the_threshold(worse) -> No
     if worse == "course":
         item["latest"]["course"] = "worse"
     floor = safety_floor.evaluate({"injuries": [item], "tags": []})
-    assert set(floor["rules"]) == {"injury_warning", "pain_worsening"}
-    assert floor["reasons"][0]["key"] == "An open complaint means keeping hard work easy."
+    assert set(floor["rules"]) == {"pain_worsening"}
+    assert floor["level"] == "flag" and not floor["notes"]
 
 
 def test_unknown_pain_is_never_read_as_none_or_flag() -> None:

@@ -127,11 +127,20 @@ MAX_WAIT = timedelta(minutes=30)
 NOTE_QUIET = timedelta(minutes=20)
 NOTE_MAX_WAIT = timedelta(minutes=25)
 # Once a day since the AI cost proposal (part B): the changes of a day wait for the evening
-# moment (``batching``) and go in one run. An injury or an illness does not wait, and neither
-# does the athlete's own comment on a revision: he asked for an answer.
+# moment (``batching``) and go in one run. The athlete's own comment on a revision does not
+# wait: he asked for an answer.
 DEFAULT_PER_DAY = 1
 MAX_PER_DAY = 24
-URGENT_KINDS = frozenset({"injury", "illness", "comments"})
+URGENT_KINDS = frozenset({"comments"})
+# The athlete decides: what the app sees by itself (a logged complaint, weeks or trainings that
+# were missed, poor recovery) never changes the plan. The AI coach weighs it and may make one
+# proposal with its reason (``proposes``). What he chose himself (a race, a setting, a limit, a
+# comment, a threshold he took over) is followed at once, as before.
+WEIGHED_KINDS = frozenset({"injury", "illness", "missed_week"})
+OWN_TRIGGERS = frozenset({"new_threshold"})
+# Too small for a proposal of their own: one missed training or one extra one. The day's advice
+# and the week's review see them.
+SMALL_TRIGGERS = frozenset({"missed_key", "extra_load"})
 # The builder's own inputs: only these make it run again. An injury, a missed week or a
 # comment is for the AI coach (the builder does not read them). A race added, changed or
 # removed is for the AI coach too since #424 part 2: it revises only the weeks around the
@@ -413,7 +422,33 @@ def _fired(before: dict[str, Any], after: dict[str, Any]) -> dict[str, dict[str,
 
     if "signals" not in before:
         return {}  # the first check with the triggers: only the baseline
-    return replan_triggers.fired(before.get("signals"), after.get("signals") or {})
+    found = replan_triggers.fired(before.get("signals"), after.get("signals") or {})
+    return {k: v for k, v in found.items() if v.get("family") not in SMALL_TRIGGERS}
+
+
+def split(
+    found: dict[str, Any], info: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The changes the plan follows (the athlete's own choices), and those that are only
+    weighed for a proposal. Each goes in a run of its own."""
+    own = {k: v for k, v in found.items() if k not in WEIGHED_KINDS and k != "triggers"}
+    weighed = {k: v for k, v in found.items() if k in WEIGHED_KINDS}
+    names = (found.get("triggers") or {}).get("fired") or []
+    mine = [
+        n
+        for n in names
+        if ((info or {}).get(n) or {}).get("family", str(n).split(":", 1)[0]) in OWN_TRIGGERS
+    ]
+    for part, some in ((own, mine), (weighed, [n for n in names if n not in mine])):
+        if some:
+            part["triggers"] = {"fired": some}
+    return own, weighed
+
+
+def proposes(found: dict[str, Any], info: dict[str, Any] | None = None) -> bool:
+    """A run for these changes only proposes; the plan stays as it is until the athlete's yes."""
+    own, weighed = split(found, info)
+    return bool(weighed) and not own
 
 
 def _off_ids(fp: dict[str, Any] | None) -> list[str]:
@@ -457,7 +492,7 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
         _audit(rt, now, OFF, {"off": off})
     doc["fingerprint"] = current
     doc["checked_at"] = now.isoformat()
-    info = _fired(known, current) if known is not None else {}
+    fired_info = _fired(known, current) if known is not None else {}
     if found:
         doc["last"] = {"at": now.isoformat(), "changes": found}
         on = enabled(rt)
@@ -474,7 +509,7 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
                 **waiting,
                 "changes": _merge(waiting.get("changes") or {}, found),
                 "race_before": before,
-                "trigger_info": {**(waiting.get("trigger_info") or {}), **info},
+                "trigger_info": {**(waiting.get("trigger_info") or {}), **fired_info},
                 "first": waiting.get("first") or now.isoformat(),
                 "last": now.isoformat(),
             }
@@ -482,8 +517,8 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
         else:
             log.info("replan would run (the replan task is off): %s", found)
         detail: dict[str, Any] = {"changes": found, "kinds": sorted(found)}
-        if info:
-            detail["triggers"] = info  # the trigger, its rule's article and its data
+        if fired_info:
+            detail["triggers"] = fired_info  # the trigger, its rule's article and its data
         _audit(rt, now, PENDING if on else ACTION, detail)
     store.set(STATE_DOC, doc)
     return found or None
@@ -593,20 +628,25 @@ def _urgent(rt, pending: dict[str, Any], now: datetime) -> bool:
 
 def ready(rt, cfg, now: datetime) -> dict[str, Any] | None:
     """The pending changes a replan may take now, or None: they waited out the quiet time,
-    the evening moment has come unless an injury, an illness, the week note of today or
-    tomorrow or a change carried out on purpose is among them, no replan runs and the day's
+    the evening moment has come unless a comment, the week note of today or tomorrow or a
+    change carried out on purpose is among them, no replan runs and the day's
     limit is not reached. The state is only read."""
     pending = state(rt).get("pending")
     if not isinstance(pending, dict) or not pending.get("changes"):
         return None
+    # What the athlete chose goes first; what is only weighed gets a run of its own after it.
+    own, weighed = split(pending["changes"], pending.get("trigger_info"))
+    pending = {**pending, "changes": own or weighed}
+    if not own:
+        pending.pop("now", None)
     quiet = now - datetime.fromisoformat(pending["last"]) >= DEBOUNCE
     waited = now - datetime.fromisoformat(pending["first"]) >= MAX_WAIT
     # A change carried out on purpose (the athlete's Doorvoeren, or a change he asked the
     # AI coach for, #245) skips the quiet wait: the plan follows it at once.
     if not (quiet or waited or pending.get("now")):
         return None
-    # The day's changes go in one run at the evening moment (AI cost part B). An injury or
-    # an illness, a change the athlete carried out on purpose (#245), and the week note of
+    # The day's changes go in one run at the evening moment (AI cost part B). A comment, a
+    # change the athlete carried out on purpose (#245), and the week note of
     # today or tomorrow once its own wait is over (#942), do not wait and are not held back
     # by the day's limit. They are in the day's count all the same.
     urgent = _urgent(rt, pending, now)
@@ -699,6 +739,8 @@ def inbox_item(rt, cfg, now: datetime) -> dict[str, Any] | None:
             "changes": pending["changes"],
             "cause": cause["text"],
             "urgent": _urgent(rt, pending, now),
+            # The plan stays as it is until the athlete's yes: at most one proposal.
+            "propose_only": proposes(pending["changes"], pending.get("trigger_info")),
         },
     }
 
@@ -1195,9 +1237,24 @@ def clear_pending(rt, payload: dict[str, Any]) -> None:
     store = runner_settings.store(rt)
     doc = dict(store.get(STATE_DOC) or {})
     pending = doc.get("pending")
-    if isinstance(pending, dict) and pending.get("changes") == payload.get("changes"):
+    if not isinstance(pending, dict):
+        return
+    own, weighed = split(pending.get("changes") or {}, pending.get("trigger_info"))
+    if payload.get("changes") == own:
+        # What was carried out on purpose belongs to the changes this run takes.
+        rest = {k: pending[k] for k in ("trigger_info", "first", "last") if k in pending}
+        rest["changes"] = weighed
+    elif payload.get("changes") == weighed:
+        rest = {**pending, "changes": own}
+    elif payload.get("changes") == pending.get("changes"):
+        rest = {}
+    else:
+        return
+    if rest.get("changes"):
+        doc["pending"] = rest
+    else:
         doc.pop("pending", None)
-        store.set(STATE_DOC, doc)
+    store.set(STATE_DOC, doc)
 
 
 @ai_view.only
@@ -1216,14 +1273,19 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
     info = payload.get("trigger_info") or {}
     cause = cause_of(rt, found, info)
     horizon_end = horizon.window(rt.settings.data_dir, today)[1]
-    first = first_affected(rt, found, payload.get("race_before") or {}, today, info)
-    actions = _trigger_actions(found, info)
+    propose = proposes(found, info)
+    first = None
+    actions: list[str] = []
+    if not propose:
+        first = first_affected(rt, found, payload.get("race_before") or {}, today, info)
+        actions = _trigger_actions(found, info)
     out: dict[str, Any] = {
         "cause": {k: cause[k] for k in ("kind", "kinds", "text", "items")},
         "from_day": first.isoformat() if first else None,
         "horizon_end": horizon_end.isoformat(),
         "revision": None,
         "builder": None,
+        "propose": propose,
     }
     if first is not None and ready_plans.active(rt.engine, today):
         # A ready-made plan is authored content: the builder does not rebuild over it (#430).
@@ -1252,7 +1314,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
             }
     elif first is not None:
         out["builder"] = {"error": "there is no plan yet"}
-    if out["revision"] is None:
+    if out["revision"] is None and not propose:
         out["revision"] = _adopted(rt, payload)
     if actions:
         out["actions"] = sorted(set(actions))
@@ -1283,7 +1345,10 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
     if isinstance(payload.get("interrupted"), dict):
         out["interrupted"] = payload["interrupted"]
     out["method"] = _method(rt)
-    comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
+    # A comment is answered by the run it starts itself, not by one that only proposes.
+    comments = (
+        [] if propose else plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
+    )
     out["comments"] = [int(c["id"]) for c in comments]
     return out
 
@@ -1440,7 +1505,20 @@ def start_lines(prepared: dict[str, Any]) -> str:
     lines = [f"Aanleiding: {prepared['cause']['text']}."]
     for said in prepared.get("requests") or []:
         lines.append(f"De atleet vroeg erom: «{said}». Voer dat niet opnieuw uit; het staat al.")
-    if prepared.get("revision"):
+    if prepared.get("propose"):
+        lines.append(
+            "Deze run verandert niets aan het plan: de atleet beslist zelf. Weeg of de komende "
+            "weken aanpassing nodig hebben. Een kleine klacht, een losse gemiste training of een "
+            "mindere nacht is geen reden: laat het schema dan staan en doe niets. Kijk ook of er "
+            "al een bekende reden is (een open klacht, een notitie, vakantie); noem die gewoon "
+            "als reden en vraag er niet naar. Is een aanpassing echt zinvol, doe dan één "
+            "voorstel met één aanroep van vibesynergy_revision_tune: alleen de sessies en weken "
+            "die ertoe doen, binnen het doel, de methode en de kennisbank. Zet in reason rustig "
+            "en zonder alarm waarom, waar het op steunt en wat er gebeurt als hij het schema laat "
+            "staan. Stel geen diagnose. Het voorstel staat daarna bij de atleet onder Wacht op "
+            "jou en verandert pas iets als hij ja zegt."
+        )
+    elif prepared.get("revision"):
         lines.append(
             f"De planbouwer heeft het seizoen vanaf {prepared['from_day']} opnieuw opgebouwd: "
             f"herziening #{prepared['revision']}, al toegepast (blok revision). Stem haar af "
@@ -1552,7 +1630,7 @@ def start_lines(prepared: dict[str, Any]) -> str:
             f"{rerender.get('changed', 0)} veranderd, {rerender.get('unchanged', 0)} gelijk, "
             f"{rerender.get('not_from_a_template', 0)} met de hand geschreven (blijven staan)."
         )
-    if triggers and set(prepared.get("actions") or []) <= {"tune"}:
+    if triggers and not prepared.get("propose") and set(prepared.get("actions") or []) <= {"tune"}:
         lines.append(
             "De actie is tune: stem alleen binnen de horizon af (rust erbij na te veel, een "
             "gemiste sleuteltraining verplaatsen of laten gaan, een stap terug bij lage "

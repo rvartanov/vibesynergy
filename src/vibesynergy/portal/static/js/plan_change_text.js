@@ -5,6 +5,22 @@ import { sportLabel } from "./symbols.js";
 
 const sport = (change) => (change.sport ? ` (${sportLabel(change.sport)})` : "");
 
+const ADJUST = {
+  added: (v) => t("Add {name} on {day}.", v),
+  changed: (v) => t("Change {name} on {day}.", v),
+  moved: (v) => t("Move {name} from {from} to {day}.", v),
+  removed: (v) => t("Drop {name} on {day}.", v),
+};
+
+/** What a proposed adjustment would change, line by line. */
+export function adjustLines(change) {
+  const items = (change?.items || []).map((i) =>
+    ADJUST[i.what]({ name: i.name || t("a session"), day: longDate(i.date), from: i.from ? longDate(i.from) : "" }));
+  const weeks = (change?.weeks || []).map((monday) =>
+    t("Change the note, hours or targets of the week of {day}.", { day: longDate(monday) }));
+  return [...items, ...weeks];
+}
+
 /** What an AI coach proposes to change in the plan (#118), in one line. */
 export function planChangeText(change) {
   const c = change || {};
@@ -36,6 +52,9 @@ export function planChangeText(change) {
       return c.release_agreed
         ? t("Rebuild your plan from {day} on, the weeks you agreed to included.", { day })
         : t("Rebuild your plan from {day} on.", { day });
+    // One proposal after a complaint, missed weeks or poor recovery.
+    case "adjust":
+      return t("Adjust your plan: {cause}.", { cause: c.cause || "" });
     case "target":
       return t("New weekly target for plan week {week}{sport}.", { week: c.week, sport: sport(c) });
     // Races and events (#91).

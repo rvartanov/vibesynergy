@@ -186,7 +186,8 @@ def test_an_old_entry_keeps_its_meaning():
     assert floor["reasons"] == [{"key": "Pain is high, so rest today.", "rule": "pain_7"}]
     assert floor["sports"] == {}
     moderate = _floor(_item(pain=4))
-    assert moderate["level"] == "flag" and moderate["rules"] == ["injury_warning"]
+    assert moderate["level"] == "ok" and moderate["rules"] == []
+    assert [n["rule"] for n in moderate["notes"]] == ["injury_open"]
     assert _floor(_item(pain=2))["level"] == "ok"
 
 

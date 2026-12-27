@@ -113,7 +113,7 @@ entry. The AI coach inside VibeSynergy reads open comments in its knowledge-base
 AI coach, waits for the athlete.
 
 **The replan task ("Schema herzien", #229).** When a race or event, the plan builder
-settings, a new injury or a missed week change, or the athlete comments on a revision,
+settings or a limit change, or the athlete comments on a revision,
 the AI coach inside VibeSynergy revises the season from the first affected week: the plan builder
 rebuilds (one engine), then the AI coach fine-tunes within the KB rules with
 `vibesynergy_revision_tune`. Its changes apply at once, without `approval_id`, and go into the
@@ -121,10 +121,18 @@ same revision: one entry, one notice, one undo. It never changes the builder set
 days, agreements or hand edits, and answers each open comment. `vibesynergy_revision_tune`
 works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
 It is off until the install switches it on (`[coach_runner] replan`). To keep the cost down it runs
-once a day, at the time of the evening report, with the day's changes together; a new injury or
-illness, the athlete's comment and a rebuild he carried out himself do not wait; the week note
+once a day, at the time of the evening report, with the day's changes together; the
+athlete's comment and a rebuild he carried out himself do not wait; the week note
 that a small change leaves behind follows after 20 quiet minutes for the week of today or tomorrow
 (`[coach_runner] replan_batch = false` and `replans_per_day` change this).
+
+**The athlete decides about his plan.** A complaint, an illness, poor recovery or missed
+training is a diary entry and no reason to change the plan yourself: it stays as it is. Take
+an open complaint as the known reason for missed training and do not ask again. When a change
+makes sense, propose it calmly, once, with its reason and what to consider, within his goal and
+the method, and make it when he says yes or asks for it. Point out a real risk clearly; the
+choice stays his. A limit he set (temporary or permanent) is different: the sessions follow it
+at once. After such a signal the replan task stores one proposal instead of a revision.
 
 **Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
 (`vibesynergy_plan_concept_open`, with the athlete's request and choices), write it
@@ -159,7 +167,7 @@ the portal. Never change his settings, races or events on your own initiative: w
 request it stays a proposal, and an advisory AI coach always proposes. Inside the replan run
 only a request from a comment is carried out, into that run's revision.
 `vibesynergy_plan_preview` shows what a change would do first, without writing anything.
-Automatic triggers (an injury, a missed week, a comment) stay with the replan task.
+Automatic triggers (a complaint, a missed week, a comment) stay with the replan task.
 
 **Conflicting advice.** Where an advisory AI coach differs from the primary on the safety
 level or a session decision, the athlete sees both, flagged, and the primary AI coach gets

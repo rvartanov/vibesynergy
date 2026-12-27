@@ -467,9 +467,8 @@ On, a change is added to `pending` (`replan.pending`) and the task **replan** ("
 herzien", task 20 in [AI_HARNESS.md](AI_HARNESS.md)) is queued once nothing changed for five
 minutes (at most 30 minutes after the first change), so several race edits give one replan
 (`replan.queued`, run key `replan-<hash>`). Since the AI cost proposal the day's changes wait
-for the time of the evening report and go in one run (`coach_runner.batching`); a new injury
-or illness (`replan.URGENT_KINDS`) and a change the athlete carried out on purpose do not
-wait and are not held back by `replans_per_day`, though they are in the day's count. The week
+for the time of the evening report and go in one run (`coach_runner.batching`); a comment
+(`replan.URGENT_KINDS`) and a change the athlete carried out on purpose do not wait and are not held back by `replans_per_day`, though they are in the day's count. The week
 note that a moved, skipped or changed
 session leaves behind is bundled too (#942): the change itself is immediate, and the new text
 follows after 20 quiet minutes (at most 25 after the first change) for the week of today or
@@ -492,12 +491,22 @@ there when the builder's inputs changed: one revision with that cause, merged wi
 agreements and hand edits. Then the AI coach (prompt `coach-prompt-replan`, rules
 `REPLAN_RULES`, context blocks `revision` and `revision_comments`) fine-tunes with
 `vibesynergy_revision_tune` inside that same revision, and answers comments; every other
-write tool is refused in this run. An injury, a missed week or a comment has no builder
-revision: the AI coach's first change makes one with the run's cause. When the builder
+write tool is refused in this run. A comment has no builder revision: the AI coach's
+first change makes one with the run's cause. When the builder
 changed nothing and no comment waits, the run ends without a model call (`no_change`). After
 a good run the comments it was shown are marked read. Tests:
 `tests/test_replan_foundations.py`, `tests/test_replan_task.py`,
 `tests/test_replan_notes_only.py`.
+
+**What the app only observed is proposed, never applied.** `replan.split` keeps the athlete's
+own choices (races, settings, limits, comments, a threshold taken over) apart from what is
+only weighed: a new injury or illness, a missed week and every other trigger. The weighed
+part gets a run of its own (`replan.proposes`): no builder, no rerender, and
+`vibesynergy_revision_tune` stores its call as one proposal
+(`plan_proposals.propose_adjustment`; a newer one replaces an open one) with the versions of
+the weeks it touches. Approving carries it out as one revision with the run's cause, or is
+refused when one of those weeks changed since. `missed_key` and `extra_load`
+(`replan.SMALL_TRIGGERS`) start no run.
 
 ### KB triggers (#259)
 

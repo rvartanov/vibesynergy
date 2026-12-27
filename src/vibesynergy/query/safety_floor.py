@@ -233,6 +233,7 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     # load the region rest (a hard rule of its own), the rest of the day has no hard work.
     sports: dict[str, dict[str, Any]] = {}
     restrictions: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
     for item in signals.get("injuries") or []:
         flags = item.get("flags") or []
         flag_names = {f.get("rule") for f in flags}
@@ -285,30 +286,25 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
                 entry = sports.setdefault(sport, {"level": "refuse", "rules": []})
                 if "pain_scoped" not in entry["rules"]:
                     entry["rules"].append("pain_scoped")
-        if found["outcome"] == "warning":
-            pain_now = found.get("pain")
-            meaning = injury_assessment.pain_meaning(pain_now)
-            if meaning["day"] == "flag" and not meaning["diary_warning"]:
-                # From 3/10 the day's advice is stricter than the diary's warning (above 3). A
-                # lower score that gets worse is a warning too, but not because of the score.
-                hit(
-                    "injury_warning",
-                    "flag",
-                    "Pain {n}/10 counts for today's advice from {flag}/10, a step before the "
-                    "diary's warning: keep hard work easy.",
-                    values={"n": pain_now, "flag": injury_assessment.DAY_FLAG_FROM},
-                )
-            else:
-                hit(
-                    "injury_warning",
-                    "flag",
-                    "An open complaint means keeping hard work easy.",
-                )
-        if found.get("worse") or "worse" in (found.get("why") or []) or ("worsening" in flag_names):
+        worse = bool(
+            found.get("worse") or "worse" in (found.get("why") or []) or "worsening" in flag_names
+        )
+        if worse:
             hit(
                 "pain_worsening",
                 "flag",
                 "A complaint is getting worse: no hard work, and have it checked.",
+            )
+        elif found["outcome"] == "warning":
+            # A mild, steady complaint is something to weigh, not an alarm: it is named beside
+            # the advice and leaves the day's level as it is. The athlete decides.
+            notes.append(
+                {
+                    "rule": "injury_open",
+                    "key": "Pain {n}/10 with an open complaint: weigh it before hard work. "
+                    "You decide.",
+                    "values": {"n": found["pain"]},
+                }
             )
 
     # The night's sleep check (#100), with the athlete's choice on top: a metric from a
@@ -348,7 +344,6 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     gap = signals.get("measurement") or {}
     reading = gap.get("readiness") or {}
     partial = bool(reading.get("partial_night"))
-    notes: list[dict[str, Any]] = []
     if dropped and mark:
         notes.append(_mark_note(mark, dropped))
     elif mark and mark.get("state") == "suspect":
