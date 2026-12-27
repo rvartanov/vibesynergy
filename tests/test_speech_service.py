@@ -6,8 +6,8 @@ import pytest
 import requests
 from fastapi.testclient import TestClient
 
+from vibesynergy.coach_runner import catalog, speech
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner import speech
 from vibesynergy.portal.app import create_portal_app
 
 KEY = "sk-SYNTHETIC-speech-key"
@@ -15,8 +15,8 @@ WRITE = {"x-vibesynergy": "portal"}
 
 
 class Reply:
-    def __init__(self, status=200, body=None):
-        self.status_code, self.body = status, body
+    def __init__(self, status=200, body=None, text=""):
+        self.status_code, self.body, self.text = status, body, text
 
     def json(self):
         if self.body is None:
@@ -130,3 +130,73 @@ def test_a_refusal_is_a_plain_sentence_without_the_key(client, runtime, service,
     given = client.post("/api/speech/read", json={"text": "Rust."}, headers=WRITE)
     assert (given.status_code, given.json()["code"]) == (502, code)
     assert KEY not in given.text
+
+
+def test_the_words_during_the_talking_come_over_a_connection_of_their_own(
+    client, runtime, service, monkeypatch
+):
+    speech.set_key(runtime, KEY)
+    replies = [Reply(body={"value": "ek_SHORT"}), Reply(201, text="v=0 answer")]
+
+    def post(url, **what):
+        service.calls.append((url, what))
+        return replies.pop(0)
+
+    monkeypatch.setattr(requests, "post", post)
+    offer = {"sdp": "v=0 offer", "language": "nl"}
+    reply = client.post("/api/speech/captions", json=offer, headers=WRITE)
+    assert reply.json() == {"data": {"sdp": "v=0 answer"}}  # neither key goes to the browser
+    (first, made), (second, call) = service.calls
+    assert first == "https://api.openai.com/v1/realtime/client_secrets"
+    heard = made["json"]["session"]["audio"]["input"]["transcription"]
+    assert (heard["model"], heard["languages"]) == (speech.CAPTION_MODEL, ["nl"])
+    assert second == "https://api.openai.com/v1/realtime/calls" and call["data"] == b"v=0 offer"
+    assert call["headers"]["Authorization"] == "Bearer ek_SHORT"
+    big = {"sdp": "x" * (speech.MAX_SDP + 1)}
+    assert client.post("/api/speech/captions", json=big, headers=WRITE).status_code == 400
+    assert len(service.calls) == 2
+
+
+def test_the_athlete_chooses_the_model_per_kind_of_work(client, runtime, service, monkeypatch):
+    rows = [
+        ("gpt-transcribe", 5),
+        ("gpt-4o-transcribe", 3),
+        ("gpt-4o-transcribe-diarize", 3),
+        ("gpt-4o-mini-transcribe-2025-03-20", 2),
+        ("whisper-1", 1),
+        ("gpt-live-transcribe", 6),
+        ("gpt-realtime-whisper", 4),
+        ("gpt-audio-1.5", 4),
+        ("gpt-audio-mini", 2),
+        ("gpt-live-1.2", 7),
+        ("text-model-a", 9),
+    ]
+    listed = {"data": [{"id": name, "created": at} for name, at in rows]}
+    monkeypatch.setattr(catalog, "_get_json", lambda url, headers: listed)
+    assert client.get("/api/speech/models").json()["code"] == "no_key"
+    speech.set_key(runtime, KEY)
+    found = client.get("/api/speech/models").json()["data"]
+    assert found["models"]["listen"] == ["gpt-transcribe", "gpt-4o-transcribe", "whisper-1"]
+    assert found["models"]["captions"] == ["gpt-live-transcribe", "gpt-realtime-whisper"]
+    assert found["models"]["read"] == ["gpt-audio-1.5", "gpt-audio-mini"]
+    assert found["recommended"]["listen"] == "gpt-transcribe"
+
+    service.reply = Reply(body={"text": "Hoi"})
+    sound = {**WRITE, "content-type": "audio/mp4"}
+    client.post("/api/speech/listen?language=nl&model=whisper-1", content=b"x", headers=sound)
+    sent = service.calls[-1][1]["data"]
+    assert (sent["model"], sent["language"]) == ("whisper-1", "nl") and "languages[]" not in sent
+    client.post("/api/speech/listen?model=text-model-a", content=b"x", headers=sound)
+    assert service.calls[-1][1]["data"]["model"] == speech.LISTEN_MODEL  # it cannot listen
+    service.reply = spoken("Rust.")
+    asked = {"text": "Rust.", "model": "gpt-audio-mini"}
+    client.post("/api/speech/read", json=asked, headers=WRITE)
+    assert service.calls[-1][1]["json"]["model"] == "gpt-audio-mini"
+
+
+def test_a_refusal_is_logged_without_the_key_or_the_words(client, runtime, service, caplog):
+    speech.set_key(runtime, KEY)
+    service.reply = Reply(400, {"error": {"message": f"{KEY} said Rust."}})
+    client.post("/api/speech/read", json={"text": "Rust."}, headers=WRITE)
+    [line] = [r.getMessage() for r in caplog.records if "speech" in r.getMessage()]
+    assert "400" in line and KEY not in line and "Rust" not in line

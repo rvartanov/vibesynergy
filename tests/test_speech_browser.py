@@ -50,6 +50,23 @@ EARS = """
     window.ears.at(-1).onresult({results});
   };
 """
+# A connection that never leaves the page: what the service would say is put in by `sketch`.
+LINE = """
+  window.lines = [];
+  window.RTCPeerConnection = class {
+    constructor() {
+      this.iceGatheringState = 'complete'; this.signalingState = 'stable'; window.lines.push(this);
+    }
+    createDataChannel() { return (this.channel = {}); }
+    addTrack() {}
+    async createOffer() { return {type: 'offer', sdp: 'v=0 offer'}; }
+    async setLocalDescription(d) { this.localDescription = d; }
+    async setRemoteDescription(d) { this.answer = d.sdp; }
+    close() { this.signalingState = 'closed'; }
+  };
+  window.sketch = (id, delta) => window.lines.at(-1).channel.onmessage({data: JSON.stringify(
+    {type: 'conversation.item.input_audio_transcription.delta', item_id: id, delta})});
+"""
 DEAF = "delete window.SpeechRecognition; delete window.webkitSpeechRecognition;"
 
 
@@ -264,6 +281,7 @@ def test_the_paid_service_listens_and_reads(phone, monkeypatch) -> None:
     box.get_by_text("Key saved", exact=True).wait_for()
     assert box.locator("#speech-key").input_value() == ""
     box.locator('[name="listen"]').select_option("service")
+    box.locator('[name="captionModel"]').select_option("off")
     box.locator('[name="read"]').select_option("service")
     box.locator('[name="serviceVoice"]').select_option("cedar")
     page.evaluate("window.scrollTo(0, 0)")
@@ -298,4 +316,71 @@ def test_the_paid_service_listens_and_reads(phone, monkeypatch) -> None:
     page.get_by_role("button", name="Read aloud").click()
     page.get_by_text("There is no credit left at the speech service.").wait_for()
     assert page.evaluate("window.said.length") == 0
+    assert not page.errors, page.errors
+
+
+def test_the_words_show_while_you_talk_and_the_model_is_yours(phone, monkeypatch) -> None:
+    asked = []
+    trouble = []
+
+    def listen(rt, audio, kind, language, model=""):
+        asked.append(model)
+        if trouble:
+            raise speech.SpeechError(*trouble)
+        return "How do I train today?"
+
+    monkeypatch.setattr(speech, "listen", listen)
+    monkeypatch.setattr(speech, "captions", lambda rt, sdp, language, model="": "v=0 answer")
+    monkeypatch.setattr(
+        speech,
+        "state",
+        lambda rt: {
+            "name": "Service A",
+            "ready": True,
+            "own_key": True,
+            "coach_key": False,
+            "voices": ["marin"],
+        },
+    )
+    models = {"listen": ["model-a", "model-b"], "captions": ["model-c"], "read": ["model-d"]}
+    recommended = {"listen": "model-a", "captions": "model-c", "read": "model-d"}
+    monkeypatch.setattr(speech, "models", lambda rt: {"models": models, "recommended": recommended})
+    page = phone(DEAF + LINE, 320)
+    box = page.locator('[data-body="speech"]')
+    box.locator('[name="on"]').check()
+    box.locator('[name="listen"]').select_option("service")
+    chosen = box.get_by_label("Model that writes down your words")
+    assert chosen.locator("option").all_inner_texts() == ["Recommended (model-a)", "model-b"]
+    chosen.select_option("model-b")
+    page.evaluate("window.scrollTo(0, 0)")
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    chosen.scroll_into_view_if_needed()
+    _shot(page, "models")
+
+    _open(page)
+    field, mic = page.locator("#chat-input"), page.locator(".chat-mic")
+    mic.click()
+    page.get_by_text("Tap the microphone again when you are done.").wait_for()
+    page.wait_for_function("() => window.lines.at(-1)?.answer === 'v=0 answer'")
+    page.evaluate(
+        "() => { sketch('a', 'How do I'); sketch('a', ' trail'); sketch('b', 'to day'); }"
+    )
+    assert field.input_value() == "How do I trail to day"  # a first sketch, while he talks
+    _shot(page, "words")
+    mic.click()
+    page.get_by_text("Check the text, then send it.").wait_for()
+    assert field.input_value() == "How do I train today?"  # the recording is written out
+    assert asked == ["model-b"]
+    assert page.evaluate("window.lines.at(-1).signalingState") == "closed"
+
+    # When the recording cannot be written out, what was already shown stays.
+    trouble[:] = ["The speech service is too busy. Try again in a moment.", "busy"]
+    field.fill("")
+    mic.click()
+    page.wait_for_function("() => window.lines.length === 2 && window.lines[1].answer")
+    page.evaluate("sketch('c', 'My knee hurts')")
+    mic.click()
+    page.get_by_text("Check the text, then send it.").wait_for()
+    assert field.input_value() == "My knee hurts"
     assert not page.errors, page.errors
