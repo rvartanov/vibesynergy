@@ -170,12 +170,14 @@ def usage(rt, now: datetime | None = None) -> dict[str, Any]:
 
 
 def over_budget(rt, cfg, now: datetime | None = None) -> bool:
-    return usage(rt, now)["cost_usd"] >= cfg.monthly_cap_usd
+    return cfg.over_cap(usage(rt, now)["cost_usd"])
 
 
 def check_budget(rt, cfg, now: datetime | None = None) -> int | None:
     """Warn once per month when spend passes 80 % and 100 % of the cap. Returns the level
-    warned now, if any."""
+    warned now, if any. With the limit off there is nothing to warn about."""
+    if not cfg.monthly_cap_on:
+        return None
     now = now or utc_now()
     spent = usage(rt, now)["cost_usd"]
     share = spent / cfg.monthly_cap_usd * 100 if cfg.monthly_cap_usd else 100
@@ -1259,7 +1261,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             stop = "max_output_tokens"  # only when config.toml sets a total
             break
         # Read fresh before every call: runs and chat turns in parallel spend too.
-        if usage(rt)["cost_usd"] >= cfg.monthly_cap_usd:
+        if over_budget(rt, cfg):
             stop = "monthly_cap"
             break
         request = {

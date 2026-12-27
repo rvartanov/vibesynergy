@@ -1,0 +1,1 @@
+- The monthly limit of the AI coach can be switched off: Settings → AI coach → Limits and provider → Monthly limit for API keys. Without it your AI coach never pauses or warns about the month's use; the amount now has its own Save button beside it.

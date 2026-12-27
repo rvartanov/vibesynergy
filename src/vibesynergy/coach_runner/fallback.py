@@ -243,7 +243,7 @@ class FallbackClient:
         counts, spent = pricing.tokens(error.usage), 0.0
         if error.usage:
             spent = runner.run_cost(self._provider, self._first, counts, request.get("model"))
-        if runner.usage(self._rt)["cost_usd"] + spent >= self._cfg.monthly_cap_usd:
+        if self._cfg.over_cap(runner.usage(self._rt)["cost_usd"] + spent):
             return False
         try:
             self._second = self._make(to["provider"])

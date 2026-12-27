@@ -2317,7 +2317,7 @@ def turn(
                 status, note = chat_q.LIMIT, NOTE_MAX_INPUT
                 break
             # Read fresh before every call: other turns and runs spend in parallel.
-            if runner.usage(rt)["cost_usd"] >= cfg.monthly_cap_usd:
+            if runner.over_budget(rt, cfg):
                 status, note = chat_q.BUDGET, NOTE_MONTHLY_CAP
                 break
             request = {

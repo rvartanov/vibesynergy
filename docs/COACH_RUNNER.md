@@ -719,6 +719,8 @@ provider is an adapter and tests run on a scripted fake with no network.
   (`model.with_usage`). Usage is stored after every turn, so a crashed run still counts. The cap is checked
   before each turn. At **80 %** and **100 %** VibeSynergy warns once per month by mail and in
   the log; at 100 % runs stop (recorded as `budget`) until the next month or a higher cap.
+  The cap has a switch in the portal (`monthly_cap_on`, on by default): off, no run or chat turn
+  stops or warns on it, the usage still counts, and the amount is kept for when it goes on again.
   The Console's own spend limit on the workspace is the hard backstop.
 - **Idempotency:** `coach_run` is unique per (job, local date), or per event for insights.
   A finished run never repeats; a crash or a transient API error (429, 5xx, network) leaves

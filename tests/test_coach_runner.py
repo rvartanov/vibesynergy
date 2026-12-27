@@ -17,7 +17,7 @@ from sqlalchemy import select
 from test_evidence import START, activity, put
 
 from vibesynergy import alerts, mailer
-from vibesynergy.coach_runner import guards, prompts, runner, schedule
+from vibesynergy.coach_runner import chat, guards, prompts, runner, schedule
 from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelError
@@ -545,6 +545,27 @@ def test_budget_limits_stop_and_warn(rt, mail):
     # A higher cap lets the stopped run go again the same day.
     runner_settings.save(rt, {"monthly_cap_usd": 50})
     assert [r["job"] for r in schedule.due_runs(rt, local(22, 50))] == ["evening"]
+
+
+def test_the_monthly_limit_can_be_off(rt, mail):
+    """Off: nothing stops or warns, whatever the month used; the amount is kept."""
+    enable(rt, monthly_cap_usd=1)
+    model = FakeModel(
+        tool_use("vibesynergy_thresholds", {}, n=1, out=90_000),
+        tool_use("vibesynergy_coach_write", morning_write(), out=90_000),
+        done(out=0),
+    )
+    runner_settings.save(rt, {"monthly_cap_on": False})
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert result.status == "done"
+    cfg = runner_settings.load(rt)
+    assert runner.usage(rt)["cost_usd"] > cfg.monthly_cap_usd == 1
+    assert not runner.over_budget(rt, cfg) and chat.unavailable(rt) is None
+    assert not [subject for _, subject, *_ in mail if "limiet" in subject]
+    runner_settings.save(rt, {"monthly_cap_on": True})  # on again: the kept amount holds
+    assert runner.over_budget(rt, runner_settings.load(rt))
+    with pytest.raises(runner_settings.RunnerSettingsError):
+        runner_settings.save(rt, {"monthly_cap_on": "no"})
 
 
 def test_eighty_percent_warning(rt, mail):

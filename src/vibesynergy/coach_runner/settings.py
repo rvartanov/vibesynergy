@@ -298,6 +298,13 @@ class RunnerSettings:
     chat_function_max_rounds: int = DEFAULT_CHAT_FUNCTION_MAX_ROUNDS
     chat_function_max_output_tokens: int | None = None
     chat_function_max_input_tokens: int | None = None
+    # The monthly limit's own switch: off keeps the amount for later, and nothing stops on it.
+    monthly_cap_on: bool = True
+
+    def over_cap(self, spent: float) -> bool:
+        """Whether ``spent`` dollars this month reach the limit; never with the limit off."""
+        return self.monthly_cap_on and spent >= self.monthly_cap_usd
+
     # The model chosen per group and role: {"chat.main": {"provider", "model", "reasoning"}}.
     group_models: dict[str, dict[str, str]] = field(default_factory=dict)
     # The model that takes over when a provider fails (#1062, ``fallback``): {"provider",
@@ -352,6 +359,7 @@ def load(rt) -> RunnerSettings:
         monthly_cap_usd=_number(
             saved.get("monthly_cap_usd"), _number(cfg.get("monthly_cap_usd"), DEFAULT_CAP_USD)
         ),
+        monthly_cap_on=saved.get("monthly_cap_on") is not False,
         max_turns=int(_number(cfg.get("max_turns"), DEFAULT_MAX_TURNS)),
         max_output_tokens=_optional(cfg.get("max_output_tokens")),
         effort=effort if effort in EFFORTS else DEFAULT_EFFORT,
@@ -907,6 +915,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
     unknown = set(changes) - {
         "enabled",
         "monthly_cap_usd",
+        "monthly_cap_on",
         "schedule",
         "models",
         "tasks",
@@ -938,6 +947,10 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         if not 1 <= cap <= MAX_CAP_USD:
             raise RunnerSettingsError("The monthly limit must be between $1 and $1000.")
         doc["monthly_cap_usd"] = round(float(cap), 2)
+    if "monthly_cap_on" in changes:
+        if not isinstance(changes["monthly_cap_on"], bool):
+            raise RunnerSettingsError("Choose on or off.")
+        doc["monthly_cap_on"] = changes["monthly_cap_on"]
     if "models" in changes:
         from vibesynergy.coach_runner import MODEL_KINDS
 
