@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from sqlalchemy import insert, select
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat, prompts, runner
 from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
@@ -1050,5 +1051,22 @@ def test_a_turn_keeps_how_soon_its_first_words_came(rt, monkeypatch) -> None:
         speed = conn.execute(
             select(coach_run.c.harness).order_by(coach_run.c.id.desc())
         ).scalar_one()["speed"]
-    assert set(speed) == {"ready_s", "first_words_s"}
-    assert 0 < speed["ready_s"] < speed["first_words_s"]
+    assert set(speed) == {"tools_s", "ready_s", "first_words_s"}
+    assert 0 < speed["tools_s"] <= speed["ready_s"] < speed["first_words_s"]
+
+
+def test_the_tools_are_built_once_and_kept_between_messages(rt, monkeypatch) -> None:
+    """Building them took most of the time before an answer started (#1053)."""
+    from vibesynergy.mcp import server
+
+    built = []
+    build = server.build_server
+    monkeypatch.setattr(server, "build_server", lambda r: built.append(1) or build(r))
+    enable(rt)
+    for text in ("Hoe gaat het?", "En morgen?"):
+        chat.send(rt, text, client=StreamingModel(said("Goed.")), background=False)
+    assert built == [1]
+    assert server.shared_server(ai_view.runtime(rt)) is server.shared_server(rt)
+    # Another install in the same process has its own: tools never read another's data.
+    other = SimpleNamespace(settings=rt.settings, engine=None)
+    assert server.shared_server(other) is not server.shared_server(rt)

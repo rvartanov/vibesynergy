@@ -46,6 +46,7 @@ out of the personal baselines; a ``suspect`` one still counts, and the advice na
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import logging
@@ -683,8 +684,14 @@ def _other_nights(engine: Engine, window: Window, garmin: set[date]) -> dict[dat
                    g.start_utc >= min(row.start_utc for row in longest.values()))
             .order_by(g.start_utc)
         ).all()  # fmt: skip
+    of: dict[str, list[Any]] = {}  # per source, in order of time
+    for stage in stages:
+        of.setdefault(stage.source, []).append(stage)
     out: dict[date, dict[str, Any]] = {}
     for day, row in longest.items():
+        own = of.get(row.source, [])
+        since = bisect.bisect_left(own, row.start_utc, key=lambda s: s.start_utc)
+        until = bisect.bisect_right(own, row.end_utc, key=lambda s: s.start_utc)
         out[day] = {
             "source": row.source,
             "dailySleepDTO": {
@@ -703,10 +710,8 @@ def _other_nights(engine: Engine, window: Window, garmin: set[date]) -> dict[dat
                     "endGMT": s.end_utc.isoformat(),
                     "activityLevel": _STAGE_LEVEL.get(s.stage),
                 }
-                for s in stages
-                if s.source == row.source
-                and s.start_utc >= row.start_utc
-                and s.end_utc <= row.end_utc
+                for s in own[since:until]
+                if s.end_utc <= row.end_utc
             ],
         }
     return out

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -182,6 +183,23 @@ How to use it well:
 - This is personal data for the user's own analysis, not medical advice. Never diagnose an
   injury; relay the warning flags and suggest a physiotherapist or doctor for real pain.
 """
+
+
+_SHARED = "_tool_server"
+_SHARED_LOCK = threading.Lock()
+
+
+def shared_server(rt: Any) -> MCPServer:
+    """The tools for callers in this process, built once per runtime and kept: building them
+    takes most of the time before an answer in the chat starts (#1053). Nothing in them is
+    fixed when they are made; each call reads the day, the settings and the data itself."""
+    whole = ai_view.full(rt)
+    with _SHARED_LOCK:
+        kept = getattr(whole, _SHARED, None)
+        if kept is None or kept[0] is not whole.settings or kept[1] is not whole.engine:
+            kept = (whole.settings, whole.engine, build_server(rt))
+            setattr(whole, _SHARED, kept)
+        return kept[2]
 
 
 def build_server(rt: Runtime) -> MCPServer:

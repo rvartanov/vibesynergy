@@ -324,9 +324,9 @@ class ToolBox:
         also: frozenset[str] = frozenset(),
         meta_once: bool = False,
     ) -> None:
-        from vibesynergy.mcp.server import build_server
+        from vibesynergy.mcp.server import shared_server
 
-        self._server = build_server(rt)
+        self._server = shared_server(rt)
         self._scopes = scopes
         self._guard = guard
         # The harness run these calls belong to (task, day, stamp): the write tools read it
