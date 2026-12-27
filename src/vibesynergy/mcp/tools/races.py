@@ -731,7 +731,8 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import public_health
 
         try:
-            public_health.check_event_workout_name(engine, name, race_id)
+            if not session_id:  # a session that is there keeps its own name
+                public_health.check_event_workout_name(engine, name, race_id, template_id)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         return _write(

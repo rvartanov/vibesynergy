@@ -212,6 +212,38 @@ def test_what_the_athlete_made_public_may_stay(runtime, fakes) -> None:
     public_health.check_texts(engine, "garmin:1", name=None, public="")
 
 
+def test_a_public_detail_may_not_grow(runtime, fakes) -> None:
+    engine = runtime.engine
+    workout_texts.set_texts(engine, "garmin:1", public="Good sleep before this one. Easy run.")
+    for fine in ("Good sleep before this one. Longer run than planned.", "Good sleep. Easy run."):
+        public_health.check_texts(engine, "garmin:1", public=fine)
+    with pytest.raises(ValueError, match="INS-2"):
+        public_health.check_texts(engine, "garmin:1", public="Only 3 hours of sleep. Easy run.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Body weight 72 kg", "Lichaamsgewicht: 72,5 kg", "Bodyweight is 160 lbs", "72 kg body weight"],
+)
+def test_the_own_weight_is_a_detail_everywhere(text) -> None:
+    assert public_health.found(text) and public_health.found_in_name(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["Waist 33.0 in", "Waist: 33 in.", "Taille 84,0 cm", "Hips 38.5 in now"]
+)
+def test_a_girth_in_inches_is_a_detail(text) -> None:
+    assert public_health.found(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Bodyweight squats 3x10", "Eigen gewicht 20 min", "Legs 30 in the gym", "Arms 3 in a row"],
+)
+def test_exercise_words_near_a_number_pass(text) -> None:
+    assert public_health.found_in_name(text) == set() == public_health.found(text)
+
+
 def test_a_refused_later_line_leaves_the_clean_one(runtime, fakes, monkeypatch) -> None:
     write(runtime, "clean", activity_id="garmin:1", public_insight=PUBLIC)
     _stored_before(runtime, monkeypatch, DETAILS[0])

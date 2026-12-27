@@ -99,12 +99,19 @@ _HEALTH = _words(
     r"huidplooi\w*|vetplooi\w*|plooidikte\w*|skin[\s-]?folds?|"
     rf"(?:abdominal|{_SIZED})\s+(?:circumferences?|girths?|measurements?)|"
     rf"(?:{_SIZED}|omtrek)(?:\s*[:=(]\s*|\s+)(?:(?:is|was|nu|now|down|up|at|of|van)\s+){{0,2}}"
-    r"[+\u2212-]?\s?\d+(?:[.,]\d+)?\s*(?:cm|inch(?:es)?)|"
+    r"[+\u2212-]?\s?(?:\d+(?:[.,]\d+)?\s*(?:cm|inch(?:es)?)|\d+[.,]\d+\s*in|\d+\s*in(?!\s*\w))|"
     rf"\d\s*(?:cm|inch(?:es)?)\s+off\s+(?:your|my)\s+{_SIZED}|"
     rf"(?:je|jouw|your)\s+{_SIZED}\s+(?:neemt\s+(?:af|toe)|is\s+\S+\s+cm\s+\w+)|"
     r"waist-to-(?:hip|height)|(?:triceps|biceps|buik)[\s-]?plooi\w*|"
     rf"{_SIZED}\s+(?:{_BETWEEN}\s+){{0,4}}{_CHANGED}|{_CHANGED}\s+(?:taille|waist|middel)|"
     rf"(?:lost|down|minus)\s+\S+\s+(?:cm|inch(?:es)?)\s+(?:off|from|around)\s+(?:(?:your|the|my)\s+)?{_SIZED}",
+)
+# The athlete's own weight as a figure; "bodyweight" alone is a kind of exercise.
+_OWN_WEIGHT = r"(?:body[\s-]?weight|(?:lichaams|eigen)[\s-]?gewicht)"
+_KILOS = r"\d+(?:[.,]\d+)?\s*(?:kg|kilo\w*|lbs?|pounds?|pond)"
+_WEIGHED = _words(
+    rf"{_OWN_WEIGHT}\W+(?:(?:is|was|nu|now|van|of|at|op)\s+){{0,2}}{_KILOS}",
+    rf"{_KILOS}\s+(?:of\s+)?{_OWN_WEIGHT}(?!\s+(?:squats?|exercises?|oefening\w*))",
 )
 # Body parts that are named in a line about a session because of a complaint. "Heel" is Dutch
 # for "very", "lies" an English verb and "scheen" also "shone": those need a word before them.
@@ -236,10 +243,11 @@ def plain(text: str) -> str:
 def found(text: str) -> set[str]:
     """The health details in ``text``, in lower case; empty when there are none."""
     left = plain(text)
+    patterns = [(_HEALTH, left), (_PART, left), (_LOOSE_FELT, left), (_WEIGHED, flat(text))]
     return {
         " ".join(m.group(0).split()).casefold()
-        for pattern in (_HEALTH, _PART, _LOOSE_FELT)
-        for m in pattern.finditer(left)
+        for pattern, seen in patterns
+        for m in pattern.finditer(seen)
     }
 
 
@@ -251,7 +259,12 @@ def found_in_name(name: str) -> set[str]:
     if _NAME_STROKE.search(seen):
         seen = re.sub(r"(?<=[,:-]\s)(?:back|rug)(?=\s*(?:$|,))", " ", seen, flags=re.IGNORECASE)
     left = plain(name_words(name))
-    patterns = [(_HEALTH, left), (_LOOSE_FELT, left), (_NAME_ABOUT, seen)]
+    patterns = [
+        (_HEALTH, left),
+        (_LOOSE_FELT, left),
+        (_NAME_ABOUT, seen),
+        (_WEIGHED, flat(name)),
+    ]
     if _NAME_ENDURANCE.search(seen) and not _NAME_STRENGTH.search(seen):
         # "Easy run + calves" is a second thing to train, not what the run is about.
         alone = _NAME_ALSO.sub(" ", re.sub(r"[+&]", " and ", seen))
@@ -271,7 +284,8 @@ def name_words(name: str) -> str:
 def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
     """Refuse (``ValueError``) an AI's ``name`` or ``public`` text for a workout when it brings
     a health detail that the workout's name and public text do not already have: what the
-    athlete made public may stay when an AI edits the rest."""
+    athlete made public may stay when an AI edits the rest. A sentence with such a detail may
+    be cut or reordered, but not say more than it did."""
     from vibesynergy import ai_view
     from vibesynergy.query import publication_insight, workout_texts
 
@@ -282,12 +296,47 @@ def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
     there = " \n ".join(str(current[field]["text"] or "") for field in ("name", "public"))
     known = publication_insight.private_words(there, engine)
     for field, text in given.items():
-        if publication_insight.private_words(text, engine) - known:
+        details = publication_insight.private_words(text, engine)
+        if details - known or (details and _says_more(text, there, engine)):
             label = "the name" if field == "name" else "the public text"
             raise ValueError(
                 f"{label} {REFUSED} If the athlete wants it public, the athlete types it on "
                 "the workout's page in VibeSynergy."
             )
+
+
+_LINKS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "the",
+        "you",
+        "your",
+        "i",
+        "my",
+        "de",
+        "een",
+        "en",
+        "het",
+        "ik",
+        "je",
+        "jouw",
+        "mijn",
+    ]
+)
+
+
+def _says_more(text: str, there: str, engine: Any) -> bool:
+    """Whether a sentence of ``text`` with a health detail has words that ``there`` lacks."""
+    from vibesynergy.query import publication_insight
+
+    known = set(re.findall(r"\w+", flat(there).casefold())) | _LINKS
+    return any(
+        set(re.findall(r"\w+", flat(sentence).casefold())) - known
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n+", text)
+        if publication_insight.private_words(sentence, engine)
+    )
 
 
 def _parts(*names: str | None) -> set[str]:
@@ -326,10 +375,18 @@ def check_session_name(engine: Any, name: str | None, session_id: str | None = N
     check_plan_name(engine, name, known)
 
 
-def check_event_workout_name(engine: Any, name: str | None, race_id: str) -> None:
-    """``check_plan_name`` for the workout of an event, which it may have already."""
-    from vibesynergy.query import race_events
+def check_event_workout_name(
+    engine: Any, name: str | None, race_id: str, template_id: str | None = None
+) -> None:
+    """``check_plan_name`` for the workout of an event, which it may have already. Without a
+    name it gets the one of the own workout, else the event's: that one is checked too."""
+    from vibesynergy.query import own_workouts, race_events
 
-    row = race_events.get(engine, race_id) if name else None
+    row = race_events.get(engine, race_id)
+    name = (name or "").strip()
+    if not name and template_id:
+        name = own_workouts.title(engine, template_id) or ""
+    elif not name and row:
+        name = str(row.get("name") or "")
     state = race_events.session_states(engine, [row]).get(str(row["id"])) if row else None
     check_plan_name(engine, name, (state or {}).get("name"))

@@ -166,6 +166,8 @@ def _private(engine: Any, group: str) -> tuple[list[str], list[str], list[str], 
         current = workout_texts.texts(engine, group)
         public = f"{current['name']['text']} \n {current['public']['text']}"
         private.append(current["private"]["text"])
+        # What the athlete took out again was just as private.
+        private += [v["text"] for v in workout_texts.history(engine, group, "private")]
         corrections = [v["text"] for v in workout_texts.corrections(engine, group)]
     except (LookupError, ValueError):
         pass
