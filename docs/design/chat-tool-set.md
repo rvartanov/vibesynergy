@@ -42,9 +42,19 @@ The chat can do what an AI app can over MCP (#995). Every MCP tool is in `chat.R
   insight written again (`chat_insight_correct`), a knowledge-base change
   (`kb_propose_change`), what an activity was (`activity_set_purpose`), applying a concept (the
   button under the answer), fine-tuning a revision (inside the replan run).
-- **A limit that stays.** Taking a text away from Strava or Garmin, free database queries,
-  starting another paid run, changing photos, videos or lab results, and bug reports: each is a
-  step of the athlete's own or has its own permission.
+- **A limit that stays.** Free database queries, starting another paid run and bug reports:
+  each is a step of the athlete's own or has its own permission.
+
+**What the app can do** the chat can do too (`coach_runner/chat_app.py`): one tool,
+`chat_app_do`, runs one of `ACTIONS`, each a route of the portal called in the same process. So
+the checks, the log and the undo are the page's own, and a new button costs one line instead of
+a tool. Without an action it lists them, with an action alone it gives the parameters, so the
+fixed tool set stays small. The routes run on the AI's view of the data. Every write route of
+the portal is an action or stands in `NOT_HERE` with its reason; `tests/test_chat_app.py` fails
+until a new one is. An action with `asks` leaves VibeSynergy, cannot be brought back, lets
+others see something or changes what the AI coach goes by: it runs only when the athlete's
+message is a typed yes and nothing else, to the one question of the answer before, for exactly
+the same call. The code checks that in what is stored, as for publishing.
 
 **Publishing** a done activity is public, so the model's word that the athlete agreed is not
 enough. The code checks what is stored (`coach_runner/chat_publish.py`): the answer before read

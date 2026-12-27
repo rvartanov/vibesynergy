@@ -9,6 +9,7 @@ import json
 import pytest
 from sqlalchemy import select
 from test_chat import FakeModel, enable, last_answer, rt, said, tool_use  # noqa: F401
+from test_chat_functions import portal
 from test_i18n import dutch
 
 from vibesynergy.coach_runner import chat, chat_app
@@ -30,6 +31,15 @@ def _send(rt, text: str, *script, **more):  # noqa: F811
     return model, last_answer(rt)
 
 
+def _api(app):
+    """Every route behind the portal's middlewares, also those of the routers in it."""
+    while not hasattr(app, "routes"):
+        app = app.app
+    for route in app.routes:
+        inner = getattr(route, "original_router", None)
+        yield from [route] if inner is None else inner.routes
+
+
 def _told(model, request: int = 1) -> str:
     content = model.requests[request]["messages"][-1]["content"]
     return next(b["content"] for b in content if b.get("type") == "tool_result")
@@ -40,18 +50,24 @@ def _told(model, request: int = 1) -> str:
 
 def test_every_write_of_the_portal_is_an_action_or_has_its_reason(rt):  # noqa: F811
     taken = {(a.method, a.path) for a in chat_app.ACTIONS.values()}
-    writes = [k for k in chat_app.endpoints(rt) if k[0] != "GET"]
+    writes = {
+        (method, route.path)
+        for route in _api(portal(rt).app)
+        for method in getattr(route, "methods", None) or ()
+        if method not in ("GET", "HEAD", "OPTIONS")
+    }
+    writes = {k for k in writes if not k[1].startswith("/auth/")}  # signing in
     assert len(writes) > 150
-    missing = [k for k in writes if k not in taken and chat_app.why_not(k[1]) is None]
+    missing = sorted(k for k in writes - taken if chat_app.why_not(k[1]) is None)
     assert not missing, f"add to chat_app.ACTIONS or NOT_HERE: {missing}"
-    # And no reason for a route that is an action, or that went.
     paths = {path for _, path in writes}
-    for key in chat_app.NOT_HERE:
-        assert any(p == key or (key[-1] == "*" and p.startswith(key[:-1])) for p in paths) or (
-            key.startswith(("/push", "/mail", "/ical"))
-        ), key
-    exact = {a.path for a in chat_app.ACTIONS.values() if not a.reads}
-    assert not exact & set(chat_app.NOT_HERE)
+    stale = [
+        key
+        for key in chat_app.NOT_HERE
+        if not any(p == key or (key[-1] == "*" and p.startswith(key[:-1])) for p in paths)
+    ]
+    assert not stale, f"no such route any more: {stale}"
+    assert not {a.path for a in chat_app.ACTIONS.values() if not a.reads} & set(chat_app.NOT_HERE)
 
 
 def test_every_action_is_a_route_the_chat_can_call(rt):  # noqa: F811
@@ -103,6 +119,12 @@ def test_an_action_is_described_first_then_done_and_shown_with_where_to_undo(rt)
     assert (entry["kind"], entry["action"], entry["label"]) == ("route", "add", "A start point")
 
 
+def test_without_an_action_it_lists_them(rt):  # noqa: F811
+    model, answer = _send(rt, "Wat kun je?", _do(), said("Veel."))
+    assert answer["tools"][0]["ok"] and "gear_default: " in _told(model)
+    assert len(_told(model)) < 8000  # all of it fits one tool answer
+
+
 def test_a_wrong_call_says_what_is_wrong_and_changes_nothing(rt):  # noqa: F811
     model, answer = _send(
         rt,
@@ -140,12 +162,15 @@ def test_a_threshold_is_stored_but_never_sent_along(rt):  # noqa: F811
     assert "not from the chat: push" in _told(model)
 
 
-def test_a_lab_result_stays_out_of_what_is_kept(rt, monkeypatch):  # noqa: F811
+def test_a_lab_result_stays_out_of_what_is_kept(rt):  # noqa: F811
     from vibesynergy.query import lab_results
 
     entry = {"date": "2026-09-01", "test": "ferritin", "value": 50, "unit": "µg/L"}
     _, answer = _send(
-        rt, "Sla op", _do(action="lab_add", params=entry), said("Je ferritine is opgeslagen.")
+        rt,
+        "Sla op",
+        _do(action="lab_add", params=entry),
+        said("Je ferritine is opgeslagen."),
     )
     assert answer["tools"][0]["ok"], answer
     assert len(lab_results.results(rt.engine)) == 1
@@ -154,7 +179,7 @@ def test_a_lab_result_stays_out_of_what_is_kept(rt, monkeypatch):  # noqa: F811
     assert chat.lab_free(dict(row._mapping)) == chat.LAB_LEFT_OUT
 
 
-# --- his own yes ------------------------------------------------------------------------------------
+# --- his own yes ----------------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -162,7 +187,7 @@ def sent(monkeypatch):
     calls = []
     from vibesynergy.query import garmin_course
 
-    monkeypatch.setattr(garmin_course, "send", lambda rt, ident: calls.append(ident))
+    monkeypatch.setattr(garmin_course, "send", lambda _, ident: calls.append(ident))
     monkeypatch.setattr("vibesynergy.query.route_suggest.is_on", lambda settings: False)
     return calls
 
@@ -193,7 +218,7 @@ def test_sending_waits_for_a_plain_yes_to_exactly_that(rt, sent):  # noqa: F811
         ("Zal ik hem naar Garmin sturen? Of eerst korter maken?", "Ja"),
     ],
 )
-def test_anything_less_than_a_yes_to_one_question_sends_nothing(rt, sent, asked, reply):  # noqa: F811
+def test_less_than_a_yes_to_one_question_sends_nothing(rt, sent, asked, reply):  # noqa: F811
     _send(rt, "Stuur de route", _do(**SEND), said(asked))
     _send(rt, reply, _do(**SEND), said("Ik wacht."))
     assert sent == []
@@ -201,5 +226,5 @@ def test_anything_less_than_a_yes_to_one_question_sends_nothing(rt, sent, asked,
 
 def test_a_spoken_yes_is_not_enough(rt, sent):  # noqa: F811
     _send(rt, "Stuur de route", _do(**SEND), said("Zal ik deze route naar Garmin sturen?"))
-    model, _ = _send(rt, "Ja", _do(**SEND), said("Typ je ja even."), page={"spoken": True})
+    model, _ = _send(rt, "Ja", _do(**SEND), said("Typ je ja even."), page={"spoken": "live"})
     assert sent == [] and "spoken" in _told(model)

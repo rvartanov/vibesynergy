@@ -69,9 +69,9 @@ from vibesynergy import ai_view
 from vibesynergy.coach_runner import (
     caching,
     catalog,
+    chat_app,
     chat_attachments,
     chat_chart,
-    chat_app,
     chat_publish,
     chat_show,
     chat_tools,
@@ -310,7 +310,6 @@ RERENDER = "vibesynergy_workout_rerender"  # a dry run unless asked otherwise
 REFRESH = "vibesynergy_refresh"  # fetches data; it changes nothing of the athlete's
 # Every other MCP tool and why the chat does not have it. A new MCP tool goes in one of the
 # lists above or gets its reason here (``tests/test_chat_tools.py`` fails until it does).
-_SENDS = "takes a public text off Strava or Garmin: the athlete does that himself, on the page"
 _APP = f"{chat_app.TOOL} does it: "
 _MEDIA = "he picks the file on the page"
 _ISSUES = "bug reports go to a public place and have their own permission"
@@ -330,7 +329,7 @@ NOT_IN_CHAT: dict[str, str] = {
     "the answer",
     "vibesynergy_revision_tune": "works only inside the replan run",
     # Limits that stay: a permission or a step of the athlete's own.
-    "vibesynergy_activity_unpublish": _SENDS,
+    "vibesynergy_activity_unpublish": _APP + "public_text_remove",
     "vibesynergy_garmin_retry": _APP + "garmin_send_now",
     "vibesynergy_harness_run": "starts another paid run and mails its report",
     "vibesynergy_sql": "free database queries go around the rules on private data",
@@ -950,6 +949,8 @@ def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str |
     # A file with lab results in it is marked as such, and read with that right only.
     if name in READ_TOOLS or name in (PLAN_TOOL, FILE_TOOL, *SHOW_TOOLS):
         return None
+    if name == chat_app.TOOL and chat_app.about_labs(arguments):
+        return None  # it goes where lab results belong
     names = publication_insight.names_lab_test if certain else publication_insight.about_labs
     if names(" ; ".join(_words_in(arguments)), rt.engine):
         return (
@@ -2197,10 +2198,11 @@ def turn(
         if name == EQUIPMENT_TOOL:
             return equipment_form(rt, args, item, day)
         if name == chat_app.TOOL:
-            text, wrong = chat_app.do(rt, session["id"], user, args, item)
-            if str(args.get("action")).startswith("lab_"):
-                live["labs"] = True  # their values stay out of what is kept
-            return text, wrong
+            if public_text():
+                return "Not while a public text is being written: do it in a next message.", True
+            if chat_app.about_labs(args):  # their values stay out of what later turns read
+                live["labs"], item["labs"] = True, ["entry"]
+            return chat_app.do(rt, session["id"], user, args, item)
         if name == FILE_TOOL:
             return make_file(args, item)
         if name in SHOW_TOOLS:

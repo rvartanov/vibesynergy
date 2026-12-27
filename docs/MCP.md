@@ -2388,7 +2388,9 @@ tool `chat_insight_correct`: the athlete's correction of an activity's public in
 which the insight run writes the line again (the chat writes no public line itself). Its own
 tool `chat_equipment_form` shows the small form "What you can use" (#256) under an answer, with
 what the athlete said filled in; it writes nothing, he saves it. Your own AI agent uses
-`vibesynergy_plan_settings_set` with `equipment`. Its own tool `chat_file_make` (#1014) puts a
+`vibesynergy_plan_settings_set` with `equipment`. Its own tool `chat_app_do` does
+what a button in the portal does and no MCP tool covers (`coach_runner/chat_app.py`); your own AI
+agent has the tools of its role instead. Its own tool `chat_file_make` (#1014) puts a
 text file or a CSV table under an answer; your own AI agent uses `files` of
 `vibesynergy_chat_reply`. Its own tool `chat_chart_show` (#1046) shows a chart under an answer: it names the
 metrics and the period, and the portal reads and draws the stored values. Its own tool `chat_show`

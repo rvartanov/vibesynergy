@@ -9,7 +9,8 @@ Every write route of the portal is in ``ACTIONS`` or has its reason in ``NOT_HER
 ``tests/test_chat_app.py`` fails until a new one is. Three kinds stay the athlete's own step:
 keys, passwords, connections and who has access; what costs money; and a file he has to pick.
 
-An action that leaves VibeSynergy, or that decides what the AI coach itself may be told, needs
+An action that leaves VibeSynergy, that nothing brings back, that lets others see something, or
+that changes what the AI coach itself goes by, needs
 his plain yes each time (``asks``), checked in what is stored and not by the model's word: the
 first call keeps the question on the answer (``offer``), and only a next message that is a yes
 and nothing else lets exactly that call through (``refusal``), as for publishing.
@@ -29,10 +30,12 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from starlette.responses import Response
 
+from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat_publish
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import chat_message
@@ -89,14 +92,14 @@ PREFS = {
     "alert_routes": "where each kind of notice goes",
 }
 
-_GEAR = {"link": "#/gear"}
-_ROUTE = {"link": "#/routes", "kind": "route"}
-_LAB = {"link": "#/lab", "kind": "measurement"}
-_ZONES = {"link": "#/zones", "kind": "zones"}
-_PLAN = {"link": "#/schedule", "kind": "plan"}
-_MEDIA = {"kind": "activity", "link": "#/activities"}
-_KB = {"link": "#/kb/changes", "kind": "knowledge"}
-_LOG = {"link": "#/coach/log", "kind": "log"}
+_GEAR: dict[str, Any] = {"link": "#/gear"}
+_ROUTE: dict[str, Any] = {"link": "#/routes", "kind": "route"}
+_LAB: dict[str, Any] = {"link": "#/lab", "kind": "measurement"}
+_ZONES: dict[str, Any] = {"link": "#/zones", "kind": "zones"}
+_PLAN: dict[str, Any] = {"link": "#/schedule", "kind": "plan"}
+_MEDIA: dict[str, Any] = {"kind": "activity", "link": "#/activities"}
+_KB: dict[str, Any] = {"link": "#/kb/changes", "kind": "knowledge"}
+_LOG: dict[str, Any] = {"link": "#/coach/log", "kind": "log"}
 
 ACTIONS: dict[str, Action] = {
     # What an action's ids come from, where no other tool gives them.
@@ -157,7 +160,11 @@ ACTIONS: dict[str, Action] = {
         link="#/coach/log",
     ),
     "draft_delete": Action(
-        "/plan/drafts/{draft_id}/delete", "throw a saved plan change away", "A plan draft", **_PLAN
+        "/plan/drafts/{draft_id}/delete",
+        "throw a saved plan change away for good",
+        "A plan draft",
+        asks=(),
+        **_PLAN,
     ),
     "group_training_adopt": Action(
         "/plan/session/group-training",
@@ -333,8 +340,17 @@ ACTIONS: dict[str, Action] = {
     # Photos and videos of an activity (ids from vibesynergy_media_list).
     "media_edit": Action(
         "/activity-media/edit",
-        "caption or visibility of a photo or video",
+        "caption of a photo or video",
         "A photo or video",
+        without=("visibility",),
+        **_MEDIA,
+    ),
+    "media_visibility": Action(
+        "/activity-media/edit",
+        "who may see a photo or video: private, share (may be on share links) or public_candidate",
+        "A photo or video",
+        without=("caption",),
+        asks=(),
         **_MEDIA,
     ),
     "media_hide": Action(
@@ -349,6 +365,15 @@ ACTIONS: dict[str, Action] = {
         "show a hidden photo or video again",
         "A photo or video",
         does="revert",
+        **_MEDIA,
+    ),
+    "public_text_remove": Action(
+        "/activity-publication/remove",
+        "take the text VibeSynergy put on Strava or Garmin away there; preview_version from "
+        "vibesynergy_activity_publication_preview",
+        "A public text, taken away",
+        does="remove",
+        asks=(),
         **_MEDIA,
     ),
     # What he measured or typed in.
@@ -373,6 +398,7 @@ ACTIONS: dict[str, Action] = {
         "take a typed-in weight, blood pressure or activity away",
         "A measurement you typed in",
         does="remove",
+        asks=(),
         link="#/body",
         kind="measurement",
     ),
@@ -381,6 +407,7 @@ ACTIONS: dict[str, Action] = {
         "delete one time of measuring girths",
         "Body measurements",
         does="remove",
+        asks=(),
         link="#/body",
         kind="measurement",
     ),
@@ -421,6 +448,7 @@ ACTIONS: dict[str, Action] = {
         "/coach/profile/custom",
         "his own text of a profile (profile, text), or reset: true",
         "Your own text for the AI coach",
+        method="PUT",
         asks=(),
         link="#/coach",
     ),
@@ -428,6 +456,13 @@ ACTIONS: dict[str, Action] = {
         "/coach/retract/{entry_id}/undo",
         "bring a withdrawn coach entry back",
         "An entry in the coach log",
+        does="revert",
+        **_LOG,
+    ),
+    "earlier_version": Action(
+        "/coach-log/revert",
+        "bring an earlier version of a text in the coach log back (kind, target, version)",
+        "An earlier version, back",
         does="revert",
         **_LOG,
     ),
@@ -451,7 +486,7 @@ _KEYS = "a key, password, connection or who has access: the athlete's own step"
 _MONEY = "decides what the AI may cost or do: the athlete's own step"
 _FILE = "takes a file the athlete picks on the page"
 _PAGE = "a page keeps it for itself"
-_OUT = "decides what goes to another service by itself: the athlete's own step"
+_OUT = "deletes a whole recording at another service, for good: the athlete's own step"
 _CHAT = "a button of the chat itself"
 # Every other write route of the portal and why it is no action. ``*`` ends a prefix.
 NOT_HERE: dict[str, str] = {
@@ -461,15 +496,14 @@ NOT_HERE: dict[str, str] = {
     "/activity-media/undo": _TOOL + "media_edit with the old caption",
     "/activity-media/upload": _FILE,
     "/activity-publication": _TOOL + "vibesynergy_activity_publish",
-    "/activity-publication/remove": "takes a public text off Strava or Garmin, on the page",
     "/activity-publish*": _TOOL + "vibesynergy_activity_publish",
     "/activity-purpose": _TOOL + "vibesynergy_activity_set_purpose",
     "/activity-texts*": _TOOL + "the chat's function for a name and public text",
     "/advice/*": _PAGE,
     "/alerts/*": _PAGE,
+    "/caldav/*": _KEYS,
     "/changes/{subject}/{change_id}/comments": _TOOL + "vibesynergy_change_comment",
     "/chat/*": _CHAT,
-    "/coach-log/revert": _TOOL + "change_undo",
     "/coach-runner/*": _MONEY,
     "/coach/replies/{reply_id}": _PAGE,
     "/coach/retract/{entry_id}": _TOOL + "vibesynergy_coach_retract",
@@ -517,6 +551,7 @@ NOT_HERE: dict[str, str] = {
     "/settings*": _KEYS,
     "/share_links*": _KEYS,
     "/sources/*": _KEYS,
+    "/speech/*": _CHAT,
     "/sql": "free database queries go around the rules on private data",
     "/strava_uploads/remove": _OUT,
     "/strength/baselines": _TOOL + "vibesynergy_strength_baseline_set",
@@ -551,9 +586,10 @@ def routers(rt: Any) -> list[APIRouter]:
 def endpoints(rt: Any) -> dict[tuple[str, str], Callable[..., Any]]:
     return {
         (method, route.path): route.endpoint
-        for router in routers(rt)
+        for router in routers(ai_view.runtime(rt))
         for route in router.routes
-        for method in getattr(route, "methods", None) or ()
+        if isinstance(route, APIRoute)
+        for method in route.methods or ()
     }
 
 
@@ -572,7 +608,7 @@ def _parts(endpoint: Callable[..., Any]) -> tuple[str | None, Any, dict[str, Any
             body = (name, dict)
         else:
             rest[name] = next((a for a in kinds if a in (int, float, bool, str)), None)
-    return (*body, rest)
+    return body[0], body[1], rest
 
 
 def parameters(action: Action, endpoint: Callable[..., Any]) -> dict[str, Any]:
@@ -600,15 +636,20 @@ def parameters(action: Action, endpoint: Callable[..., Any]) -> dict[str, Any]:
     return schema
 
 
+def about_labs(arguments: Any) -> bool:
+    """Whether a call is about the lab results themselves: there a test may be named, and what
+    the answer says of it is kept apart."""
+    return isinstance(arguments, dict) and str(arguments.get("action")).startswith("lab_")
+
+
 def definition() -> dict[str, Any]:
-    listed = ", ".join(sorted(ACTIONS))
     return {
         "name": TOOL,
         "description": (
-            "Do what he can do in the app, where no other tool does it: gear, start points, "
-            "thresholds, lab results, photos, proposals that wait, preferences. Call it with "
-            "action only to get its description and parameters; then again with params. Actions: "
-            f"{listed}."
+            "Do what he can do in the app and no other tool does: approve or reject what waits, "
+            "undo, settings, gear, start points, thresholds, lab results, photos, own articles, "
+            "your manner. Call it without action for the list; with action only for its "
+            "parameters; then with params."
         ),
         "input_schema": {
             "type": "object",
@@ -616,7 +657,6 @@ def definition() -> dict[str, Any]:
                 "action": {"type": "string"},
                 "params": {"type": "object", "additionalProperties": True},
             },
-            "required": ["action"],
             "additionalProperties": False,
         },
     }
@@ -631,7 +671,10 @@ def _describe(name: str, action: Action, endpoint: Callable[..., Any]) -> dict[s
 
 def offer(name: str, action: Action, params: dict[str, Any]) -> dict[str, Any]:
     """The question kept on the answer: what a yes in the next message is a yes to."""
-    return {"action": name, "params": params, "places": list(action.asks or ())}
+    places = list(action.asks or ())
+    if params.get("destination") in chat_publish.NAMES:
+        places.append(params["destination"])
+    return {"action": name, "params": params, "places": places}
 
 
 ASK = (
@@ -646,7 +689,7 @@ SPOKEN = (
 
 
 def ask(found: dict[str, Any]) -> str:
-    named = " and ".join(chat_publish.NAMES.get(p, p) for p in found["places"])
+    named = " and ".join(chat_publish.NAMES.get(p) or p for p in found["places"])
     return ASK.format(places=f" that names {named}" if named else "")
 
 
@@ -750,7 +793,8 @@ def do(
     name = str(args.get("action") or "")
     action = ACTIONS.get(name)
     if action is None:
-        return f"There is no such action. Actions: {', '.join(sorted(ACTIONS))}.", True
+        listed = "\n".join(f"{key}: {found.about}" for key, found in ACTIONS.items())
+        return f"{'There is no such action. ' if name else ''}Actions:\n{listed}", bool(name)
     endpoint = endpoints(rt).get((action.method, action.path))
     if endpoint is None:  # pragma: no cover - test_every_action_is_a_route
         return "This action is not there now.", True
