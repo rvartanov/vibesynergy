@@ -638,6 +638,10 @@ def test_a_short_yes_to_the_question_carries_out_exactly_that_proposal(rt, plan)
         "Ja dat was een mooie rit gisteren",
         "Nee, laat staan",
         "Goedemorgen",
+        "Is dat ok?",
+        "Ja, maar wacht",
+        "Yes, but wait",
+        "Ja mooie rit gisteren",
     ],
 )
 def test_other_words_are_no_yes(rt, plan, words):

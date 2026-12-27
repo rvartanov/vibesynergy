@@ -46,6 +46,60 @@ _YES = re.compile(
     re.IGNORECASE,
 )
 _NO = re.compile(r"\b(niet|geen|not|no|nee|don't|do not|never|nooit)\b", re.IGNORECASE)
+# What may stand before the yes in its part of the sentence: "dat is akkoord", "I agree".
+_LEAD = re.compile(
+    r"\s*(?:(?:dat|that|is|that's|ik|ga|i|lijkt|me|mij|oh|nou|well|helemaal|en|and)\s+)*",
+    re.IGNORECASE,
+)
+# A question, a condition or a "yes, but": no yes yet. "Doe maar" and "pas het maar aan" are.
+_DOUBT = re.compile(
+    r"\?|\b(but|wait|wacht|eerst|if|als|unless|tenzij|mits|maybe|perhaps|misschien|behalve"
+    r"|except|twijfel|unsure)\b"
+    r"|(?:^|[,.;:!\n]|\b(?:ja|yes|akkoord|goed|prima|ok|oke|oké|okay))\s*\bmaar\b"
+    r"|\b(?:ja|yes|ok|oke|oké|okay|prima|akkoord)\W+later\b"
+    r"|^\W*(?:is|kan|mag|zou|can|may)\s+(?:dat|dit|het|that|this|it)\b",
+    re.IGNORECASE,
+)
+# A plain yes holds only these words (and what ``_YES`` names).
+_PLAIN = frozenset(
+    [
+        "doe",
+        "maar",
+        "dat",
+        "dit",
+        "het",
+        "is",
+        "goed",
+        "graag",
+        "hoor",
+        "top",
+        "please",
+        "do",
+        "it",
+        "that",
+        "this",
+        "and",
+        "en",
+        "ga",
+        "go",
+        "ahead",
+        "dan",
+        "ik",
+        "i",
+        "lijkt",
+        "me",
+        "mij",
+        "helemaal",
+        "sure",
+        "yep",
+        "dank",
+        "je",
+        "thanks",
+        "thank",
+        "you",
+        "bedankt",
+    ]
+)
 
 APPROVAL_HELP = (
     "approval_id is 'proposal:<id>' (a proposal the athlete approved under Waiting for "
@@ -63,8 +117,25 @@ class ApprovalError(roles.RoleError):
 
 
 def is_yes(text: str) -> bool:
-    """An explicit yes without a no in it: 'akkoord', 'ja, doe maar', 'approved'."""
-    return bool(_YES.search(text or "")) and not _NO.search(text or "")
+    """An explicit yes that opens a part of the message ('akkoord', 'ja, doe maar', 'yes, move
+    it'), without a no, a question or a condition anywhere in it."""
+    text = text or ""
+    if _NO.search(text) or _DOUBT.search(text):
+        return False
+    parts = re.split(r"[,.;:!\n]+", text)
+    return any(_YES.match(part, _end_of_lead(part)) for part in parts)
+
+
+def _end_of_lead(part: str) -> int:
+    """Where the yes should start. The lead may not swallow the "is" of "is goed"."""
+    end = _LEAD.match(part).end()  # pyright: ignore[reportOptionalMemberAccess]
+    return end - 3 if part[end - 3 : end + 4].lower() == "is goed" else end
+
+
+def is_plain_yes(text: str) -> bool:
+    """A yes and nothing else: for where the message alone decides (full AI mode, #844)."""
+    left = _YES.sub(" ", text or "")
+    return is_yes(text) and set(re.findall(r"[^\W\d_]+", left.lower())) <= _PLAIN
 
 
 def _run_key() -> str | None:

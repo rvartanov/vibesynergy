@@ -531,6 +531,27 @@ def test_a_proposal_that_cannot_be_carried_out_is_refused_when_made(rt) -> None:
 def test_is_yes() -> None:
     for text in ("akkoord", "Ja, doe maar", "Approved!", "ok, prima"):
         assert plan_proposals.is_yes(text), text
+    for text in ("Dat is goed", "Ik ga akkoord", "I agree", "Ja, pas het maar aan", "Go ahead."):
+        assert plan_proposals.is_yes(text), text
+    for text in ("yes, leave out squats", "Yes, move it", "Verplaats hem naar vrijdag, prima"):
+        assert plan_proposals.is_yes(text) and not plan_proposals.is_plain_yes(text), text
+    for text in ("akkoord", "Ja, doe maar", "ok, prima", "Dat is goed", "Yes please", "Is goed!"):
+        assert plan_proposals.is_plain_yes(text), text
+    for text in (
+        "Is dat ok?",
+        "is dat ok",
+        "ok?",
+        "Ja, maar wacht",
+        "Ja maar donderdag",
+        "Prima, maar eerst rusten",
+        "Yes, but wait",
+        "Yes if it stays dry",
+        "Ja, later",
+        "Het ging ok vandaag",
+        "Ja, als het droog is",
+    ):
+        assert not plan_proposals.is_yes(text) and not plan_proposals.is_plain_yes(text), text
+    assert not plan_proposals.is_plain_yes("Ja mooie rit gisteren")
     for text in ("niet akkoord", "nee", "No, not yet", "misschien", ""):
         assert not plan_proposals.is_yes(text), text
 
