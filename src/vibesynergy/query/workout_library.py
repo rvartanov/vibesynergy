@@ -640,6 +640,39 @@ class EmptiedByLimits(ValueError):
         self.changed = changed
 
 
+def _within_limits(
+    before: list[dict[str, Any]],
+    fitted: list[dict[str, Any]],
+    swaps: list[tuple[Any, Any]],
+    limits: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[tuple[Any, Any]]]:
+    """What the equipment put in the place of a limit's own substitute is held to the limits
+    too: an exercise they exclude is left out, one they ask care with says so on its step."""
+    from vibesynergy.query import limits as athlete_limits
+
+    # Without their substitutes: that is how this exercise came in.
+    rules = [
+        {
+            **limit,
+            "exercises": [
+                {k: v for k, v in rule.items() if k != "instead"} for rule in limit["exercises"]
+            ],
+        }
+        for limit in limits
+    ]
+    kept: list[dict[str, Any]] = []
+    refused: list[Any] = []
+    for exercise in fitted:
+        if any(exercise is old for old in before):
+            kept.append(exercise)
+            continue
+        allowed, _ = athlete_limits.filter_exercises([exercise], rules)
+        kept += allowed
+        if not allowed:
+            refused.append(exercise["label"])
+    return kept, [(old, None if new in refused else new) for old, new in swaps]
+
+
 def _with_kit(method: Method, day: date) -> Method:
     """The method with the swim bag less what the athlete cannot use that day (#256)."""
     off = equipment.unavailable(method.equipment, day)
@@ -706,8 +739,10 @@ def render(
                 raise EmptiedByLimits(found.id, changed)
             if changed and off:  # a limit's own substitute can need equipment too
                 fitted, more = equipment.fit_exercises(kept, needs, off)
-                if fitted:
-                    kept, swaps = fitted, swaps + more
+                fitted, more = _within_limits(kept, fitted, more, limits)
+                if more and not fitted:
+                    raise EmptiedByLimits(found.id, changed)
+                kept, swaps = fitted, swaps + more
             if changed:
                 data = {**data, "exercises": kept}
         if found.sport in athlete_limits.CUE_SPORTS:  # a limit with no reading: its words (#736)

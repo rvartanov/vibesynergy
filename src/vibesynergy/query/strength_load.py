@@ -228,7 +228,7 @@ def load(engine: Engine | None) -> Method:
     if data_dir is None:
         return method
     own = plan_builder.chosen_settings(data_dir).get("equipment") or {}
-    if own.get("weights"):
+    if any(own.get(key) for key in ("weights", "off", "away")):
         kit = workout_method.load(engine).settings.get(workout_method.STRENGTH_KIT) or {}
         method.kit, method.equipment = kit.get("needs") or {}, own
     return method

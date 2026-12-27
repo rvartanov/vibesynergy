@@ -105,6 +105,23 @@ def test_the_athletes_own_weights_decide_the_load(runtime, monkeypatch) -> None:
         assert ("too heavy" in found["why"]) == found["too_heavy"] == (weight == "bw")
 
 
+def test_step_ups_go_without_weight_when_the_dumbbells_are_switched_off(
+    runtime, monkeypatch
+) -> None:
+    from vibesynergy.core import localisation
+    from vibesynergy.portal import prefs
+
+    monkeypatch.setattr(localisation, "_active", runtime.settings)
+    monkeypatch.setattr(localisation, "_cache", None)
+    code = "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS"
+    library = exercise_library.load(None)
+    _session(runtime, "1", DAY - timedelta(days=7), [(tuple(code.split("/")), 10.0, 15)], rpe=8)
+    exercise = sl.resolve(library, code)
+    assert _suggest(runtime, exercise)["weight_kg"]
+    prefs.save(runtime.settings.data_dir, {"plan_builder": {"equipment": {"off": ["dumbbells"]}}})
+    assert _suggest(runtime, exercise)["tokens"].startswith("weight=bw ")
+
+
 def test_step_1_never_jumps_far_above_the_last_load() -> None:
     import copy
 
