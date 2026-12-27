@@ -14,9 +14,11 @@ WRITE = {"x-vibesynergy": "portal"}
 
 
 @pytest.fixture(autouse=True)
-def no_thread(monkeypatch):
-    """The last moments are looked at by hand here."""
+def real_watch(monkeypatch):
+    """The last moments are looked at by hand here, but for the test that asks for the real one."""
+    real = speech_live._watch
     monkeypatch.setattr(speech_live, "_watch", lambda rt: None)
+    return real
 
 
 @pytest.fixture
@@ -216,3 +218,17 @@ def test_a_restart_and_a_new_month_forget_no_open_conversation(
     moment.now += speech_live.REPORT_S
     speech_live.overdue(runtime)
     assert moment.ended == ["live_1"]
+
+
+def test_the_last_moment_is_kept_by_itself(runtime, sent, monkeypatch, real_watch):
+    ended = []
+    monkeypatch.setattr(speech, "hang_up", lambda rt, session: ended.append(session))
+    monkeypatch.setattr(speech_live, "REPORT_S", 0.2)
+    monkeypatch.setattr(speech_live, "LOOK_S", 0.05)
+    monkeypatch.setattr(speech_live, "_watch", real_watch)
+    for wanted in (["live_1"], ["live_1", "live_2"]):  # and once more after it was idle
+        speech_live.start(runtime, "v=0 offer")
+        until = time.time() + 10
+        while (ended != wanted or speech_live._watched) and time.time() < until:
+            time.sleep(0.02)
+        assert ended == wanted and not speech_live._watched
