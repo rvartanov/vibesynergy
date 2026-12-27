@@ -47,10 +47,11 @@ plan builder), but using it with an AI coach is recommended.
   value and the test it came from.
 - **An AI coach that follows your day.** Advice every morning, updated when new sleep, a
   check-in, a workout or pain comes in; evening and week reviews, race briefs and a test
-  evaluation. A season revision applies at once, with its cause, one undo and room for your
-  comment. Chat with it from any page: what you ask it to change is done at once,
+  evaluation. A choice of yours, such as a new race, revises the season at
+  once, with one undo and room for your comment. After a complaint, missed training or poor
+  recovery your plan stays as it is: the AI coach proposes and you decide. Chat with it from any page: what you ask it to change is done at once,
   with an undo. With full AI mode (off by default) it also starts the conversation and adjusts
-  your plan by itself. It can never make illness or serious pain milder than the fixed safety rules.
+  your plan by itself, except while a complaint is open: then it proposes. It can never make illness or serious pain milder than the fixed safety rules.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles in the Knowledge base (More menu): shipped ones are read-only, you add notes
   and custom articles of your own. Every change shows what changed and why,
@@ -177,7 +178,7 @@ sign-in with your account). It is off until you switch it on in **Settings → A
 switching it on is recommended, because the daily advice, the reviews and the plan
 adjustments come from it. You choose the models yourself, from your provider's own list
 (the screen suggests one); VibeSynergy names none by default. Each task (morning advice,
-week review, race brief, and more) has its own switch, schedule, model and thinking level. A revision of your season plan, and a change you ask for yourself, apply at once
+week review, race brief, and more) has its own switch, schedule, model and thinking level. What you choose or ask for yourself applies at once
 and can be undone in one go (Plan → Build a plan, below the form). New thresholds, and changes without a basis,
 wait for your approval. The button with the speech bubble at the top of every page opens a
 chat with the AI coach. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).

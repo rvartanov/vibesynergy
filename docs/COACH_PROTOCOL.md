@@ -76,10 +76,12 @@ length, 9 days by default, #229) and the plan week of that day has its note. Sta
 note and targets. Changing, moving or skipping a session, a week note and a target always
 need the reference; an advisory AI coach always proposes.
 
-**Plan revisions apply without approval (#229).** A rewrite of the
+**Plan revisions from the athlete's own choices apply without approval (#229).** A rewrite of the
 season (the plan builder's apply step, and the replan task) is one plan
 revision, applied at once in one plan version, with a feed entry and a notice ("Schema
-herzien") that say per week what changed and why. There is no approval step for it: the
+herzien") that say per week what changed and why. There is no approval step for it when it
+follows from the athlete's own choice; after a complaint, an illness, poor recovery or missed
+training the task stores one proposal instead. The
 stability rule of the KB season method only decides whether the entry says "grote wijziging
 buiten de horizon"; a revision without a clear cause still applies and says so; a chosen
 builder setting that does not fit gets the closest fit, named in the entry. The athlete can

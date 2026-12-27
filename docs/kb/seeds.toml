@@ -384,7 +384,7 @@ text = "Gedetailleerde workouts maximaal 9 dagen vooruit; verder alleen weeknoti
 [[article.rules]]
 id = "ICU-4"
 grade = "C"
-text = "Een eigen wijziging van de AI-coach in een dagelijkse run aan het afgesproken plan is een voorstel, tot de atleet akkoord geeft. Herzieningen van het seizoensschema (na een wedstrijd, evenement, blessure, gemiste week of opmerking op een herziening) en wijzigingen waar de atleet zelf om vraagt gelden direct, zichtbaar met melding, herstellen en commentaar. Elke schrijfactie krijgt een reden in het coachlog. Geen wijziging (dus geen apart akkoord): dag 9 invullen volgens de weeknotitie (ICU-3) en de onderdelen die volgens COACH-5 meebewegen."
+text = "Een eigen wijziging van de AI-coach in een dagelijkse run aan het afgesproken plan is een voorstel, tot de atleet akkoord geeft. Een klacht, ziekte, slecht herstel of gemiste training verandert het plan niet: de AI-coach doet hooguit één voorstel met de reden, en de atleet beslist. Wat de atleet zelf kiest of vraagt (een wedstrijd, evenement, instelling, beperking of opmerking op een herziening) geldt direct, zichtbaar met melding, herstellen en commentaar. Elke schrijfactie krijgt een reden in het coachlog. Geen wijziging (dus geen apart akkoord): dag 9 invullen volgens de weeknotitie (ICU-3) en de onderdelen die volgens COACH-5 meebewegen."
 
 [[article.rules]]
 id = "ICU-5"

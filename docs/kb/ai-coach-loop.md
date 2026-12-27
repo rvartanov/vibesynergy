@@ -54,7 +54,7 @@ Lees de drempels altijd met `vibesynergy_thresholds`. Alleen `sports.<sport>.val
 ## Plan lezen en wijzigen (VibeSynergy leidt)
 - Lees het plan met `vibesynergy_plan_model` (sessies met stappen, en de weken met notitie en doelen). De kopie in intervals.icu volgt het model.
 - Schrijf met `vibesynergy_plan_session_set` (nieuw of wijzigen), `vibesynergy_plan_session_move` (andere dag), `vibesynergy_plan_session_skip` (eruit), `vibesynergy_plan_week_set` (weeknotitie) en `vibesynergy_plan_target_set` (weekdoel), altijd met een reden. VibeSynergy zet elke wijziging binnen enkele minuten op Garmin (kracht, pilates, mobiliteit en core altijd; lopen, fietsen en zwemmen als de atleet dat aan heeft) en, als die kopie aan staat, in intervals.icu, dat hem doorgeeft aan Zwift.
-- Een herziening van het seizoensschema (na een wedstrijd, evenement, blessure, gemiste week of opmerking) loopt via de taak "Schema herzien" en geldt direct, met melding, herstellen en commentaar (ICU-4).
+- Een herziening van het seizoensschema na iets wat de atleet zelf koos (een wedstrijd, evenement, instelling, beperking of opmerking) loopt via de taak "Schema herzien" en geldt direct, met melding, herstellen en commentaar. Na een klacht, ziekte, slecht herstel of gemiste training blijft het schema staan en bewaart die taak één voorstel; de atleet beslist (ICU-4).
 - Een wijziging die iemand in intervals.icu zelf maakt aan een plansessie wordt teruggezet (sync in één richting). Er is geen tool die zelf in intervals.icu schrijft: wijzig het plan, dan volgt de kopie.
 - VibeSynergy is de enige planbron (COACH-1); intervals.icu heeft alleen een kopie en wordt nooit als plan gelezen.
 
