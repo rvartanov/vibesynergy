@@ -1,0 +1,8 @@
+{
+  "OpenAI-compatible API": "OpenAI-compatibele API",
+  "Address of the API": "Adres van de API",
+  "Any service or gateway that speaks the OpenAI format (chat completions). Costs count only when the service reports them.": "Elke dienst of gateway die het formaat van OpenAI gebruikt (chat completions). Kosten tellen alleen mee als de dienst ze doorgeeft.",
+  "The cache of the service itself; VibeSynergy keeps the start of a request the same.": "De cache van de dienst zelf; VibeSynergy houdt het begin van een verzoek gelijk.",
+  "Give the address of the API, e.g. https://api.example.com/v1.": "Geef het adres van de API, bijv. https://api.example.com/v1.",
+  "Type the address first.": "Vul eerst het adres in."
+}

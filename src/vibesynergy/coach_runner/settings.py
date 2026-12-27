@@ -27,14 +27,19 @@ STORE = "coach_runner"
 SETTINGS_DOC = "settings"
 KEY_DOC = "api_key"
 # AI providers, in the order and with the names of the maintainer's AI list (shared standard 1j,
-# 07-12-2026): Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a
-# local server. Anthropic speaks its Messages API; the others the OpenAI format (Google
+# 07-12-2026): Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter, another
+# OpenAI-compatible API and a local server. Anthropic speaks its Messages API; the others
+# the OpenAI format (Google
 # through its OpenAI-compatible endpoint). A key per provider, in this store; the local
 # server needs its address and maybe no key. OpenAI (device code) and OpenRouter (OAuth with
 # PKCE, which hands out a key) can also be linked by signing in (``signin``, #399); a linked
 # account wins over the key. Anthropic signs in only where an installer has its approval;
 # Google and xAI are key only.
-PROVIDERS = ("anthropic", "openai", "google", "xai", "openrouter", "local")
+# "compatible" is any other service or gateway that speaks the OpenAI format: like the local
+# server it needs its address, and maybe a key.
+PROVIDERS = ("anthropic", "openai", "google", "xai", "openrouter", "compatible", "local")
+# The providers reached at an address the athlete gives, with the setting that holds it.
+ADDRESSES = {"compatible": "compatible_url", "local": "local_url"}
 PROVIDER_URLS = {
     "openai": "https://api.openai.com/v1",
     "google": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -247,6 +252,10 @@ KEY_ERRORS = {
     "xai": "This does not look like a key for this provider (it should start with xai-).",
     "openrouter": "This does not look like a key for this provider (it should start with sk-or-).",
 }
+ADDRESS_ERRORS = {
+    "local": "Give the local server's address, e.g. http://localhost:11434/v1.",
+    "compatible": "Give the address of the API, e.g. https://api.example.com/v1.",
+}
 # No model is chosen in code (the AI list, 07-12-2026): a new install chooses its models in
 # Settings → AI coach, from the provider's own list, and until then nothing runs. Settings
 # saved before this rule ran every task on one model when nothing was chosen; for those, and
@@ -276,6 +285,7 @@ class RunnerSettings:
     tasks: dict[str, dict[str, Any]]
     keys: dict[str, bool]
     local_url: str | None
+    compatible_url: str | None
     # The advice during the day (#90, #169): {"limited": the tick box, "max_runs": automatic
     # updates per day, 0 = off, "collapse_minutes"}.
     advice: dict[str, Any] = field(default_factory=dict)
@@ -314,9 +324,13 @@ class RunnerSettings:
     linked: dict[str, bool] = field(default_factory=dict)
 
     def usable(self, provider: str) -> bool:
-        if provider == "local":
-            return bool(self.local_url)
+        if provider in ADDRESSES:
+            return bool(self.address(provider))
         return bool(self.keys.get(provider) or self.linked.get(provider))
+
+    def address(self, provider: str) -> str | None:
+        """Where a provider without a fixed address of its own is reached."""
+        return getattr(self, ADDRESSES[provider])
 
     def reachable(self, provider: str) -> bool:
         """Whether a task on ``provider`` can run: on it, or on the fallback model."""
@@ -364,7 +378,7 @@ def load(rt) -> RunnerSettings:
         max_output_tokens=_optional(cfg.get("max_output_tokens")),
         effort=effort if effort in EFFORTS else DEFAULT_EFFORT,
         api_key_set=any(api_key(rt, p) for p in PROVIDERS)
-        or bool(saved.get("local_url"))
+        or any(saved.get(name) for name in ADDRESSES.values())
         or any(linked.values()),
         schedule=_schedule(saved.get("schedule"), saved.get("schedule_version")),
         models=(models := _models(saved.get("models"), _legacy(saved))),
@@ -373,6 +387,7 @@ def load(rt) -> RunnerSettings:
         fallback=_fallback(saved.get("fallback")),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
+        compatible_url=saved.get("compatible_url") or None,
         advice=_advice(saved.get("advice"), saved.get("advice_version")),
         contact=_contact(saved.get("contact")),
         full_ai=full_ai.resolve(rt, saved.get("full_ai")),
@@ -406,11 +421,11 @@ def _linked(rt) -> dict[str, bool]:
 
 
 def has_access(rt, doc: dict[str, Any] | None = None) -> bool:
-    """A key, a linked account or a local server: something the runner can call."""
+    """A key, a linked account or a server's address: something the runner can call."""
     doc = doc if doc is not None else (store(rt).get(SETTINGS_DOC) or {})
     return (
         any(api_key(rt, p) for p in PROVIDERS)
-        or bool(doc.get("local_url"))
+        or any(doc.get(name) for name in ADDRESSES.values())
         or any(_linked(rt).values())
     )
 
@@ -727,6 +742,27 @@ def _upgraded(rt, doc: dict[str, Any]) -> dict[str, Any]:
     return new
 
 
+def _set_address(rt, doc: dict[str, Any], provider: str, url: str) -> None:
+    """Keep a server's address in ``doc``. Another address has its own models, so the kept list
+    goes; the key of an OpenAI-compatible API is only for the server it was typed for."""
+    from urllib.parse import urlsplit
+
+    from vibesynergy.coach_runner import catalog
+
+    name = ADDRESSES[provider]
+    if (url and not re.match(r"^https?://[^\s/]+", url)) or re.search(r"\s", url):
+        raise RunnerSettingsError(ADDRESS_ERRORS[provider])
+    if provider == "compatible":  # pasted with the endpoint of a call: the start is asked for
+        url = re.sub(r"/(chat/completions|models)?/*$", "", url)
+    before = str(doc.get(name) or "")
+    if url == before:
+        return
+    doc[name] = url or None
+    catalog.forget(rt, provider)
+    if provider == "compatible" and urlsplit(url)[:2] != urlsplit(before)[:2]:
+        store(rt).delete(_key_doc(provider))
+
+
 def _model_name(value: Any) -> bool:
     return isinstance(value, str) and 0 < len(value) <= 100 and " " not in value
 
@@ -921,7 +957,7 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         "tasks",
         "group_models",
         "fallback",
-        "local_url",
+        *ADDRESSES.values(),
         "advice",
         "contact",
         "caching",
@@ -937,7 +973,9 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         enabled = changes["enabled"]
         if not isinstance(enabled, bool):
             raise RunnerSettingsError("Choose on or off.")
-        if enabled and not (has_access(rt, doc) or changes.get("local_url")):
+        if enabled and not (
+            has_access(rt, doc) or any(changes.get(name) for name in ADDRESSES.values())
+        ):
             raise RunnerSettingsError("Add an API key first.")
         doc["enabled"] = enabled
     if "monthly_cap_usd" in changes:
@@ -960,13 +998,9 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         if not all(_model_name(model) for model in value.values()):
             raise RunnerSettingsError("Give the model's name as the provider writes it.")
         doc["models"] = {**_models(doc.get("models"), legacy), **value}
-    if "local_url" in changes:
-        url = str(changes["local_url"] or "").strip()
-        if url and not re.match(r"^https?://[^\s]+$", url):
-            raise RunnerSettingsError(
-                "Give the local server's address, e.g. http://localhost:11434/v1."
-            )
-        doc["local_url"] = url or None
+    for provider, name in ADDRESSES.items():
+        if name in changes:
+            _set_address(rt, doc, provider, str(changes[name] or "").strip())
     if "tasks" in changes:
         value = changes["tasks"]
         if not isinstance(value, dict) or set(value) - set(TASKS):

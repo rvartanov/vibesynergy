@@ -172,7 +172,7 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 ## The AI coach
 
 The AI coach runs inside VibeSynergy on your own API key (Anthropic (Claude), OpenAI,
-Google (Gemini), xAI (Grok), OpenRouter or a local server; OpenAI and OpenRouter also take a
+Google (Gemini), xAI (Grok), OpenRouter, any other OpenAI-compatible API or a local server; OpenAI and OpenRouter also take a
 sign-in with your account). It is off until you switch it on in **Settings → AI coach**;
 switching it on is recommended, because the daily advice, the reviews and the plan
 adjustments come from it. You choose the models yourself, from your provider's own list

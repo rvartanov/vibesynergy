@@ -712,7 +712,8 @@ provider is an adapter and tests run on a scripted fake with no network.
 - **Per month:** the cap (default **$95**, `[coach_runner] monthly_cap_usd`, the portal
   value wins). Cost is computed from every response's `usage` with the model's list
   price (`coach_runner/pricing.py`; a model without a listed price counts at the dearest
-  one, to stop in time, and a local server costs nothing). A streamed call asks every
+  one, to stop in time; a local server costs nothing, and another OpenAI-compatible API
+  counts only the cost it reports itself in `usage.cost`). A streamed call asks every
   hosted provider for its usage (`stream_options.include_usage`); an answer that still
   comes without usage counts high, never as free: what was sent and what came back at
   about two characters a token, at the dearest known price, with a warning in the log
@@ -888,9 +889,9 @@ still works: a run with "brick" in its name and that day's ride.
 ## Switching from the routines to the API
 
 1. With your AI provider (Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok),
-   OpenRouter, or a local server): make an API key for VibeSynergy, in its own workspace or
-   project with a monthly spend limit when the provider offers one. A local server needs
-   only its address; OpenAI and OpenRouter can also be linked with **Sign in**.
+   OpenRouter, another OpenAI-compatible API or a local server): make an API key for VibeSynergy, in its own workspace or
+   project with a monthly spend limit when the provider offers one. A local server or
+   OpenAI-compatible API needs its address, and a key only when it asks for one; OpenAI and OpenRouter can also be linked with **Sign in**.
 2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
@@ -920,7 +921,7 @@ on (`js/model_groups.js`), so an update changes nothing that runs. A task with *
 this task** on differs and is left alone; **No own models in this group** brings it back. The
 thinking level "As advised per task" gives each task its own recommended level.
 
-A model choice, of a group or of one task, has three controls that belong together: the **provider** (the six, in the fixed order; only the ones set up can be chosen,
+A model choice, of a group or of one task, has three controls that belong together: the **provider** (the seven, in the fixed order; only the ones set up can be chosen,
 the others say "not connected"), the **model** (a dropdown of that provider's fetched list,
 below) and the **thinking level** (only the levels that model takes; hidden when it takes
 none). A change saves at once. The rows are the registry's tasks plus the chat's own lines
@@ -940,8 +941,8 @@ Sol, Astra; Flash-Lite, Hydrogen and Neon, Carbon; mini, nano, the fast variants
 list with prices (OpenRouter) from its price within the list; where neither tells, the model
 has no kind. The suggestion (`catalog.suggest`) comes from the chosen provider's own list: the
 newest of the kind, or the nearest kind the list has (`NEAREST`; Grok names tell no kind, so
-there it is the newest model with the task's thinking level). A local server gets no such
-guess. In a list with models of many makers (ids as `maker/model`) the known makers go first
+there it is the newest model with the task's thinking level). A local server or another
+OpenAI-compatible API gets no such guess. In a list with models of many makers (ids as `maker/model`) the known makers go first
 (`KNOWN_MAKERS`). The suggestion is never an extreme tier (a `max` or `ultra` variant, deep
 research, a `-pro` tier of a family that is not itself called Pro), a model for another purpose
 or closed to new users, a `:free` variant, or a model priced at more than twice the cheapest of
@@ -1049,7 +1050,8 @@ endpoint: Anthropic `GET /v1/models` (through the `anthropic` SDK); Google its o
 `x-goog-api-key` header, paged, only models with `generateContent`, with its `thinking`
 flag); OpenRouter `GET https://openrouter.ai/api/v1/models` (only models whose
 `supported_parameters` hold `tools` and that write text, with their `reasoning` and
-`pricing`); and `GET {base}/models` in the OpenAI format for OpenAI, xAI and a local server.
+`pricing`); and `GET {base}/models` in the OpenAI format for OpenAI, xAI,
+another OpenAI-compatible API and a local server.
 Every list request has a time limit and follows no redirect, so a key goes only to its own
 provider's address. The list is kept in the runner's
 encrypted store for 12 hours (`catalog.TTL`); the page fetches an older list again once per
@@ -1086,6 +1088,12 @@ has no setting and the page hides it. Sent as:
 | a thinking budget (Claude) | `thinking: {type: enabled, budget_tokens}`: low 1024, medium 4000, high 8000; `off` sends none |
 | `reasoning_effort` (OpenAI format) | `reasoning_effort`; OpenAI also gets `max_completion_tokens` instead of `max_tokens`; Google gets `none` for `off` |
 | OpenRouter | `reasoning: {effort}`, `none` for `off` |
+
+**Another OpenAI-compatible API** (`compatible`): any service or gateway with `POST
+{address}/chat/completions` and tool use. The address is the part before `/chat/completions`
+(pasted with it, that end is dropped). Its models show the thinking levels known for their name,
+also as `maker/model`, sent as `reasoning_effort`; an unknown name has none. A saved key belongs to
+its server: another host removes it, and a changed address drops the kept model list.
 
 **Google (Gemini)** runs through its OpenAI-compatible endpoint
 (`https://generativelanguage.googleapis.com/v1beta/openai`) with the same client as OpenAI,
@@ -1253,6 +1261,7 @@ A cache never crosses models, so tasks on another model do not share the prefix.
 | google | automatic (implicit) prefix caching; a stable prefix; cached tokens are booked as cache reads |
 | xai | automatic prefix caching; a stable prefix and the `x-grok-conv-id` header with the same key; no keep warm |
 | openrouter | the model's own provider caches where it can; a stable prefix; the reported cost includes it |
+| compatible | what the service caches itself; a stable prefix |
 | local | the server's own prefix or KV cache; with "Cache hints for the local server" on, `cache_prompt: true` (llama.cpp) and `keep_alive: "60m"` (Ollama); off by default because a server may refuse unknown fields |
 
 OpenAI-format usage reports `prompt_tokens_details.cached_tokens`; the runner books those as

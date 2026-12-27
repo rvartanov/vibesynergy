@@ -55,7 +55,7 @@ from vibesynergy.query import chat_results, plan_concepts
 from vibesynergy.runtime import Runtime
 
 REPO = Path(__file__).resolve().parent.parent
-PROVIDERS = tuple(p for p in runner_settings.PROVIDERS if p != "local")
+PROVIDERS = tuple(p for p in runner_settings.PROVIDERS if p not in runner_settings.ADDRESSES)
 PLAN = "plan_build"
 MIN_OUTPUT = 4_000  # with less room than this for the answer a call is not worth making
 OPEN_OUTPUT = 32_000  # what a call may write when the harness names no limit: most models take it

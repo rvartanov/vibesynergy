@@ -1840,8 +1840,9 @@ A wiki that ships with VibeSynergy, in the More menu. Your AI coach reads it; yo
 Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 [COACH_PROTOCOL.md](COACH_PROTOCOL.md), [MCP.md](MCP.md).
 
-- **AI coach inside VibeSynergy** on your own API key, with six providers in this order:
-  Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a local server
+- **AI coach inside VibeSynergy** on your own API key, with seven providers in this order:
+  Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter, any other
+  OpenAI-compatible API or gateway (its address, and a key when it asks for one) and a local server
   (any of them works just as well: nothing a model reads names a model or provider,
   and what a provider lacks, such as thinking settings or prompt caching, is left out), or
   on your own account by signing in where the provider allows it (#399): **Sign in with
