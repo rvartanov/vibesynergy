@@ -1160,6 +1160,14 @@ Details: [SOURCES.md](SOURCES.md).
   the agreed weeks that would change first). It builds the weeks agreed through a plan revision
   again, as one revision with undo; your own edits to single sessions stay. Without your
   request or approval it is a proposal you accept under Waiting for you.
+- **What was asked for or had a reason stays**: a change you ask for in the chat counts as your
+  own edit, so a rebuild keeps it (a training set, moved or skipped, a week's hours, a weekly
+  goal). A limit and new training values still reach a training you only moved. What the AI
+  coach changes with a reason while it fine-tunes a revision stays too, with that reason in the
+  revision's `kept`, as long as its place in the season is the same: the week keeps its phase
+  and kind, and the season still has (or still lacks) that training there. Where the season
+  changed, the new season goes first and the revision names what was not kept and why it was
+  made (flag `coach_gone`; `query/coach_changes.py`).
 - **Week notes follow their week** (#733): a revision that changes a week's hours or sessions
   and leaves its note as it was marks that note stale (flag `week_note_stale`), and the replan
   run asks the AI coach to rewrite it. The plan check `week.note_matches` compares a note with

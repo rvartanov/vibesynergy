@@ -781,6 +781,7 @@ def _entry_text(reason: str, found: list[dict[str, Any]], language: str = "nl") 
             "hours_cap",
             "beyond_window",
             "equipment",
+            "coach_gone",
         ) and flag.get("text"):
             # The mobility or core values from the method, so the athlete can change them
             # (#126, #250); the starting point of a build on recent training (#251); a race
@@ -809,8 +810,11 @@ def apply(
     new_plan: dict[str, Any] | None = None,
     within: Callable[[Any, int], None] | None = None,
     language: str = "nl",
+    own: bool = False,
 ) -> dict[str, Any]:
     """Apply one revision at once, in one plan version.
+
+    ``own``: the AI coach's own changes with its reason, as in ``amend``.
 
     ``new_plan``: ``{"name", "start", "end"}`` of a first plan (id ``plan_id``) that is
     made in the same transaction (a concept built from nothing). ``within(conn,
@@ -825,6 +829,8 @@ def apply(
     ``cause``: ``{"kind": "race" | "event" | "injury" | "disruption" | "settings" |
     "build" | …, "text"?, …}``. ``notes``: chosen settings that did not fit, each
     ``{"setting", "text"}``. Without any change nothing is written (``revision`` None)."""
+    from vibesynergy.query import coach_changes
+
     plan_id = plan_id or plan_model.current_plan_id(engine)
     if not plan_id:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
@@ -878,7 +884,7 @@ def apply(
                 created_at=now,
                 author=author,
                 reason=reason.strip()[:REASON_LIMIT],
-                cause=cause,
+                cause={**cause, "own": coach_changes.record(changes)} if own else cause,
                 status=APPLIED,
                 version=n,
                 changes=changes,
@@ -930,6 +936,9 @@ def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[
         data[key] = data[key].isoformat() if data.get(key) else None
     data["weeks"] = week_summary(data["changes"])
     data["counts"] = change_counts(data["changes"])
+    if data.get("tuning"):
+        data["tuning"] = _said(data["tuning"])
+    data["cause"] = {k: v for k, v in (data.get("cause") or {}).items() if k != "own"}
     if not full:
         data.pop("changes")
     data["comments"] = [
@@ -1373,6 +1382,11 @@ def _update_feed(conn: Any, revision: dict[str, Any], text: str, change: dict[st
         )
 
 
+def _said(tuning: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """The fine-tuning as shown: without the record a later rebuild reads (``coach_changes``)."""
+    return [{k: v for k, v in t.items() if k != "own"} for t in tuning or []]
+
+
 def _coach_label(language: str) -> str:
     """The prefix of a fine-tuning line in the revision's entry (#273)."""
     return "AI coach" if language == "en" else "AI-coach"
@@ -1402,18 +1416,23 @@ def amend(
     notes: list[dict[str, Any]] | None = None,
     language: str = "nl",
     equipment: dict[str, Any] | None = None,
+    own: bool = False,
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
     ``notes``: what the builder must name when it rebuilt part of the season inside the run
     (a setting that did not fit, a missing rule; #245), added to the revision's flags.
     ``equipment``: the choice before and after when the run changed it (``equipment_plan``),
     kept in the cause with the earliest ``before``, so the undo puts it back.
+    ``own``: the AI coach's own changes with its reason (not the builder's inside the run),
+    which a later rebuild keeps while they still apply (``coach_changes``).
 
     The changes go in one new plan version and become part of the revision itself: its items
     take their new state after (the state before stays), its flags are worked out again,
     its feed entry says what the AI coach changed and why, and ``tuning`` records it. So one
     undo ("Herstellen") still reverts the whole revision, the fine-tuning included. Applied
     at once, like the revision (the athlete's decision of 01-12-2026)."""
+    from vibesynergy.query import coach_changes
+
     if not (reason or "").strip():
         raise ValueError("a reason is required")
     with engine.connect() as conn:
@@ -1487,6 +1506,7 @@ def amend(
                 "reason": note,
                 "version": n,
                 "counts": counts,
+                **({"own": coach_changes.record(changes)} if own else {}),
             },
         ]
         conn.execute(
@@ -1504,7 +1524,7 @@ def amend(
                 "flags": found,
                 "weeks": week_summary(merged),
                 "counts": change_counts(merged),
-                "tuning": tuning,
+                "tuning": _said(tuning),
             },
         )
     out.update(version=n, flags=found, weeks=week_summary(merged))

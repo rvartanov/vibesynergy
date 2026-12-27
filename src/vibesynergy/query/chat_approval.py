@@ -97,7 +97,8 @@ HELD = {
 # codes above only these are about whether the change can be made at all; they refuse it,
 # with the reason. ``not_yes``, ``setting_off`` and ``tool`` do not apply there, and a
 # week's phase, kind or hours (``season``) he asks for applies too, as a finding.
-VALIDITY = ("past", "done", "beyond_horizon", "revision")
+# A day beyond the plan horizon is his to change here too: his whole plan is.
+VALIDITY = ("past", "done", "revision")
 # These are coaching signals: in the chat they never refuse. They go back to the AI coach
 # as findings with the applied change, so it weighs them with the athlete (code computes
 # signals, the AI coaches).
@@ -306,6 +307,33 @@ def _floor_blocker(rt: Any, day: date, name: str, sport: str | None, text: str) 
     if level == "flag" and safety_floor.title_band(f"{name} {text}") == "hard":
         return "flag"
     return None
+
+
+def asked_versions(conn: Any, plan_id: str) -> set[int]:
+    """The plan versions of changes the athlete asked for or agreed to in a chat, still
+    applied. A rebuild of the season keeps what they wrote (``plan_builder.agreements``). A
+    week's note alone holds nothing: a rebuild never writes notes."""
+    rows = conn.execute(
+        select(
+            plan_chat_change.c.version,
+            plan_chat_change.c.undo,
+            plan_chat_change.c.tool,
+            plan_chat_change.c.arguments,
+        ).where(
+            plan_chat_change.c.kind == CHAT,
+            plan_chat_change.c.status == APPLIED,
+            plan_chat_change.c.version.is_not(None),
+        )
+    ).all()
+    return {
+        r.version
+        for r in rows
+        if (r.undo or {}).get("plan_id") == plan_id
+        and (
+            r.tool != "vibesynergy_plan_week_set"
+            or any((r.arguments or {}).get(k) for k in ("phase", "kind", "hours", "targets"))
+        )
+    }
 
 
 def blockers(

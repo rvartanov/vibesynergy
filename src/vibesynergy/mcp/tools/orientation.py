@@ -503,8 +503,9 @@ def register(kit: ToolKit) -> None:
         """A plan change the athlete asked for in the built-in chat (#382): applied at once
         as his own request, recorded like a change agreed in an app's chat (#319), so the
         coach feed and Waiting for you show it with Undo. Only a change that cannot be made
-        is refused (``chat_approval.VALIDITY``: a past day, beyond the plan horizon, a
-        running revision), with the reason. The coaching checks (``chat_approval.FINDINGS``:
+        is refused (``chat_approval.VALIDITY``: a past day, a training already done, a
+        running revision), with the reason. His whole plan is open to it, also beyond the
+        plan horizon. The coaching checks (``chat_approval.FINDINGS``:
         a week's phase, kind or hours, the day's safety rules, a higher weekly target) never
         refuse: they come back as ``coaching_findings`` for the AI coach to weigh with the
         athlete."""
@@ -1482,6 +1483,7 @@ def register(kit: ToolKit) -> None:
                         targets=target_items,
                         sessions=items,
                         language=plan_changes.plan_language(rt.settings.data_dir),
+                        own=True,
                     )
                 else:
                     found = plan_revision.apply(
@@ -1494,6 +1496,7 @@ def register(kit: ToolKit) -> None:
                         weeks=week_items,
                         targets=target_items,
                         sessions=items,
+                        own=True,
                     )
                     if found.get("revision"):
                         under["revision"] = found["revision"]

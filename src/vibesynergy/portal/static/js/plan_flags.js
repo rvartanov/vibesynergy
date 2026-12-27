@@ -1,7 +1,7 @@
 // The plan's flags whose own sentence is shown, in the plan's language, wherever a revision is
 // read: the season view's list and the coach page's line (the server's plan_texts.shown and
 // the kinds its entry names).
-const SAID = new Set(["setting", "mobility", "core", "recent", "kb_rule_missing", "preferences", "preference", "minima", "recent_floor", "race_rhythm"]);
+const SAID = new Set(["setting", "mobility", "core", "recent", "kb_rule_missing", "preferences", "preference", "minima", "recent_floor", "race_rhythm", "coach_gone"]);
 
 /** Whether this flag's text is shown. The line about the goal only for a custom distance: it
  * then says which standard distance the plan was built as. */

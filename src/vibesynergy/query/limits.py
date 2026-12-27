@@ -1445,7 +1445,7 @@ def plan_sessions(
     if plan_id is None:
         return {"sessions": [], "rebuilt": 0, "taken_out": 0}
     tomorrow = today + timedelta(days=1)
-    agreed = plan_builder.agreements(engine, plan_id)
+    agreed = plan_builder.agreements(engine, plan_id, asked=False)
     found = workout_rerender.changes(engine, tomorrow, today, only_limits=True, data_dir=data_dir)
     with engine.connect() as conn:
         rows = [

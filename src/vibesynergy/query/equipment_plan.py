@@ -265,7 +265,7 @@ def _history(
                 )
             ).all()
         )
-    own = plan_builder.agreements(engine, plan_id, release=True) - set(undos)
+    own = plan_builder.agreements(engine, plan_id, release=True, asked=False) - set(undos)
     edited, _weeks, _undone = plan_builder.own_edits(engine, plan_id)
     same = {
         n

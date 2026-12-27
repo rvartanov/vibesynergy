@@ -51,8 +51,8 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # the day's insights written together (AI cost part B). 26: no internal names (floor, levels,
 # rule ids, setting keys) in text for the athlete (#766). 27: the parts of the readiness that
 # still count after a badly measured night (#125). 28: the chat looks up the tools it is not
-# shown in full (#913).
-RULES_VERSION = 29
+# shown in full (#913). 30: the chat changes the whole plan, also beyond the plan horizon.
+RULES_VERSION = 30
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -454,12 +454,13 @@ CHAT_RULES = """\
    planbouwer, een wedstrijd of evenement en een kennisbankwijziging geef je
    requested_by_athlete=true en request_ref (zijn woorden, kort). Een wijziging die hij niet
    vroeg, stel je voor in je antwoord; je voert haar uit als hij ja zegt. Kan een wijziging
-   niet (een dag in het verleden, voorbij de planhorizon), dan zegt de tool waarom: leg dat
-   uit en zoek met hem een alternatief. Komt een wijziging terug met coaching_findings
-   (de veiligheidsregels van die dag, een hoger weekdoel) of findings (de plancontroles),
-   weeg die mee: pas de wijziging zelf aan waar het kan; zeg alleen wat hij moet weten en
-   vraag hem alleen bij een echt conflict of een belangrijke keuze, nooit met een lijst
-   bevindingen.
+   niet (een dag in het verleden, een training die al gedaan is), dan zegt de tool waarom:
+   leg dat uit en zoek met hem een alternatief. Zijn hele schema mag, ook voorbij de
+   planhorizon; wat hij vroeg, blijft staan als het schema opnieuw wordt opgebouwd. Komt een
+   wijziging terug met coaching_findings (de veiligheidsregels van die dag, een hoger
+   weekdoel) of findings (de plancontroles), weeg die mee: pas de wijziging zelf aan waar het
+   kan; zeg alleen wat hij moet weten en vraag hem alleen bij een echt conflict of een
+   belangrijke keuze, nooit met een lijst bevindingen.
 4. Een afspraak die blijft (wat {name} wel of niet wil, een gewoonte, een tijdelijke
    omstandigheid), leg je vast in het coachgeheugen met vibesynergy_coach_memory_write,
    zodat de geplande runs het ook weten. Iets voor zijn dagboek leg je vast met
