@@ -213,6 +213,19 @@ def warm_up(app: ASGIApp) -> None:
         log.debug("warm-up failed", exc_info=True)
 
 
+def _warm_chat(rt: Runtime) -> None:
+    """The AI coach's tools (#1053), so the first message after a start does not wait for
+    them. Only where the AI coach is on; never fails the start."""
+    try:
+        from vibesynergy.coach_runner import settings as runner_settings
+        from vibesynergy.mcp.server import shared_server
+
+        if runner_settings.load(rt).enabled:
+            shared_server(rt)
+    except Exception:
+        log.debug("warm-up of the chat failed", exc_info=True)
+
+
 class PortalGuard:
     """Host check, write protection and security headers for every request."""
 
@@ -441,7 +454,11 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         from vibesynergy.portal.auth_gate import AuthGate
 
         # The warm-up calls the app behind the login gate, in process only.
-        rt.portal_warm_up = lambda: warm_up(behind_login)
+        def first_visit() -> None:
+            warm_up(behind_login)
+            _warm_chat(rt)
+
+        rt.portal_warm_up = first_visit
         inner = AuthGate(inner, rt)
     guarded = PortalGuard(
         inner,

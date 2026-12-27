@@ -112,6 +112,7 @@ from vibesynergy.query import (
     equipment_plan,
     media_access,
     publication_insight,
+    request_memo,
 )
 from vibesynergy.store.schema import coach_run
 
@@ -2296,8 +2297,10 @@ def turn(
         cached = "prompt_cache" in model_capabilities(provider, model_name)
         live["ttl"] = caching.choose_ttl(rt, cfg, TASK, model_name) if cached else None
         setup()
+        clocked("tools_s")
         ttl = live["ttl"]
-        messages = opening()
+        with request_memo.scope():  # only reads: what several blocks need is worked out once
+            messages = opening()
         harness.update(
             {
                 "stamp": stamp,

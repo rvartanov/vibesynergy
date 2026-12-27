@@ -566,7 +566,9 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             gear.locator("[data-gear-form] [type=submit]").tap()
             gear.get_by_text("Opgeslagen.").wait_for()
             # Cancel in one answer leaves what was typed in the other.
+            layout_settled(page, width)  # the saved gear above it redraws: a tap could miss
             lab.locator("[data-lab-cancel]").tap()
+            lab.locator("[data-lab-cancel]").wait_for(state="hidden")
             drafts = page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
             assert "4,2" in drafts
             assert "8,5" not in drafts
