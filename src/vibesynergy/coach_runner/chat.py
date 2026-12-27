@@ -315,6 +315,8 @@ NOT_IN_CHAT: dict[str, str] = {
     "vibesynergy_chat_reply": _ITSELF,
     "vibesynergy_chat_start": _ITSELF,
     "vibesynergy_chat_summary_write": _ITSELF,
+    "vibesynergy_show": "the chat shows the same parts with its own chat_show",
+    "vibesynergy_show_data": "for the frame in another AI app only, never for a model",
     "vibesynergy_coach_write": "reports and insights come from their own runs, with their own "
     "checks; the chat has an insight written again with chat_insight_correct",
     "vibesynergy_kb_upsert": "vibesynergy_kb_propose_change does it, with a log entry and undo",

@@ -3,6 +3,13 @@
 import { language } from "./i18n.js";
 import { clearSessionBound, setAthlete } from "./session_state.js";
 
+// How a read goes out. In the window of a connected AI app there is no session: the frame
+// (ai_frame.js) reads through that app instead.
+let send = (target, options) => fetch(target, options);
+export function readThrough(read) {
+  send = read;
+}
+
 export class ApiError extends Error {
   constructor(message, code, values) {
     super(message);
@@ -74,7 +81,7 @@ export async function get(path, params, options = {}) {
   const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs) : null;
   try {
     return await call("GET", target, () =>
-      fetch(target, {
+      send(target, {
         cache: "no-store",
         headers: { accept: "application/json" },
         signal: options.signal || controller?.signal,

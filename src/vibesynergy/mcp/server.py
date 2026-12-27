@@ -49,7 +49,7 @@ class ToolKit:
     rt: Any
     engine: Any
     settings: Any
-    tool: Callable[[ToolAnnotations, str], Callable[[Callable], Callable]]
+    tool: Callable[..., Callable[[Callable], Callable]]
     today: Callable[[], date]
     window: Callable[..., Window]
     envelope: Callable[..., dict[str, Any]]
@@ -185,6 +185,7 @@ How to use it well:
 
 
 def build_server(rt: Runtime) -> MCPServer:
+    from vibesynergy.mcp.tools import show as tools_show
     from vibesynergy.query import full_ai_changes, release_news
 
     rt = ai_view.runtime(rt)  # every tool, prompt and resource reads what an AI may read
@@ -198,6 +199,8 @@ def build_server(rt: Runtime) -> MCPServer:
         # The logo next to the connector (#299); left out when there is no public address.
         website_url=public_url,
         icons=icon_entries(public_url) or None,
+        # Parts of the app in the AI app's own window (#1056).
+        extensions=[tools_show.extension(public_url)],
     )
     engine, settings = rt.engine, rt.settings
     # Tool name -> required scope, for in-process callers (the API coach runner) that offer
@@ -247,7 +250,9 @@ def build_server(rt: Runtime) -> MCPServer:
         except Exception:
             log.exception("could not write the audit log")
 
-    def tool(annotations: ToolAnnotations, scope: str) -> Callable[[Callable], Callable]:
+    def tool(
+        annotations: ToolAnnotations, scope: str, meta: dict[str, Any] | None = None
+    ) -> Callable[[Callable], Callable]:
         """Register a tool and require ``scope`` on the caller's token.
 
         Input problems (unknown metric, bad period or id) raise ValueError; those
@@ -296,7 +301,7 @@ def build_server(rt: Runtime) -> MCPServer:
                 finally:
                     audit(fn.__name__, kwargs, outcome, time.monotonic() - started, scope)
 
-            return server.tool(annotations=annotations)(wrapper)
+            return server.tool(annotations=annotations, meta=meta)(wrapper)
 
         return register
 
@@ -389,6 +394,7 @@ def build_server(rt: Runtime) -> MCPServer:
     tools_lab.register(kit)
     tools_route.register(kit)
     tools_issues.register(kit)
+    tools_show.register(kit)
 
     # Prompts (they only orchestrate tools; no hidden logic) ------------------------------
 
