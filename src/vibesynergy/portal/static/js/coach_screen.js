@@ -43,7 +43,7 @@ export function facts(d) {
   const fitness = change === null ? "–" : Math.abs(change) < STEADY ? t("Steady") : change > 0 ? t("Rising") : t("Falling");
   return [
     { id: "recovery", label: t("Recovery"), value: !signs.length ? "–" : off ? t("Pay attention") : t("Good"), ask: t("How is my recovery?"), show: "recovery", href: "#/recovery" },
-    { id: "fitness", label: t("Fitness"), value: fitness, ask: t("How is my fitness developing?"), href: "#/zones/form" },
+    { id: "fitness", label: t("Fitness"), value: fitness, ask: t("How is my fitness developing?"), show: "form", href: "#/zones/form" },
     { id: "sleep", label: t("Sleep"), value: hoursMinutes(recovery["sleep.duration"]?.value), ask: t("How did I sleep?"), show: "sleep", href: "#/recovery?chart=sleep" },
   ];
 }
@@ -86,7 +86,7 @@ export function suggestions({ d = {}, days = [], checkin = false, today, hour = 
     complaint && { id: `complaint-${complaint.id}`, label: t("My complaint"), ask: t("What can I do now about this complaint: {name}?", { name: complaint.title }) },
     steps && { id: "setup", label: t("First steps"), ask: t("Show the first steps"), show: "setup" },
     { id: "week", label: t("My week"), ask: t("What does my week look like?"), show: "week" },
-    { id: "fitness", label: t("My fitness"), ask: t("How is my fitness developing?") },
+    { id: "fitness", label: t("My fitness"), ask: t("How is my fitness developing?"), show: "form" },
     { id: "sleep", label: t("My sleep"), ask: t("How did I sleep?"), show: "sleep" },
   ];
   return list.filter((x) => x && !asked.includes(x.id));

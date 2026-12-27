@@ -1,8 +1,8 @@
 """Known parts the app shows by itself (#1053): the week, the month, a day, the last activities,
-the last activity, last night, the check-in, the forms to add something, and the charts of sleep
-and recovery. A button names one, or a message that asks for nothing else ("show my week"); no
-model runs, so it is free and there at once. The pair of messages is kept in the conversation, so
-the AI coach knows what the athlete looked at."""
+the last activity, last night, the check-in, the forms to add something, whole pages, and the
+charts of sleep and recovery. A button names one, or a message that asks for nothing else ("show
+my week", "what is planned tomorrow?"); no model runs, so it is free and there at once. The pair
+of messages is kept in the conversation, so the AI coach knows what the athlete looked at."""
 
 from __future__ import annotations
 
@@ -104,12 +104,37 @@ _ASK = re.compile(
     re.IGNORECASE,
 )
 
+# A plain question about what is planned, whole and nothing more: "what is planned tomorrow?".
+# With a word extra ("and how do I prepare?") it is one for the AI coach.
+_DAYS = {
+    "today": ("vandaag", "today"),
+    "tomorrow": ("morgen", "tomorrow"),
+    "week": ("deze week", "this week"),
+    "next_week": ("volgende week", "next week"),
+}
+_PLANNED = {
+    known: re.compile(
+        rf"wat staat er(?: voor)? {nl}(?: allemaal)?"
+        r"(?: op (?:het|mijn|de) (?:schema|programma|plan|planning)| gepland)?"
+        rf"|wat (?:heb ik|is er) {nl} (?:gepland|op (?:het|mijn) (?:schema|programma))"
+        rf"|hoe ziet (?:mijn )?{nl.removeprefix('deze ')}(?: van mijn schema)? eruit"
+        rf"|what(?: is|'s) (?:planned|on my plan|on my schedule)(?: for)? {en}"
+        rf"|what does (?:my )?{en.removeprefix('this ')} look like",
+        re.IGNORECASE,
+    )
+    for known, (nl, en) in _DAYS.items()
+}
+
 
 def asked(text: Any) -> str | None:
     """The known part a message asks for, when it asks for that and nothing else."""
     words = re.sub(r"\s+", " ", str(text or "")).strip(" .!?")
     for known in ADD:
         if re.fullmatch(KNOWN[known][1], words, re.IGNORECASE):
+            return known
+    plain = words.replace("\u2019", "'")
+    for known, question in _PLANNED.items():
+        if question.fullmatch(plain):
             return known
     found = _ASK.fullmatch(words)
     if not found:
