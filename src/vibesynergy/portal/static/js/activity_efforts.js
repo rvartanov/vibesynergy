@@ -39,7 +39,7 @@ export function effortsHtml(data, sport, before = null) {
   const compared = (own, earlier) => own.some((key) => earlier.has(key));
   const bestHead = t("Best before");
   let hasBefore = false;
-  if (splits.length) {
+  if (splits.length) { // only a run has these, also when its sport is called trail or treadmill
     names.push(t("Pace"));
     const compare = compared(splits.map((s) => s.distance_m), times);
     hasBefore ||= compare;
@@ -47,7 +47,7 @@ export function effortsHtml(data, sport, before = null) {
       const old = times.get(s.distance_m);
       const best = isNum(old) && Math.round(s.seconds) < Math.round(old);
       if (best) news.push(splitName(s.distance_m));
-      const cells = [splitName(s.distance_m), clock(s.seconds), speedText(sport, s.distance_m / s.seconds)];
+      const cells = [splitName(s.distance_m), clock(s.seconds), speedText("run", s.distance_m / s.seconds)];
       return { best, cells: compare ? [...cells, isNum(old) ? clock(old) : "—"] : cells };
     })));
   }

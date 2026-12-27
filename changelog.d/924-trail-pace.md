@@ -1,0 +1,1 @@
+- Best efforts of a trail or treadmill run show the pace next to the time (#125).
