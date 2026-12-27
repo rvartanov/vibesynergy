@@ -148,6 +148,8 @@ OWNER_ONLY = {
     ("POST", "/coach"),
     ("GET", "/coach-runner"),
     ("POST", "/coach-runner"),
+    ("GET", "/speech"),  # the speech service runs on the owner's key
+    ("POST", "/speech"),
     # The day's advice on the Coach page and its update button are the owner's (#89); a
     # shared start page shows the advice from /dashboard.
     ("GET", "/advice"),

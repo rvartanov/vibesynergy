@@ -18,8 +18,7 @@ const canBeRead = (message) => message.role !== "user" && message.status === "do
 
 /** "Read aloud" under an answer, or nothing. */
 export function readButton(message) {
-  const { on, read } = speechSettings();
-  if (!on || read !== "device" || !canRead() || !canBeRead(message)) return null;
+  if (!speechSettings().on || !canRead() || !canBeRead(message)) return null;
   const row = document.createElement("p");
   row.className = "chat-read";
   const button = document.createElement("button");
@@ -73,11 +72,12 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
         keep(input.value);
         input.scrollTop = input.scrollHeight;
       },
+      busy: () => say(t("Writing down what you said…")),
       end: (problem) => {
         if (ears !== own) return;
         ears = null;
         draw();
-        if (problem) say(t(PROBLEMS[problem]));
+        if (problem) say(PROBLEMS[problem] ? t(PROBLEMS[problem]) : problem);
         else say(input.value.trim() ? t("Check the text, then send it.") : "");
       },
     });
@@ -111,11 +111,13 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
   });
   function aloud(id) {
     const text = messageText(id);
-    if (text) readAloud(text, id, () => say(t("This device could not read it aloud.")));
+    if (text) readAloud(text, id, (problem) => say(problem || t("This device could not read it aloud.")));
   }
   const relabel = () => root.querySelectorAll("[data-chat-read]").forEach(label);
   const hidden = () => {
-    if (document.hidden && quiet()) say("");
+    if (!document.hidden) return;
+    if (speechSettings().listen === "service") ears?.stop(); // what was said is still written down
+    else if (quiet()) say("");
   };
   window.addEventListener("speech-reading", relabel);
   window.addEventListener("speech-settings", setting);
@@ -126,8 +128,8 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
     // Called inside the tap on Send, which is what lets a phone read the answer later.
     sending: () => {
       quiet();
-      const { on, read, auto } = speechSettings();
-      wanted = on && spoken && auto && read === "device";
+      const { on, auto } = speechSettings();
+      wanted = on && spoken && auto && canRead();
       if (wanted) allowReading();
     },
     sent: () => {
@@ -136,7 +138,7 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
     answered: (message) => {
       const now = wanted;
       wanted = false;
-      if (now && message && canBeRead(message)) readAloud(message.text, String(message.id), () => say(t("Tap “Read aloud” under the answer to hear it.")));
+      if (now && message && canBeRead(message)) readAloud(message.text, String(message.id), (problem) => say(problem || t("Tap “Read aloud” under the answer to hear it.")));
     },
     leave,
     destroy: () => {

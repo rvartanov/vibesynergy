@@ -4,7 +4,7 @@ import test from "node:test";
 import { cleanSpeech, pieces, speakable, speechTag } from "../src/vibesynergy/portal/static/js/speech.js";
 
 test("speech is off by default and an unknown value is the default", () => {
-  const plain = { on: false, read: "device", auto: true, language: "auto", pace: "1", voice: "" };
+  const plain = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin" };
   assert.deepEqual(cleanSpeech(null), plain);
   assert.deepEqual(cleanSpeech({ on: "yes", read: "someone", pace: 9, language: "xx", voice: 3 }), plain);
   assert.equal(cleanSpeech({ on: true, auto: false }).auto, false);

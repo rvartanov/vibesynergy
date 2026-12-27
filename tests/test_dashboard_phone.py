@@ -435,8 +435,9 @@ def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatc
                 page.goto(f"{base}/#/{route}", wait_until="domcontentloaded")
                 selector = f"{scope} details.wv-workout, {scope} [data-item-open^='plan:']"
                 page.locator(selector).first.wait_for(timeout=20000)
+                page.wait_for_load_state("networkidle")  # the page may draw its rows once more
                 rows = page.locator(selector)
-                assert rows.count() >= 1, route
+                rows.first.wait_for(timeout=20000)
                 for index in range(rows.count()):
                     row = page.locator(selector).nth(index)
                     if row.evaluate("el => el.tagName") == "DETAILS":

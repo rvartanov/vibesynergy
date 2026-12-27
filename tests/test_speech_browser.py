@@ -8,13 +8,16 @@ is made or recorded; the answers come from a fake model.
 
 from __future__ import annotations
 
+import base64
+import io
 import os
+import wave
 from dataclasses import replace
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
 
-from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import runner, speech
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
@@ -79,7 +82,9 @@ def phone(base):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        # A made-up microphone that is allowed: the recording is real, its sound a beep.
+        fake = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True, args=fake)
 
         def start(ears: str, width: int = 375):
             page = browser.new_context(
@@ -217,4 +222,80 @@ def test_where_the_browser_cannot_listen_the_keyboard_is_named(phone) -> None:
     page.locator(".chat-mic").click()
     page.get_by_text("use the microphone on your keyboard").first.wait_for()
     assert page.evaluate("document.activeElement.id") == "chat-input"
+    assert not page.errors, page.errors
+
+
+def _sound(seconds: float) -> str:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as made:
+        made.setnchannels(1)
+        made.setsampwidth(2)
+        made.setframerate(8000)
+        made.writeframes(bytes(int(16000 * seconds)))
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def test_the_paid_service_listens_and_reads(phone, monkeypatch) -> None:
+    """On a phone whose browser can do neither: a key, the choice, a recording and a voice."""
+    calls = []
+    trouble = []
+
+    def service(rt, path, **what):
+        calls.append((path, what))
+        if trouble:
+            raise speech.SpeechError(*trouble)
+        if path == "/audio/transcriptions":
+            return {"text": "How do I train today?"}
+        text = what["json"]["messages"][-1]["content"]
+        return {"choices": [{"message": {"audio": {"data": _sound(1.5), "transcript": text}}}]}
+
+    monkeypatch.setattr(speech, "_post", service)
+    page = phone(DEAF, 320)
+    box = page.locator('[data-body="speech"]')
+    box.locator('[name="on"]').check()
+    assert box.locator('[name="listen"]').is_disabled()
+    box.get_by_text("(paid): add a key below").first.wait_for(state="attached")
+    box.get_by_role("button", name="Save key").click()
+    box.get_by_text("Paste the key first.").wait_for()
+    box.locator("#speech-key").fill("sk-SYNTHETIC-key")
+    box.locator('[name="auto"]').uncheck()  # another choice does not lose what was typed
+    box.locator('[name="auto"]').check()
+    box.get_by_role("button", name="Save key").click()
+    box.get_by_text("Key saved", exact=True).wait_for()
+    assert box.locator("#speech-key").input_value() == ""
+    box.locator('[name="listen"]').select_option("service")
+    box.locator('[name="read"]').select_option("service")
+    box.locator('[name="serviceVoice"]').select_option("cedar")
+    page.evaluate("window.scrollTo(0, 0)")
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    box.scroll_into_view_if_needed()
+    _shot(page, "service")
+
+    _open(page)
+    field, mic = page.locator("#chat-input"), page.locator(".chat-mic")
+    mic.click()
+    page.get_by_text("I am listening…").wait_for()
+    page.wait_for_timeout(600)
+    mic.click()
+    page.get_by_text("Check the text, then send it.").wait_for()
+    assert field.input_value() == "How do I train today?"
+    path, sent = calls[-1]
+    assert path == "/audio/transcriptions" and len(sent["files"]["file"][1]) > 100
+
+    page.locator("[data-chat-send]").click()
+    stop = page.get_by_role("button", name="Stop reading")
+    stop.wait_for()
+    page.get_by_role("button", name="Read aloud").wait_for()  # it ends by itself
+    path, sent = calls[-1]
+    assert sent["json"]["messages"][-1]["content"] == "Today. An easy ride of one hour."
+    assert sent["json"]["audio"]["voice"] == "cedar"
+    page.get_by_role("button", name="Read aloud").click()
+    stop.click()
+    page.get_by_role("button", name="Read aloud").wait_for()
+
+    trouble[:] = ["There is no credit left at the speech service.", "credit"]
+    page.get_by_role("button", name="Read aloud").click()
+    page.get_by_text("There is no credit left at the speech service.").wait_for()
+    assert page.evaluate("window.said.length") == 0
     assert not page.errors, page.errors

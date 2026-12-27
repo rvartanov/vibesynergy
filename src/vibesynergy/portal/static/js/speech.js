@@ -1,15 +1,18 @@
 // Speech in steps (#1047): you talk, the words come in the message field, the answer is read
-// aloud. Both are done by this device's own browser, so nothing here goes to VibeSynergy or
-// costs money. The choices stay on this device: another one has other voices and rights.
+// aloud. This device's own browser does both, free, unless you choose the paid service for one of
+// them (speech_service.js). The choices stay on this device: another one has other voices and
+// rights.
 import { language, N } from "./i18n.js";
 import { parseRich } from "./rich_text.js";
+import { allowPlaying, canRecord, record, speak } from "./speech_service.js";
 
 const KEY = "vibesynergy-speech";
 export const PACES = [["0.85", N("Slow")], ["1", N("Normal")], ["1.2", N("Fast")]];
 export const SPOKEN = [["auto", N("As the app")], ["en", "English"], ["nl", "Nederlands"]];
-const DEFAULTS = { on: false, read: "device", auto: true, language: "auto", pace: "1", voice: "" };
+const DEFAULTS = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin" };
 const TAGS = { nl: "nl-NL", en: "en-GB" };
 const CHUNK = 200; // some browsers stop in a long text: it is read in pieces of whole sentences
+const SERVICE_CHUNK = 500; // the first sound comes sooner than with the whole answer
 const START_MS = 5000; // no sign of life after this: listening does not work here
 
 /** What is stored, made whole: an unknown value is the default. */
@@ -18,11 +21,13 @@ export function cleanSpeech(value) {
   const one = (key, choices) => (choices.includes(v[key]) ? v[key] : DEFAULTS[key]);
   return {
     on: v.on === true,
-    read: one("read", ["device", "nobody"]),
+    listen: one("listen", ["device", "service"]),
+    read: one("read", ["device", "service", "nobody"]),
     auto: v.auto !== false,
     language: one("language", SPOKEN.map(([id]) => id)),
     pace: one("pace", PACES.map(([id]) => id)),
     voice: typeof v.voice === "string" ? v.voice : "",
+    serviceVoice: typeof v.serviceVoice === "string" ? v.serviceVoice : DEFAULTS.serviceVoice,
   };
 }
 
@@ -52,8 +57,14 @@ export function saveSpeech(change) {
 export const speechTag = (choice = speechSettings().language, app = language()) => TAGS[choice] || TAGS[app] || TAGS.en;
 
 const Recognition = () => globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-export const canListen = () => Boolean(Recognition());
-export const canRead = () => Boolean(globalThis.speechSynthesis && globalThis.SpeechSynthesisUtterance);
+export const deviceListens = () => Boolean(Recognition());
+export const deviceReads = () => Boolean(globalThis.speechSynthesis && globalThis.SpeechSynthesisUtterance);
+/** Whether what is chosen here can listen, and read. */
+export const canListen = () => (speechSettings().listen === "service" ? canRecord() : deviceListens());
+export const canRead = () => {
+  const { read } = speechSettings();
+  return read === "service" || (read === "device" && deviceReads());
+};
 
 /** The coach's text as sentences to say: no marks of the card notation. */
 export function speakable(text) {
@@ -89,33 +100,49 @@ export function pieces(text, max = CHUNK) {
 
 /** This device's voices for the spoken language. */
 export function voicesFor(tag = speechTag()) {
-  if (!canRead()) return [];
+  if (!deviceReads()) return [];
   const short = tag.slice(0, 2).toLowerCase();
   return speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(short));
 }
 
 // --- reading aloud: one text at a time, wherever it was asked ---------------------------------
 
-let reading = null; // {id}
+let reading = null; // {id, stop}
 const changed = () => window.dispatchEvent(new CustomEvent("speech-reading", { detail: { id: reading?.id ?? null } }));
 export const readingId = () => reading?.id ?? null;
 
 export function stopReading() {
   if (!reading) return;
+  const { stop } = reading;
   reading = null;
-  speechSynthesis.cancel();
+  stop();
   changed();
 }
 
-/** Read `text` aloud; `id` says whose it is. `failed` hears that this device did not read. */
+/** Read `text` aloud; `id` says whose it is. `failed(problem)` hears that it was not read, with
+ * the service's own sentence when it has one. */
 export function readAloud(text, id, failed = () => {}) {
-  if (!canRead()) return failed();
-  const parts = pieces(speakable(text));
+  if (!canRead()) return failed("");
+  const { pace, voice, read, serviceVoice } = speechSettings();
+  const parts = pieces(speakable(text), read === "service" ? SERVICE_CHUNK : CHUNK);
   if (!parts.length) return undefined;
-  const { pace, voice } = speechSettings();
   const tag = speechTag();
+  if (read === "service") {
+    stopReading();
+    const own = { id };
+    reading = own;
+    own.stop = speak(parts, { voice: serviceVoice, tag, pace: Number(pace) }, (problem) => {
+      if (reading !== own) return;
+      reading = null;
+      changed();
+      if (problem) failed(problem === "player" ? "" : problem);
+    });
+    changed();
+    return undefined;
+  }
   const chosen = voicesFor(tag).find((v) => v.voiceURI === voice);
-  const mine = { id };
+  const mine = { id, stop: () => speechSynthesis.cancel() };
+  reading?.stop();
   reading = null;
   speechSynthesis.cancel(); // what another text left behind
   reading = mine;
@@ -125,7 +152,7 @@ export function readAloud(text, id, failed = () => {}) {
     reading = null;
     if (bad) speechSynthesis.cancel();
     changed();
-    if (bad) failed();
+    if (bad) failed("");
   };
   mine.parts = parts.map((part, n) => {
     const say = new SpeechSynthesisUtterance(part);
@@ -143,6 +170,7 @@ export function readAloud(text, id, failed = () => {}) {
 /** Inside a tap: a phone reads an answer that comes later only when a tap spoke before. */
 export function allowReading() {
   if (!canRead() || reading) return;
+  if (speechSettings().read === "service") return void allowPlaying();
   const silent = new SpeechSynthesisUtterance(" ");
   silent.volume = 0;
   speechSynthesis.speak(silent);
@@ -151,8 +179,10 @@ export function allowReading() {
 // --- listening --------------------------------------------------------------------------------
 
 /** Listen until `stop()`, the browser's own end or an error. `words(text, final)` gets all that
- * was said so far; `end(problem)` comes once: "" (done), "denied", "broken" or "silent". */
-export function listen({ words, end, tag = speechTag(), startMs = START_MS }) {
+ * was said so far; `end(problem)` comes once: "" (done), "denied", "broken", "silent" or a
+ * sentence of the service. `busy()`: the listening is over, the words are on their way. */
+export function listen({ words, end, busy = () => {}, tag = speechTag(), startMs = START_MS }) {
+  if (speechSettings().listen === "service") return record({ words, end, busy, tag });
   let over = false;
   let alive = false;
   let heard = "";
