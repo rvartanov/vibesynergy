@@ -1104,13 +1104,17 @@ def _done(
     restored: bool = False,
 ) -> dict[str, Any]:
     """What was stored, read back from the store (not echoed from the declaration)."""
-    stored = media_access.show(engine, row["media_id"])
-    note = (
-        "This file was already on the activity; the existing item is returned, nothing new "
-        "was stored."
-        if duplicate
-        else "Stored."
-    )
+    try:
+        stored = media_access.show(engine, row["media_id"])
+    except ValueError:
+        if not duplicate and not repeated:
+            raise
+        stored = None  # the item it is the same as is not for this reader
+    note = "Stored."
+    if duplicate:
+        note = "This file was already on the activity; nothing new was stored."
+    if stored is None:
+        note = "This file is on the activity already; its item cannot be shown here."
     return {
         "upload_id": row["id"],
         "state": "duplicate" if duplicate else "stored",
