@@ -326,15 +326,16 @@ def test_a_race_change_waits_for_the_evening(rt) -> None:
 
 
 @pytest.mark.parametrize("kind", ["injury", "illness"])
-def test_an_injury_or_illness_does_not_wait(rt, kind) -> None:
+def test_an_injury_or_illness_waits_for_the_evening_and_only_proposes(rt, kind) -> None:
     cfg = runner_settings.load(rt)
     morning = _at(rt, 8)
     _start(rt, morning)
-    rt.settings.coach_runner["replans_per_day"] = 0  # the limit does not hold for these
     _add(rt, kind, morning)
     replan.due(rt, cfg, morning)
-    item = replan.due(rt, cfg, morning + timedelta(minutes=10))
+    assert replan.due(rt, cfg, morning + timedelta(minutes=10)) is None
+    item = replan.due(rt, cfg, batching.evening_at(rt, cfg, morning))
     assert item is not None and kind in item["payload"]["changes"]
+    assert replan.proposes(item["payload"]["changes"])
 
 
 def test_an_older_fingerprint_has_no_illness_change(rt) -> None:

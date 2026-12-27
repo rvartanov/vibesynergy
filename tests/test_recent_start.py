@@ -6,8 +6,11 @@ names the missing rule and is the same as with the checkbox off. Synthetic data 
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import date, timedelta
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -438,3 +441,12 @@ def test_a_short_c_race_before_the_first_new_week_changes_nothing(runtime) -> No
     season = _season(runtime)
     assert not season["weeks"][0].get("after_race")
     assert season["start_point"]["race_recovery_weeks"] == 0
+
+
+def test_the_form_in_the_chat_may_send_every_plan_setting_the_page_has() -> None:
+    """The page's list and the server's: a setting in only one of them refuses the whole form."""
+    from vibesynergy.coach_runner import functions
+
+    page = Path(functions.__file__).parents[1] / "portal" / "static" / "js" / "plan_builder.js"
+    line = re.search(r"const DETAIL_KEYS = (\[.*?\]);", page.read_text(encoding="utf-8"), re.S)
+    assert line and tuple(json.loads(line.group(1))) == functions.DETAIL_KEYS

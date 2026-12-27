@@ -264,9 +264,9 @@ def register(kit: ToolKit) -> None:
         the build
         starts from the hours he trained the last weeks, his rhythm and phase, a recent A
         race, form and recent tests, by the season method's [recent]; off:
-        from the settings alone), calm_start (off by default: the hours do not rise until the
-        first recovery week, for example with an open complaint; only when the athlete
-        chooses it), method (a training method from the knowledge base: the id
+        from the settings alone), calm_start (default off: no rise in hours until the first
+        recovery week; only when the athlete chooses it), method (a training method from the
+        knowledge base: the id
         of an article method-<id>, topic plan-methods; vibesynergy_kb_search with that topic
         lists them; a method whose [method] sports and distances do not fit the plan's sport
         and distance is refused, and without a main race only one with no_race = true (#339);

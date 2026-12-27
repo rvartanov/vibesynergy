@@ -616,8 +616,9 @@ without its own scheduler works like this:
    the older ones.
 6. Task `replan`: the plan's inputs changed (a setting, an injury, a missed week, a comment,
    a KB trigger; `data.context.cause` and `changes`) and the built-in coach would replan, by
-   its own rules (the quiet time, once a day at the evening moment unless an injury or an
-   illness is among them). Do what the built-in task does: run the deterministic builder with
+   its own rules (the quiet time, once a day at the evening moment unless a comment is among them).
+   When it is only a complaint, an illness, missed training or poor recovery, change nothing:
+   propose, with the reason, and wait for his yes. Otherwise do what the built-in task does: run the deterministic builder with
    `vibesynergy_plan_replan_preview(from_date)` (nothing written) and
    `vibesynergy_plan_replan_apply(reason, from_date, due_key=data.idempotency_key)` (one plan
    revision with undo and a notice; the same approval rules as every plan write: the athlete's

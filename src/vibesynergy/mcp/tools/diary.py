@@ -290,7 +290,7 @@ def register(kit: ToolKit) -> None:
         rest. affects_movement if it changes how they move. status: active, improving,
         resolved. notes: diagnosis, physio advice or return-to-run steps (appended). kind:
         niggle, pain, injury or illness.
-        An illness (a cold, a fever, a stomach bug) needs no body part and no pain: give
+        An illness needs no body part and no pain: give
         kind illness and its name as title; the same open illness is updated, never started
         twice, and its days count as sick days. When you log from the user's own words, give
         them as source_text (word for word, they show in his log as "Your words") and, in
@@ -310,8 +310,7 @@ def register(kit: ToolKit) -> None:
         pain_night false, rests
         just the sports that load the region (from the knowledge base) instead of the whole
         day. Ask for side and pain when missing. Returns the injury with its warning flags;
-        relay them calmly. This is a diary entry: the plan stays as it is; propose a change
-        when one makes sense, and make it when the user says yes. Never diagnose."""
+        relay them calmly; the plan stays. Never diagnose."""
         pattern = {
             "pain_rest": pain_rest,
             "pain_movement": pain_movement,

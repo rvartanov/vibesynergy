@@ -1544,6 +1544,7 @@ def clean_answers(
 DETAIL_KEYS = (
     "tests",
     "recent",
+    "calm_start",
     "rhythm",
     "taper_weeks",
     "preferences",
