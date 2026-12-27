@@ -22,6 +22,7 @@ class RunnerChange(BaseModel):
 
     enabled: bool | None = None
     monthly_cap_usd: float | None = None
+    monthly_cap_on: bool | None = None  # off: no monthly limit
     schedule: dict[str, dict[str, Any]] | None = None
     models: dict[str, str] | None = None
     # {"provider", "model", "reasoning"} per task (#421); bool: an event task's "on"

@@ -206,12 +206,12 @@ def blockers(
     if any(rules.race_day(rt, day) for day in days):
         out.append("race")
     for state in states_after:
-        day, family = _day(state["date"]), rules.family_of(state)
+        day = _day(state["date"])
         if state["status"] != "planned":
             continue
         if rules.blocked_day(rt, day):
             out.append("rest_day")
-        if rules.paused(rt, day, family):
+        if rules.paused(rt, day, state):
             out.append("limit")
         floor = chat_approval._floor_blocker(  # pyright: ignore[reportPrivateUsage]
             rt, day, state["name"], state.get("sport"), plan_model.session_text(state)

@@ -842,9 +842,12 @@ function limitsHtml(data) {
     </div>
     <details class="settings-more" data-api-limit data-refresh-key="coach-api-limit"><summary>${esc(t("Monthly limit for API keys"))}</summary>
       <div class="settings-field">
-        <label for="coach-runner-cap">${esc(t("Monthly limit in dollars"))}</label>
-        <input class="btn" id="coach-runner-cap" name="monthly_cap_usd" type="number" min="1" max="1000" step="1" inputmode="numeric" aria-describedby="coach-runner-cap-hint" value="${esc(String(data.monthly_cap_usd))}">
-        <p class="sub" id="coach-runner-cap-hint">${esc(t("Only for use on an API key; a signed-in account does not count. You get a mail at 80%. At 100% your AI coach pauses until next month."))}</p>
+        <div class="coach-update-limit-row">
+          <label class="check"><input type="checkbox" role="switch" name="monthly_cap_on" aria-describedby="coach-runner-cap-hint"${data.monthly_cap_on === false ? "" : " checked"}> ${esc(t("Monthly limit in dollars"))}</label>
+          <input class="btn" id="coach-runner-cap" name="monthly_cap_usd" type="number" min="1" max="1000" step="1" inputmode="numeric" aria-label="${esc(t("Monthly limit in dollars"))}" aria-describedby="coach-runner-cap-hint" value="${esc(String(data.monthly_cap_usd))}"${data.monthly_cap_on === false ? " disabled" : ""}>
+          <button class="btn" type="button" data-cap-save${data.monthly_cap_on === false ? " disabled" : ""}>${esc(t("Save"))}</button>
+        </div>
+        <p class="sub" id="coach-runner-cap-hint">${esc(t("Only for use on an API key; a signed-in account does not count. You get a mail at 80%. At 100% your AI coach pauses until next month. Unticked: no monthly limit."))}</p>
       </div>
     </details>
     <div class="settings-save" data-autosave-skip><button class="btn primary" type="button" data-limits-save>${esc(t("Save"))}</button></div>
@@ -1071,14 +1074,17 @@ function draw(el, stale, data, part = "tasks") {
   }
 }
 
-// Limits: the switch saves at once; the monthly limit, the local server's address and the
+// Limits: the switches save at once; the amount of the monthly limit, the local server's address and the
 // contact window save with the Save button.
 function bindLimits(el, data, say, redraw) {
   const save = async (changes, focus) => {
     say(t("Saving…"));
     try {
       const { data: next } = await post("coach-runner/settings", changes);
+      const limit = () => el.querySelector("[data-api-limit]");
+      const open = limit()?.open; // the fold he works in stays open
       redraw(next);
+      if (limit()) limit().open = Boolean(open);
       el.querySelector("[data-runner-status]").textContent = t("Saved.");
       if (focus) el.querySelector(focus)?.focus();
     } catch (error) {
@@ -1086,10 +1092,14 @@ function bindLimits(el, data, say, redraw) {
     }
   };
   el.querySelector('input[name="enabled"]')?.addEventListener("change", (event) => save({ enabled: event.target.checked }, 'input[name="enabled"]'));
+  // The monthly limit: its switch saves at once, the amount with the Save button beside it.
+  el.querySelector('input[name="monthly_cap_on"]')?.addEventListener("change", (event) => save({ monthly_cap_on: event.target.checked }, 'input[name="monthly_cap_on"]'));
+  el.querySelector("[data-cap-save]")?.addEventListener("click", () =>
+    save({ monthly_cap_usd: Number(el.querySelector('input[name="monthly_cap_usd"]').value) }, "[data-cap-save]"));
   el.querySelector("[data-limits-save]")?.addEventListener("click", () => {
-    const cap = Number(el.querySelector('input[name="monthly_cap_usd"]').value);
+    const cap = el.querySelector('input[name="monthly_cap_usd"]');
     save({
-      monthly_cap_usd: cap,
+      ...(cap.disabled ? {} : { monthly_cap_usd: Number(cap.value) }),
       local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
       contact: {
         on: el.querySelector('[name="contact_on"]').checked,

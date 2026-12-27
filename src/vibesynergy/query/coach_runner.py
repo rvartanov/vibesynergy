@@ -43,6 +43,7 @@ def overview(rt) -> dict[str, Any]:
         "ai_state": chat.unavailable(rt) or "ok",
         "api_key_set": cfg.api_key_set,
         "monthly_cap_usd": cap,
+        "monthly_cap_on": cfg.monthly_cap_on,
         "models": cfg.models,
         "tasks": cfg.tasks,
         # The groups the tasks are chosen in, in order, and the model chosen per group and role.
