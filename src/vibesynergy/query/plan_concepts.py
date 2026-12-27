@@ -129,6 +129,7 @@ def parse_items(
     ValueError with what is wrong."""
     from vibesynergy.query import (
         equipment,
+        limits,
         public_health,
         self_contained,
         workout_library,
@@ -137,6 +138,7 @@ def parse_items(
     )
 
     method = None
+    in_force = limits.active_rows(engine)
     items: list[dict[str, Any]] = []
     for raw in sessions or []:
         if not isinstance(raw, dict):
@@ -160,12 +162,14 @@ def parse_items(
             method = method or equipment.athlete(workout_method.load(engine), data_dir)
             if kit is not None:
                 method = replace(method, equipment=kit)
+            day = _day(raw["date"])
             try:
                 built = workout_library.render(
                     str(raw["template_id"]),
                     language,
                     method,
-                    on=date.fromisoformat(str(raw["date"])),
+                    on=day,
+                    limits=limits.exercise_rules(in_force, day),
                     **(raw.get("template_params") or {}),
                 )
             except TypeError as exc:

@@ -1,0 +1,1 @@
+- A strength, mobility or core session that an AI coach puts in the plan from the workout library now keeps to your limits right away.
