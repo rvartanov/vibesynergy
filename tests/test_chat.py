@@ -587,6 +587,8 @@ def test_the_chat_tools_are_an_explicit_pinned_list(rt):
         "vibesynergy_media_list",
         "vibesynergy_media_show",
     }
+    # The frame in another AI app (#1056); the chat has its own ``chat_show``.
+    reads -= {"vibesynergy_show", "vibesynergy_show_data"}
     assert reads == chat.READ_TOOLS
     assert chat.WRITE_TOOLS == WRITES
     assert reads | WRITES == chat.CHAT_TOOLS

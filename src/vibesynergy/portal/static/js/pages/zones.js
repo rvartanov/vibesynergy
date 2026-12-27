@@ -91,10 +91,17 @@ export async function render(view, { args = [], query, meta, stale, go }) {
   profile.className = "card";
   profile.id = "about-you";
   // Starting weights (#457) keeps its own state like About you; not part of a share link.
-  const strength = meta?.data?.share ? null : document.createElement("section");
+  const shared = Boolean(meta?.data?.share);
+  const strength = shared ? null : document.createElement("section");
   if (strength) strength.className = "card sw-card";
   draw(view, reply.data, [], stale, { profile, strength, talk: meta?.data });
-  if (strength) mountStrengthBaseline(strength, { stale });
+  if (shared) {
+    // Only to look at: nothing to change, and nothing about the athlete's own details.
+    profile.hidden = true;
+    view.querySelectorAll("button, .zones-edit, .zones-proposals").forEach((el) => el.remove());
+    return;
+  }
+  mountStrengthBaseline(strength, { stale });
   athleteProfile(profile, { stale, about: reply.data.about }).catch((error) => {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
   });

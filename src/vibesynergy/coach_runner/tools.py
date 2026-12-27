@@ -56,6 +56,9 @@ NEVER = frozenset(
         # The built-in coach answers the chat and writes its summary itself (#643).
         "vibesynergy_chat_reply",
         "vibesynergy_chat_summary_write",
+        # Its own chat shows parts itself (``chat_show``); these are for other AI apps (#1056).
+        "vibesynergy_show",
+        "vibesynergy_show_data",
     }
 )
 MAX_RESULT_CHARS = 200_000
