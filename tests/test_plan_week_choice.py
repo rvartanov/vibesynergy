@@ -97,6 +97,22 @@ def test_lowering_the_target_is_one_revision_with_undo(runtime, plan) -> None:
     assert _hours(runtime) == {"run": 8.0, "bike": 4.0}
 
 
+def test_a_target_can_go_down_to_nothing(runtime, plan) -> None:
+    _, shown = plan
+    plan_model.set_week(
+        runtime.engine,
+        week=2,
+        reason="goal",
+        author="athlete",
+        targets={"run": {"time_s": 28800}, "bike": {"time_s": 14400, "distance_m": 90000}},
+    )
+    shown["detail"] = {**TOO_LITTLE_ROOM, "feasible_min": 0.0, "feasible_max": 0.0}
+    assert _choose(runtime, "target")["target_min"] == 0.0
+    with runtime.engine.connect() as conn:
+        left = conn.execute(select(plan_target.c.sport, plan_target.c.time_s)).all()
+    assert [tuple(r) for r in left] == [("bike", None)]
+
+
 def test_raising_the_target_when_the_sessions_need_more(runtime, plan) -> None:
     _, shown = plan
     shown["detail"] = TOO_MUCH

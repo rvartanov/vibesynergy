@@ -1,0 +1,5 @@
+- An equals sign in the text of a strength exercise no longer stops the workout from reaching Garmin.
+- A week's target can be lowered to nothing when no session is left in it.
+- A session you skipped stays skipped when the plan is rebuilt after an undo, and a filled group session stays with its own event.
+- Choosing a session's own route again keeps the version before it for undo.
+- The AI coach keeps the usable parts of the morning readiness after an incomplete night, and the explanation only says a value does not count when that is so.

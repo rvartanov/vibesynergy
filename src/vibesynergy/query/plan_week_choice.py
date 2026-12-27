@@ -81,7 +81,7 @@ def _scaled_targets(engine: Any, plan_id: str, monday: date, factor: float) -> l
                 **{k: r[k] for k in plan_model.TARGET_FIELDS},
                 "monday": monday,
                 "sport": r["sport"],
-                "time_s": round(r["time_s"] * factor),
+                "time_s": round(r["time_s"] * factor) or None,
             }
             for r in rows
             if r["time_s"]

@@ -258,3 +258,58 @@ def test_the_recovery_days_of_a_race_in_a_kept_week_run_on(runtime) -> None:
         runtime.engine, "Parkside 10K", from_day - timedelta(days=1), "B", kind="race", sport="run"
     )
     assert hard() == []
+
+
+def test_a_group_session_goes_to_its_own_moment_only() -> None:
+    def filled(key: str | None, name: str = "Group A") -> dict:
+        return {"name": name, "workout": {"template": {"moment": key} if key else {}}}
+
+    pick = plan_builder._filled_for  # pyright: ignore[reportPrivateUsage]
+    assert pick([filled("a")], "b", []) is None  # event B on event A's old day
+    assert pick([own := filled("b")], "b", []) is own
+    assert pick([old := filled(None)], "b", []) is old  # stored before moments had a key
+
+
+def test_a_skipped_session_an_undo_put_back_is_still_the_athletes(runtime) -> None:
+    from vibesynergy.query import plan_revision
+
+    _plan(runtime, [("base", "load")])
+    day = NEXT_MONDAY + timedelta(days=2)
+    ident = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=day,
+        slot="key1",
+        sport="Run",
+        description="- 30m Z2 Pace",
+        name="Run",
+        author="client:coach-runner",
+        reason="test",
+    )["session_id"]
+    plan_model.skip_session(runtime.engine, session_id=ident, reason="away", author="portal")
+    again = {
+        "id": ident,
+        "date": day,
+        "slot": "key1",
+        "name": "Run",
+        "sport": "Run",
+        "description": "- 30m Z2 Pace",
+    }
+    done = plan_revision.apply(
+        runtime.engine,
+        reason="test",
+        author="client:coach-runner",
+        cause={"kind": "settings"},
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=13),
+        sessions=[again],
+    )
+    edited, _, _ = plan_builder.own_edits(
+        runtime.engine, plan_model.current_plan_id(runtime.engine)
+    )
+    assert ident not in edited  # planned again, by a revision
+    plan_revision.revert(runtime.engine, done["revision"], author="athlete", today=TODAY)
+    edited, _, undone = plan_builder.own_edits(
+        runtime.engine, plan_model.current_plan_id(runtime.engine)
+    )
+    assert ident in edited and undone

@@ -188,6 +188,7 @@ def _seconds(value: str, line: str) -> int:
     return seconds
 
 
+_OPTION = re.compile(r"^\w+$")
 _WEIGHT = re.compile(r"^(\d+(?:[.,]\d+)?)(kg|lb)$")
 # Garmin's own weight units on a workout step (weightValue is in that unit).
 _WEIGHT_UNITS = {
@@ -236,8 +237,8 @@ def _split(line: str) -> tuple[str, dict[str, str], str]:
     head, options, label = parts[0], {}, ""
     for part in parts[1:]:
         key, sep, value = part.partition("=")
-        if sep:
-            options[key.strip().lower()] = value.strip()
+        if sep and _OPTION.match(key):  # a text may hold an equals sign of its own
+            options[key.lower()] = value.strip()
         elif not label:
             label = part
         else:
