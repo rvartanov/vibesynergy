@@ -107,7 +107,9 @@ def register(kit: ToolKit) -> None:
             raise ToolError(scope_denied("plan.write"))
         ident = str(arguments.get("race_id") or "")
         before = plan_changes.race_state(engine, ident) if ident else None
-        out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
+        out = plan_proposals.execute(
+            engine, name, arguments, author=author, reason=reason, data_dir=rt.settings.data_dir
+        )
         plan_model.mirror_soon(rt.jobs)
         ident = ident or str((out.get("race") or {}).get("id") or "")
         followed = (

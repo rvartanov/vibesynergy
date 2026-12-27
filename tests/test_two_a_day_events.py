@@ -105,3 +105,28 @@ def test_the_tool_attaches_a_planned_session_of_that_day(runtime) -> None:
         race_events.attach_workout(
             runtime.engine, _add(runtime, day + timedelta(days=1), None), done["session_id"]
         )
+
+
+def test_a_direct_call_fits_the_workout_to_the_equipment(runtime) -> None:
+    """The MCP tool hands on the athlete's settings, as an approved proposal does."""
+    from test_coach_roles import _call, _data
+    from test_full_ai import AGENT, agent
+
+    from vibesynergy.mcp import roles
+    from vibesynergy.mcp.scopes import SCOPES
+    from vibesynergy.portal import prefs
+
+    values = {
+        "name": "Gym",
+        "date": _plan(runtime).isoformat(),
+        "kind": "coaching_session",
+        "session": {"sport": "strength", "duration_min": 60},
+    }
+    ident = race_events.add(runtime.engine, values, reason="r", author="user")["race"]["id"]
+    agent(runtime, scopes=tuple(SCOPES), role=roles.OWN)
+    prefs.save(runtime.settings.data_dir, {"plan_builder": {"equipment": {"off": ["barbell"]}}})
+    asked = {"race_id": ident, "template_id": "strength_ms", "lang": "en", "reason": "r"}
+    assert _data(_call(runtime, AGENT, SCOPES, TOOL, **asked))["written"]
+    with runtime.engine.connect() as conn:
+        text = plan_model.session_text(dict(conn.execute(select(plan_session)).mappings().one()))
+    assert "SQUAT/GOBLET_SQUAT" in text and "BARBELL_BACK_SQUAT" not in text

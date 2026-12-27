@@ -30,6 +30,7 @@ from typing import Any
 _ITEM = re.compile(r"^[a-z0-9_]{2,40}$")
 MAX_ENTRIES = 40
 MAX_KG = 100  # one dumbbell or plate
+ROUNDED_KG = 0.0051  # own weights are kept in hundredths: 10 lb is stored as 4.54 kg
 # The sports whose exercises follow the equipment; a swim's drills do in ``swim_drills``.
 FITTED = ("strength", "mobility", "core")
 POOL_M = 25.0  # the watch's usual pool
@@ -155,13 +156,19 @@ def liftable(
     nothing of one dumbbell: then the usual step holds."""
     own = choice.get("weights") or {}
     can = {x for code in codes for x in (needs.get(code) or {}).get("any") or ()}
+    if not can and any("DUMBBELL" in code for code in codes):
+        # The method's last substitute (step-ups) asks for nothing, though its Garmin name
+        # says dumbbells: without them it is done without weight.
+        can = {DUMBBELLS}
+        if DUMBBELLS in unavailable(choice, day):
+            return True, None
     if BARBELL in can and BARBELL not in (choice.get("off") or []):
         if not own.get("plate") or BARBELL in unavailable(choice, day):
             return False, None
         step = 2 * own["plate"]
         return True, math.floor(kg / step + 1e-9) * step or None
     if DUMBBELLS in can and own.get(DUMBBELLS):
-        return True, max((x for x in own[DUMBBELLS] if x <= kg + 1e-9), default=None)
+        return True, max((x for x in own[DUMBBELLS] if x <= kg + ROUNDED_KG), default=None)
     return False, None
 
 

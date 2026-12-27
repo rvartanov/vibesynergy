@@ -191,6 +191,28 @@ def test_a_limits_own_substitute_also_fits_the_equipment() -> None:
     assert "Aangepast aan je materiaal: Step-ups kniehoogte in plaats van Goblet squat." in text
 
 
+def _swap_to_goblet(**step_ups) -> list[dict]:
+    from vibesynergy.query import limits
+
+    goblet = {"code": "SQUAT/GOBLET_SQUAT", "label": "Goblet squat"}
+    swap = {"code": "SQUAT/BARBELL_BACK_SQUAT", "action": limits.EXCLUDE, "instead": goblet}
+    other = {"code": "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS", **step_ups}
+    return [{"id": "l1", "text": "my knee", "exercises": [swap, other]}]
+
+
+def test_a_limit_also_holds_for_what_the_equipment_puts_in_its_substitutes_place() -> None:
+    from vibesynergy.query import limits
+
+    method = replace(workout_method.load(None), equipment={"off": ["dumbbells"]})
+    rules = _swap_to_goblet(action=limits.EXCLUDE)
+    text = workout_library.render("strength_ms", "en", method, limits=rules, on=DAY)["text"]
+    assert "SQUAT/" not in text
+    assert "without Goblet squat" in text
+    rules = _swap_to_goblet(action=limits.ADJUST, said="slowly down")
+    text = workout_library.render("strength_ms", "en", method, limits=rules, on=DAY)["text"]
+    assert "slowly down" in _line(text, "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS")
+
+
 def test_a_fitted_workout_is_recognised_as_the_templates() -> None:
     from vibesynergy.query import workout_rerender
 
@@ -262,6 +284,7 @@ def test_the_season_fits_every_session_to_the_day_it_ends_up_on(runtime) -> None
     assert all(seen.values()), seen
 
 
+STEP_UPS = "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS"
 OWN = {"weights": {"dumbbells": [4, 7.5, 12.5], "plate": 2.5}}
 BARBELL_AWAY = {"away": [{"item": "barbell", "from": "2027-01-04", "to": "2027-01-10"}]}
 
@@ -280,6 +303,12 @@ BARBELL_AWAY = {"away": [{"item": "barbell", "from": "2027-01-04", "to": "2027-0
         ("PULL_UP/LAT_PULLDOWN", OWN, 11.0, (False, None)),  # a machine
         ("SQUAT/BARBELL_BACK_SQUAT", {"weights": {"dumbbells": [4]}}, 63.0, (False, None)),
         ("SQUAT/GOBLET_SQUAT", {"weights": {"plate": 2.5}}, 11.0, (False, None)),
+        # 10 lb, kept as 4.54 kg, against a load of exactly 10 lb.
+        ("SQUAT/GOBLET_SQUAT", {"weights": {"dumbbells": [4.54]}}, 4.5359237, (True, 4.54)),
+        # Step-ups need nothing by the method; with dumbbells switched off: without weight.
+        (STEP_UPS, {"off": ["dumbbells"]}, 10.0, (True, None)),
+        (STEP_UPS, OWN, 10.0, (True, 7.5)),
+        (STEP_UPS, {}, 10.0, (False, None)),
     ],
 )
 def test_a_load_is_rounded_down_to_the_athletes_own_weights(code, choice, kg, expected) -> None:
