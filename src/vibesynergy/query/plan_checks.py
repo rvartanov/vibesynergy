@@ -767,7 +767,6 @@ def _session(
         stamp = workout_rerender.recognise(
             row["name"], row["date"], strength_fill.unfilled(row), methods
         )
-        stamp = {"id": stamp["template"], "params": stamp["params"]} if stamp else None
     sport_family = "core" if plan_core_family(row.get("slot")) else family(row.get("sport"))
     where = {
         "session_id": row["id"],
