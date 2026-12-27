@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from browser_helpers import portal_server, require_browser
 
@@ -50,6 +52,22 @@ def test_portal_quicklog(portal, browser):
     assert page.locator(".diary-checkin").count() == 0
     box = quick.bounding_box()
     assert box is not None and box["y"] < 900
+    # A face with each number, from bad to good; much soreness or stress is the bad side. The
+    # number stays the button's name.
+    faces = {
+        field: "".join(quick.locator(f'.ql-dot[data-field="{field}"] .ql-face').all_inner_texts())
+        for field in ("sleep_quality", "soreness", "mood", "stress", "motivation")
+    }
+    assert faces["sleep_quality"] == faces["mood"] == faces["motivation"] == "😫🙁😐🙂😄"
+    assert faces["soreness"] == faces["stress"] == "😄🙂😐🙁😫"
+    sleep = quick.get_by_role("group", name="Sleep")
+    assert sleep.get_by_role("button", name="4", exact=True).count() == 1
+    if folder := os.environ.get("PART_SHOT"):
+        page.set_viewport_size({"width": 320, "height": 700})
+        quick.screenshot(path=f"{folder}/checkin.png")
+        page.emulate_media(color_scheme="dark")
+        quick.screenshot(path=f"{folder}/checkin-dark.png")
+        page.set_viewport_size({"width": 390, "height": 844})
     for field in ("sleep_quality", "soreness", "mood", "stress", "motivation"):
         dot = page.locator(f'.ql-dot[data-field="{field}"][data-value="3"]')
         with page.expect_response(
