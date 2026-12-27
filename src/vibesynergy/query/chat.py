@@ -132,6 +132,8 @@ def clean_page(page: Any) -> dict[str, str] | None:
         value = " ".join(str(page.get(key) or "").split())[:PAGE_CHARS]
         if value:
             out[key] = value
+    if page.get("spoken") == "live":  # said in a live conversation, never read back (#1048)
+        out["spoken"] = "live"
     if "hash" in out and not out["hash"].startswith("#/"):
         del out["hash"]
     return out or None

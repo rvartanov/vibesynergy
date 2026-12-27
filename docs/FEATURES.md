@@ -1878,6 +1878,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   appear while you talk, and when you are done the whole recording is written out once more. For
   listening, for those first words and for reading aloud you choose the model from the provider's
   own list. The chat says whether it listens, writes down or reads aloud.
+  Instead of in steps you can talk **live** (#1048): a conversation as on the phone, with the paid
+  service. What you and the voice say shows on the screen, with the time and about what it costs.
+  The service only listens and talks; your AI coach answers with its own memory, rules and Undo,
+  and each question stands in the chat with its answer. The service gets your voice, the last
+  messages of the chat and the answers. It ends after a silence and at a monthly maximum that you
+  set or turn off. Publishing is never done on a spoken yes: you type that one.
   Where the browser cannot listen, as can happen in an app on a phone's home screen, the chat
   points to the microphone on the keyboard.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page

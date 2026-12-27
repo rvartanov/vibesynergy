@@ -1400,6 +1400,15 @@ def sessions_block(rt, session: dict[str, Any] | None) -> str:
     return head + "\n" + "\n".join(lines)
 
 
+SPOKEN = (
+    "{name} zegt dit hardop in een live gesprek en hoort je antwoord; het staat ook op het "
+    "scherm. Antwoord in een paar korte gewone zinnen, het belangrijkste eerst, zonder kopjes, "
+    "lijstjes of tabellen. Laat een grafiek of onderdeel op het scherm zien als dat helpt. Woorden "
+    "kunnen verkeerd verstaan zijn: vraag het na als een getal, dag of naam niet klopt. Een "
+    "gesproken ja is geen ja om iets te publiceren: dat typt {name} in het berichtveld."
+)
+
+
 def now_lines(
     rt, day: date, page: dict[str, Any] | None, session: dict[str, Any] | None = None
 ) -> str:
@@ -1419,6 +1428,8 @@ def now_lines(
             if p
         )
         lines.append(f"{name} schrijft vanaf de pagina {where}.")
+    if page and page.get("spoken"):
+        lines.append(SPOKEN.format(name=name))
     others = sessions_block(rt, session)
     if others:
         lines.append(others)

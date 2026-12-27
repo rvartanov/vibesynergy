@@ -97,6 +97,13 @@ HOW = (
 )
 
 
+SPOKEN = (
+    "Not published: this yes was spoken in a live conversation and can be misheard. Tell him to "
+    "read the text on the screen and to type his yes in the message field. Ask the one question "
+    "again in this answer, after reading vibesynergy_activity_publication_preview."
+)
+
+
 def _language(args: dict[str, Any]) -> str:
     return str(args.get("language") or "en")
 
@@ -157,6 +164,8 @@ def _asked(text: Any, places: list[str]) -> bool:
 
 def refusal(rt: Any, session_id: int, user: dict[str, Any], args: Any) -> str | None:
     """Why this call may not publish now, or None when the athlete said yes to exactly it."""
+    if (user.get("page") or {}).get("spoken"):
+        return SPOKEN
     with rt.engine.connect() as conn:
         row = (
             conn.execute(

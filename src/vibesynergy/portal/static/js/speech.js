@@ -9,7 +9,7 @@ import { allowPlaying, canRecord, record, speak } from "./speech_service.js";
 const KEY = "vibesynergy-speech";
 export const PACES = [["0.85", N("Slow")], ["1", N("Normal")], ["1.2", N("Fast")]];
 export const SPOKEN = [["auto", N("As the app")], ["en", "English"], ["nl", "Nederlands"]];
-const DEFAULTS = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "" };
+const DEFAULTS = { on: false, mode: "steps", listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "", liveModel: "" };
 const TAGS = { nl: "nl-NL", en: "en-GB" };
 const CHUNK = 200; // some browsers stop in a long text: it is read in pieces of whole sentences
 const SERVICE_CHUNK = 500; // the first sound comes sooner than with the whole answer
@@ -23,6 +23,7 @@ export function cleanSpeech(value) {
   const one = (key, choices) => (choices.includes(v[key]) ? v[key] : DEFAULTS[key]);
   return {
     on: v.on === true,
+    mode: one("mode", ["steps", "live"]),
     listen: one("listen", ["device", "service"]),
     read: one("read", ["device", "service", "nobody"]),
     auto: v.auto !== false,
@@ -33,6 +34,7 @@ export function cleanSpeech(value) {
     listenModel: model("listenModel"),
     captionModel: model("captionModel"),
     readModel: model("readModel"),
+    liveModel: model("liveModel"),
   };
 }
 
