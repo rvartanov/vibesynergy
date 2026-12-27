@@ -231,7 +231,7 @@ def plan_review_item(item: dict[str, Any]) -> dict[str, Any]:
         "date": item["date"].isoformat(),
         "ignored": bool(item.get("ignored")),
         "comment": item.get("comment"),
-        "link": "#/schedule?view=week",
+        "link": f"#/schedule?view=week&date={item['date'].isoformat()}",
     }
 
 

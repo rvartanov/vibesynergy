@@ -588,8 +588,13 @@ def harness_stamp(settings, job: str, engine=None) -> str:
 
 
 def job_prompt(settings, job: str, engine=None, via: str = "runner") -> str:
-    """The prompt with the runner rules. ``[coach_runner] prompts_dir`` (files) wins; else
-    the knowledge base when ``engine`` is given; else the seed files."""
+    """The prompt (``job_body``) with the runner rules."""
+    return f"{job_body(settings, job, engine)}\n\n{rules_for(job, athlete_name(settings), via)}"
+
+
+def job_body(settings, job: str, engine=None) -> str:
+    """The prompt itself, with the notes to its article. ``[coach_runner] prompts_dir`` (files)
+    wins; else the knowledge base when ``engine`` is given; else the seed files."""
     configured = (settings.coach_runner or {}).get("prompts_dir")
     if engine is not None and not configured:
         from vibesynergy.query import coach_prompts
@@ -609,4 +614,4 @@ def job_prompt(settings, job: str, engine=None, via: str = "runner") -> str:
             raise PromptError(f"no prompt for {job} at {path}") from exc
     if not body:
         raise PromptError(f"the prompt for {job} is empty")
-    return f"{body}\n\n{rules_for(job, athlete_name(settings), via)}"
+    return body
