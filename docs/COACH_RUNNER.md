@@ -350,6 +350,11 @@ there is no valid AI advice ([Daily advice](#daily-advice-ai-first-the-rules-as-
   (`query/plan_match.py`): another main set (3x300 planned, 4x50 + 3x100 swum) or a tempo
   block in a steady session; a few bad swim laps do not count, and laps too thin to judge
   give "done, not checked" (`comparison.check` `not_checked`). The advice says which it was.
+- **No vendor score needed** (#322): a watch's readiness score decides (`low_readiness`) only
+  when the night has no HRV, sleep or resting heart rate of its own; otherwise it is the note
+  `readiness_supports`. Without night measurements the check-in is the picture: a poor answer
+  gives `checkin_low` (ease). With neither, the headline is "Recovery unknown", the plan stays
+  and the check-in is asked for.
 - **The sleep check** (#100, `query/sleep_quality.py`; tests: `tests/test_sleep_check.py`):
   every night is checked against fixed rules (heart rate during the sleep window, the window
   against the usual bedtime and wake time, the stages, HRV over the night, a night updated

@@ -646,6 +646,11 @@ def test_night_reads_the_raw_history(rt):
     assert measurement.night(rt.engine, rt.raw, DAY - timedelta(days=1)) is None
 
 
+def _only_readiness(readiness):
+    """A night with only the vendor's score (#322): then, and only then, it decides."""
+    return {**{k: None for k in _recovery()}, "hrv_low_days": 0, "recovery.readiness": readiness}
+
+
 def test_17_11_the_floor_judges_the_morning_reading_and_says_so():
     """Readiness 11 in the evening was the reading after training; the morning's was 27."""
     gap = {
@@ -654,7 +659,7 @@ def test_17_11_the_floor_judges_the_morning_reading_and_says_so():
             READINGS, sleep=measurement.sleep_update(NIGHT), sleep_score=56
         ),
     }
-    recovery = _recovery(readiness=_b(11, 55, 15), sleep=_b(39300, 7.5 * 3600, 3600))
+    recovery = _only_readiness(_b(11, 55, 15))
     before = dashboard._verdict(recovery, LOAD, _plan(), [], sick=False)
     assert before["rules"] == ["low_readiness"] and before["safety_level"] == "flag"
     after = dashboard._verdict(recovery, LOAD, _plan(), [], sick=False, measurement=gap)
@@ -674,8 +679,9 @@ def test_a_readiness_from_a_partial_night_does_not_count():
     gap = {
         "readiness": {"value": 3.0, "context": "morning", "morning": None, "partial_night": True}
     }
+    alone = dashboard._verdict(_only_readiness(_b(3, 55, 15)), LOAD, _plan(), [], sick=False)
+    assert alone["safety_level"] == "flag"
     recovery = _recovery(readiness=_b(3, 55, 15))
-    assert dashboard._verdict(recovery, LOAD, _plan(), [], sick=False)["level"] == "amber"
     verdict = dashboard._verdict(recovery, LOAD, _plan(), [], sick=False, measurement=gap)
     assert verdict["level"] == "green" and verdict["rules"] == []
     assert "Readiness was computed on a partial night, so it does not count." in verdict["reasons"]
@@ -702,7 +708,7 @@ def test_21_8_a_low_morning_counts_when_the_day_recovers():
     gap = {
         "readiness": {"value": 50.0, "context": "later", "morning": 24.0, "partial_night": False}
     }
-    recovery = _recovery(readiness=_b(50, 55, 15))
+    recovery = _only_readiness(_b(50, 55, 15))
     verdict = dashboard._verdict(recovery, LOAD, _plan(), [], sick=False, measurement=gap)
     assert verdict["safety_level"] == "flag" and verdict["rules"] == ["low_readiness"]
     assert (

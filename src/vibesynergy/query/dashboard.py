@@ -842,6 +842,8 @@ def _floor_reason(item: dict, tr: Translator) -> str:
     values = dict(item.get("values") or {})
     if "metrics" in item:
         values["metrics"] = sleep_quality.join([tr(m) for m in item["metrics"]], tr)
+    if "answers" in item:
+        values["answers"] = sleep_quality.join([tr(a) for a in item["answers"]], tr)
     if "sports" in item:
         values["sports"] = sport_names(item["sports"], tr)
     if "why" in item:
@@ -890,21 +892,20 @@ def _verdict(
     )
     color = safety_floor.COLOURS[floor["level"]]
     notes = [_floor_reason(item, tr) for item in floor["notes"]]
-    hrv = recovery["hrv.night_avg"]
-    sleep, readiness = recovery["sleep.duration"], recovery["recovery.readiness"]
-    reasons = [_floor_reason(item, tr) for item in floor["reasons"]]
-    # HRV, sleep and readiness are the recovery picture. Missing values, including a
-    # block whose value is null, are not a green light. Resting HR on its own is not
-    # either. It is not a floor rule: coaching has the same empty inputs and stays ok,
-    # so the shared level does not move.
+    hrv, sleep = recovery["hrv.night_avg"], recovery["sleep.duration"]
     hrv_value, sleep_value = _reading_value(hrv), _reading_value(sleep)
-    readiness_value = _reading_value(readiness)
-    picture_missing = hrv_value is None and sleep_value is None and readiness_value is None
-    if floor["level"] == "ok" and picture_missing:
+    reasons = [_floor_reason(item, tr) for item in floor["reasons"]]
+    # Nothing known about the night, measured or told (#322): not a green light, and not a
+    # reason to ease off either. The shared level does not move: coaching has the same empty
+    # inputs and stays ok.
+    unknown = floor["level"] == "ok" and floor["picture"] == "none"
+    if unknown:
         color = "amber"
-        reasons = [tr("not enough recovery data for today's advice")]
+        reasons = [tr("no measurements of last night and no check-in yet")]
     good: list[str] = []
-    if floor["level"] == "ok" and color == "green":
+    if color == "green" and floor["picture"] == "checkin":
+        good.append(tr("your check-in looks good; there are no measurements of last night"))
+    elif color == "green":
         z = _z(hrv)
         if hrv_value is not None and z is not None and z >= 0:
             good.append(tr("HRV normal or better"))
@@ -917,7 +918,13 @@ def _verdict(
         "amber": tr("Take it a bit easier"),
         "red": tr("Rest or keep it very easy"),
     }[color]
-    advice = _advice(color, plan, tr, completed_count=completed_count, floor=floor)
+    if unknown:
+        headline = tr("Recovery unknown")
+    advice = _advice(
+        "unknown" if unknown else color, plan, tr, completed_count=completed_count, floor=floor
+    )
+    if unknown:
+        advice += " " + tr("Fill in the check-in for advice that fits today.")
     return {
         # The night's sleep check (#53, #100): the mark, why, and what does not count. The
         # portal shows it with "yes, incomplete" / "no, it's right"; null when there is
@@ -929,6 +936,8 @@ def _verdict(
             for item, text in zip(floor["notes"], notes, strict=True)
         ],
         "level": color,
+        # What the advice rests on (#322): measured, checkin or none.
+        "picture": floor["picture"],
         "safety_level": floor["level"],
         "rules": floor["rules"],
         # Per sport and per complaint (#328): where a complaint is stricter than the day.
@@ -1054,6 +1063,8 @@ def _todo_line(level: str, session: dict[str, Any], tr: Translator) -> str:
     title = session["title"]
     if level == "green":
         return tr("Today's plan: {title}, go ahead.", title=title)
+    if level == "unknown":
+        return tr("Today's plan stays: {title}, without extra on top.", title=title)
     if level == "amber":
         if _intensity(session) == "hard":
             return tr(
@@ -1103,6 +1114,7 @@ def _advice(
     4. sessions still to do: go ahead, easy or controlled, or swap for rest;
     5. nothing planned: what the colour allows.
 
+    ``unknown`` (nothing known about the night) leaves the plan as it is, without extra.
     In a taper the race line is added.
     """
     sessions = plan["today"]
@@ -1167,6 +1179,7 @@ def _advice(
         tail = {
             "green": tr("Nothing planned: a good day for quality if you feel like it."),
             "amber": tr("Nothing planned: keep any training easy."),
+            "unknown": tr("Nothing planned today."),
             "red": tr("Nothing planned: rest."),
         }[level]
     if taper:
