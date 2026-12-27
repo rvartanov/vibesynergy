@@ -16,10 +16,11 @@ since the last review (or that is a week ago). When the plan then changes a lot,
 more that day, as soon as the changes have stopped (``_again``). It runs when a model is
 chosen for it under Settings → AI coach; its cost is its own run row under the monthly limit.
 
-**Where it goes.** The findings are kept on the run (``coach_run.harness``) and shown
-under Waiting for you (``query.inbox``) until the session or week changes or its day has passed.
-The AI coach gets them with the plan at its next run. What the athlete ignored is given to the
-next review and stays ignored.
+**Where it goes.** The findings are kept on the run (``coach_run.harness``) until the session or
+week changes or its day has passed, and go to the replan task (``replan.queue_review``), once per
+place: the AI coach corrects a text that is out of date itself and makes one proposal of the rest.
+The athlete gets no notice of a finding; the task's card under Coach shows what still holds. A
+finding whose proposal he turned down is given to the next review and stays away.
 """
 
 from __future__ import annotations
@@ -271,6 +272,31 @@ def _instruction(rt) -> str:
     return f"{body}\n\n" + FORM.format(most=MAX_FINDINGS, language=language)
 
 
+def _hand(rt, cfg, day: date, found: list[dict[str, Any]], given: dict[str, Any]) -> list[Any]:
+    """Mark in ``found`` what the AI coach now gets, and return it. A place it already got and
+    that did not change since keeps that mark (and its ref), so one finding never costs a run
+    a day. A session of today can no longer change."""
+    from vibesynergy.coach_runner import replan
+
+    if not replan.enabled(rt) or (cfg.tasks.get(replan.TASK) or {}).get("on") is False:
+        return []
+    had = [f for f in plan_review_q.open_findings(rt.engine, day) if f.get("handed")]
+    had = [f for f in had if not f.get("ignored")]
+    days = {s["session_id"]: str(s["date"]) for s in given["sessions"]}
+    fresh = []
+    for item in found:
+        place = (item["session_id"], item["monday"])
+        old = next((f for f in had if (f["session_id"], f["monday"]) == place), None)
+        if old is not None:
+            item.update(handed=old["handed"])
+            if not any(f.get("ref") == old["ref"] for f in found):
+                item.update(ref=old["ref"])
+        elif not item["session_id"] or days[item["session_id"]] > day.isoformat():
+            item["handed"] = day.isoformat()
+            fresh.append(item)
+    return fresh
+
+
 @ai_view.only
 def run(
     rt,
@@ -314,6 +340,7 @@ def run(
         base = context.preload(rt, TASK, for_date)["text"]
         return f"{base}\n\nThe plan to review:\n{json.dumps(given, ensure_ascii=False)}"
 
+    fresh: list[dict[str, Any]] = []
     text, error, values = one_call.call(
         rt, model, pick, lambda: _instruction(rt), words, MAX_TOKENS
     )
@@ -322,11 +349,13 @@ def run(
             # What was ignored is kept, so it stays ignored for the review after this one.
             # Read now: the athlete may have ignored something while the model was busy.
             kept = plan_review_q.ignored(rt.engine, for_date)
-            harness["findings"] = kept + [
+            found = [
                 {**f, "week_mark": marks.get(f["monday"])} if f["monday"] else f
                 for f in validate(text, given)
                 if not any(plan_review_q.same(f, one) for one in kept)
             ]
+            fresh = _hand(rt, cfg, for_date, found, given)
+            harness["findings"] = kept + found
         except ValueError as exc:
             error = str(exc)
         except Exception as exc:  # the call is paid for: the run keeps its cost
@@ -341,6 +370,19 @@ def run(
         harness=restart.stamp(fallback.single(harness, model, values)),
         finished_at=utc_now(),
     )
+    if fresh and not error:
+        from vibesynergy.coach_runner import replan
+
+        # By identity: ``fresh`` holds the very findings that are in the run's list.
+        refs = [
+            f"{row['id']}-{n}"
+            for n, f in enumerate(harness["findings"])
+            if any(f is one for one in fresh)
+        ]
+        try:
+            replan.queue_review(rt, refs)
+        except Exception:  # the review itself is done
+            log.exception("plan review: handing the findings to the AI coach failed")
     runner.check_budget(rt, cfg)
     return runner.RunResult(
         status="failed" if error else "done",

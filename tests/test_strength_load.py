@@ -470,3 +470,41 @@ def test_a_chest_press_weight_is_kept_and_a_refusal_names_what_is_close(runtime)
             runtime.engine, "leg press machine", weight_kg=80, reps=8, lifted_on=today,
             author="athlete", today=today,
         )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("own", "last", "expected"),
+    [
+        ({}, 47.5, 45.0),  # plates of 2.5 kg on both sides
+        ({"weights": {"plate": 5}}, 47.5, 40.0),
+        ({"weights": {"plate": 1.25}}, 47.5, 47.5),
+        ({"off": ["barbell"]}, 47.5, 47.5),  # no barbell: the step for the rest
+    ],
+)
+def test_a_barbell_weight_is_one_the_plates_can_make(own, last, expected) -> None:
+    method, library = sl.load(None), exercise_library.load(None)
+    method.equipment = own
+    for exercise in ("back_squat", "DEADLIFT/ROMANIAN_DEADLIFT"):
+        key = sl.resolve(library, exercise)
+        known = sl.History(DAY)
+        known.records[key] = [sl.Record(key, DAY - timedelta(days=7), last, 8, 2.0, "session")]
+        found = sl.suggest(method, library, known, key, reps=8, rir=2, hold=True)
+        assert found["weight_kg"] == expected, exercise
+
+
+def test_a_big_step_of_the_plates_never_holds_the_weight_back() -> None:
+    method, library = sl.load(None), exercise_library.load(None)
+    method.equipment = {"weights": {"plate": 5}}
+    known = sl.History(DAY)
+    # 40 kg x 10 with four in reserve is worth 50 kg now; ten percent more would stay at 40.
+    known.records["back_squat"] = [
+        sl.Record("back_squat", DAY - timedelta(days=7), 40.0, 10, 4.0, "session")
+    ]
+    found = sl.suggest(method, library, known, "back_squat", reps=5, rir=1)
+    assert found["weight_kg"] == 50.0
+
+
+def test_an_article_without_the_barbell_step_reads_it_from_the_seed() -> None:
+    assert ("progression", "round_barbell_kg") in sl._LATER
+    values, problems = sl.parse(sl._seed_body().replace("round_barbell_kg = 5\n", ""))
+    assert values is not None and problems == []

@@ -1376,8 +1376,9 @@ def register(kit: ToolKit) -> None:
         #229): fine-tune that run's plan revision, applied at once without approval. The
         changes go into the same revision (one entry, one notice, one undo); without a
         revision yet, the first call makes one with the run's cause. In a run about a
-        complaint, missed weeks or poor recovery nothing is applied: the call is stored as one
-        proposal the athlete decides on. Anywhere else it is refused: use the plan tools.
+        complaint, missed weeks, poor recovery or the plan review's findings the call is stored
+        as one proposal the athlete decides on; only a call that corrects nothing but texts,
+        after the plan review, is applied at once. Anywhere else it is refused: use the plan tools.
 
         sessions: {"session_id"?, "date", "name"?, "sport"?, "description"?, "template_id"?,
         "template_params"?} to add or change one (template_id from
@@ -1419,11 +1420,24 @@ def register(kit: ToolKit) -> None:
             if under.get("horizon_end")
             else day + timedelta(days=8)
         )
-        if under.get("propose"):
-            # A complaint, missed weeks or poor recovery: the athlete decides, so this call is
-            # stored as his one proposal and the plan stays as it is.
-            from vibesynergy.query import plan_proposals
+        from vibesynergy.query import plan_proposals
 
+        # What the plan review found: a text that is out of date is corrected at once, while the
+        # training itself stays the same.
+        texts, cause = None, under.get("cause") or {"kind": "replan"}
+        if under.get("texts"):
+            texts = plan_proposals.text_fixes(engine, items, week_items, target_items)
+        if texts is not None:
+            if under.get("proposed"):
+                raise ToolError("Correct the texts first, then propose the rest.")
+            items = texts
+            # The run may be about a complaint too; this revision is not.
+            seen = [i for i in under["cause"]["items"] if i["kind"] == "plan_review"]
+            cause = {"kind": "plan_review", "kinds": ["plan_review"], "items": seen}
+            cause["text"] = seen[0]["text"]
+        elif under.get("propose"):
+            # A complaint, missed weeks, poor recovery or a finding: the athlete decides, so this
+            # call is stored as his one proposal and the plan stays as it is.
             try:
                 found = plan_proposals.propose_adjustment(
                     rt,
@@ -1436,6 +1450,7 @@ def register(kit: ToolKit) -> None:
                 )
             except (LookupError, ValueError) as exc:
                 raise ToolError(str(exc)) from exc
+            under["proposed"] = found["id"]
             return envelope(
                 {
                     "status": "waiting",
@@ -1473,7 +1488,7 @@ def register(kit: ToolKit) -> None:
                         engine,
                         reason=reason,
                         author=RUNNER_AUTHOR,
-                        cause=under.get("cause") or {"kind": "replan"},
+                        cause=cause,
                         today=day,
                         horizon_end=horizon_end,
                         weeks=week_items,

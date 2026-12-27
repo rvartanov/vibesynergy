@@ -146,6 +146,16 @@ def unavailable(choice: dict[str, Any], day: date) -> set[str]:
     return away | set(choice.get("off") or [])
 
 
+def on_barbell(codes: list[str], needs: dict[str, Any], choice: dict[str, Any]) -> bool:
+    """Whether an exercise (its Garmin ``codes``) is done with a barbell: the method lets the
+    athlete use one for it, or its name says so, and they have one."""
+    if BARBELL in (choice.get("off") or []):
+        return False
+    return any(
+        BARBELL in ((needs.get(code) or {}).get("any") or ()) or "BARBELL" in code for code in codes
+    )
+
+
 def liftable(
     kg: float, codes: list[str], needs: dict[str, Any], choice: dict[str, Any], day: date
 ) -> tuple[bool, float | None]:

@@ -32,6 +32,10 @@ needs a hook (the portal, the MCP, an approved proposal, an import).
   the portal adds that day here (``queue_moment``) and queues the run at once, action
   ``tune``: the AI coach adjusts that one week (hard-day spacing by the method).
 
+- ``plan_review``: what the plan review found (``queue_review``, the findings' refs). The
+  run corrects a text that is out of date itself (``plan_proposals.text_fixes``: the training
+  stays the same) and makes one proposal of the rest.
+
 - ``week_texts`` (#501): once, when the plan has notes for this week or the next three that are
   still plain prose, the run is asked to rewrite them in the shape of the knowledge-base
   article ``coach-writing-style`` (``add_week_texts``), as one revision with undo; the content
@@ -136,7 +140,7 @@ URGENT_KINDS = frozenset({"comments"})
 # were missed, poor recovery) never changes the plan. The AI coach weighs it and may make one
 # proposal with its reason (``proposes``). What he chose himself (a race, a setting, a limit, a
 # comment, a threshold he took over) is followed at once, as before.
-WEIGHED_KINDS = frozenset({"injury", "illness", "missed_week"})
+WEIGHED_KINDS = frozenset({"injury", "illness", "missed_week", "plan_review"})
 OWN_TRIGGERS = frozenset({"new_threshold"})
 # Too small for a proposal of their own: one missed training or one extra one. The day's advice
 # and the week's review see them.
@@ -874,6 +878,29 @@ def queue_moment(rt, *, day: date, name: str, now: datetime | None = None) -> di
     return queue_now(rt, now=now)
 
 
+def queue_review(rt, refs: list[str], now: datetime | None = None) -> None:
+    """What the plan review found joins the pending changes; the run follows by the usual rules
+    (the evening moment, the day's limit)."""
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    if not refs:
+        return
+    now = now or utc_now()
+    found = {"plan_review": {"findings": sorted(refs)}}
+    store = runner_settings.store(rt)
+    doc = dict(store.get(STATE_DOC) or {})
+    waiting = dict(doc.get("pending") or {})
+    doc["pending"] = {
+        **waiting,
+        "changes": _merge(waiting.get("changes") or {}, found),
+        "first": waiting.get("first") or now.isoformat(),
+        "last": now.isoformat(),
+    }
+    doc["last"] = {"at": now.isoformat(), "changes": found}
+    store.set(STATE_DOC, doc)
+    _audit(rt, now, PENDING, {"changes": found, "kinds": ["plan_review"]})
+
+
 def queue_stale_notes(
     rt,
     *,
@@ -1036,7 +1063,10 @@ def _trigger_actions(found: dict[str, Any], info: dict[str, Any]) -> list[str]:
 
 
 def cause_of(
-    rt, found: dict[str, Any], trigger_info: dict[str, Any] | None = None
+    rt,
+    found: dict[str, Any],
+    trigger_info: dict[str, Any] | None = None,
+    today: date | None = None,
 ) -> dict[str, Any]:
     """The revision's cause from the changes: its kind (the first of race, event, injury,
     settings, disruption, trigger, comment), a text per change in the athlete's language
@@ -1150,6 +1180,23 @@ def cause_of(
                 "text": tr("Week notes after a rebuild"),
             }
         )
+    if found.get("plan_review"):
+        from vibesynergy.core.timeutil import user_today
+        from vibesynergy.query import plan_review
+
+        refs = set(found["plan_review"].get("findings") or [])
+        day = today or user_today()
+        # Only what still holds: a finding goes when its session or week changed meanwhile.
+        still = [
+            {
+                **{k: f[k] for k in ("ref", "session_id", "monday", "name", "found", "fix")},
+                "date": f["date"].isoformat(),
+            }
+            for f in plan_review.open_findings(rt.engine, day)
+            if f["ref"] in refs and not f.get("ignored")
+        ]
+        if still:
+            items.append({"kind": "plan_review", "findings": still, "text": tr("Plan review")})
     if found.get("comments"):
         items.append(
             {
@@ -1171,6 +1218,7 @@ def cause_of(
         "week_text",
         "week_note",
         "comment",
+        "plan_review",
     )
     kinds = [k for k in order if any(i["kind"] == k for i in items)]
     text = "; ".join(i["text"] for i in items) or tr("Plan inputs changed")
@@ -1271,7 +1319,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
     clear_pending(rt, payload)
     found = payload.get("changes") or {}
     info = payload.get("trigger_info") or {}
-    cause = cause_of(rt, found, info)
+    cause = cause_of(rt, found, info, today)
     horizon_end = horizon.window(rt.settings.data_dir, today)[1]
     propose = proposes(found, info)
     first = None
@@ -1286,6 +1334,8 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         "revision": None,
         "builder": None,
         "propose": propose,
+        # What the plan review found may be a text that is out of date: that it corrects itself.
+        "texts": "plan_review" in cause["kinds"],
     }
     if first is not None and ready_plans.active(rt.engine, today):
         # A ready-made plan is authored content: the builder does not rebuild over it (#430).
@@ -1505,9 +1555,34 @@ def start_lines(prepared: dict[str, Any]) -> str:
     lines = [f"Aanleiding: {prepared['cause']['text']}."]
     for said in prepared.get("requests") or []:
         lines.append(f"De atleet vroeg erom: «{said}». Voer dat niet opnieuw uit; het staat al.")
-    if prepared.get("propose"):
+    reviewed = [
+        f
+        for item in prepared["cause"].get("items") or []
+        if item.get("kind") == "plan_review"
+        for f in item.get("findings") or []
+    ]
+    if reviewed:
+        said = "; ".join(
+            f"{f.get('name') or 'week'} {f['date']}"
+            + (f" (session_id {f['session_id']})" if f.get("session_id") else "")
+            + f": {f['found']} {f['fix']}"
+            for f in reviewed
+        )
         lines.append(
-            "Deze run verandert niets aan het plan: de atleet beslist zelf. Weeg of de komende "
+            f"Dit vond de onafhankelijke plancontrole: {said} Beoordeel elk punt zelf aan het plan "
+            "en de kennisbank; klopt het niet of doet het er niet toe, laat het dan rusten. "
+            "Schrijf er de atleet niets over. Is alleen een tekst verouderd of onjuist (de "
+            "uitleg boven een training of een weeknotitie), herstel die dan eerst, met één "
+            "aanroep van vibesynergy_revision_tune waarin alleen teksten staan: laat naam, dag, "
+            "sport, stappen, oefeningen en gewichten letterlijk zoals ze zijn. Dat geldt meteen. "
+            "Moet de training zelf anders, doe daarna één voorstel in één andere aanroep; dat "
+            "verandert pas iets als de atleet ja zegt. Beschrijf in reason wat er anders wordt "
+            "en waarom, in gewone woorden, zonder de plancontrole te noemen."
+        )
+    if prepared.get("propose") and set(prepared["cause"].get("kinds") or []) != {"plan_review"}:
+        lines.append(
+            f"Deze run verandert {'verder ' if reviewed else ''}niets aan het plan: de atleet "
+            "beslist zelf. Weeg of de komende "
             "weken aanpassing nodig hebben. Een kleine klacht, een losse gemiste training of een "
             "mindere nacht is geen reden: laat het schema dan staan en doe niets. Kijk ook of er "
             "al een bekende reden is (een open klacht, een notitie, vakantie); noem die gewoon "
@@ -1518,6 +1593,8 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "staan. Stel geen diagnose. Het voorstel staat daarna bij de atleet onder Wacht op "
             "jou en verandert pas iets als hij ja zegt."
         )
+    elif prepared.get("propose"):
+        pass
     elif prepared.get("revision"):
         lines.append(
             f"De planbouwer heeft het seizoen vanaf {prepared['from_day']} opnieuw opgebouwd: "
@@ -1662,6 +1739,8 @@ def nothing_to_do(prepared: dict[str, Any]) -> bool:
     An injury or a missed week always goes to the AI coach (the builder does not read
     them)."""
     kinds = set(prepared["cause"].get("kinds") or [])
+    if prepared.get("propose") and not kinds:
+        return True  # the plan review's findings no longer hold
     actions = set(prepared.get("actions") or [])
     if "trigger" in kinds and (not actions or "tune" in actions):
         return False  # a trigger whose action is tune is for the AI coach (#259)

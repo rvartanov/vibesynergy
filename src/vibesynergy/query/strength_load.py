@@ -84,6 +84,7 @@ _TEXTS = ("basic", "test")
 _LATER = (
     ("progression", "hold_weeks"),
     ("progression", "hold_under_limit"),
+    ("progression", "round_barbell_kg"),
     ("loaded", "garmin"),
     ("basic", "cue"),
 )
@@ -138,6 +139,8 @@ def parse(body_md: str | None) -> tuple[dict[str, Any] | None, list[str]]:
         value = (data.get(table) or {}).get(key, [])
         if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
             problems.append(f"{table}.{key} must be a list of names")
+    if not _number((data.get("progression") or {}).get("round_barbell_kg", 0)):
+        problems.append("progression.round_barbell_kg must be a number")
     if not isinstance((data.get("progression") or {}).get("hold_under_limit", False), bool):
         problems.append("progression.hold_under_limit must be true or false")
     cue = (data.get("basic") or {}).get("cue", {"nl": "", "en": ""})
@@ -224,13 +227,14 @@ def load(engine: Engine | None) -> Method:
     from vibesynergy.query import plan_builder, workout_method
 
     method = _load(engine)
+    kit = workout_method.load(engine).settings.get(workout_method.STRENGTH_KIT) or {}
+    method.kit = kit.get("needs") or {}
     data_dir = localisation.active_data_dir()
     if data_dir is None:
         return method
     own = plan_builder.chosen_settings(data_dir).get("equipment") or {}
     if any(own.get(key) for key in ("weights", "off", "away")):
-        kit = workout_method.load(engine).settings.get(workout_method.STRENGTH_KIT) or {}
-        method.kit, method.equipment = kit.get("needs") or {}, own
+        method.equipment = own
     return method
 
 
@@ -491,6 +495,17 @@ def history(engine: Engine, on: date, library: exercise_library.Library, method:
 # --- the decision --------------------------------------------------------------------------
 
 
+def _step(method: Method, library: exercise_library.Library, exercise: str) -> float:
+    """The kilograms between two weights of this exercise: on a barbell two of the athlete's
+    smallest plate, else of the plates every gym has; for the rest the article's step."""
+    codes = (library.get(exercise) or {}).get("garmin") or [exercise]
+    usual = method.get("progression", "round_kg") or 0.5
+    if not equipment.on_barbell(codes, method.kit, method.equipment):
+        return usual
+    plate = (method.equipment.get("weights") or {}).get("plate")
+    return 2 * plate if plate else method.get("progression", "round_barbell_kg") or usual
+
+
 def _round_down(
     method: Method, library: exercise_library.Library, exercise: str, kg: float, on: date
 ) -> float | None:
@@ -501,7 +516,7 @@ def _round_down(
         decides, own = equipment.liftable(kg, codes, method.kit, method.equipment, on)
         if decides:
             return own
-    step = method.get("progression", "round_kg") or 0.5
+    step = _step(method, library, exercise)
     if kg < step:  # below the method's step there is none to round to: as worked out, not up
         return math.floor(kg * 10 + 1e-9) / 10 or None
     return math.floor(kg / step + 1e-9) * step
@@ -608,7 +623,7 @@ def suggest(
                 if own.reps_known and not hold:
                     top = max(
                         top * (1 + method.get("progression", "max_increase_percent") / 100),
-                        top + method.get("progression", "round_kg"),  # one step stays possible
+                        top + _step(method, library, exercise),  # one step stays possible
                     )
                 kg = min(kg, top)
             kg *= 1 - cut

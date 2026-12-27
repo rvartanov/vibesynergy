@@ -673,6 +673,8 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
     tr = i18n.for_settings(rt.settings)
     out = []
     for r in found:
+        if (r.get("cause") or {}).get("kind") == "plan_review":
+            continue  # a corrected text, or a proposal the athlete just approved himself
         if r.get("author") == RUNNER_AUTHOR:
             if coach_since is None or r["created_at"] <= coach_since:
                 continue

@@ -945,7 +945,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **You decide about your plan**: logging a complaint or illness is a diary entry, tracked over
   time; the plan stays as it is. After a complaint, missed weeks or poor recovery for days
   the AI coach may make one proposal, under Waiting for you: which sessions would change, why,
-  and what happens if you leave it. **Approve and carry out** or **Leave my plan as it is**; a
+  and what happens if you leave it. **Carry out** or **Do not do it**; a
   newer proposal takes the place of an open one, and one for a week that changed since is
   refused. One missed or extra training is no reason. An open complaint is taken as the known
   reason for missed training. A limit you set (temporary or permanent) is different: the
@@ -1301,7 +1301,8 @@ Details: [SOURCES.md](SOURCES.md).
   it the workout takes the method's substitute, such as a goblet squat for a back squat, and
   its notes say what was swapped or left out. There you can also give your own dumbbells or
   kettlebells and your smallest plate: strength weights are then rounded down to what you can
-  load, and an exercise your lightest is too heavy for goes without weight. A third group lists
+  load (without a plate of your own, barbell weights go in steps of 5 kg: 2.5 kg on both
+  sides), and an exercise your lightest is too heavy for goes without weight. A third group lists
   what the mobility and core exercises can need (resistance band, foam roller): without it the
   session takes the method's substitute, such as a hamstring stretch with a towel, or leaves
   the exercise out. Cycling lists a power meter or smart trainer: without it rides go by heart
@@ -1372,11 +1373,12 @@ Details: [SOURCES.md](SOURCES.md).
   or for a week that has passed. A plan revision's per-week before and after (Plan → Build a
   plan) shows the same line and details, without the choices.
 - **Plan review** (#61): choose a model for it under Settings → AI coach → Tasks, and once a day,
-  when the plan changed, a separate AI looks at the coming two weeks and says under Waiting for
-  you what does not fit: a note that says something else than the week, a text written for another
-  day, a change whose reason is gone. It changes nothing. Ignore a finding (with Undo, and room
-  to say why) and it stays away; your AI coach gets the rest at its next run. After many changes
-  on one day it looks once more.
+  when the plan changed, a separate AI looks at the coming two weeks for what does not fit: a
+  note that says something else than the week, a text written for another day, a change whose
+  reason is gone. You get no list of findings: your AI coach handles them in the evening. A text
+  that is out of date it corrects itself (with undo in the plan's history); when a training
+  should change you get one proposal to carry out or turn down. Turned down, it stays away.
+  After many changes on one day it looks once more.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A

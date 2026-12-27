@@ -4,9 +4,10 @@ A review is about the plan as it was. A finding is left out once its session or 
 after the review read it, its session was skipped, or its day has passed. For a finding about a
 week that includes its targets and which sessions stand in it (``week_mark``).
 
-The athlete can ignore a finding, with a word about why. That is kept on the finding itself, so
-it can be undone, the next review leaves it alone (``ignored``) and the AI coach reads it
-(``for_coach``)."""
+A finding is work for the AI coach, not for the athlete: the review hands it to the replan task
+once (``handed``), which corrects a text that is out of date and proposes the rest. A proposal the
+athlete turns down marks its findings ``ignored``: the next review leaves them alone and the AI
+coach reads it (``for_coach``)."""
 
 from __future__ import annotations
 
@@ -23,11 +24,9 @@ from vibesynergy.store.schema import audit_log, coach_run, plan_session, plan_ta
 TASK = "plan_review"
 PROBLEM, LOOK = "problem", "look"
 LEVELS = (PROBLEM, LOOK)
-COMMENT_CHARS = 2000
 COACH_FINDINGS = 4  # what the AI coach gets with the plan: the first ones weigh most
 COACH_COMMENT_CHARS = 300
 FORM = ("level", "session_id", "monday", "rule", "found", "fix")
-GONE = "This finding no longer applies."
 
 
 def last_run(engine: Engine) -> dict[str, Any] | None:
@@ -76,8 +75,8 @@ def week_marks(engine: Engine, plan_id: str, mondays: list[str]) -> dict[str, st
 def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
     """The findings of the last review that still hold, each with the session's or week's
     date, the session's name, when it was found (``at``) and its ``ref``, which stays the same
-    when a later review takes an ignored finding along. One the athlete
-    ignored has the day of that in ``ignored`` and what he said in ``comment``."""
+    when a later review finds it again. One the athlete turned down has the day of that in
+    ``ignored``; one the AI coach got has the day of that in ``handed``."""
     from vibesynergy.query import plan_model
 
     run = last_run(engine)
@@ -138,9 +137,20 @@ def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
     return out
 
 
+def shown(engine: Engine) -> list[dict[str, Any]]:
+    """The findings to read back on the task's card, without what the athlete turned down."""
+    from vibesynergy.core.timeutil import user_today
+
+    return [
+        {**{k: f[k] for k in ("name", "found", "fix")}, "date": f["date"].isoformat()}
+        for f in open_findings(engine, user_today())
+        if not f.get("ignored")
+    ]
+
+
 def ignored(engine: Engine, today: date) -> list[dict[str, Any]]:
     """What the athlete ignored and still holds, as the next run keeps it."""
-    keep = (*FORM, "week_mark", "ignored", "comment", "ref", "at")
+    keep = (*FORM, "week_mark", "ignored", "comment", "ref", "at", "handed")
     return [
         {k: f[k] for k in keep if k in f} for f in open_findings(engine, today) if f.get("ignored")
     ]
@@ -169,54 +179,27 @@ def for_coach(engine: Engine, today: date) -> list[dict[str, Any]]:
     return out
 
 
-def _write(
-    engine: Engine, today: date, ref: str, action: str, change: dict[str, Any]
-) -> dict[str, Any]:
+def ignore(engine: Engine, today: date, ref: str) -> None:
+    """The athlete leaves a finding for what it is. LookupError once it no longer holds."""
     run = last_run(engine)
     if run is None or ref not in {f["ref"] for f in open_findings(engine, today)}:
-        raise LookupError(GONE)
+        raise LookupError(ref)
     run_id = run["id"]
     with engine.begin() as conn:
         harness = conn.execute(
             select(coach_run.c.harness).where(coach_run.c.id == run_id)
         ).scalar_one()
-        findings = [dict(f) for f in harness["findings"]]
-        index = [f.get("ref") or f"{run_id}-{n}" for n, f in enumerate(findings)].index(ref)
-        findings[index] = {k: v for k, v in {**findings[index], **change}.items() if v is not None}
-        # The form asked for keeps its empty fields; only the athlete's own two can go.
-        findings[index] = {**dict.fromkeys(FORM), **findings[index]}
+        findings = [
+            {**f, "ignored": today.isoformat()} if (f.get("ref") or f"{run_id}-{n}") == ref else f
+            for n, f in enumerate(harness["findings"])
+        ]
         conn.execute(
             update(coach_run)
             .where(coach_run.c.id == run_id)
             .values(harness={**harness, "findings": findings})
         )
-        # The log says what was done, never the athlete's words.
         conn.execute(
             audit_log.insert().values(
-                at=utc_now(), actor="portal", action=f"plan_review.{action}", target=ref, detail={}
+                at=utc_now(), actor="portal", action="plan_review.ignore", target=ref, detail={}
             )
         )
-    (found,) = [f for f in open_findings(engine, today) if f["ref"] == ref]
-    return found
-
-
-def ignore(engine: Engine, today: date, ref: str) -> dict[str, Any]:
-    """The athlete leaves a finding for what it is. LookupError once it no longer holds."""
-    return _write(engine, today, ref, "ignore", {"ignored": today.isoformat()})
-
-
-def restore(engine: Engine, today: date, ref: str) -> dict[str, Any]:
-    """Undo ``ignore``, with the comment that went with it."""
-    return _write(engine, today, ref, "restore", {"ignored": None, "comment": None})
-
-
-def comment(engine: Engine, today: date, ref: str, text: str) -> dict[str, Any]:
-    """Why the athlete ignored it, for the AI coach; a new text replaces the old one."""
-    said = str(text or "").strip()
-    if not said:
-        raise ValueError("Write a comment first.")
-    if len(said) > COMMENT_CHARS:
-        raise ValueError("The comment is too long.")
-    if not any(f["ref"] == ref and f.get("ignored") for f in open_findings(engine, today)):
-        raise LookupError(GONE)
-    return _write(engine, today, ref, "comment", {"comment": said})

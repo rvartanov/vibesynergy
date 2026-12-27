@@ -2506,7 +2506,8 @@ The tool follows its order and stops at the first step with data:
   %1RM table) or an estimate (`estimate`: from recent sets, a related exercise or the basic
   level). The weight is max × %1RM for the reps plus reserve, rounded down to what
   the athlete's own dumbbells or plates can make (`equipment.weights` of the plan builder
-  settings, #256), else to the article's `round_kg`. When even the lightest is too heavy the
+  settings, #256), else to the article's
+  `round_barbell_kg` on a barbell and `round_kg` for the rest. When even the lightest is too heavy the
   weight is `bw` and `why` says so.
 - Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
   `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
