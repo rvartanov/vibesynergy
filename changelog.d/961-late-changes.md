@@ -1,0 +1,1 @@
+- Two changes of one body measurement at the same moment no longer leave an old day value behind, and a kept change of a deleted measurement asks before it becomes a new one. An AI coach's change that is refused no longer changes the workout first.

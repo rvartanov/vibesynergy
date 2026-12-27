@@ -183,13 +183,14 @@ def _replan_due(rt, cfg, now: datetime) -> dict[str, Any] | None:
 def tests_done(rt, cfg, day: date) -> list[tuple[str, list[str]]]:
     """Task 10: today's planned test sessions (named test, FTP or CSS, not skipped) that have
     an activity of the same sport today, and no evaluation yet. One run per test session.
-    The same rule marks the activity as a test (``race_test_marks``, #84)."""
+    Only the workouts an AI may read count. The same rule marks the activity as a test
+    (``race_test_marks``, #84)."""
     from vibesynergy.query import race_test_marks
 
     if cfg.tasks.get("test", {}).get("on") is False:
         return []
     try:
-        found = race_test_marks.tests_done(rt.engine, day)
+        found = race_test_marks.tests_done(ai_view.engine(rt.engine), day)
     except Exception:
         log.exception("reading today's plan failed")
         return []

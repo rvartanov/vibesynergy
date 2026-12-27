@@ -255,6 +255,12 @@ export async function mountSizes(details, { view, sizes: first, today, stale }) 
       const date = form.elements.date.value;
       if (!date) throw new Error(t("Choose a date."));
       const editing = sizes.entries.find((e) => e.id === form.elements.entry.value);
+      if (form.elements.entry.value && !editing) {
+        // Deleted on another screen: what was typed stays, and saving again is a choice.
+        form.elements.entry.value = "";
+        follow();
+        throw new Error(t("This measurement was deleted. Save again to add it as a new one."));
+      }
       body = { date, time: editing?.time || null, values: readSizeFields(form, sizes, editing?.values) };
       if (editing) body.id = editing.id;
     } catch (problem) {

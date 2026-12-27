@@ -156,6 +156,28 @@ def test_typed_input_comes_back_after_a_reload_until_it_is_saved(runtime, opened
     assert page.get_by_role("button", name="Terugzetten").count() == 0
 
 
+def test_a_kept_change_of_a_deleted_entry_asks_before_it_becomes_a_new_one(runtime, opened):
+    _seed(runtime)
+    page = opened()
+    row = page.locator('[data-body-row="sizes"]')
+    row.locator("summary").first.click()
+    row.locator("[data-sizes-all]").click()
+    edit = row.locator("[data-sizes-entry]").first
+    ident = edit.get_attribute("data-sizes-entry")
+    edit.locator("[data-sizes-edit]").click()
+    row.locator("#sizes-girth-waist").fill("83,2")
+    body_sizes.remove(runtime, ident)
+    page.reload()
+    page.get_by_role("button", name="Terugzetten").click()
+    row.locator("form [type=submit]").click()
+    row.locator("[data-sizes-error]", has_text="Deze meting is verwijderd").wait_for()
+    assert len(body_sizes.entries(runtime.engine)) == 2
+    assert row.locator("form h3").inner_text() == "Meting toevoegen"
+    row.locator("form [type=submit]").click()
+    row.locator("[data-sizes-status]", has_text="Opgeslagen.").wait_for()
+    assert len(body_sizes.entries(runtime.engine)) == 3
+
+
 def test_quick_add_has_girths_too(runtime, opened) -> None:
     page = opened(at="#/schedule?view=month")
     page.locator(".quick-add").click()
