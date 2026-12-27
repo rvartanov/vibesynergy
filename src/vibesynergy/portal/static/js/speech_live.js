@@ -8,7 +8,7 @@ import { pieces, speakable, speechSettings, speechTag } from "./speech.js";
 import { gathered } from "./speech_service.js";
 
 const QUIET_END_MS = 60_000; // without a word
-const HIDDEN_END_MS = 60_000; // the screen is locked or another app is open: nobody sees that it runs
+const MUTED_MS = 1500; // a phone gives the microphone back a moment after you return
 const ANSWER_MAX_MS = 5 * 60_000; // an answer that takes longer is read in the chat
 const HEARD_MS = 700; // the last words of a question come a little after the hand-over
 const HEARD_MAX_MS = 6000;
@@ -55,7 +55,8 @@ export function captionLines() {
  * gives "answer" (it comes through `answered`), "elsewhere" (somebody else answers later), "busy"
  * or "failed". `end(problem)`: it is over; the problem is a sentence, or "denied". */
 export function startLive({ host, session = null, ask, end }) {
-  const { liveModel: model, serviceVoice: voice } = speechSettings();
+  const { liveModel: model, serviceVoice: voice, background } = speechSettings();
+  const hiddenMs = background === "" ? Infinity : Number(background) * 60_000;
   const heard = captionLines();
   const waiting = []; // hand-overs the AI coach still has to answer
   let answering = null; // the hand-over whose answer comes next
@@ -71,11 +72,16 @@ export function startLive({ host, session = null, ask, end }) {
   let microphone = null;
   let posting = false; // the service is making the conversation: it exists before we know it
   let confirmed = false; // the service said that it is over
-  let quietTimer = 0;
-  let hiddenTimer = 0;
+  let heardAt = Date.now(); // the last word
+  let hiddenAt = document.hidden ? Date.now() : 0;
+  let reportedAt = 0;
+  let promised = 0; // the seconds the server heard that we still have
+  let lost = false; // the device took the microphone, not you
+  let fetching = false; // asking for the microphone again
   let clockTimer = 0;
   let peer = null;
   let channel = null;
+  let sender = null;
 
   // Made inside the tap, which is what lets a phone play the voice.
   const audio = new Audio();
@@ -109,7 +115,17 @@ export function startLive({ host, session = null, ask, end }) {
   const say = (text) => {
     if (status.textContent !== text) status.textContent = text;
   };
-  const listening = () => (microphone?.getAudioTracks()[0]?.enabled === false ? t("Your microphone is off") : t("I am listening…"));
+  const listening = () => {
+    if (microphone?.getAudioTracks()[0]?.enabled === false) return t("Your microphone is off");
+    return lost ? t("Your device paused the microphone") : t("I am listening…");
+  };
+  // How long it still goes on when nobody says a word. Timers of a page that nobody sees run late
+  // or not at all, so this counts by the clock, and the server keeps the same moment.
+  const leftMs = () => {
+    const now = Date.now();
+    const quiet = answering || waiting.length ? (asked || now) + ANSWER_MAX_MS - now : heardAt + QUIET_END_MS - now;
+    return Math.min(quiet, hiddenAt ? hiddenAt + hiddenMs - now : Infinity);
+  };
   const send = (type, more = {}) => {
     if (channel?.readyState !== "open") return;
     channel.send(JSON.stringify({ type, event_id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, ...more }));
@@ -117,8 +133,10 @@ export function startLive({ host, session = null, ask, end }) {
   const report = (ended = false) => {
     if (!id || !began) return;
     const now = (counted = seconds());
+    reportedAt = Date.now();
+    promised = Math.max(0, Math.ceil(leftMs() / 1000));
     // At the end the server makes sure of it when the service did not say so itself.
-    post("speech/live/used", { id, seconds: now, hang_up: ended && !confirmed }, { keepalive: ended }).then(({ data }) => {
+    post("speech/live/used", { id, seconds: now, hang_up: ended && !confirmed, over: ended && confirmed, stop_in: promised }, { keepalive: ended || document.hidden }).then(({ data }) => {
       left = data.left_s === null ? null : now + data.left_s; // another device may talk as well
     }, () => {});
   };
@@ -127,6 +145,13 @@ export function startLive({ host, session = null, ask, end }) {
     time.textContent = t("{time} · about ${cost}", { time: clock(now), cost: ((now / 60) * perMinute).toFixed(2) });
     if (now - counted >= COUNT_S) report();
     if (left !== null && now >= left) finish(t("Live talking reached its monthly maximum. You can raise it in Settings."));
+    else if (leftMs() <= 0) tooLong();
+  };
+  const tooLong = () => {
+    if (answering || waiting.length) {
+      if (Date.now() - asked > ANSWER_MAX_MS) return finish(t("The answer takes long. It comes in the chat."));
+    }
+    finish(hiddenAt ? t("The live conversation ended in the background. Tap the microphone to start again.") : "");
   };
   const drawWords = () => {
     while (words.children.length < heard.lines.length) {
@@ -141,27 +166,23 @@ export function startLive({ host, session = null, ask, end }) {
   };
   // Somebody talks, or the AI coach is still at work: this is no silence.
   const alive = () => {
-    clearTimeout(quietTimer);
-    if (!closing) quietTimer = setTimeout(() => {
-      if (!answering && !waiting.length) finish("");
-      else if (asked && Date.now() - asked > ANSWER_MAX_MS) finish(t("The answer takes long. It comes in the chat."));
-      else alive();
-    }, QUIET_END_MS);
+    heardAt = Date.now();
+    // In the background the clock below may stand still: a word tells the server as well.
+    const since = heardAt - reportedAt;
+    if (since > COUNT_S * 1000 || (since > 3000 && promised < QUIET_END_MS / 2000)) report();
   };
 
   function drop(problem) {
     if (over) return;
     over = true;
     closing = true;
-    clearTimeout(quietTimer);
-    clearTimeout(hiddenTimer);
     clearInterval(clockTimer);
     report(true);
     microphone?.getTracks().forEach((track) => track.stop());
     peer?.close();
     audio.srcObject = null;
     window.removeEventListener("pagehide", leave);
-    document.removeEventListener("visibilitychange", hidden);
+    document.removeEventListener("visibilitychange", seen);
     panel.remove();
     end(problem);
   }
@@ -170,7 +191,6 @@ export function startLive({ host, session = null, ask, end }) {
     if (closing) return;
     closing = true;
     reason = problem;
-    clearTimeout(quietTimer);
     microphone?.getTracks().forEach((track) => track.stop());
     if (channel?.readyState !== "open" && !posting) return drop(problem);
     say(t("Ending…"));
@@ -182,10 +202,57 @@ export function startLive({ host, session = null, ask, end }) {
     drop("");
   };
 
-  const hidden = () => {
-    clearTimeout(hiddenTimer);
-    if (document.hidden) hiddenTimer = setTimeout(() => finish(""), HIDDEN_END_MS);
+  const seen = () => {
+    if (began && leftMs() <= 0) tick(); // it was over before you came back
+    if (over || closing) return;
+    hiddenAt = document.hidden ? Date.now() : 0;
+    report();
+    if (!document.hidden && lost) setTimeout(() => lost && !document.hidden && regain(), MUTED_MS);
   };
+
+  // A phone can pause or end the microphone when another app comes in front. Say so, count it as
+  // silence, and take the microphone again in this same conversation.
+  const drawMicrophone = () => {
+    const track = microphone.getAudioTracks()[0];
+    mute.textContent = lost ? t("Turn the microphone on") : t("Microphone off");
+    if (lost) mute.removeAttribute("aria-pressed");
+    else mute.setAttribute("aria-pressed", String(!track.enabled));
+    if (!answering && !closing) say(listening());
+  };
+  function follow(track) {
+    const paused = (now) => () => {
+      if (over || track !== microphone.getAudioTracks()[0]) return;
+      lost = now;
+      drawMicrophone();
+    };
+    track.addEventListener("mute", paused(true));
+    track.addEventListener("ended", paused(true));
+    track.addEventListener("unmute", paused(false));
+  }
+  async function regain() {
+    if (fetching || closing) return;
+    fetching = true;
+    let fresh = null;
+    try {
+      fresh = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const [track] = fresh.getAudioTracks();
+      const [before] = microphone.getAudioTracks();
+      if (closing) throw new Error("over");
+      track.enabled = before.enabled;
+      await sender.replaceTrack(track);
+      if (closing) throw new Error("over");
+      microphone = fresh;
+      before.stop();
+      lost = track.muted;
+      follow(track);
+      drawMicrophone();
+    } catch {
+      fresh?.getTracks().forEach((track) => track.stop());
+      if (!closing) say(t("The microphone did not come back. Tap the button to try again."));
+    } finally {
+      fetching = false;
+    }
+  }
 
   // The service says only that there is a question; the question itself is in what we heard.
   async function handOver(delegation) {
@@ -263,13 +330,13 @@ export function startLive({ host, session = null, ask, end }) {
   stop.addEventListener("click", () => finish(""));
   hear.addEventListener("click", () => audio.play().then(() => { hear.hidden = true; }, () => {}));
   mute.addEventListener("click", () => {
+    if (lost) return regain();
     const [track] = microphone.getAudioTracks();
     track.enabled = !track.enabled;
-    mute.setAttribute("aria-pressed", String(!track.enabled));
-    if (!answering) say(listening());
+    drawMicrophone();
   });
   window.addEventListener("pagehide", leave);
-  document.addEventListener("visibilitychange", hidden);
+  document.addEventListener("visibilitychange", seen);
 
   (async () => {
     try {
@@ -286,7 +353,9 @@ export function startLive({ host, session = null, ask, end }) {
     peer.addEventListener("connectionstatechange", () => {
       if (peer.connectionState === "failed") drop(t("The live conversation stopped. Tap the microphone to start again."));
     });
-    for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
+    const [track] = microphone.getAudioTracks();
+    follow(track);
+    sender = peer.addTrack(track, microphone);
     channel = peer.createDataChannel("oai-events");
     channel.addEventListener("message", ({ data }) => hearEvent(JSON.parse(data)));
     channel.addEventListener("open", () => closing && send("session.close"));

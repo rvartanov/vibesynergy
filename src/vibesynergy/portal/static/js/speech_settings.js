@@ -4,7 +4,7 @@
 import { get, post } from "./api.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
-import { canListen, canRead, deviceListens, deviceReads, PACES, readAloud, readingId, saveSpeech, speechSettings, SPOKEN, stopReading, voicesFor } from "./speech.js";
+import { BACKGROUND, canListen, canRead, deviceListens, deviceReads, PACES, readAloud, readingId, saveSpeech, speechSettings, SPOKEN, stopReading, voicesFor } from "./speech.js";
 
 const options = (choices, value) => choices.map(([id, text, off]) => `<option value="${esc(id)}"${id === value ? " selected" : ""}${off ? " disabled" : ""}>${esc(text)}</option>`).join("");
 
@@ -45,12 +45,19 @@ function capHtml({ cap_on: on, cap_usd: usd, seconds, usd: spent, usd_per_minute
     <div class="settings-save"><input class="btn" id="speech-live-cap" type="number" min="1" max="1000" step="1" inputmode="numeric" value="${esc(String(usd))}"><button class="btn" type="button" data-live-cap-save>${esc(t("Save"))}</button></div>` : ""}</div>`;
 }
 
+/** `navigator.standalone` is only there on an iPhone or iPad, where the home screen app differs. */
+const backgroundWhy = () => [
+  t("It always ends after a minute of silence and at the monthly maximum."),
+  navigator.standalone === true ? t("You opened VibeSynergy from the home screen. There an iPhone or iPad can switch the microphone off in the background; in a tab of Safari it usually stays on.") : "",
+].filter(Boolean).join(" ");
+
 function liveHtml(service, now) {
   const voices = service.voices.map((v) => [v, v[0].toUpperCase() + v.slice(1)]);
   return `<div class="settings-grid">
       ${modelField("liveModel", "live", t("Model that listens and talks"), service, now.liveModel, { off: !now.on })}
       ${field("serviceVoice", t("Voice"), voices, now.serviceVoice, { off: !now.on })}
       ${field("language", t("Language you speak"), SPOKEN.map(([id, text]) => [id, t(text)]), now.language, { off: !now.on })}
+      ${field("background", t("In the background or with the screen locked"), BACKGROUND.map((minutes) => [minutes, minutes === "" ? t("Goes on until you end it") : minutes === "1" ? t("Goes on for 1 minute") : t("Goes on for {minutes} minutes", { minutes })]), now.background, { off: !now.on, why: backgroundWhy() })}
     </div>
     <p class="sub">${esc(t("You talk as on the phone and see what is said. Your voice, the last messages of the chat and the answers go to {name}. You hear a computer voice, not a person. Your AI coach does the thinking, and what you ask stands in the chat.", { name: service.name }))}</p>
     ${service.live ? capHtml(service.live) : ""}`;
