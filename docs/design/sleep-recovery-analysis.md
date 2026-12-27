@@ -1,6 +1,7 @@
 # Own sleep and recovery analysis (#322)
 
-Status: proposal; own values in the portal (phase 2) are not approved. Built: the research
+Status: proposal; own values in the portal (phase 2) and the day's advice without vendor
+scores (last section) are not approved. Built: the research
 below, 7-night averages of HRV and sleep duration for the AI coach (`averages_7d` in
 [`vibesynergy_recovery`](../MCP.md)) and the validation script
 (`tools/recovery_validation.py`). Not built: a comparison with performance and anything on
@@ -133,3 +134,41 @@ Range width and minimums are method values and live in the knowledge base. The s
 relates these, the existing single-night values and regularity, and the vendor scores to
 check-ins on an install's own store, and is tested with synthetic data. Surfacing in
 `vibesynergy_recovery` and the portal follows only if that comparison shows added value.
+
+## Next step: the day's advice without vendor scores
+
+Status: proposal, not approved, not built. The maintainer's rule is that the core and all main
+calculations work without data only one brand has. Fitness, form, load, zones and predictions
+do. The day's advice (`safety_floor`, `dashboard._verdict`) does not yet:
+
+| The athlete has | The rules' advice today |
+|---|---|
+| no night measurements, no check-in | amber, "Take it a bit easier", not enough recovery data |
+| no night measurements, a check-in with everything good | the same: the check-in does not count |
+| good HRV, sleep and resting heart rate, and a vendor readiness score that is low or below its norm | amber, on that score alone |
+
+**Proposal**
+
+1. **The check-in counts as a recovery picture.** With it filled in and no night measurements,
+   the level follows the check-in, the load and complaints. The reason says that it rests on
+   the athlete's own answers.
+2. **Nothing known is not "easier".** Without measurements and check-in the headline says that
+   recovery is unknown and asks for the check-in; today's session stays as planned, without a
+   green light for extra.
+3. **A vendor score supports, it does not decide.** When the night has HRV, sleep or resting
+   heart rate of its own, a low readiness score is a note beside the advice and does not
+   change the level. Without any of those it counts as it does now, so nobody loses a signal.
+
+**What stays:** every rule on HRV, sleep, resting heart rate, load, illness and complaints, and
+the level the AI coach cannot go above. Thresholds stay where they are.
+
+**What the athlete sees:** the same line on the start page and the coach screen, no new screen.
+
+**Check first.** `tools/recovery_validation.py` on the install's own store shows whether the
+readiness score says more about the check-in than HRV, sleep and resting heart rate do. If it
+clearly does, step 3 is dropped. Steps 1 and 2 do not depend on it.
+
+| Question | Recommended default |
+|---|---|
+| Does a filled-in check-in alone allow "well recovered"? | Yes, when all answers are good; the reason names the check-in |
+| Vendor readiness against own good values? | A note, no change of level |
