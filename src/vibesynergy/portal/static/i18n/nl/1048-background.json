@@ -1,0 +1,12 @@
+{
+  "In the background or with the screen locked": "Op de achtergrond of met het scherm op slot",
+  "Goes on until you end it": "Gaat door tot je stopt",
+  "Goes on for 1 minute": "Gaat 1 minuut door",
+  "Goes on for {minutes} minutes": "Gaat {minutes} minuten door",
+  "It always ends after a minute of silence and at the monthly maximum.": "Het stopt altijd na een minuut stilte en bij het maandelijkse maximum.",
+  "You opened VibeSynergy from the home screen. There an iPhone or iPad can switch the microphone off in the background; in a tab of Safari it usually stays on.": "Je hebt VibeSynergy vanaf het beginscherm geopend. Daar kan een iPhone of iPad de microfoon op de achtergrond uitzetten; in een tabblad van Safari blijft hij meestal aan.",
+  "Your device paused the microphone": "Je toestel heeft de microfoon gepauzeerd",
+  "Turn the microphone on": "Zet de microfoon aan",
+  "The microphone did not come back. Tap the button to try again.": "De microfoon kwam niet terug. Tik op de knop om het opnieuw te proberen.",
+  "The live conversation ended in the background. Tap the microphone to start again.": "Het live gesprek is op de achtergrond gestopt. Tik op de microfoon om opnieuw te beginnen."
+}

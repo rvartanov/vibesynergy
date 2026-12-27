@@ -53,6 +53,8 @@ class LiveUsed(BaseModel):
     id: str = Field(max_length=200)
     seconds: int = Field(ge=0, le=86_400)
     hang_up: bool = False
+    over: bool = False
+    stop_in: int | None = Field(default=None, ge=0, le=86_400)
 
 
 class LiveCap(BaseModel):
@@ -67,6 +69,7 @@ def _error(exc: speech.SpeechError) -> JSONResponse:
 
 def build_speech_router(rt: Runtime) -> APIRouter:
     router = APIRouter()
+    speech_live.resume(rt)
 
     @router.get("/speech")
     def speech_state() -> dict[str, Any]:
@@ -117,7 +120,16 @@ def build_speech_router(rt: Runtime) -> APIRouter:
 
     @router.post("/speech/live/used")
     def speech_live_used(body: LiveUsed) -> dict[str, Any]:
-        return {"data": speech_live.used(rt, body.id, body.seconds, hang_up=body.hang_up)}
+        return {
+            "data": speech_live.used(
+                rt,
+                body.id,
+                body.seconds,
+                hang_up=body.hang_up,
+                over=body.over,
+                stop_in=body.stop_in,
+            )
+        }
 
     @router.post("/speech/live/cap")
     def speech_live_cap(body: LiveCap) -> Any:

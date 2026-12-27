@@ -1,0 +1,1 @@
+- Live talking: choose how long a conversation goes on in the background (5 minutes unless you change it). The chat says when your device paused the microphone and takes it again when you return, and the server ends a conversation that a page no longer keeps.
