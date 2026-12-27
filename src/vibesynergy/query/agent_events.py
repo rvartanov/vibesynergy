@@ -655,6 +655,10 @@ def envelope(row) -> dict[str, Any]:
 def _for_agent(event: dict[str, Any]) -> dict[str, Any]:
     """Without the Strava copies of a workout, and without workouts that are only there."""
     data = event["data"]
+    context = data.get("context") if isinstance(data, dict) else None
+    if isinstance(context, dict) and isinstance(context.get("sources"), list):
+        seen = [r for r in context["sources"] if not str(r).startswith(f"{ai_view.HIDDEN}:")]
+        return {**event, "data": {**data, "context": {**context, "sources": seen}}}
     if not isinstance(data, dict) or not isinstance(data.get("activities"), list):
         return event
     activities = []

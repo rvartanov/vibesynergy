@@ -378,6 +378,17 @@ def test_events_leave_the_strava_copies_out(rt) -> None:
     ]
 
 
+def test_a_due_task_leaves_the_strava_copies_out(rt) -> None:
+    context = {"activity_id": "garmin:1", "sources": ["garmin:1", "strava:11"]}
+    event = {"type": "coach.due", "data": {"task": "insight", "context": context}}
+    seen = agent_events._for_agent(event)["data"]
+    assert seen["context"] == {"activity_id": "garmin:1", "sources": ["garmin:1"]}
+    assert seen["task"] == "insight"
+    assert len(context["sources"]) == 2  # the stored event stays whole
+    chat = {"type": "coach.due", "data": {"task": "chat", "context": {"message_id": 1}}}
+    assert agent_events._for_agent(chat) == chat
+
+
 def test_a_preview_for_an_agent_hides_the_text_on_strava() -> None:
     preview = {
         "destination": "strava",
