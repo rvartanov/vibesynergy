@@ -5,7 +5,8 @@
 /speech/listen`` takes one recording as its body and gives its words, ``POST /speech/captions``
 answers the browser's offer for a connection that gives the words during the talking, ``GET
 /speech/models`` lists the models to choose from and ``POST /speech/read`` gives a piece of text
-as an MP3. Never part of a share link.
+as an MP3. ``POST /speech/live`` starts a live conversation (``speech_live``), ``/live/used``
+keeps how long it lasts and ``/live/cap`` its monthly maximum. Never part of a share link.
 """
 
 from __future__ import annotations
@@ -15,9 +16,10 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from vibesynergy.coach_runner import speech
+from vibesynergy.coach_runner import speech, speech_live
+from vibesynergy.query import chat as chat_q
 from vibesynergy.runtime import Runtime
 
 
@@ -41,6 +43,24 @@ class Offer(BaseModel):
     model: str = ""
 
 
+class LiveOffer(Offer):
+    voice: str = ""
+    session_id: int | None = None
+
+
+class LiveUsed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(max_length=200)
+    seconds: int = Field(ge=0, le=86_400)
+    hang_up: bool = False
+
+
+class LiveCap(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    on: bool
+    usd: float | None = None
+
+
 def _error(exc: speech.SpeechError) -> JSONResponse:
     return JSONResponse(status_code=exc.status, content={"error": str(exc), "code": exc.code})
 
@@ -50,18 +70,18 @@ def build_speech_router(rt: Runtime) -> APIRouter:
 
     @router.get("/speech")
     def speech_state() -> dict[str, Any]:
-        return {"data": speech.state(rt)}
+        return {"data": {**speech.state(rt), "live": speech_live.state(rt)}}
 
     @router.post("/speech/key")
     def speech_key(body: Key) -> Any:
         try:
-            return {"data": speech.set_key(rt, body.value)}
+            return {"data": {**speech.set_key(rt, body.value), "live": speech_live.state(rt)}}
         except speech.SpeechError as exc:
             return _error(exc)
 
     @router.post("/speech/key/clear")
     def speech_key_clear() -> dict[str, Any]:
-        return {"data": speech.clear_key(rt)}
+        return {"data": {**speech.clear_key(rt), "live": speech_live.state(rt)}}
 
     @router.get("/speech/models")
     def speech_models() -> Any:
@@ -74,6 +94,35 @@ def build_speech_router(rt: Runtime) -> APIRouter:
     def speech_captions(body: Offer) -> Any:
         try:
             return {"data": {"sdp": speech.captions(rt, body.sdp, body.language, body.model)}}
+        except speech.SpeechError as exc:
+            return _error(exc)
+
+    @router.post("/speech/live")
+    def speech_live_start(body: LiveOffer) -> Any:
+        try:
+            return {
+                "data": speech_live.start(
+                    rt,
+                    body.sdp,
+                    language=body.language,
+                    model=body.model,
+                    voice=body.voice,
+                    session_id=body.session_id,
+                )
+            }
+        except speech.SpeechError as exc:
+            return _error(exc)
+        except chat_q.ChatError as exc:
+            return JSONResponse(status_code=404, content={"error": str(exc), "code": exc.code})
+
+    @router.post("/speech/live/used")
+    def speech_live_used(body: LiveUsed) -> dict[str, Any]:
+        return {"data": speech_live.used(rt, body.id, body.seconds, hang_up=body.hang_up)}
+
+    @router.post("/speech/live/cap")
+    def speech_live_cap(body: LiveCap) -> Any:
+        try:
+            return {"data": speech_live.set_cap(rt, body.on, body.usd)}
         except speech.SpeechError as exc:
             return _error(exc)
 

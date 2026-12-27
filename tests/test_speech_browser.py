@@ -266,7 +266,7 @@ def test_the_paid_service_listens_and_reads(phone, monkeypatch) -> None:
         text = what["json"]["messages"][-1]["content"]
         return {"choices": [{"message": {"audio": {"data": _sound(1.5), "transcript": text}}}]}
 
-    monkeypatch.setattr(speech, "_post", service)
+    monkeypatch.setattr(speech, "post", service)
     page = phone(DEAF, 320)
     box = page.locator('[data-body="speech"]')
     box.locator('[name="on"]').check()
@@ -383,4 +383,161 @@ def test_the_words_show_while_you_talk_and_the_model_is_yours(phone, monkeypatch
     mic.click()
     page.get_by_text("Check the text, then send it.").wait_for()
     assert field.input_value() == "My knee hurts"
+    assert not page.errors, page.errors
+
+
+# The service's side of a live conversation: `live(event)` says what it would send.
+LIVE_LINE = """
+  window.calls = [];
+  window.RTCPeerConnection = class extends EventTarget {
+    constructor() {
+      super(); this.iceGatheringState = 'complete'; this.connectionState = 'new';
+      window.calls.push(this); this.sent = [];
+    }
+    createDataChannel() {
+      const channel = new EventTarget();
+      channel.readyState = 'open';
+      channel.send = (text) => this.sent.push(JSON.parse(text));
+      return (this.channel = channel);
+    }
+    addTrack() {}
+    async createOffer() { return {type: 'offer', sdp: 'v=0 offer'}; }
+    async setLocalDescription(d) { this.localDescription = d; }
+    async setRemoteDescription(d) { this.answer = d.sdp; }
+    close() { this.closed = true; }
+  };
+  window.live = (event) => window.calls.at(-1).channel.dispatchEvent(
+    new MessageEvent('message', {data: JSON.stringify(event)}));
+"""
+
+
+def _talk(page, who: str, text: str) -> None:
+    kind = f"session.{who}_transcript.delta"
+    page.evaluate("(e) => window.live(e)", {"type": kind, "delta": text})
+
+
+def _live_service(monkeypatch) -> list:
+    started = []
+
+    def post(rt, path, **what):
+        started.append((path, what))
+        return {"session": {"id": "live_1"}, "transport": {"sdp": "v=0 answer"}}
+
+    monkeypatch.setattr(speech, "post", post)
+    monkeypatch.setattr(speech, "hang_up", lambda rt, ident: started.append(("hang up", ident)))
+    monkeypatch.setattr(speech, "_own_key", lambda rt: "sk-SYNTHETIC-key")
+    models = {"listen": [], "captions": [], "read": [], "live": ["model-l", "model-m"]}
+    monkeypatch.setattr(
+        speech, "models", lambda rt: {"models": models, "recommended": {"live": "model-l"}}
+    )
+    return started
+
+
+def test_a_live_conversation_shows_what_is_said_and_the_ai_coach_answers(phone, monkeypatch):
+    started = _live_service(monkeypatch)
+    page = phone(DEAF + LIVE_LINE, 320)
+    box = page.locator('[data-body="speech"]')
+    box.locator('[name="on"]').check()
+    box.locator('[name="mode"]').select_option("live")
+    box.get_by_label("Model that listens and talks").select_option("model-m")
+    box.get_by_label("Maximum in dollars a month").fill("8")
+    box.get_by_role("button", name="Save", exact=True).click()
+    box.get_by_text("Saved.", exact=True).wait_for()
+    assert box.get_by_label("Maximum in dollars a month").input_value() == "8"
+    page.evaluate("window.scrollTo(0, 0)")
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    box.scroll_into_view_if_needed()
+    _shot(page, "live-settings")
+
+    _open(page)
+    mic, panel = page.locator(".chat-mic"), page.locator(".chat-live")
+    mic.click()
+    page.wait_for_function("() => window.calls.at(-1)?.answer === 'v=0 answer'")
+    assert started[0][0] == "/live/sessions"
+    page.evaluate("window.live({type: 'session.started'})")
+    panel.get_by_text("I am listening…").wait_for()
+    _talk(page, "input", " How do I")
+    _talk(page, "input", " train today?")
+    panel.get_by_text("How do I train today?").wait_for()
+    page.evaluate("window.live({type: 'session.delegation.created', delegation: {id: 'd1'}})")
+    _talk(page, "output", " Let me look.")
+    page.locator(".chat-msg").nth(1).get_by_text("ride of one hour").wait_for()
+    page.wait_for_function(
+        "() => window.calls[0].sent.some((e) => e.type === 'session.commentary.append')"
+    )
+    [told] = page.evaluate(
+        "window.calls[0].sent.filter((e) => e.type === 'session.commentary.append')"
+    )
+    assert told["delegation_id"] == "d1"
+    assert told["content"] == "Today. An easy ride of one hour."
+    asked = page.locator(".chat-msg").first.inner_text()
+    assert "How do I train today?" in asked
+    _talk(page, "output", " An easy ride today, one hour.")
+    lines = panel.locator(".chat-live-line").all_inner_texts()
+    assert lines[0].endswith("How do I train today?") and len(lines) == 2
+    _shot(page, "live")
+    assert run_axe(page) == []
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+
+    panel.get_by_role("button", name="Microphone off").click()
+    panel.get_by_text("Your microphone is off").wait_for()
+    panel.get_by_role("button", name="End the conversation").click()
+    page.wait_for_function("() => window.calls[0].sent.at(-1).type === 'session.close'")
+    page.evaluate(
+        "window.live({type: 'session.closed', reason: 'close_requested', usage: {seconds: 95}})"
+    )
+    panel.wait_for(state="detached")
+    assert page.evaluate("window.calls[0].closed") is True
+    assert mic.get_attribute("aria-pressed") == "false"
+    page.wait_for_timeout(300)
+    page.reload()
+    page.get_by_text("Talked this month: 2 minutes").wait_for(state="attached")
+    assert not page.errors, page.errors
+
+
+def test_a_live_question_survives_late_words_a_double_hand_over_and_a_lost_stream(
+    phone, monkeypatch
+):
+    started = _live_service(monkeypatch)
+    page = phone(DEAF + LIVE_LINE)
+    box = page.locator('[data-body="speech"]')
+    box.locator('[name="on"]').check()
+    box.locator('[name="mode"]').select_option("live")
+    # The first answer's stream breaks for good: the chat is read again and has the answer.
+    broken = []
+
+    def stream(route):
+        if broken:
+            route.continue_()
+        else:
+            broken.append(1)
+            page.wait_for_timeout(500)
+            route.fulfill(status=502, body="")
+
+    page.route("**/api/chat/messages/*/stream", stream)
+    _open(page)
+    page.locator(".chat-mic").click()
+    page.wait_for_function("() => window.calls.at(-1)?.answer === 'v=0 answer'")
+    page.evaluate("window.live({type: 'session.started'})")
+    for ident in ("d1", "d2"):
+        page.evaluate(
+            "(id) => window.live({type: 'session.delegation.created', delegation: {id}})", ident
+        )
+    page.wait_for_timeout(1500)  # the words come long after the hand-over
+    _talk(page, "input", " How do I train today?")
+    sent = "window.calls[0].sent.filter((e) => e.type === 'session.{}.append')"
+    page.wait_for_function(f"() => {sent.format('commentary')}.length === 1", timeout=15000)
+    page.wait_for_function(f"() => {sent.format('thinking')}.length === 1")
+    [told] = page.evaluate(sent.format("commentary"))
+    [quiet] = page.evaluate(sent.format("thinking"))
+    assert (told["delegation_id"], told["content"]) == ("d1", "Today. An easy ride of one hour.")
+    assert (quiet["delegation_id"], quiet["content"]) == ("d2", "")
+    assert page.locator(".chat-msg").count() == 2
+
+    # Closing the chat ends the conversation, also when the service says nothing back.
+    page.locator("[data-chat-close]").click()
+    page.wait_for_function("() => window.calls[0].closed")
+    page.wait_for_timeout(300)
+    assert started[-1] == ("hang up", "live_1")
     assert not page.errors, page.errors

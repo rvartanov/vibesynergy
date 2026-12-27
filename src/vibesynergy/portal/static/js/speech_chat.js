@@ -2,6 +2,7 @@
 // under an answer. Off until it is chosen in Settings → AI coach → Speech.
 import { ICONS, iconSvg } from "./ds_icons.js";
 import { N, t } from "./i18n.js";
+import { canLive, startLive } from "./speech_live.js";
 import { allowReading, canListen, canRead, listen, readAloud, readingId, speechSettings, stopReading } from "./speech.js";
 
 // Lucide shapes (ISC licence) the design system's set does not have yet.
@@ -36,8 +37,9 @@ function label(button) {
 
 /** Bind speech to one chat window. Returns `{sent, answered, leave}`: a message goes, its
  * answer came, the window closes. */
-export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
+export function bindSpeech({ root, input, host, log, say, keep, messageText, liveHost, session, ask, agent }) {
   let ears = null;
+  let live = null; // a live conversation (#1048)
   let spoken = false; // the message in the field was said, not typed
   let wanted = false; // its answer is read aloud when it comes
   const button = document.createElement("button");
@@ -48,15 +50,35 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
 
   const draw = () => {
     host.hidden = !speechSettings().on;
-    button.setAttribute("aria-pressed", String(Boolean(ears)));
-    button.setAttribute("aria-label", t("Talk"));
+    button.setAttribute("aria-pressed", String(Boolean(ears || live)));
+    button.setAttribute("aria-label", speechSettings().mode === "live" ? t("Talk live") : t("Talk"));
   };
   const setting = () => {
     draw();
     if (!speechSettings().on) leave();
   };
 
+  function talkLive() {
+    stopReading();
+    if (!canLive()) return say(t("Live talking does not work in this browser."));
+    if (agent()) return say(t("Live talking needs the AI coach inside the app. Your own AI agent answers here."));
+    say("");
+    const own = startLive({
+      host: liveHost,
+      session,
+      ask,
+      end: (problem) => {
+        if (live !== own) return;
+        live = null;
+        draw();
+        say(PROBLEMS[problem] ? t(PROBLEMS[problem]) : problem);
+      },
+    });
+    live = own;
+    draw();
+  }
   function start() {
+    if (speechSettings().mode === "live") return talkLive();
     stopReading();
     if (!canListen()) {
       say(t(KEYBOARD));
@@ -94,11 +116,12 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
   }
   function leave() {
     quiet();
+    live?.leave();
     wanted = false;
     stopReading();
   }
 
-  button.addEventListener("click", () => (ears ? ears.stop() : start()));
+  button.addEventListener("click", () => (live ? live.stop() : ears ? ears.stop() : start()));
   input.addEventListener("input", () => {
     if (quiet()) say("");
     if (!input.value.trim()) spoken = false;
@@ -143,9 +166,18 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
       spoken = false;
     },
     answered: (message) => {
+      live?.answered(message);
       const now = wanted;
       wanted = false;
       if (now && message && canBeRead(message)) readAloud(message.text, String(message.id), (problem) => say(problem || t("Tap “Read aloud” under the answer to hear it.")));
+    },
+    // The chat was read again after a broken connection: `message` is an answer that is ready.
+    reloaded: (message) => {
+      live?.answered(message, true);
+      if (wanted && message) {
+        wanted = false;
+        if (canBeRead(message)) readAloud(message.text, String(message.id), (problem) => say(problem || t("Tap “Read aloud” under the answer to hear it.")));
+      }
     },
     leave,
     destroy: () => {

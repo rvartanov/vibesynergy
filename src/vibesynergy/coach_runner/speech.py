@@ -30,12 +30,19 @@ URL = "https://api.openai.com/v1"
 LISTEN_MODEL = "gpt-transcribe"
 CAPTION_MODEL = "gpt-live-transcribe"
 READ_MODEL = "gpt-audio-1.5"
-RECOMMENDED = {"listen": LISTEN_MODEL, "captions": CAPTION_MODEL, "read": READ_MODEL}
+LIVE_MODEL = "gpt-live-1.2"  # listens and talks at once (speech_live.py)
+RECOMMENDED = {
+    "listen": LISTEN_MODEL,
+    "captions": CAPTION_MODEL,
+    "read": READ_MODEL,
+    "live": LIVE_MODEL,
+}
 # Which names of the provider's own list can do the work; a dated copy of a model is left out.
 FITS = {
     "listen": re.compile(r"(?:gpt-(?:[\d.]+o?-)?(?:mini-)?transcribe|whisper)[\w.-]*"),
     "captions": re.compile(r"gpt-(?:live|realtime)-(?:[\d.]+-)?(?:transcribe|whisper)[\w.-]*"),
     "read": re.compile(r"gpt-audio[\w.-]*"),
+    "live": re.compile(r"gpt-live-\d[\w.-]*"),
 }
 DATED = re.compile(r"-\d{4}(?:-\d{2}-\d{2})?$|diarize")
 MODELS_S = 3600  # how long the provider's list is kept
@@ -145,7 +152,12 @@ def _send(key: str, path: str, **what: Any) -> Any:
     return response
 
 
-def _post(rt, path: str, **what: Any) -> dict[str, Any]:
+def hang_up(rt, session: str) -> None:
+    """End a live conversation from here (``speech_live``)."""
+    _send(_key(rt), f"/live/sessions/{session}/hangup")
+
+
+def post(rt, path: str, **what: Any) -> dict[str, Any]:
     response = _send(_key(rt), path, **what)
     try:
         body = response.json()
@@ -182,7 +194,7 @@ def models(rt) -> dict[str, Any]:
     return {"models": found, "recommended": RECOMMENDED}
 
 
-def _model(kind: str, chosen: str) -> str:
+def model_for(kind: str, chosen: str) -> str:
     """The chosen model when its name fits the work, else the recommended one."""
     return chosen if chosen and FITS[kind].fullmatch(chosen) else RECOMMENDED[kind]
 
@@ -200,11 +212,11 @@ def captions(rt, sdp: str, language: str, model: str = "") -> str:
     the athlete talks. A key that works for a minute is made for it; it stays here too."""
     if not sdp.strip() or len(sdp) > MAX_SDP:
         raise SpeechError("The speech service could not do this.", "refused", 400)
-    chosen = _model("captions", model)
+    chosen = model_for("captions", model)
     hints = {"model": chosen, **_hints(chosen, language)}
     if "languages" in hints:
         hints |= {"prompt": TOPIC, "delay": "low"}
-    made = _post(
+    made = post(
         rt,
         "/realtime/client_secrets",
         json={
@@ -234,11 +246,11 @@ def listen(rt, audio: bytes, content_type: str, language: str, model: str = "") 
         return ""
     if len(audio) > MAX_AUDIO:
         raise SpeechError("This recording is too long.", "too_large", 413)
-    chosen = _model("listen", model)
+    chosen = model_for("listen", model)
     hints = _hints(chosen, language)
     if "languages" in hints:
         hints = {"languages[]": language}
-    body = _post(
+    body = post(
         rt,
         "/audio/transcriptions",
         files={"file": (f"speech.{kind}", audio, f"audio/{kind}")},
@@ -258,11 +270,11 @@ def read(rt, text: str, voice: str, language: str, model: str = "") -> bytes:
     if not text or len(text) > MAX_TEXT:
         raise SpeechError("There is no text to read, or too much at once.", "text", 400)
     spoken = LANGUAGES.get(language, "as it is written")
-    body = _post(
+    body = post(
         rt,
         "/chat/completions",
         json={
-            "model": _model("read", model),
+            "model": model_for("read", model),
             "modalities": ["text", "audio"],
             "audio": {"voice": voice if voice in VOICES else VOICES[0], "format": "mp3"},
             "store": False,

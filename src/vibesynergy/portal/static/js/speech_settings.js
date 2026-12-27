@@ -15,6 +15,7 @@ const field = (name, text, choices, value, { off = false, why = "" } = {}) => `<
 export function speechSummary() {
   const now = speechSettings();
   if (!now.on) return t("Off");
+  if (now.mode === "live") return t("Live conversation");
   return now.read === "nobody" ? t("Talk, answers as text") : t("Talk and read aloud");
 }
 
@@ -36,8 +37,33 @@ function modelField(name, kind, text, { models = {}, recommended = {} }, value, 
   return field(name, text, [["", first], ...others.map((id) => [id, id]), ...(none ? [["off", none]] : [])], value === recommended[kind] ? "" : value, { off, why });
 }
 
+/** The monthly maximum of live talking: the amount is typed, so it has its own Save. */
+function capHtml({ cap_on: on, cap_usd: usd, seconds, usd: spent, usd_per_minute: price }) {
+  return `<div class="settings-field"><label class="check"><input type="checkbox" data-live-cap-on${on ? " checked" : ""}> <span>${esc(t("Monthly maximum for live talking"))}</span></label>
+    <p class="sub">${esc(t("Talked this month: {minutes} minutes, about ${cost}. The service bills about ${price} a minute to your own account; what the AI coach itself costs comes on top.", { minutes: Math.round(seconds / 60), cost: spent.toFixed(2), price: price.toFixed(2) }))}</p>
+    ${on ? `<label for="speech-live-cap">${esc(t("Maximum in dollars a month"))}</label>
+    <div class="settings-save"><input class="btn" id="speech-live-cap" type="number" min="1" max="1000" step="1" inputmode="numeric" value="${esc(String(usd))}"><button class="btn" type="button" data-live-cap-save>${esc(t("Save"))}</button></div>` : ""}</div>`;
+}
+
+function liveHtml(service, now) {
+  const voices = service.voices.map((v) => [v, v[0].toUpperCase() + v.slice(1)]);
+  return `<div class="settings-grid">
+      ${modelField("liveModel", "live", t("Model that listens and talks"), service, now.liveModel, { off: !now.on })}
+      ${field("serviceVoice", t("Voice"), voices, now.serviceVoice, { off: !now.on })}
+      ${field("language", t("Language you speak"), SPOKEN.map(([id, text]) => [id, t(text)]), now.language, { off: !now.on })}
+    </div>
+    <p class="sub">${esc(t("You talk as on the phone and see what is said. Your voice, the last messages of the chat and the answers go to {name}. You hear a computer voice, not a person. Your AI coach does the thinking, and what you ask stands in the chat.", { name: service.name }))}</p>
+    ${service.live ? capHtml(service.live) : ""}`;
+}
+
 function html(service) {
   const now = speechSettings();
+  const head = `<p class="sub">${esc(t("Talk to your AI coach and hear its answer. This is for this device only."))}</p>
+    <label class="check"><input type="checkbox" name="on"${now.on ? " checked" : ""}> <span>${esc(t("Use speech in the chat"))}</span></label>
+    ${field("mode", t("How you talk"), [["steps", t("In steps: talk, check the text, send")], ["live", service.ready ? t("Live: a conversation, with {name} (paid)", { name: service.name }) : t("Live: a conversation (paid). Add a key below"), !service.ready]], now.mode, { off: !now.on })}`;
+  const foot = `${keyHtml(service)}
+    <p class="sub" role="status" aria-live="polite" data-speech-status></p>`;
+  if (now.mode === "live") return `${head}${liveHtml(service, now)}${foot}`;
   const { name } = service;
   const paid = now.read === "service";
   const voices = paid ? service.voices.map((v) => [v, v[0].toUpperCase() + v.slice(1)]) : [["", t("The device's own choice")], ...voicesFor().map((v) => [v.voiceURI, v.name])];
@@ -52,8 +78,7 @@ function html(service) {
   const reads = paid
     ? t("The text of the answer goes to {name}. You hear a computer voice, not a person.", { name })
     : deviceReads() ? "" : t("This browser cannot read aloud.");
-  return `<p class="sub">${esc(t("Talk to your AI coach and hear its answer. This is for this device only."))}</p>
-    <label class="check"><input type="checkbox" name="on"${now.on ? " checked" : ""}> <span>${esc(t("Use speech in the chat"))}</span></label>
+  return `${head}
     <div class="settings-grid">
       ${field("listen", t("Who listens"), [["device", t("This device")], theService], now.listen, {
         off: !now.on || (!canListen() && !service.ready),
@@ -75,8 +100,7 @@ function html(service) {
     </div>
     <label class="check"><input type="checkbox" name="auto"${now.auto ? " checked" : ""}${aloud ? "" : " disabled"}> <span>${esc(t("Read the answer by itself when I asked by voice"))}</span></label>
     <p class="actions"><button class="btn" type="button" data-speech-try${aloud ? "" : " disabled"}>${esc(t("Hear an example"))}</button></p>
-    ${keyHtml(service)}
-    <p class="sub" role="status" aria-live="polite" data-speech-status></p>`;
+    ${foot}`;
 }
 
 export function speechCard(host, changed = () => {}) {
@@ -93,7 +117,18 @@ export function speechCard(host, changed = () => {}) {
   const say = (text) => {
     host.querySelector("[data-speech-status]").textContent = text;
   };
+  const cap = async (on, usd = null) => {
+    try {
+      const { data } = await post("speech/live/cap", { on, usd });
+      service = { ...service, live: data };
+      draw();
+      say(t("Saved."));
+    } catch (error) {
+      say(t(error.message));
+    }
+  };
   host.addEventListener("change", ({ target }) => {
+    if (target.matches("[data-live-cap-on]")) return cap(target.checked);
     if (!target.name) return;
     stopReading();
     // A voice belongs to a language: with another one the device chooses again.
@@ -127,6 +162,7 @@ export function speechCard(host, changed = () => {}) {
       say(t("Paste the key first."));
       return input.focus();
     }
+    if (event.target.closest("[data-live-cap-save]")) return cap(true, Number(host.querySelector("#speech-live-cap").value));
     if (!event.target.closest("[data-speech-try]")) return;
     if (readingId() === "example") return stopReading();
     readAloud(t("Good that you are here. Today is a quiet day, with an easy ride of one hour."), "example", (problem) => say(problem || t("This device could not read it aloud.")));

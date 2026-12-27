@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { captionLines, clock } from "../src/vibesynergy/portal/static/js/speech_live.js";
 import { cleanSpeech, pieces, speakable, speechTag } from "../src/vibesynergy/portal/static/js/speech.js";
 
 test("speech is off by default and an unknown value is the default", () => {
-  const plain = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "" };
+  const plain = { on: false, mode: "steps", listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "", liveModel: "" };
   assert.deepEqual(cleanSpeech(null), plain);
   assert.deepEqual(cleanSpeech({ on: "yes", read: "someone", pace: 9, language: "xx", voice: 3 }), plain);
   assert.equal(cleanSpeech({ on: true, auto: false }).auto, false);
@@ -31,4 +32,20 @@ test("a long answer is read in pieces of whole sentences and loses nothing", () 
 test("the spoken language follows the app unless it is chosen", () => {
   assert.equal(speechTag("auto", "nl"), "nl-NL");
   assert.equal(speechTag("en", "nl"), "en-GB");
+});
+
+test("a question is what was said since the last one, also when it could not go at once", () => {
+  const heard = captionLines();
+  heard.said("you", " Move my");
+  heard.said("you", " run.");
+  heard.said("coach", " To which day?");
+  heard.said("you", " Thursday.");
+  assert.deepEqual(heard.lines.map((line) => line.who), ["you", "coach", "you"]);
+  const text = heard.question();
+  assert.equal(text, "Move my run. Thursday.");
+  assert.equal(heard.question(), "");
+  heard.again(text);
+  heard.said("you", " No, Friday.");
+  assert.equal(heard.question(), "Move my run. Thursday. No, Friday.");
+  assert.equal(clock(65), "1:05");
 });

@@ -147,6 +147,7 @@ function frameHtml(ids, { head }) {
     <div class="chat-talk" id="${ids}-talk">
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
+    <div data-chat-live></div>
     <form class="chat-form" data-chat-form novalidate>
       <div id="${ids}-waiting" data-chat-waiting hidden></div>
       <label class="visually-hidden" for="${ids}-input" data-chat-label></label>
@@ -340,6 +341,15 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     say,
     keep: (text) => keepDraft(session, text),
     messageText: (id) => texts.get(id),
+    liveHost: q("[data-chat-live]"),
+    session,
+    agent: () => Boolean(state?.agent),
+    // A question said in a live conversation (#1048): a message like a typed one.
+    ask: async (text) => {
+      if (state?.running) return "busy";
+      const taken = await sendMessage(text.slice(0, MAX_CHARS), null, { alone: true, live: true });
+      return taken === true ? "answer" : taken || "failed";
+    },
   });
   const list = fileList(q("[data-chat-files]"), files);
   const tabs = chatTabs(q("[data-chat-tabs]"), {
@@ -567,6 +577,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       if (at) showMessage(at);
       if (data.running) follow(data.running);
       setBusy(Boolean(data.running));
+      const last = data.messages.at(-1);
+      if (!data.running) speech.reloaded(last && last.role !== "user" ? last : null);
       drawSeen(data.seen);
       watchNews();
       field.load().catch((error) => say(problemText(error)));
@@ -680,7 +692,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // Send a message (with a function's form) and follow the answer. True when it was taken.
   // What waits in the message field goes with it, but not with words from elsewhere on the
   // page (`alone`): the athlete did not see them together.
-  async function sendMessage(text, form = null, { alone = false, show = null } = {}) {
+  async function sendMessage(text, form = null, { alone = false, show = null, live = false } = {}) {
     if (state?.running) {
       say(t("The AI coach is still answering. Wait for it, or stop it."));
       return false;
@@ -694,7 +706,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     button.disabled = true;
     say(t("Sending…"));
     try {
-      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}), ...(show ? { show } : {}), ...(going.length ? { files: going } : {}) }));
+      const { data } = await post("chat/messages", withSession({ text, page: { ...pageContext(), ...(live ? { spoken: "live" } : {}) }, ...(form ? { form } : {}), ...(show ? { show } : {}), ...(going.length ? { files: going } : {}) }));
       say("");
       if (going.length) field.set(field.files().filter((file) => !going.includes(file.id)));
       q(".chat-empty")?.remove();
@@ -707,7 +719,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
         say(t("Your own AI agent answers here."));
         watchNews();
         root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
-        return true;
+        return "elsewhere";
       }
       drawMessages([data.message, data.answer]);
       toBottom();

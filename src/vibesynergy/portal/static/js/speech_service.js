@@ -48,7 +48,7 @@ function captions(stream, { tag, model, words }) {
 }
 
 /** Wait until the browser knows its own addresses, two seconds at most. */
-function gathered(peer) {
+export function gathered(peer) {
   if (peer.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve) => {
     setTimeout(resolve, 2000);
