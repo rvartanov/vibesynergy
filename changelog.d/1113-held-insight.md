@@ -1,0 +1,1 @@
+- An AI insight that the monthly limit held back is still written once there is room again, for workouts of the last three days.
