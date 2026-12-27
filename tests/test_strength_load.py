@@ -125,7 +125,7 @@ def test_step_ups_go_without_weight_when_the_dumbbells_are_switched_off(
 def test_a_light_weight_is_never_rounded_up() -> None:
     method, library = sl.load(None), exercise_library.load(None)
     known = sl.History(DAY)
-    for last, allowed in ((2.0, 2.0), (0.4, None)):
+    for last, allowed in ((2.0, 2.0), (0.04, None)):
         known.records["goblet_squat"] = [
             sl.Record("goblet_squat", DAY - timedelta(days=7), last, 8, 2.0, "session")
         ]

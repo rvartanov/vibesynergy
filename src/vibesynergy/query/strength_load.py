@@ -502,8 +502,8 @@ def _round_down(
         if decides:
             return own
     step = method.get("progression", "round_kg") or 0.5
-    if kg < step:  # light work: never up to a whole step, which is more than is allowed
-        return math.floor(kg * 2 + 1e-9) / 2 or None
+    if kg < step:  # below the method's step there is none to round to: as worked out, not up
+        return math.floor(kg * 10 + 1e-9) / 10 or None
     return math.floor(kg / step + 1e-9) * step
 
 
