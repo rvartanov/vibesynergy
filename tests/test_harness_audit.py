@@ -344,3 +344,21 @@ def test_the_settings_page_and_an_ai_app_read_the_outcome(runtime):
     run(runtime, MONDAY, status="failed")
     harness_audit.weekly(runtime, NOW)
     assert coach_runner.overview(runtime)["audit"]["findings"][0]["task"] == "morning"
+
+
+def test_a_run_counts_in_the_week_it_ran_in_not_that_of_its_workout(runtime):
+    long_ago = MONDAY - timedelta(days=30)
+    run(
+        runtime,
+        long_ago,
+        job="insight",
+        status="failed",
+        error="no answer",
+        started_at=at(MONDAY + timedelta(days=2)),
+    )
+    found = rules(runtime)["task_failed"]
+    assert (found["task"], found["n"]) == ("insight", 1)
+    assert found["evidence"] == "2026-11-04: no answer"
+    # A run of this week's workout that ran after the week is the next look's.
+    run(runtime, MONDAY, job="replan", status="failed", started_at=at(MONDAY + timedelta(days=7)))
+    assert [t["task"] for t in harness_audit.check(runtime, NOW)["tasks"]] == ["insight"]
