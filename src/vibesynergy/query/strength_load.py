@@ -459,6 +459,8 @@ class History:
 
     on: date
     records: dict[str, list[Record]] = field(default_factory=dict)
+    # The day the weights are for, when that is later than ``on``: what the athlete has then.
+    day: date | None = None
 
     def newest(self, exercise: str) -> Record | None:
         """The newest lift; an estimate only counts when there is no real history."""
@@ -472,6 +474,7 @@ def history(engine: Engine, on: date, library: exercise_library.Library, method:
     """The athlete's lifts before ``on`` within the method's ``history_weeks`` (stored
     baselines on ``on`` itself count: he gave them for this day). For a later day it is what
     is known now: the weeks until then are no weeks without training."""
+    day = on
     on = min(on, user_today() + timedelta(days=1))
     start = on - timedelta(weeks=method.get("windows", "history_weeks"))
     # A max the athlete gave does not run out with the history window.
@@ -479,7 +482,7 @@ def history(engine: Engine, on: date, library: exercise_library.Library, method:
         r for r in _baselines(engine, on) if r.day >= start or r.basis == MAX
     ]
     found.sort(key=lambda r: (r.day, r.basis != SESSION))
-    out = History(on)
+    out = History(on, day=day)
     for rec in found:
         out.records.setdefault(rec.exercise, []).append(rec)
     return out
@@ -499,7 +502,9 @@ def _round_down(
         if decides:
             return own
     step = method.get("progression", "round_kg") or 0.5
-    return max(step, math.floor(kg / step + 1e-9) * step)
+    if kg < step:  # light work: never up to a whole step, which is more than is allowed
+        return math.floor(kg * 2 + 1e-9) / 2 or None
+    return math.floor(kg / step + 1e-9) * step
 
 
 def _token(kg: float | None) -> str:
@@ -607,7 +612,7 @@ def suggest(
                     )
                 kg = min(kg, top)
             kg *= 1 - cut
-            kg = _round_down(method, library, exercise, kg, on)
+            kg = _round_down(method, library, exercise, kg, known.day or on)
             out["too_heavy"] = kg is None
         out.update(step=step, source=source, weight_kg=kg, reduced_percent=round(cut * 100))
         out["estimate"] = own.basis == ESTIMATE
@@ -622,7 +627,7 @@ def suggest(
         cut = _reduction(method, ref, on)
         margin = method.get("related", "margin_percent") / 100
         kg = one_rm * float(entry["factor"]) * (1 - margin) * (1 - cut) * target
-        kg = _round_down(method, library, exercise, kg, on)
+        kg = _round_down(method, library, exercise, kg, known.day or on)
         out["too_heavy"] = kg is None
         out.update(step=3, source="related", weight_kg=kg, estimate=True, factor=entry["factor"])
         out["from"] = ref.view()
@@ -746,11 +751,7 @@ class Situation:
         return [
             rule["text"]
             for rule in limits.exercise_rules(self._limits, on)
-            if any(
-                part["action"] != "allow" and limits._matches(part, shape) is not None
-                for part in rule["exercises"]
-                for shape in shapes
-            )
+            if any(limits._decisions(shape, [rule]) for shape in shapes)
         ]
 
 
