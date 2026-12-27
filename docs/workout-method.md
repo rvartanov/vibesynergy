@@ -51,7 +51,8 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
 - Mobiliteit (`mobility_*`, #126): `name`, `purpose`, `cue`, `phases`, `load`,
   `params = { minutes = … }` (de standaardlengte), `round_minutes` (de minuten van één ronde
   door de oefeningen) en `exercises`. Een langere sessie doet elke oefening met
-  `sets = "sets"` vaker: één keer per `round_minutes`. `code` is een Garmin-oefening (de
+  `sets = "sets"` vaker: ongeveer één keer per `round_minutes`, of één keer meer als de sessie
+  daarmee dichter bij de gevraagde tijd komt. De sessie noemt de tijd die haar oefeningen duren. `code` is een Garmin-oefening (de
   rekoefeningen staan onder `WARM_UP`) of `timed` voor een stap zonder Garmin-oefening (een
   tijd en de tekst, zoals foamrollen). Materiaal (matje, band, foamroller) noem je in `cue`
   of `label`; het komt als regel "Materiaal: …" bovenaan. Elk `mobility_*`-sjabloon met

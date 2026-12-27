@@ -150,9 +150,9 @@ def test_the_seed_has_four_complete_core_sessions_on_garmins_strength_type() -> 
                 assert step.label and (step.seconds or step.reps), (tid, step)
             garmin_strength.check_description(done["text"])
             assert done["text"].splitlines()[0].startswith(("Materiaal:", "Gear:"))
-    # The length sets the rounds: one per round_minutes of the method.
+    # The length sets the sets: the method's rounds, or one more to come closer to it.
     long = garmin_strength.parse_block(workout_library.render("core_runner", minutes=30)["text"])
-    assert long and {s.sets for s in long.steps} == {3}
+    assert long and {s.sets for s in long.steps} == {4}
 
 
 def test_an_article_without_core_has_no_core_and_no_seed_fallback(runtime) -> None:
@@ -239,7 +239,7 @@ def test_core_goes_after_easy_sessions_never_on_a_hard_or_race_day(runtime) -> N
             loads = {x.get("load") for x in same_day}
             assert "easy" in loads and "hard" not in loads and None not in loads, s
             assert s["date"] != season["race_date"]
-            assert (s["placement"], s["minutes"]) == ("after_easy", 20)
+            assert s["placement"] == "after_easy" and 14 <= s["minutes"] <= 22  # its exercises
             used.append(s["template"])
         assert len(core) <= 2
         assert len({s["date"] for s in core}) == len(core)
@@ -269,7 +269,7 @@ def test_chosen_core_frequency_and_placement_are_no_longer_used(runtime) -> None
     placed = 0
     for week in season["weeks"]:
         for s in _core(week):
-            assert (s["placement"], s["minutes"]) == ("after_easy", 20)
+            assert s["placement"] == "after_easy" and 14 <= s["minutes"] <= 22  # its exercises
             placed += 1
     assert placed
     note = next(n for n in season["notes"] if n["kind"] == "core")

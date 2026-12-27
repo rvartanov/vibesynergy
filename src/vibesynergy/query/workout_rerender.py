@@ -20,13 +20,20 @@ import re
 from dataclasses import replace
 from datetime import date
 from functools import lru_cache
-from itertools import combinations
+from itertools import combinations, product
 from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.engine import Engine
 
-from vibesynergy.query import equipment, workout_library, workout_method
+from vibesynergy.query import (
+    equipment,
+    exercise_time,
+    garmin_strength,
+    plan_lint,
+    workout_library,
+    workout_method,
+)
 from vibesynergy.query.workout_method import Method, Values
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -124,6 +131,7 @@ def recognise(
         return None
     fitted = equipment.touched(text)
     wanted = _normalised(text)
+    asked = exercise_time.minutes(text) if garmin_strength.MARKER in text else None
     for template in workout_library.TEMPLATES:
         for method in methods:
             v = Values(template.id, method.values(template.id))
@@ -138,9 +146,15 @@ def recognise(
                 choices = _with_equipment(method, template) if fitted else [method]
                 if template.sport == "swim":
                     choices += _with_pool(method, text)
-                for choice in choices:
+                # The name of an exercise session says how long it takes, not the length that
+                # was asked for: that is about the same, or the template's own.
+                lengths = [params]
+                if asked is not None and "minutes" in params:
+                    usual = (v.get("params") or {}).get("minutes")
+                    lengths += [{**params, "minutes": m} for m in (asked, usual) if m]
+                for choice, given in product(choices, lengths):
                     try:
-                        found = workout_library.render(template.id, lang, choice, **params)
+                        found = workout_library.render(template.id, lang, choice, **given)
                     except (ValueError, KeyError, TypeError):
                         continue
                     if _normalised(found["text"]) == wanted:
@@ -259,10 +273,25 @@ def changes(
         if swapped is not None:
             ident, params = swapped
         rules = limits.exercise_rules(in_force, row["date"])
+        taken = exercise_time.minutes(text) if garmin_strength.MARKER in text else None
         try:
             fresh = workout_library.render(
                 ident, lang, current, limits=rules, on=row["date"], **params
             )
+            # A limit or the equipment changes exercises, not how many sets the session has:
+            # one from before its length set them (#1111) is built for the time it takes.
+            if (only_limits or only_equipment) and taken and "minutes" in params:
+                sets = exercise_time.most_sets(text)
+                again = {**params, "minutes": taken}
+                kept = workout_library.render(
+                    ident, lang, current, limits=rules, on=row["date"], **again
+                )
+                if (
+                    exercise_time.most_sets(fresh["text"])
+                    != sets
+                    == exercise_time.most_sets(kept["text"])
+                ):
+                    fresh, params = kept, again
         except workout_library.EmptiedByLimits as exc:
             if only_limits:  # nothing of it is left: the limit's revision drops it (#332)
                 out.append(
@@ -300,8 +329,14 @@ def changes(
             continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
-        if swapped is not None or name in _template_names([*older, current], made, lang, params):
+        given = _template_names([*older, current], made, lang, params)
+        if swapped is not None or name in given:
             name = fresh["name"]
+        elif taken and _timeless(name) in {_timeless(n) for n in given}:
+            # An exercise session's name states what its exercises take (#1111): another length
+            # alone is no name of the coach, and with the same exercises no change.
+            same_work = _normalised(written) == _normalised(text)
+            name = row["name"] if same_work else fresh["name"]
         if _normalised(written) == _normalised(text) and name == row["name"]:
             if retime is not None and not only_limits and not only_equipment:
                 out.append(_retime_entry(row, text, made, retime))
@@ -411,6 +446,10 @@ def _retime_entry(
         },
         "built_with": (made or {}).get("method_version"),
     }
+
+
+def _timeless(name: str) -> str:
+    return plan_lint.restated(name, 0)
 
 
 def _template_names(

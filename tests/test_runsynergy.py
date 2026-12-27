@@ -745,7 +745,7 @@ def test_a_proposal_is_marked_past_and_names_the_days_other_sessions(runtime) ->
     proposal = ahead[session_id]
     assert (proposal["date"], proposal["start"], proposal["past"]) == ("2026-11-17", "19:00", False)
     assert proposal["same_day"] == [
-        {"session_id": other, "name": "Kracht 30'", "sport": "WeightTraining"}
+        {"session_id": other, "name": "Kracht 3'", "sport": "WeightTraining"}
     ]
     late = group_training.proposals(runtime.engine, *span, now=datetime(2026, 11, 18, 9, 0))
     assert late[session_id]["past"] is True
@@ -767,7 +767,7 @@ def test_waiting_for_you_lists_the_proposal_with_its_day(runtime) -> None:
     row = rows[0]
     assert row["kind"] == "group_training" and row["session_id"] == session_id
     assert (row["date"], row["start"], row["past"]) == ("2026-11-17", "19:00", False)
-    assert [s["name"] for s in row["same_day"]] == ["Kracht 30'"]
+    assert [s["name"] for s in row["same_day"]] == ["Kracht 3'"]
     assert inbox.count(runtime.engine, date(2026, 11, 16)) == 1
     group_training.adopt(runtime.engine, session_id)
     assert inbox._group_trainings(runtime.engine, date(2026, 11, 16)) == []

@@ -116,7 +116,7 @@ def test_the_seed_has_four_complete_mobility_sessions_for_garmins_mobility_type(
                 assert step.label and (step.seconds or step.reps), (tid, step)
             garmin_strength.check_description(done["text"])
             assert done["text"].splitlines()[0].startswith(("Materiaal:", "Gear:"))
-    # The length sets the rounds: one per round_minutes of the method.
+    # The length sets the rounds: as many as come closest to it.
     short = garmin_strength.parse_block(workout_library.render("mobility_hips", minutes=8)["text"])
     long = garmin_strength.parse_block(workout_library.render("mobility_hips", minutes=24)["text"])
     assert short and long
@@ -272,7 +272,8 @@ def test_mobility_goes_after_easy_sessions_never_on_a_hard_or_race_day(runtime) 
             loads = {x.get("load") for x in same_day}
             assert "easy" in loads and "hard" not in loads and None not in loads, s
             assert s["date"] != season["race_date"]
-            assert (s["load"], s["placement"], s["minutes"]) == ("easy", "after_easy", 15)
+            assert (s["load"], s["placement"]) == ("easy", "after_easy")
+            assert abs(s["minutes"] - 15) <= 3  # what its exercises take (#1111)
             used.append(s["template"])
         assert len(mobility) <= 2
         assert len({s["date"] for s in mobility}) == len(mobility)
@@ -303,7 +304,7 @@ def test_chosen_frequency_and_placement_are_no_longer_used(runtime) -> None:
     season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
     for week in season["weeks"]:
         for s in _mobility(week):
-            assert (s["placement"], s["minutes"]) == ("after_easy", 15)
+            assert s["placement"] == "after_easy" and abs(s["minutes"] - 15) <= 3
     note = next(n for n in season["notes"] if n["kind"] == "mobility")
     assert note["from_method"] == ["per_week", "minutes", "placement"]
     assert len(plain["weeks"]) == len(season["weeks"])

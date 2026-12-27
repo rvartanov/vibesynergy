@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from vibesynergy.query import exercise_time, workout_method
 from vibesynergy.query import garmin_endurance as ge
 from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import workout_library as wl
-from vibesynergy.query import workout_method
 from vibesynergy.query.workout_model import parse_intervals
 
 RELATIVE = {"pct_ftp", "pct_lthr", "hr_zone", "pace_zone", "none"}
@@ -69,8 +69,10 @@ def test_strength_templates_are_valid_garmin_blocks_without_weights(template) ->
     block = gs.parse_block(out["text"])  # raises on an exercise outside Garmin's library
     assert block is not None and len(block.steps) >= 5
     assert "weight=" not in out["text"]  # the coach adds weights from the athlete's history
-    assert out["type"] == "WeightTraining" and out["text"].endswith("- 45m free")
-    assert out["seconds"] == 45 * 60
+    assert out["type"] == "WeightTraining"
+    # The method sets what is in it, so the session says how long that takes (#1111).
+    assert out["seconds"] == (exercise_time.minutes(out["text"]) or 0) * 60
+    assert out["text"].endswith(f"- {out['seconds'] // 60}m free")
 
 
 def test_run_names_say_the_kind_of_run() -> None:

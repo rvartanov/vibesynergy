@@ -1076,6 +1076,13 @@ Details: [SOURCES.md](SOURCES.md).
   In a strength session an exercise row names where its weight comes from (last session,
   older session, a related exercise, your working weight, your max, your initial test, an
   estimate, or the basics) once you open the row, never in its main line.
+- The length of a strength, core or mobility session follows its exercises (#1111): sets,
+  repetitions, both sides, rests and change-overs. A core or mobility session of a given length
+  gets the number of sets that comes closest to it, guided by the rounds of the workout method;
+  what is shorter on purpose shows its own length. Once the same exercises were done completely
+  at least twice, the time they really took counts for the coming sessions; the sets stay as they
+  are. A session with every set done is not "shorter than planned". Without recorded sets the
+  calculated length stands.
 - **Fixed moments** (#249) are repeating events since #424: an event with a workout is a
   fixed moment of its date for the plan builder. The first time Build a plan or Races and
   events opens after the update, each stored fixed moment becomes a repeating "Group

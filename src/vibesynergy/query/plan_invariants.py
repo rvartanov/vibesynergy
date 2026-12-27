@@ -597,6 +597,19 @@ def _at_cap(week: dict[str, Any]) -> bool:
     )
 
 
+def _at_floor(week: dict[str, Any]) -> bool:
+    """Whether the week's sessions are at the least they can be: its hours were raised to
+    that, so a share of them asks more than the method's own hours would. Only for a stored
+    plan, as ``_at_cap``."""
+    if "planned_hours" in week:
+        return False
+    detail = week.get("hours_detail") or {}
+    least, counted = detail.get("feasible_min"), detail.get("counted_min")
+    if least is None or counted is None:
+        return False
+    return counted <= least + ROUND_MIN * max(len(week.get("sessions") or []), 1)
+
+
 def _cannot_hold(week: dict[str, Any], want: float) -> bool:
     """Whether the week's sessions cannot hold ``want`` hours (their KB maximum is below it):
     the week's hours were lowered to what they hold (#755), and the share rule yields."""
@@ -627,17 +640,18 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
     run = 0
     last_load: float | None = None
     load_slack = 0.0
-    load_capped = False
+    load_capped = load_raised = False
     for w in season["weeks"]:
         if w.get("method_phase") not in within:
             run, last_load = 0, _planned(w) if w["kind"] == "load" else last_load
             load_slack = _slack(w) if w["kind"] == "load" else load_slack
             load_capped = _at_cap(w) if w["kind"] == "load" else load_capped
+            load_raised = _at_floor(w) if w["kind"] == "load" else load_raised
             continue
         if w["kind"] == "load":
             run += 1
             last_load, load_slack = _planned(w), _slack(w)
-            load_capped = _at_cap(w)
+            load_capped, load_raised = _at_cap(w), _at_floor(w)
             if run > cycle - 1:
                 out.append(_fail("season.recovery", case, w["start"], f"{run} load weeks in a row"))
                 run = 0
@@ -646,7 +660,9 @@ def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
             if isinstance(share, (int, float)) and last_load and not load_capped:
                 want = last_load * share
                 room = ROUND_HOURS + 0.01 + _slack(w) + load_slack * share
-                if abs(_planned(w) - want) > room and not _cannot_hold(w, want):
+                off = _planned(w) - want
+                excused = _cannot_hold(w, want) or (off < 0 and load_raised)
+                if abs(off) > room and not excused:
                     out.append(
                         _fail(
                             "season.recovery",

@@ -25,7 +25,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from vibesynergy.core.timeutil import user_today
-from vibesynergy.query import equipment, garmin_strength, gear_line, workout_method
+from vibesynergy.query import (
+    equipment,
+    exercise_time,
+    garmin_strength,
+    gear_line,
+    workout_method,
+)
 from vibesynergy.query.workout_method import Method, Values, word
 from vibesynergy.query.workout_model import (
     SWIM_HUNDRED_M,
@@ -229,42 +235,44 @@ def _strength(v: Values, change_over_s: float = 0, **params: Any) -> list[str]:
     return lines
 
 
-def _timed_s(v: Values, rounds: int, change_over_s: float) -> float:
-    """The seconds of a mobility session's timed exercises with their rests, without the last
-    rest. An exercise in repetitions has no set time and counts for its rests only."""
-    total = pause = 0.0
-    for ex in v.get("exercises") or []:
-        sets = rounds if isinstance(ex["sets"], str) else ex["sets"]
-        hold = garmin_strength.seconds(str(ex["time"])) if "time" in ex else 0
-        pause = ex.get("rest_s", change_over_s)
-        other_side = hold if ex.get("side") == "both" else 0
-        total += sets * (hold + other_side + pause)
-    return total - pause
+def _filled(v: Values, minutes: float, lines: Callable[[int], list[str]]) -> list[str]:
+    """The lines with the number of sets that comes closest to ``minutes`` (#1111), by what
+    the exercises take (``exercise_time``), and never clearly longer. The method's rounds
+    (one per ``round_minutes``) are the guide: at most one set more than those."""
+    goal = timedelta(minutes=minutes).total_seconds()
+    most = max(1, round(minutes / v.get("round_minutes"))) + 1
+
+    def takes(sets: int) -> int:
+        return exercise_time.seconds(exercise_time.block_of("\n".join(lines(sets)))) or 0
+
+    fits = [n for n in range(1, most + 1) if takes(n) <= goal + exercise_time.OVER_S]
+    return lines(min(fits, key=lambda n: abs(takes(n) - goal), default=1))
 
 
 def _mobility(v: Values, **params: Any) -> list[str]:
     """A mobility session (#126) on Garmin's mobility sport: the warm-up when the method has
-    one, then each exercise of the method. The session's length sets the rounds: one round
-    per ``round_minutes``, each exercise its ``"sets"`` that many times. The method's
-    ``[mobility] change_over_s`` is the rest after a set, for an exercise without its own;
-    those rests count in the length."""
+    one, then each exercise of the method. The session's length sets how many times each
+    exercise does its ``"sets"``. The method's ``[mobility] change_over_s`` is the rest after
+    a set, for an exercise without its own; those rests count in the length."""
     change_over = v.settings.get(workout_method.MOBILITY, {}).get("change_over_s", 0)
-    rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
-    # The holds and the change-overs between them fit the session's minutes.
-    room = timedelta(minutes=params["minutes"]).total_seconds()
-    while rounds > 1 and _timed_s(v, rounds, change_over) > room:
-        rounds -= 1
-    return [
-        garmin_strength.sport_line(garmin_strength.MOBILITY),
-        *_strength(v, change_over, sets=rounds),
-    ]
+    return _filled(
+        v,
+        params["minutes"],
+        lambda sets: [
+            garmin_strength.sport_line(garmin_strength.MOBILITY),
+            *_strength(v, change_over, sets=sets),
+        ],
+    )
 
 
 def _core(v: Values, **params: Any) -> list[str]:
     """A core and stability session (#250): Garmin's strength type, flowing from exercise to
-    exercise like mobility; the rounds as for mobility (``round_minutes``)."""
-    rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
-    return [garmin_strength.sport_line(garmin_strength.CORE), *_strength(v, sets=rounds)]
+    exercise like mobility; the number of sets as for mobility."""
+    return _filled(
+        v,
+        params["minutes"],
+        lambda sets: [garmin_strength.sport_line(garmin_strength.CORE), *_strength(v, sets=sets)],
+    )
 
 
 def _s_one_step(v: Values, minutes: float, **_: Any) -> Steps:
@@ -788,6 +796,12 @@ def render(
     }
     if found.garmin is not None:
         lines = found.garmin(v, **values)
+        # The session says how long its exercises take, not the length that was asked (#1111).
+        taken = exercise_time.minutes("\n".join(lines))
+        # ``params`` keeps what was asked: built again from those it is the same workout.
+        if taken is not None:
+            values = {**values, "minutes": taken}
+            base["name"] = _name(v, lang, values)
         # The gear the exercises name (a mat, a band, a foam roller), as the notes' first
         # line (#112).
         intro = gear_line.add(

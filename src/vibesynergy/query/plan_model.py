@@ -863,6 +863,8 @@ def session_row(
         # so the plan builder's merge does not take it for the athlete's own session.
         row["workout"]["origin"] = origin
     strength_fill.on_write(engine, day, row["workout"])
+    # An exercise session is as long as its exercises take (#1111).
+    row.update(strength_fill.timed(engine, row))
     return ident, row
 
 

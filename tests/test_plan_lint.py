@@ -94,16 +94,16 @@ def test_the_17_11_gaps_are_found_and_the_fix_is_clean(runtime) -> None:
     out = _set(runtime, day, "Kracht MS-instap 45' (squat)", "WeightTraining", OLD_STRENGTH, "s")
     # Without the run test that day: the warm-up is too short and the text points nowhere.
     assert _codes(out["checks"]) == [
-        ("stale_reference", "Kracht MS-instap 45' (squat)"),
-        ("strength_warmup", "Kracht MS-instap 45' (squat)"),
+        ("stale_reference", "Kracht MS-instap 17' (squat)"),
+        ("strength_warmup", "Kracht MS-instap 17' (squat)"),
     ]
     warmup = next(f for f in out["checks"] if f["code"] == "strength_warmup")
     assert warmup["rule"] == "STR-4" and "activation" in warmup["message"]
     test = _set(runtime, day, "Looptest 30'", "Run", RUN_TEST, "run-test")
     # Adding the run test names the session that mentions it, for a look again.
     assert _codes(test["checks"]) == [
-        ("review_context", "Kracht MS-instap 45' (squat)"),
-        ("strength_warmup", "Kracht MS-instap 45' (squat)"),
+        ("review_context", "Kracht MS-instap 17' (squat)"),
+        ("strength_warmup", "Kracht MS-instap 17' (squat)"),
     ]
     # The run test moves a week on (16-11): the strength session is named for a look again.
     moved = plan_model.move_session(
@@ -114,11 +114,11 @@ def test_the_17_11_gaps_are_found_and_the_fix_is_clean(runtime) -> None:
         author="Claude",
     )
     codes = _codes(moved["checks"])
-    assert ("review_context", "Kracht MS-instap 45' (squat)") in codes
-    assert ("stale_reference", "Kracht MS-instap 45' (squat)") in codes
-    # The fix of 17-11: a full warm-up and a name that matches the length.
+    assert ("review_context", "Kracht MS-instap 17' (squat)") in codes
+    assert ("stale_reference", "Kracht MS-instap 17' (squat)") in codes
+    # The fix of 17-11: a full warm-up; the name follows the length of the exercises (#1111).
     fixed = _set(runtime, day, "Kracht MS-instap 45' (squat)", "WeightTraining", NEW_STRENGTH, "s")
-    assert _codes(fixed["checks"]) == [("name_duration", "Kracht MS-instap 45' (squat)")]
+    assert _other(fixed["checks"]) == []
     named = _set(runtime, day, "Kracht MS-instap 50' (squat)", "WeightTraining", NEW_STRENGTH, "s")
     assert _other(named["checks"]) == []
     assert _other(plan_lint.lint(runtime.engine, date(2026, 11, 16), date(2026, 11, 30))) == []
@@ -180,7 +180,7 @@ def test_a_skipped_session_flags_the_text_that_needs_it(runtime) -> None:
     skipped = plan_model.skip_session(
         runtime.engine, session_id=test["session_id"], reason="ziek", author="Claude"
     )
-    assert ("review_context", "Kracht MS 55' (squat)") in _codes(skipped["checks"])
+    assert ("review_context", "Kracht MS 21' (squat)") in _codes(skipped["checks"])
 
 
 def test_the_dashboard_lists_plan_checks(runtime) -> None:
