@@ -153,6 +153,18 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   kan zelf ook materiaal nodig hebben. Zonder `instead`, of als de vervanger al in de training
   zit, valt de oefening weg. Ontbreekt een waarde of klopt ze niet, dan geldt die uit de
   meegeleverde basiswaarden.
+- `[variation]`: oefeningen die elkaars plaats kunnen innemen, voor een atleet die afwisseling
+  wil (VAR-1 tot en met VAR-8, evidence-exercise-variation). Per groep in
+  `[[variation.groups]]`: `id`, `kind` (`strength`, `core` of `mobility`: in welke soort sessie
+  de groep geldt), `weeks` (na hoeveel weken de volgende aan de beurt is), `loaded` (`true`: een
+  zware beenoefening, dus niets nieuws vlak voor een wedstrijd), `name`, `note` (het verschil
+  tussen de oefeningen, ook voor de onderrug) en `exercises`: elke oefening met haar
+  Garmin-code, `label` en eigen `reps` of `time`, en zo nodig `side`, `rest_s` en `kit`; de sets
+  blijven die van de training. `most` is hoeveel oefeningen van een krachtsessie hooguit
+  afwijken, `intro_sets` het hoogste aantal sets in de eerste week van een nieuwe zware
+  oefening, `quiet_days` hoeveel dagen voor een A- of B-wedstrijd niets nieuws meer begint. De
+  tabel geldt in haar geheel; ontbreekt ze of klopt ze niet, dan gelden de meegeleverde
+  basiswaarden.
 - `[ride_power]` (#256): fietsen zonder vermogensmeter. `equipment` is wat de atleet kan
   uitvinken. `heart_rate` zijn punten (% FTP, % LTHR), oplopend; een doel ertussen ligt op de
   lijn ertussen. Boven `above` (% FTP) gaat een stap op gevoel, met `rpe`. `band` is hoeveel %
@@ -612,6 +624,7 @@ equipment = ["barbell", "dumbbells", "cable_machine", "pull_up_bar"]
 "SQUAT/BARBELL_BACK_SQUAT" = { any = ["barbell"], instead = { code = "SQUAT/GOBLET_SQUAT", reps = 12, rest_s = 90, label = { nl = "Goblet squat", en = "Goblet squat" } } }
 "SQUAT/GOBLET_SQUAT" = { any = ["dumbbells"], instead = { code = "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS", reps = 15, rest_s = 60, label = { nl = "Step-ups kniehoogte", en = "Step-ups to knee height" } } }
 "DEADLIFT/ROMANIAN_DEADLIFT" = { any = ["barbell", "dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
+"DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL" = { any = ["dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
 "HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH" = { any = ["barbell", "dumbbells"], instead = { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Heupbrug op een been", en = "Single-leg glute bridge" } } }
 "LUNGE/BARBELL_BULGARIAN_SPLIT_SQUAT" = { any = ["barbell"], instead = { code = "LUNGE/WALKING_LUNGE", reps = 20, rest_s = 75, label = { nl = "Walking lunge, 10 per been", en = "Walking lunge, 10 per leg" } } }
 "PULL_UP/LAT_PULLDOWN" = { any = ["cable_machine"], instead = { code = "ROW/INVERTED_ROW", reps = 10, rest_s = 75, label = { nl = "Inverted row", en = "Inverted row" } } }
@@ -619,6 +632,158 @@ equipment = ["barbell", "dumbbells", "cable_machine", "pull_up_bar"]
 "LEG_RAISE/HANGING_KNEE_RAISE" = { any = ["pull_up_bar"], instead = { code = "HIP_STABILITY/DEAD_BUG", reps = 10, rest_s = 30, label = { nl = "Dead bug", en = "Dead bug" } } }
 "CALF_RAISE/STANDING_BARBELL_CALF_RAISE" = { any = ["barbell"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
 "CALF_RAISE/WEIGHTED_SEATED_CALF_RAISE" = { any = ["barbell", "dumbbells"], instead = { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, rest_s = 45, side = "both", label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } } }
+
+# Oefeningen die elkaars plaats kunnen innemen (VAR-3): zelfde beweging, niet hetzelfde gewicht.
+# Zittend kuitheffen vervangt staand niet (VAR-6); `weeks`, `most` en `quiet_days` zijn oordeel.
+[variation]
+most = 2
+intro_sets = 2
+quiet_days = { A = 28, B = 14 }
+
+[[variation.groups]]
+id = "hinge"
+kind = "strength"
+weeks = 8
+loaded = true
+name = { nl = "Heupscharnier", en = "Hip hinge" }
+note = { nl = "Op één been: minder gewicht en meer balans, waarschijnlijk minder last op de onderrug. Op twee benen: zwaarder te laden.", en = "On one leg: less weight and more balance, probably less load on the lower back. On two legs: can be loaded more heavily." }
+exercises = [
+  { code = "DEADLIFT/ROMANIAN_DEADLIFT", reps = 8, rest_s = 120, label = { nl = "Roemeense deadlift, rug neutraal", en = "Romanian deadlift, neutral back" } },
+  { code = "DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL", reps = 8, side = "both", rest_s = 90, label = { nl = "Roemeense deadlift op één been, tot kniehoogte, rug neutraal", en = "Single-leg Romanian deadlift, to knee height, neutral back" } },
+]
+
+[[variation.groups]]
+id = "single_leg_knee"
+kind = "strength"
+weeks = 4
+loaded = true
+name = { nl = "Benen, één voor één", en = "Legs, one at a time" }
+note = { nl = "De split squat laat het meeste gewicht toe; de step-up geeft weinig spierpijn; de lunge vraagt de meeste balans en remkracht.", en = "The split squat allows the most weight; the step-up gives little soreness; the lunge asks the most balance and braking." }
+exercises = [
+  { code = "LUNGE/BARBELL_BULGARIAN_SPLIT_SQUAT", reps = 8, side = "both", rest_s = 90, label = { nl = "Bulgaarse split squat met stang", en = "Barbell Bulgarian split squat" } },
+  { code = "SQUAT/ALTERNATING_BOX_DUMBBELL_STEP_UPS", reps = 16, rest_s = 75, label = { nl = "Step-ups kniehoogte, 8 per been", en = "Step-ups to knee height, 8 per leg" } },
+  { code = "LUNGE/WALKING_LUNGE", reps = 20, rest_s = 75, label = { nl = "Walking lunge, 10 per been", en = "Walking lunge, 10 per leg" } },
+]
+
+[[variation.groups]]
+id = "calf_straight"
+kind = "strength"
+weeks = 4
+loaded = false
+name = { nl = "Kuit, gestrekte knie", en = "Calf, straight knee" }
+note = { nl = "Op één been draagt de kuit twee keer zoveel zonder stang en vraagt hij meer balans.", en = "On one leg the calf carries twice as much without a bar and needs more balance." }
+exercises = [
+  { code = "CALF_RAISE/STANDING_BARBELL_CALF_RAISE", reps = 15, rest_s = 45, label = { nl = "Kuitheffing staand", en = "Standing calf raise" } },
+  { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", reps = 12, side = "both", rest_s = 45, label = { nl = "Kuitheffing op één been", en = "Single-leg calf raise" } },
+]
+
+[[variation.groups]]
+id = "anti_rotation"
+kind = "core"
+weeks = 3
+loaded = false
+name = { nl = "Romp stil houden", en = "Keeping the trunk still" }
+note = { nl = "De bird dog is lichter; de schoudertik vraagt meer van polsen en schouders.", en = "The bird dog is lighter; the shoulder tap asks more of wrists and shoulders." }
+exercises = [
+  { code = "PLANK/STRAIGHT_ARM_PLANK_WITH_SHOULDER_TOUCH", reps = 10, rest_s = 15, label = { nl = "Hoge plank met schoudertik: voeten breed, heupen draaien niet mee", en = "High plank with shoulder tap: feet wide, hips do not rotate" } },
+  { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", reps = 8, side = "both", rest_s = 15, label = { nl = "Bird dog: tegenovergestelde arm en been lang, bekken stil", en = "Bird dog: opposite arm and leg long, pelvis still" } },
+]
+
+[[variation.groups]]
+id = "anti_extension"
+kind = "core"
+weeks = 3
+loaded = false
+name = { nl = "Voorkant van de romp", en = "Front of the trunk" }
+note = { nl = "De dead bug is het lichtst en vraagt de meeste controle; de plank belast ook de schouders.", en = "The dead bug is the lightest and asks the most control; the plank also loads the shoulders." }
+exercises = [
+  { code = "PLANK/PLANK", time = "30s", rest_s = 15, label = { nl = "Plank op de onderarmen: lijn van hoofd tot hielen", en = "Forearm plank: a line from head to heels" } },
+  { code = "HIP_STABILITY/DEAD_BUG", reps = 10, rest_s = 15, label = { nl = "Dead bug: onderrug blijft op de mat", en = "Dead bug: lower back stays on the mat" } },
+]
+
+[[variation.groups]]
+id = "bridge"
+kind = "core"
+weeks = 3
+loaded = false
+name = { nl = "Heupbrug", en = "Glute bridge" }
+note = { nl = "Marcheren vraagt meer controle van het bekken.", en = "Marching asks more pelvic control." }
+exercises = [
+  { code = "HIP_RAISE/HIP_RAISE", reps = 12, rest_s = 15, label = { nl = "Heupbrug: knieën heupbreed, druk door de hielen, bekken recht", en = "Glute bridge: knees hip-width, push through your heels, pelvis level" } },
+  { code = "HIP_RAISE/MARCHING_HIP_RAISE", reps = 10, rest_s = 15, label = { nl = "Heupbrug met marcheren: bekken blijft hoog en recht", en = "Marching glute bridge: pelvis stays high and level" } },
+]
+
+[[variation.groups]]
+id = "lateral_hip"
+kind = "core"
+weeks = 3
+loaded = false
+name = { nl = "Zijkant van de heup", en = "Side of the hip" }
+note = { nl = "Het been heffen gaat zonder materiaal; zijwaarts stappen is staand en vraagt een band.", en = "The leg raise needs no equipment; the band walk is done standing and needs a band." }
+exercises = [
+  { code = "HIP_STABILITY/SIDE_LYING_LEG_RAISE", reps = 12, side = "both", rest_s = 15, label = { nl = "Been heffen in zijlig: tenen naar voren, been iets achter de romp", en = "Side-lying leg raise: toes forward, leg slightly behind your body" } },
+  { code = "BANDED_EXERCISES/LATERAL_BAND_WALKS", reps = 12, rest_s = 15, kit = { any = ["band"] }, label = { nl = "Zijwaarts stappen met miniband: licht door de knieën, knieën naar buiten", en = "Lateral band walk: knees soft, knees pushed out" } },
+]
+
+[[variation.groups]]
+id = "hip_flexor"
+kind = "mobility"
+weeks = 2
+loaded = false
+name = { nl = "Heupbuigers", en = "Hip flexors" }
+note = { nl = "Met het bovenbeen erbij is er meer druk op de knie.", en = "With the thigh included there is more pressure on the knee." }
+exercises = [
+  { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", time = "30s", side = "both", label = { nl = "Heupbuiger in halfgeknielde stand: bil aan, bekken recht", en = "Half-kneeling hip flexor stretch: glute on, pelvis level" } },
+  { code = "WARM_UP/STRETCH_HIP_FLEXOR_AND_QUAD", time = "30s", side = "both", label = { nl = "Heupbuiger en bovenbeen: knie op de mat, pak de achterste voet, bil aan", en = "Hip flexor and quad stretch: knee on the mat, take the back foot, glute on" } },
+]
+
+[[variation.groups]]
+id = "hip_rotation"
+kind = "mobility"
+weeks = 2
+loaded = false
+name = { nl = "Heuprotatie en billen", en = "Hip rotation and glutes" }
+note = { nl = "De 90/90 oefent ook naar binnen draaien; de duif gaat dieper en is zwaarder voor de knie.", en = "The 90/90 also trains turning inwards; the pigeon goes deeper and is harder on the knee." }
+exercises = [
+  { code = "WARM_UP/STRETCH_90_90", time = "30s", side = "both", label = { nl = "90/90-heup: borst hoog, kantel rustig over de voorste knie", en = "90/90 hip stretch: chest up, tip gently over the front knee" } },
+  { code = "WARM_UP/STRETCH_PIGEON_POSE", time = "30s", side = "both", label = { nl = "Duif: heup recht naar de mat, rustig uitademen", en = "Pigeon: hip straight down to the mat, breathe out slowly" } },
+]
+
+[[variation.groups]]
+id = "hamstrings"
+kind = "mobility"
+weeks = 2
+loaded = false
+name = { nl = "Hamstrings", en = "Hamstrings" }
+note = { nl = "Liggend is de rug gesteund; staand gaat zonder mat of band.", en = "Lying down the back is supported; standing needs no mat or band." }
+exercises = [
+  { code = "WARM_UP/STRETCH_HAMSTRING", time = "30s", side = "both", kit = { any = ["band"] }, label = { nl = "Hamstring met band: knie licht gebogen, rug lang", en = "Hamstring stretch with band: knee slightly bent, long back" } },
+  { code = "WARM_UP/STANDING_HAMSTRING_STRETCH", time = "30s", side = "both", label = { nl = "Hamstring staand, hiel op een verhoging: rug lang, kantel vanuit de heup", en = "Standing hamstring stretch, heel raised: long back, hinge from the hip" } },
+]
+
+[[variation.groups]]
+id = "upper_back_rotation"
+kind = "mobility"
+weeks = 2
+loaded = false
+name = { nl = "Bovenrug draaien", en = "Upper back rotation" }
+note = { nl = "In zijlig is het makkelijkst; met de uitvalspas doen heupen en balans mee.", en = "Lying on your side is easiest; the lunge adds hips and balance." }
+exercises = [
+  { code = "WARM_UP/THORACIC_ROTATION", reps = 6, side = "both", label = { nl = "Open boek in zijlig: volg je hand met je ogen", en = "Open book: follow your hand with your eyes" } },
+  { code = "WARM_UP/STRETCH_LUNGE_WITH_SPINAL_TWIST", reps = 5, side = "both", label = { nl = "Uitvalspas met draai: elleboog naar de voet, dan arm open naar het plafond", en = "Lunge with spinal twist: elbow to the foot, then arm open to the ceiling" } },
+]
+
+[[variation.groups]]
+id = "lower_back_easy"
+kind = "mobility"
+weeks = 2
+loaded = false
+name = { nl = "Onderrug, rustig", en = "Lower back, easy" }
+note = { nl = "Beide zijn licht en passen na een zware dag.", en = "Both are light and suit the day after hard work." }
+exercises = [
+  { code = "WARM_UP/STRETCH_LYING_KNEE_TO_CHEST", time = "30s", side = "both", label = { nl = "Knie naar de borst op je rug: andere been lang op de mat", en = "Knee to chest on your back: other leg long on the mat" } },
+  { code = "WARM_UP/STRETCH_LYING_SPINAL_TWIST", time = "30s", side = "both", label = { nl = "Liggende draai: schouders op de mat, knie rustig over", en = "Lying spinal twist: shoulders on the mat, knee gently across" } },
+]
 
 # Fietsen zonder vermogensmeter (#256). `heart_rate` zijn punten (% FTP, % LTHR) op de grenzen van
 # Coggans niveaus: 55/68, 75/83, 90/94, 105/105 (Coggan, Power Training Levels). Daartussen loopt

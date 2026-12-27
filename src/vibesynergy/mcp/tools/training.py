@@ -20,8 +20,8 @@ from vibesynergy.query import (
     activity_analysis,
     calendar_mirror,
     coach_brief,
-    equipment,
     planning,
+    standing_agreements,
     training,
     workouts,
 )
@@ -277,7 +277,7 @@ def register(kit: ToolKit) -> None:
             workout_profiles,
         )
 
-        method = equipment.athlete(workout_method.load(engine), settings.data_dir)
+        method = standing_agreements.athlete(engine, workout_method.load(engine), settings.data_dir)
         if own_workouts.is_own(template_id):
             try:
                 return envelope(own_workouts.render(engine, str(template_id), lang))

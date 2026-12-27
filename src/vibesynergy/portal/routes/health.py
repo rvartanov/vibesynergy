@@ -572,7 +572,12 @@ def register(kit: PortalKit) -> None:
         )
         if request.template_id:
             # A ready workout from the library (#424 phase b): its name and steps.
-            from vibesynergy.query import equipment, own_workouts, workout_library, workout_method
+            from vibesynergy.query import (
+                own_workouts,
+                standing_agreements,
+                workout_library,
+                workout_method,
+            )
 
             try:
                 if own_workouts.is_own(request.template_id):
@@ -581,7 +586,9 @@ def register(kit: PortalKit) -> None:
                     ready = workout_library.render(
                         request.template_id,
                         request.lang,
-                        equipment.athlete(workout_method.load(engine), settings.data_dir),
+                        standing_agreements.athlete(
+                            engine, workout_method.load(engine), settings.data_dir
+                        ),
                         on=(race_events.get(engine, race_id) or {}).get("date"),
                     )
             except ValueError as exc:

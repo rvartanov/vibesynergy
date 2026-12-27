@@ -231,6 +231,8 @@ def _prepare_sessions(
         if item.get("left_out"):
             row["status"] = plan_model.SKIPPED
             row["workout"][LEFT_OUT] = item["left_out"]
+        if item.get("agreed"):  # what gave way to a standing agreement, without a template
+            row["workout"]["agreed"] = item["agreed"]
         out.append((ident, row, item))
     return out
 

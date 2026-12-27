@@ -401,14 +401,19 @@ def _event_workout(
     sport = a.get("sport")
     template = a.get("template_id")
     if template:
-        from vibesynergy.query import equipment, own_workouts, workout_library, workout_method
+        from vibesynergy.query import (
+            own_workouts,
+            standing_agreements,
+            workout_library,
+            workout_method,
+        )
 
         lang = str(a.get("lang")) if a.get("lang") in ("nl", "en") else "nl"
         try:
             if own_workouts.is_own(template):
                 ready = own_workouts.render(engine, template, lang)
             else:
-                method = equipment.athlete(workout_method.load(engine), data_dir)
+                method = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
                 day = (race_events.get(engine, ident) or {}).get("date")
                 ready = workout_library.render(template, lang, method, on=day)
         except ValueError as exc:
@@ -490,11 +495,11 @@ def _execute(
         if data_dir is None:
             raise ValueError("the builder settings are not reachable here")
         # Checked again now (#339): the settings may have changed since it was held.
-        before = plan_builder.chosen_settings(data_dir).get("equipment") or {}
+        stored = plan_builder.chosen_settings(data_dir)
         saved = plan_changes.save_settings(
             data_dir, arguments.get("settings") or {}, engine=engine, today=utc_now().date()
         )
-        if saved["changed"] == ["equipment"] and rt is not None:
+        if set(saved["changed"]) <= {"equipment", "agreements"} and saved["changed"] and rt:
             # The season stays, so no replan carries it out (#256): the sessions follow now.
             from vibesynergy.core.timeutil import today_in
 
@@ -503,7 +508,8 @@ def _execute(
                 settings=saved["changed"],
                 author=author,
                 today=today_in(rt.settings.timezone),
-                equipment_before=before,
+                equipment_before=stored.get("equipment") or {},
+                agreements_before=stored.get("agreements") or {},
             )["revision"]
         return saved
     if tool == ADJUST_TOOL:
@@ -596,7 +602,7 @@ def _execute(
             **{k: a[k] for k in WEEK_SEASON_FIELDS if k in a},
         )
     if tool == "vibesynergy_plan_revision_revert":
-        from vibesynergy.query import equipment_plan, plan_revision
+        from vibesynergy.query import equipment_plan, plan_revision, standing_agreements
 
         try:
             done = plan_revision.revert(
@@ -608,6 +614,7 @@ def _execute(
             )
             where = data_dir if rt is None else rt.settings.data_dir
             equipment_plan.restore(engine, where, int(a["revision_id"]))
+            standing_agreements.restore(engine, where, int(a["revision_id"]))
             return done
         except LookupError as exc:
             raise ValueError(str(exc)) from exc

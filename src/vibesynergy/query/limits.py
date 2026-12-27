@@ -1397,7 +1397,14 @@ def apply_week(
             counted = counts.setdefault(item["id"], {"dropped": 0, "changed": 0})
             key = "cued" if item.get("cue") else "changed"
             counted[key] = counted.get(key, 0) + 1
-        out.append({**s, "description": done["text"], "limited": [i["id"] for i in done["limits"]]})
+        out.append(
+            {
+                **s,
+                "description": done["text"],
+                "limited": [i["id"] for i in done["limits"]],
+                "agreed": done.get("agreed"),
+            }
+        )
     return out, counts, cut
 
 

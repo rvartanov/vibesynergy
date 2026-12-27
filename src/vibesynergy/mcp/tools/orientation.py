@@ -25,7 +25,6 @@ from vibesynergy.query import (
     coach,
     coach_handbook,
     coach_workouts,
-    equipment,
     full_ai_changes,
     limits,
     model_run,
@@ -33,6 +32,7 @@ from vibesynergy.query import (
     predictions,
     race_events,
     sql,
+    standing_agreements,
     thresholds,
     views,
 )
@@ -891,7 +891,9 @@ def register(kit: ToolKit) -> None:
         if template_id:
             if description.strip():
                 raise ToolError("pass description or template_id, not both")
-            method = equipment.athlete(workout_method.load(engine), kit.settings.data_dir)
+            method = standing_agreements.athlete(
+                engine, workout_method.load(engine), kit.settings.data_dir
+            )
             try:
                 if own_workouts.is_own(template_id):  # the athlete's own workout (#443)
                     built = own_workouts.render(engine, template_id)

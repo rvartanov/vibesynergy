@@ -642,7 +642,13 @@ def register(kit: PortalKit) -> None:
     @router.post("/plan/revisions/{revision_id}/revert")
     def plan_revision_revert(revision_id: int):
         """ "Herstellen": the athlete undoes a whole revision, at once."""
-        from vibesynergy.query import equipment_plan, plan_changes, plan_model, plan_revision
+        from vibesynergy.query import (
+            equipment_plan,
+            plan_changes,
+            plan_model,
+            plan_revision,
+            standing_agreements,
+        )
 
         try:
             done = plan_revision.revert(
@@ -657,6 +663,7 @@ def register(kit: PortalKit) -> None:
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         equipment_plan.restore(engine, rt.settings.data_dir, revision_id)
+        standing_agreements.restore(engine, rt.settings.data_dir, revision_id)
         plan_model.mirror_soon(rt.jobs)
         return envelope(done)
 
@@ -695,6 +702,7 @@ def register(kit: PortalKit) -> None:
             plan_changes,
             plan_model,
             plan_revision,
+            standing_agreements,
         )
 
         try:
@@ -707,6 +715,7 @@ def register(kit: PortalKit) -> None:
                     language=plan_changes.plan_language(rt.settings.data_dir),
                 )
                 equipment_plan.restore(engine, rt.settings.data_dir, change_id)
+                standing_agreements.restore(engine, rt.settings.data_dir, change_id)
                 plan_model.mirror_soon(rt.jobs)
             elif subject == change_entry.KB_CHANGE:
                 done = knowledge.revert_change(engine, change_id, author="user")

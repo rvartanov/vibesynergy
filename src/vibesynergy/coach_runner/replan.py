@@ -233,6 +233,8 @@ def _race_info(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 _WEIGHTS = "weights:"  # marks a hash of the weights alone
+# Settings the sessions follow by themselves, without a new season or an AI round.
+OWN_WAY = ("equipment", "agreements")
 
 
 def _settings(rt) -> dict[str, str]:
@@ -243,7 +245,7 @@ def _settings(rt) -> dict[str, str]:
 
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     stored = prefs.load(data_dir).get("plan_builder") if data_dir is not None else None
-    out = {key: _digest(value) for key, value in (stored or {}).items() if key != "equipment"}
+    out = {key: _digest(value) for key, value in (stored or {}).items() if key not in OWN_WAY}
     if weights := ((stored or {}).get("equipment") or {}).get("weights"):
         out["equipment"] = _WEIGHTS + _digest(weights)
     return out
@@ -2073,6 +2075,10 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
         before = next(
             (i["equipment_before"] for i in follows if i.get("equipment_before") is not None), None
         )
+        agreed = next(
+            (i["agreements_before"] for i in follows if i.get("agreements_before") is not None),
+            None,
+        )
         request = " / ".join(words)[: plan_changes.REQUEST_LIMIT] or None
         if equipment_plan.KEY in keys and (races or held_limits or len(keys) > 1):
             # On its own it adapts the coming days and leaves the season (#256).
@@ -2097,6 +2103,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             request=request,
             interrupted=stopped,
             equipment_before=before,
+            agreements_before=agreed,
         )
     _audit(
         rt,

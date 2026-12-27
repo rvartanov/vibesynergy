@@ -491,7 +491,7 @@ def fill_up(
                 "slot": rows[c["session_id"]].get("slot"),
                 **{
                     k: v
-                    for k in ("layer", "origin")
+                    for k in ("layer", "origin", "agreed")
                     if (v := (rows[c["session_id"]].get("workout") or {}).get(k))
                 },
             }

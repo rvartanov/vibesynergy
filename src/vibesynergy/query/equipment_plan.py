@@ -247,7 +247,7 @@ def _history(
     (not everything a revision they agreed to wrote), the sessions they edited so, the versions
     an undo wrote (one of those sessions put back is still their own), and of those the ones
     that undid a revision for exactly this ``choice`` (they stay until the choice changes)."""
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_builder, standing_agreements
     from vibesynergy.store.schema import plan_revision, plan_version
 
     with engine.connect() as conn:
@@ -272,7 +272,8 @@ def _history(
         for n, revision in undos.items()
         if (kit := (causes.get(revision) or {}).get(KEY)) and _same(kit["after"], choice)
     }
-    return own, edited, set(undos), same
+    # A change of the standing agreements wrote over an own edit too: it is still their own.
+    return own, edited, set(undos) | standing_agreements.versions(engine, plan_id), same
 
 
 def _rows(
@@ -552,6 +553,7 @@ def fit(
         plan_changes,
         plan_model,
         plan_revision,
+        standing_agreements,
         workout_method,
         workout_rerender,
     )
@@ -565,7 +567,7 @@ def fit(
     rows = _rows(engine, plan_id, first, last)
     choice = _choice(data_dir)
     own, edited, undone, put_back = _history(engine, plan_id, choice)
-    method = equipment.athlete(workout_method.load(engine), data_dir)
+    method = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
 
     def stays(row: dict[str, Any]) -> bool:
         version = row["version"]

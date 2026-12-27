@@ -469,6 +469,10 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             out[key] = _fixed(item)
         elif key == "equipment":
             out[key] = equipment.validate(item)  # what you cannot use (#256)
+        elif key == "agreements":
+            from vibesynergy.query import standing_agreements
+
+            out[key] = standing_agreements.validate(item)
         elif key == "preferences":
             # Day and time preferences (#270): the athlete's own, soft.
             from vibesynergy.query import plan_preferences
@@ -6233,6 +6237,9 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     method = replace(
         workout_method.load(engine), lang=lang, equipment=current.get("equipment") or {}
     )
+    from vibesynergy.query import standing_agreements
+
+    method = standing_agreements.with_choice(engine, method, current.get("agreements"))
     # The athlete's limits (#332): a paused sport's sessions and excluded exercises go.
     limit_rows = athlete_limits.active_rows(engine)
     limit_counts: dict[str, dict[str, int]] = {}
@@ -7557,6 +7564,7 @@ def merge(
         group_training,
         plan_revision,
         sport_types,
+        standing_agreements,
         workout_method,
         workout_rerender,
     )
@@ -7564,9 +7572,11 @@ def merge(
 
     all_agreed = agreements(engine, plan_id)
     agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
-    edited, edited_weeks, undone = (
-        own_edits(engine, plan_id) if release_agreed else (set(), set(), set())
-    )
+    edited, edited_weeks, undone = own_edits(engine, plan_id)
+    if not release_agreed:  # an undo of the athlete is an agreement by itself
+        edited_weeks, undone = set(), set()
+    # An own edit that a standing agreement wrote over is still the athlete's.
+    undone = undone | standing_agreements.versions(engine, plan_id)
     methods = workout_method.versions(engine)
     method = replace(workout_method.load(engine), lang=season.get("language") or "nl")
     first = max(first, today + timedelta(days=1))
@@ -7760,6 +7770,7 @@ def merge(
                         "template": s["template"],
                         "params": s.get("params") or {},
                         "pool_m": s.get("pool_m"),
+                        "agreed": s.get("agreed"),
                     },
                     method,
                     season.get("language") or "nl",

@@ -147,6 +147,14 @@ SWIM_DRILLS = "swim_drills"
 # ``instead`` the exercise is left out. An article without the table, or with a part in the
 # wrong form, takes the seed's.
 STRENGTH_KIT = "strength_kit"
+# The [variation] table: exercises that can take each other's place, for an athlete who wants
+# variation (``standing_agreements``). ``groups``: per movement the exercises with their dose,
+# the ``kind`` of session, after how many ``weeks`` they turn, and whether they are a heavy leg
+# exercise (``loaded``); ``most``: how many exercises of a strength session turn at most;
+# ``intro_sets``: the most sets in the first week of a new heavy one; ``quiet_days``: per race
+# priority the days before it in which nothing new starts. From the article as a whole, else
+# the seed's.
+VARIATION = "variation"
 # The [ride_power] table (#256): a ride for an athlete without what measures power.
 # ``equipment``: the items to tick off; ``heart_rate``: points (% FTP, % LTHR), ascending, a
 # target between two points on the line between them; ``above``: from this % FTP up heart rate
@@ -192,6 +200,7 @@ SETTING_TABLES = (
     GROUP_TRAINING,
     SWIM_DRILLS,
     STRENGTH_KIT,
+    VARIATION,
     RIDE_POWER,
     RUN_FLAT,
     SWIM_POOL,
@@ -515,6 +524,8 @@ class Method:
     lang: str = "nl"
     # What the athlete cannot use (#256, ``equipment.athlete``); empty: everything.
     equipment: dict[str, Any] = field(default_factory=dict)
+    # The athlete's standing agreements (``standing_agreements.Agreements``); None: none.
+    agreements: Any = None
 
     def values(self, template_id: str) -> dict[str, Any]:
         return self.templates.get(template_id) or {}
@@ -991,6 +1002,52 @@ RUN_FLAT_FIELDS = {
 SWIM_POOL_FIELDS = {"equipment": lambda v: _swim_kit(v) and bool(v)}
 
 
+def _variation_exercise(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) - {"side", "rest_s", "kit"}
+        in ({"code", "reps", "label"}, {"code", "time", "label"})
+        and all(EXERCISE_FIELDS[k](v) for k, v in value.items())
+        and isinstance(value.get("reps", 1), int)
+    )
+
+
+def _whole_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+VARIATION_GROUP_FIELDS = {
+    "id": lambda v: isinstance(v, str) and bool(v),
+    "kind": lambda v: v in ("strength", "core", "mobility"),
+    "weeks": _whole_number,
+    "loaded": lambda v: isinstance(v, bool),
+    "name": _text,
+    "note": _text,
+    "exercises": lambda v: (
+        isinstance(v, list)
+        and len(v) > 1
+        and all(map(_variation_exercise, v))
+        and len({e["code"] for e in v}) == len(v)
+    ),
+}
+
+
+def _variation_group(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == set(VARIATION_GROUP_FIELDS)
+        and all(check(value[key]) for key, check in VARIATION_GROUP_FIELDS.items())
+    )
+
+
+VARIATION_FIELDS = {
+    "most": _whole_number,
+    "intro_sets": _whole_number,
+    "quiet_days": lambda v: isinstance(v, dict) and all(map(_whole_number, v.values())),
+    "groups": lambda v: isinstance(v, list) and all(map(_variation_group, v)),
+}
+
+
 def _whole_table(
     table: str, fields: dict[str, Any], mine: Any, seed: Any, problems: list[str]
 ) -> dict[str, Any] | None:
@@ -1137,6 +1194,7 @@ def merge_all(
         (RIDE_POWER, RIDE_POWER_FIELDS),
         (RUN_FLAT, RUN_FLAT_FIELDS),
         (SWIM_POOL, SWIM_POOL_FIELDS),
+        (VARIATION, VARIATION_FIELDS),
     ):
         if table in seed:
             found = _whole_table(table, fields, data.get(table), seed[table], problems)

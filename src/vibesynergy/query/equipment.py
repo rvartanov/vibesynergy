@@ -239,7 +239,7 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
     other."""
     from vibesynergy.query import workout_library
 
-    if method is None or not method.equipment.get("away"):
+    if method is None or not (method.equipment.get("away") or method.agreements):
         return sessions
     out = []
     for s in sessions:
@@ -267,6 +267,14 @@ def refit(sessions: list[dict[str, Any]], method: Any) -> list[dict[str, Any]]:
             # The reason a session is optional stays on top of its text (#785).
             head = f"{s['optional']}\n\n" if s.get("optional") else ""
             s = {**s, "description": f"{head}{done['text']}"}
+            if method.agreements and found.sport in FITTED:
+                # Another exercise can take a little longer; the session says what it holds.
+                s = {
+                    **s,
+                    "name": done["name"],
+                    "minutes": round(done["seconds"] / 60),
+                    "agreed": done.get("agreed"),
+                }
         out.append(s)
     return out
 

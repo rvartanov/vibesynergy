@@ -796,6 +796,18 @@ def render(
     }
     if found.garmin is not None:
         lines = found.garmin(v, **values)
+        agreed: list[dict[str, str]] = []
+        if method.agreements:  # the athlete's standing agreements about exercises
+            from vibesynergy.query import standing_agreements
+
+            lines, agreed = standing_agreements.apply(
+                lines,
+                method,
+                kind=found.sport,
+                template=found.id,
+                day=on or user_today(),
+                lang=lang,
+            )
         # The session says how long its exercises take, not the length that was asked (#1111).
         taken = exercise_time.minutes("\n".join(lines))
         # ``params`` keeps what was asked: built again from those it is the same workout.
@@ -836,6 +848,8 @@ def render(
             )
         if changed:
             out["limits"] = changed
+        if agreed:
+            out["agreed"] = agreed
         return out
     steps = found.build(v, **values)
     if without_length(steps):
