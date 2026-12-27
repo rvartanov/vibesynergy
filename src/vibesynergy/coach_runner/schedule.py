@@ -134,6 +134,8 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     # The insight follows VibeSynergy's texts (#114): a text changed after it, or the
     # athlete's correction, rewrites that one insight.
     out.extend(insight_rewrite.due(rt, cfg, now))
+    # An insight the monthly limit held back is made up for once there is room.
+    out.extend(insight_rewrite.held(rt, cfg, now))
     # Keep the shared cached prefix warm when a next call is expected and that is cheaper
     # than writing it again (#260, Anthropic only).
     out.extend(caching.due(rt, cfg, now))

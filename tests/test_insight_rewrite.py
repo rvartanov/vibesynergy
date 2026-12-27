@@ -508,3 +508,65 @@ def test_the_activity_view_gives_the_intensity_as_ready_facts(runtime, monkeypat
     monkeypatch.setattr(publication_format, "garmin_fields", lambda *_a: {})
     assert context._intensity(runtime, "garmin:1", unified, []) is None
     assert context.BLOCKS["activity"].version == 4 and context.VERSION >= 17
+
+
+# --- held back by the monthly limit --------------------------------------------------------------
+
+
+def _hold(rt, monkeypatch, group, key="publish-held", **inner):
+    """An insight run that found the monthly limit reached."""
+    item = schedule.insight_item(
+        rt, group, key, trigger="publish", event_type="workout.published", redo=False
+    )
+    item["payload"] |= inner
+    assert schedule.enqueue_item(rt, item)
+    with monkeypatch.context() as m:
+        m.setattr(runner, "over_budget", lambda *_a, **_k: True)
+        assert rt.worker(lane="coach").run_once() is True
+        assert runner.get_run(rt, "insight", key)["status"] == "budget"
+        schedule.enqueue_due(rt)  # still no room: nothing is queued
+        assert len(insight_jobs(rt)) == 1
+    return item
+
+
+def test_an_insight_held_back_by_the_monthly_limit_is_made_up_for(runtime, monkeypatch):
+    group = _workout(runtime)
+    enable(runtime)
+    item = _hold(runtime, monkeypatch, group)
+    # There is room again: the same run, once.
+    again = [i for i in schedule.due_runs(runtime) if i["job"] == "insight"]
+    assert again == [item]
+    schedule.enqueue_due(runtime)
+    schedule.enqueue_due(runtime)
+    assert len(insight_jobs(runtime)) == 2
+    mine = {j["id"] for j in insight_jobs(runtime)}
+    with runtime.engine.begin() as conn:
+        conn.execute(delete(job).where(job.c.kind == schedule.JOB, job.c.id.not_in(mine)))
+    insight_model(
+        monkeypatch, tool_use("vibesynergy_coach_write", entry(FIRST, "insight-garmin:1")), done()
+    )
+    assert runtime.worker(lane="coach").run_once() is True
+    assert runner.get_run(runtime, "insight", item["run_key"])["status"] == "done"
+    assert publication_insight.for_activity(runtime.engine, group)["text"] == FIRST
+    assert insight_rewrite.held(runtime, runner_settings.load(runtime)) == []
+
+
+def test_a_held_insight_that_came_another_way_or_is_old_is_left(runtime, monkeypatch):
+    group = _workout(runtime)
+    enable(runtime)
+    _hold(runtime, monkeypatch, group)
+    cfg = runner_settings.load(runtime)
+    now = datetime.now(UTC)
+    assert insight_rewrite.held(runtime, cfg, now)
+    assert insight_rewrite.held(runtime, cfg, now + timedelta(days=4)) == []
+    write_insight(runtime, group)
+    assert insight_rewrite.held(runtime, cfg, now) == []
+
+
+def test_a_held_rewrite_runs_when_the_insight_is_older_than_it(runtime, monkeypatch):
+    group = _workout(runtime)
+    enable(runtime)
+    written = write_insight(runtime, group)
+    _hold(runtime, monkeypatch, group, key="text-held", redo=True, replaces=written["id"])
+    (item,) = insight_rewrite.held(runtime, runner_settings.load(runtime))
+    assert item["run_key"] == "text-held" and item["payload"]["redo"] is True

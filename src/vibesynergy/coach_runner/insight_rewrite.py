@@ -32,7 +32,8 @@ so the same change is never rewritten twice, and a run that wrote nothing is not
 At most ``per_day`` rewrites per workout per local day (``[coach_runner]
 insight_rewrites_per_day``, default ``DEFAULT_PER_DAY``; 0 switches them off). A change that
 waits for the limit is picked up the next day, within ``LOOKBACK``. Nothing runs while the
-runner is off, over its monthly cap, or the insight task is switched off.
+runner is off, over its monthly cap, or the insight task is switched off. An insight run the
+monthly cap held back is queued again once there is room, within ``HELD`` (``held``).
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ log = logging.getLogger(__name__)
 
 DEBOUNCE = timedelta(minutes=5)  # as the text sync: a few quiet minutes after the last edit
 LOOKBACK = timedelta(days=7)  # text changes older than this start nothing
+HELD = timedelta(days=3)  # a run the monthly cap held back longer ago is not made up for
 DEFAULT_PER_DAY = 3
 MAX_PER_DAY = 24
 TEXT = "text"  # the trigger of a rewrite after a text change
@@ -317,6 +319,66 @@ def due(rt, cfg, now: datetime | None = None) -> list[dict[str, Any]]:
         queued = _item(rt, item)
         if queued is not None:
             out.append(queued)
+    return out
+
+
+def held(rt, cfg, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The insight runs the monthly cap held back, to queue again now that there is room (the
+    scheduler, every tick; it asks only below the cap). Each is the same run with the same
+    key, for the workouts that got no insight since."""
+    if cfg.tasks.get("insight", {}).get("on") is False:
+        return []
+    try:
+        return _held(rt, now or utc_now())
+    except Exception:
+        log.exception("checking the insights held back by the monthly limit failed")
+        return []
+
+
+def _held(rt, now: datetime) -> list[dict[str, Any]]:
+    from vibesynergy.coach_runner import schedule
+    from vibesynergy.query import publication_insight
+    from vibesynergy.store.schema import coach_run
+    from vibesynergy.store.schema import job as job_table
+
+    out = []
+    with rt.engine.connect() as conn:
+        runs = conn.execute(
+            select(coach_run.c.run_key, coach_run.c.started_at)
+            .where(
+                coach_run.c.job == "insight",
+                coach_run.c.status == "budget",
+                coach_run.c.started_at >= now - HELD,
+            )
+            .order_by(coach_run.c.id)
+        ).all()
+        for run in runs:
+            # The queue still has what the run was asked to do.
+            item = conn.scalar(
+                select(job_table.c.payload)
+                .where(
+                    job_table.c.kind == schedule.JOB,
+                    job_table.c.dedupe_key == schedule.dedupe_key("insight", run.run_key),
+                )
+                .order_by(job_table.c.id.desc())
+                .limit(1)
+            )
+            inner = item.get("payload") if isinstance(item, dict) else None
+            if not isinstance(item, dict) or not isinstance(inner, dict):
+                continue
+            ids, since = inner.get("activity_ids"), _when(run.started_at)
+            if not ids or since is None:
+                continue
+            missing = []
+            for ident in schedule.current_groups(rt.engine, ids):
+                insight = publication_insight.for_activity(rt.engine, ident)
+                written = _when(insight["at"]) if insight else None
+                rewrite = bool(inner.get("redo")) and written and written < since
+                if (insight is None or rewrite) and not schedule.insight_busy(conn, [ident]):
+                    missing.append(ident)
+            if missing:
+                ids = ids if inner.get("redo") else missing  # a redo keeps the id of its key
+                out.append({**item, "payload": {**inner, "activity_ids": ids}})
     return out
 
 
