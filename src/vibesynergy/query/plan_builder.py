@@ -7553,6 +7553,7 @@ def merge(
     from sqlalchemy import select
 
     from vibesynergy.query import (
+        chat_approval,
         group_training,
         plan_revision,
         sport_types,
@@ -7619,6 +7620,8 @@ def merge(
             for r in conn.execute(select(plan_target).where(plan_target.c.plan_id == plan_id))
             if r.version in agreed
         }
+        # Asked for in a chat and written again since (new values, a limit): still his.
+        asked = chat_approval.asked_sessions(conn, plan_id)
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
@@ -7654,7 +7657,11 @@ def merge(
         why = None
         if row["date"] <= today:
             why = "past"
-        elif row["version"] in agreed or (row["version"] in undone and row["id"] in edited):
+        elif (
+            row["version"] in agreed
+            or row["id"] in asked
+            or (row["version"] in undone and row["id"] in edited)
+        ):
             why = "agreement"
         elif row["status"] == "planned" and _hand_made(engine, row, methods):
             why = "hand_edit"

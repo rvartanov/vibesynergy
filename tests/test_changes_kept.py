@@ -3,6 +3,7 @@ changed with a reason while its place in the season is the same. Synthetic data 
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -195,6 +196,49 @@ def test_a_limit_still_reaches_a_training_moved_in_the_chat(plan) -> None:
     assert moved["version"] not in plan_builder.agreements(rt.engine, plan_id, asked=False)
 
 
+def _rewrite(rt: Any, ident: str) -> None:
+    """The session's text built again, as new training values or a limit do."""
+    row = _rows(rt)[ident]
+    _apply(
+        rt,
+        row["plan_id"],
+        {
+            "sessions": [
+                {
+                    "id": ident,
+                    "date": row["date"],
+                    "name": row["name"],
+                    "sport": row["sport"],
+                    "description": re.sub(r"reps=\d+", "reps=9", plan_model.session_text(row)),
+                    "template": row["workout"]["template"],
+                }
+            ]
+        },
+    )
+    assert _rows(rt)[ident]["version"] > row["version"]
+
+
+@pytest.mark.parametrize("release", [False, True])
+def test_a_moved_training_written_again_since_stays_moved(plan, release) -> None:
+    rt, plan_id, _ = plan
+    ident, target = _id(plan_id, TUESDAY), MONDAY + timedelta(days=2)
+    _ask(rt, "vibesynergy_plan_session_move", session_id=ident, date=target.isoformat())
+    _rewrite(rt, ident)
+    found, _ = _merge(rt, plan_id, release_agreed=release)
+    assert ident not in {s["id"] for s in found["sessions"]}
+    assert {"session": ident, "date": target.isoformat(), "why": "agreement"} in found["kept"]
+
+
+def test_a_training_written_again_without_a_request_is_the_builders(plan) -> None:
+    rt, plan_id, _ = plan
+    ident = _id(plan_id, TUESDAY)
+    done = _ask(rt, "vibesynergy_plan_session_move", session_id=ident, date="2031-02-05")
+    chat_approval.undo(rt, done["id"])
+    _rewrite(rt, ident)
+    with rt.engine.connect() as conn:
+        assert chat_approval.asked_sessions(conn, plan_id) == set()
+
+
 # --- what the AI coach changed with a reason ----------------------------------------------------
 
 
@@ -282,6 +326,13 @@ def test_the_coachs_goal_stays(plan) -> None:
     assert _merge(rt, plan_id)[0]["targets"] == []
     with rt.engine.connect() as conn:
         assert conn.execute(select(plan_target.c.time_s)).scalar_one() == 14400
+
+
+def test_a_goal_changed_twice_keeps_what_the_builder_had_first(plan) -> None:
+    rt, plan_id, revision = plan
+    for seconds in (14400, 10800):
+        _tune(rt, revision, targets=[{"monday": MONDAY, "sport": "run", "time_s": seconds}])
+    assert _merge(rt, plan_id)[0]["targets"] == []
 
 
 def test_the_builders_own_changes_and_a_release_are_no_coach_changes(plan) -> None:

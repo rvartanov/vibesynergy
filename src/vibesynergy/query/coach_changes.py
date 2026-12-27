@@ -55,7 +55,7 @@ def record(changes: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str,
             {
                 "monday": i["monday"],
                 "sport": i["sport"],
-                "was": (i["before"] or {}).get("time_s"),
+                "was": i["before"],
                 "now": i["after"],
             }
             for i in changes.get("targets") or []
@@ -197,7 +197,10 @@ def keep(
         if found is not None and monday in weeks:
             row = stored.get((weeks[monday]["n"], goal["sport"]))
             now = {k: getattr(row, k) for k in found["now"] or {}} if row is not None else None
-            close = abs((found["was"] or 0) - (goal["time_s"] or 0)) <= HOURS_ROOM * 3600
+            close = (
+                abs(((found["was"] or {}).get("time_s") or 0) - (goal["time_s"] or 0))
+                <= HOURS_ROOM * 3600
+            )
             if now == found["now"] and close and settled(monday):
                 continue
         targets.append(goal)
