@@ -1086,6 +1086,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             cause=prepared.get("cause"),
             horizon_end=prepared.get("horizon_end"),
             propose=bool(prepared.get("propose")),
+            texts=bool(prepared.get("texts")),
             run_id=row["id"],
         )
         box = ToolBox(

@@ -84,8 +84,10 @@ def review(rt, day: date = DAY):
 
 
 def shown(rt, day: date = DAY) -> list[str]:
-    notices = inbox.inbox(rt, day)["notices"]
-    return [f"{n['name']}: {n['found']}" for n in notices if n["kind"] == "plan_review"]
+    """What still holds; the athlete never gets it as a notice."""
+    assert not [n for n in inbox.inbox(rt, day)["notices"] if n["kind"] == "plan_review"]
+    found = plan_review_q.open_findings(rt.engine, day)
+    return [f"{f['name']}: {f['found']}" for f in found if not f.get("ignored")]
 
 
 def at(rt, hour: int, minute: int = 0, day: date = DAY) -> datetime:
@@ -96,7 +98,7 @@ def due(rt, now: datetime) -> bool:
     return plan_review.due(rt, runner_settings.load(rt), now) is not None
 
 
-def test_the_review_reads_the_plan_and_its_finding_waits_for_the_athlete(rt, model, session):
+def test_the_review_reads_the_plan_and_keeps_its_finding(rt, model, session):
     model.script.append(answer(finding(session_id=session)))
     result = review(rt)
     assert result.status == "done", result.error
@@ -245,7 +247,7 @@ def test_a_week_finding_goes_when_a_session_leaves_or_a_target_changes(rt, model
     assert shown(rt) == []
 
 
-def test_the_review_uses_the_notes_the_level_and_opens_the_right_week(rt, model, session):
+def test_the_review_uses_the_notes_and_the_level(rt, model, session):
     from vibesynergy.query import coach_prompts, kb_notes
 
     coach_prompts.seed(rt.engine)
@@ -260,8 +262,6 @@ def test_the_review_uses_the_notes_the_level_and_opens_the_right_week(rt, model,
     assert request["thinking"] == {"type": "enabled", "budget_tokens": 4000}
     assert request["max_tokens"] > plan_review.MAX_TOKENS + 4000
     assert "cache_control" not in request
-    [notice] = [n for n in inbox.inbox(rt, DAY)["notices"] if n["kind"] == "plan_review"]
-    assert notice["link"].endswith(f"&date={(DAY + timedelta(days=2)).isoformat()}")
 
 
 def test_a_crash_while_reading_the_answer_keeps_the_cost(rt, model, session, monkeypatch):
@@ -277,72 +277,22 @@ def test_a_crash_while_reading_the_answer_keeps_the_cost(rt, model, session, mon
 # --- what the athlete and the AI coach do with a finding -------------------------------------
 
 
-@pytest.fixture
-def api(rt):
-    from fastapi.testclient import TestClient
-
-    from vibesynergy.portal.app import create_portal_app
-
-    return TestClient(
-        create_portal_app(rt),
-        base_url="http://localhost",
-        headers={"x-vibesynergy": "portal", "origin": "http://localhost"},
-    )
-
-
 def refs(rt, day: date = DAY) -> list[str]:
     return [f["ref"] for f in plan_review_q.open_findings(rt.engine, day)]
 
 
-def notices(rt, day: date = DAY) -> list[dict]:
-    return [n for n in inbox.inbox(rt, day)["notices"] if n["kind"] == "plan_review"]
-
-
-def test_an_ignored_finding_can_be_undone_that_day_and_is_gone_the_next(rt, model, session):
+def test_only_a_finding_that_still_holds_can_be_ignored(rt, model, session):
     model.script.append(answer(finding(session_id=session)))
     review(rt)
     (ref,) = refs(rt)
-    plan_review_q.ignore(rt.engine, DAY, ref)
-    plan_review_q.comment(rt.engine, DAY, ref, "  Dat is met opzet zo.  ")
-    (item,) = notices(rt)
-    assert item["ignored"] and item["comment"] == "Dat is met opzet zo."
-    assert notices(rt, DAY + timedelta(days=1)) == []
-    plan_review_q.restore(rt.engine, DAY, ref)
-    (item,) = notices(rt)
-    assert not item["ignored"] and item["comment"] is None
-    assert notices(rt, DAY + timedelta(days=1)) != []
-
-
-def test_the_log_says_what_was_done_without_the_words(rt, model, session):
-    from vibesynergy.store.schema import audit_log
-
-    model.script.append(answer(finding(session_id=session)))
-    review(rt)
-    (ref,) = refs(rt)
-    plan_review_q.ignore(rt.engine, DAY, ref)
-    plan_review_q.comment(rt.engine, DAY, ref, "Dat is met opzet zo.")
-    with rt.engine.connect() as conn:
-        rows = conn.execute(select(audit_log).where(audit_log.c.target == ref)).mappings().all()
-    assert [r["action"] for r in rows] == ["plan_review.ignore", "plan_review.comment"]
-    assert "opzet" not in json.dumps([dict(r) for r in rows], default=str)
-
-
-def test_only_a_finding_that_still_holds_can_be_ignored_and_only_then_explained(rt, model, session):
-    model.script.append(answer(finding(session_id=session)))
-    review(rt)
-    (ref,) = refs(rt)
-    with pytest.raises(LookupError):  # not ignored yet
-        plan_review_q.comment(rt.engine, DAY, ref, "Waarom")
     for wrong in ("1-9", "x", "", f"{ref}-0"):
         with pytest.raises(LookupError):
             plan_review_q.ignore(rt.engine, DAY, wrong)
     plan_review_q.ignore(rt.engine, DAY, ref)
-    for text in ("  ", "x" * 2001):
-        with pytest.raises(ValueError):
-            plan_review_q.comment(rt.engine, DAY, ref, text)
+    assert shown(rt) == []
     plan_model.skip_session(rt.engine, session_id=session, reason="ziek", author="athlete")
     with pytest.raises(LookupError):
-        plan_review_q.restore(rt.engine, DAY, ref)
+        plan_review_q.ignore(rt.engine, DAY, ref)
 
 
 def test_the_next_reviews_leave_an_ignored_finding_alone(rt, model, session):
@@ -362,14 +312,13 @@ def test_the_next_reviews_leave_an_ignored_finding_alone(rt, model, session):
     result = review(rt)
     assert result.status == "done", (result.error, known)
     plan_review_q.ignore(rt.engine, DAY, refs(rt)[0])
-    plan_review_q.comment(rt.engine, DAY, refs(rt)[0], "Met opzet.")
     for days in (1, 2):  # also the review after the next one
         day = DAY + timedelta(days=days)
         model.script.append(answer({**again, "rule": known}, other))
         assert review(rt, day).status == "done"
         sent = model.requests[-1]["messages"][0]["content"]
-        assert "ignored_by_athlete" in sent and "Eerst gezegd." in sent and "Met opzet." in sent
-        assert [n["found"] for n in notices(rt, day)] == ["Iets anders."]
+        assert "ignored_by_athlete" in sent and "Eerst gezegd." in sent
+        assert shown(rt, day) == ["None: Iets anders."]
 
 
 def test_the_coach_gets_the_findings_with_the_plan(rt, model, session, monkeypatch):
@@ -381,10 +330,9 @@ def test_the_coach_gets_the_findings_with_the_plan(rt, model, session, monkeypat
     assert "review" not in context._plan_horizon(rt, DAY, {"task": "morning"})
     review(rt)
     plan_review_q.ignore(rt.engine, DAY, refs(rt)[0])
-    plan_review_q.comment(rt.engine, DAY, refs(rt)[0], "Met opzet.")
     first, second = context._plan_horizon(rt, DAY, {"task": "morning"})["review"]
     assert first["found"] == "Week." and "ignored_by_athlete" not in first
-    assert second["ignored_by_athlete"] and second["athlete_says"] == "Met opzet."
+    assert second["ignored_by_athlete"]
     assert second["session_id"] == session and second["date"] == "2026-11-05"
     assert coach_brief.today_brief(rt, DAY)["plan_review"] == [first, second]
     # The review itself looks with fresh eyes.
@@ -427,57 +375,16 @@ def test_a_failed_review_is_not_tried_again_for_later_changes(rt, model, session
     assert not due(rt, at(rt, 15))
 
 
-def test_the_portal_ignores_undoes_and_takes_a_comment(rt, model, session, api, monkeypatch):
+def test_what_is_ignored_while_a_review_runs_stays_ignored(rt, model, session):
     model.script.append(answer(finding(session_id=session)))
     review(rt)
     (ref,) = refs(rt)
-    monkeypatch.setattr(plan_review_q, "open_findings", _on(DAY))
-    path = f"/api/plan_review/{ref}"
-    done = api.post(f"{path}/ignore", json={})
-    assert done.status_code == 200, done.text
-    assert done.json()["data"]["item"]["ignored"] is True
-    said = api.post(f"{path}/comment", json={"text": "Met opzet."})
-    assert said.json()["data"]["item"]["comment"] == "Met opzet."
-    assert api.post(f"{path}/comment", json={"text": ""}).status_code == 400
-    assert api.post(f"{path}/comment", json=["x"]).status_code == 400
-    assert api.post(f"{path}/restore", json={}).json()["data"]["item"]["ignored"] is False
-    assert api.post(f"{path}/nothing", json={}).status_code == 404
-    assert api.post("/api/plan_review/0-0/ignore", json={}).status_code == 404
-
-
-def _on(day: date):
-    """The portal reads the real clock; the plan here is on a fixed day."""
-    real = plan_review_q.open_findings
-    return lambda engine, _today: real(engine, day)
-
-
-def test_ignoring_while_a_review_runs_is_kept_and_its_undo_still_works(rt, model, session):
-    model.script.append(answer(finding(session_id=session)))
-    review(rt)
-    (ref,), (before,) = refs(rt), notices(rt)
 
     def busy(_request):
         plan_review_q.ignore(rt.engine, DAY, ref)
-        plan_review_q.comment(rt.engine, DAY, ref, "Met opzet.")
         return answer(finding(monday=(DAY - timedelta(days=1)).isoformat(), found="Iets anders."))
 
     model.script.append(busy)
     assert runner.run(rt, "plan_review", "later", DAY, trigger="event").status == "done"
-    kept, new = notices(rt)
-    assert kept["ignored"] and kept["comment"] == "Met opzet." and not new["ignored"]
-    # The page that is still open has the old line: the same finding, found at the same time.
-    assert (kept["ref"], kept["at"]) == (ref, before["at"]) and new["ref"] != ref
-    assert plan_review_q.restore(rt.engine, DAY, ref)["found"] == before["found"]
-
-
-def test_a_long_comment_does_not_push_the_plan_out(rt, model, session):
-    from vibesynergy.coach_runner import context
-
-    model.script.append(answer(finding(session_id=session)))
-    review(rt)
-    (ref,) = refs(rt)
-    plan_review_q.ignore(rt.engine, DAY, ref)
-    plan_review_q.comment(rt.engine, DAY, ref, "x" * 2000)
-    found = context._plan_horizon(rt, DAY, {"task": "morning"})
-    assert len(found["review"][0]["athlete_says"]) == 300
-    assert list(found).index("sessions") < list(found).index("review")
+    kept, new = plan_review_q.open_findings(rt.engine, DAY)
+    assert kept["ref"] == ref and kept["ignored"] and new["ref"] != ref and not new.get("ignored")

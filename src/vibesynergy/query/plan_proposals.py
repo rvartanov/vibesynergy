@@ -21,6 +21,7 @@ limits (#332, ``limits.TOOLS``): a limit changes the plan.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -899,6 +900,54 @@ def _versions(engine: Engine, arguments: dict[str, Any]) -> dict[str, int]:
     return out
 
 
+def text_fixes(
+    engine: Engine,
+    sessions: list[dict[str, Any]],
+    weeks: list[dict[str, Any]],
+    targets: list[dict[str, Any]],
+) -> list[dict[str, Any]] | None:
+    """The parsed session items when a call changes nothing but words: week notes, and the
+    explanation above a session whose day, name, sport, steps, exercises and weights stay the
+    same. None when it changes more. The items keep what the session was built from, so a
+    better text never makes it a session written by hand."""
+    from vibesynergy.query import plan_model, workout_model
+    from vibesynergy.store.schema import plan_session
+
+    if targets or not (sessions or weeks) or any(set(w) - {"monday", "note"} for w in weeks):
+        return None
+    c, plan_id = plan_session.c, plan_model.current_plan_id(engine)
+    out = []
+    with engine.connect() as conn:
+        for item in sessions:
+            row = (
+                conn.execute(
+                    select(plan_session).where(c.plan_id == plan_id, c.id == item.get("id"))
+                )
+                .mappings()
+                .first()
+            )
+            if item.get("remove") or row is None or row["status"] != "planned":
+                return None
+            old = workout_model.parse_intervals(plan_model.session_text(dict(row)))
+            new = workout_model.parse_intervals(item["description"])
+            if (
+                any(item[key] != row[key] for key in ("date", "name", "sport"))
+                or item.get("slot") not in (None, row["slot"])
+                or item.get("template")
+                or new.unparsed
+                or not (old.steps or old.garmin_block)
+                or (old.steps, old.garmin_block) != (new.steps, new.garmin_block)
+            ):
+                return None
+            built = {k: row["workout"][k] for k in ("template", "origin") if k in row["workout"]}
+            out.append({**item, "slot": row["slot"], **built})
+    return out
+
+
+def _from_review(arguments: dict[str, Any]) -> bool:
+    return (arguments.get("cause") or {}).get("kind") == "plan_review"
+
+
 def propose_adjustment(
     rt: Any,
     *,
@@ -910,7 +959,8 @@ def propose_adjustment(
     author: str,
 ) -> dict[str, Any]:
     """Store the AI coach's adjustment as one proposal: nothing in the plan changes until the
-    athlete approves it. At most one waits: a newer one takes the place of an open one."""
+    athlete approves it. At most one waits: a newer one takes the place of an open one. What the
+    plan review found is a matter of its own, beside a proposal after a complaint."""
     from vibesynergy.query import plan_model
 
     engine, data_dir = rt.engine, rt.settings.data_dir
@@ -943,13 +993,14 @@ def propose_adjustment(
         "weeks": changed_weeks,
     }
     with engine.begin() as conn:
-        open_now = conn.scalars(
-            select(plan_proposal.c.id).where(
+        rows = conn.execute(
+            select(plan_proposal.c.id, plan_proposal.c.arguments).where(
                 plan_proposal.c.status == OPEN,
                 plan_proposal.c.author == author,
                 plan_proposal.c.tool == ADJUST_TOOL,
             )
         ).all()
+        open_now = [r.id for r in rows if _from_review(r.arguments) == _from_review(arguments)]
         ident = conn.execute(
             plan_proposal.insert()
             .values(
@@ -1239,4 +1290,13 @@ def reject(engine: Engine, proposal_id: int) -> dict[str, Any]:
         raise ValueError("This proposal is already handled.")
     with engine.begin() as conn:
         _decide(conn, proposal_id, REJECTED, None)
+    if found["tool"] == ADJUST_TOOL:
+        from vibesynergy.core.timeutil import user_today
+        from vibesynergy.query import plan_review
+
+        # He wants it as it is: the next review leaves these findings alone.
+        for item in (found["arguments"].get("cause") or {}).get("items") or []:
+            for finding in item.get("findings") or []:
+                with contextlib.suppress(LookupError):  # it no longer holds
+                    plan_review.ignore(engine, user_today(), finding["ref"])
     return get(engine, proposal_id) or found

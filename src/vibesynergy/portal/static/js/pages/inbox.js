@@ -9,7 +9,6 @@ import { linesHtml } from "../kb_diff.js";
 import { fallbackHtml } from "../model_fallback.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
 import { adjustLines, planChangeText } from "../plan_change_text.js";
-import { bindPlanReview, planReviewHtml } from "../plan_review.js";
 import { historyHtml } from "../release_news.js";
 import { fixKinds } from "../kb_lint.js";
 import { listedAlerts } from "../screen_alerts.js";
@@ -78,8 +77,8 @@ function proposalHtml(item) {
   return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
     <span>${esc(planChangeText(item.change))}</span>
     <p class="sub">${esc(who)} ${esc(item.why || "")}</p>${lines}${text}
-    <p class="actions"><button class="btn primary" type="button" data-proposal-approve="${esc(String(item.id))}">${esc(t("Approve and carry out"))}</button>
-      <button class="btn" type="button" data-proposal-reject="${esc(String(item.id))}">${esc(adjust ? t("Leave my plan as it is") : t("Reject"))}</button>
+    <p class="actions"><button class="btn primary" type="button" data-proposal-approve="${esc(String(item.id))}">${esc(adjust ? t("Carry out") : t("Approve and carry out"))}</button>
+      <button class="btn" type="button" data-proposal-reject="${esc(String(item.id))}">${esc(adjust ? t("Do not do it") : t("Reject"))}</button>
       <span class="sub" data-proposal-status role="status"></span></p></li>`;
 }
 
@@ -193,7 +192,6 @@ function noticeHtml(n) {
     const more = `<p><a href="${esc(n.link)}">${esc(t("Choose the models"))}</a></p>`;
     return `<li><span class="chip warning">${esc(t("Notice"))}</span>${stampHtml(n)} ${fallbackHtml(n, "inbox-fallbacks", { line, more })}</li>`;
   }
-  if (n.kind === "plan_review") return planReviewHtml(n, stampHtml(n));
   if (n.kind === "runsynergy_message") return messageHtml(n);
   if (n.kind === "plan_conflict") return conflictHtml(n);
   if (n.kind === "plan_chat_change") return chatChangeHtml(n);
@@ -321,7 +319,6 @@ export async function render(view, { stale }) {
   view.querySelectorAll("[data-proposal-approve]").forEach((b) => decide(b, "approve"));
   view.querySelectorAll("[data-proposal-reject]").forEach((b) => decide(b, "reject"));
   bindGroupTrainings(view);
-  view.querySelectorAll("[data-plan-review]").forEach((row) => bindPlanReview(row, (item) => stampHtml(item)));
   // The other app is stopped: the mirror puts the plan back again (#110).
   view.querySelectorAll("[data-conflict-resume]").forEach((button) => {
     button.addEventListener("click", async () => {

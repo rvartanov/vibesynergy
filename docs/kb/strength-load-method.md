@@ -17,7 +17,7 @@ Elke belaste oefening in een `[garmin]`-blok krijgt `weight=` (`22.5kg` of `bw`)
    sessie (herhalingen en reserve) met de tabel *herhalingen tot falen → % 1RM*. Hoe zwaar het
    voelde komt uit de RPE die de atleet gaf (RPE 8 = nog 2 herhalingen over). Zonder RPE gaat
    de coach uit van `unknown_rir`. Nooit meer dan `max_increase_percent` boven het vorige
-   gewicht, ook niet als er nu minder herhalingen staan; één stap van `round_kg` mag altijd.
+   gewicht, ook niet als er nu minder herhalingen staan; één stap van `round_kg` (stang: `round_barbell_kg`) mag altijd.
    Een training die je op het horloge volgt, geeft wel het gewicht maar niet de herhalingen: die
    komen dan uit de geplande sessie van die dag. Staan ze daar ook niet, dan telt de set als
    `default_reps` herhalingen en blijft het gewicht hooguit gelijk.
@@ -40,6 +40,13 @@ van die sessie het nieuwe startpunt (stap 1): zo groeit de belasting mee met hoe
 In een week van een soort uit `hold_weeks` (herstel, afbouw, wedstrijd) gaat het gewicht niet
 omhoog. Vraagt een beperking van de atleet om voorzichtig te zijn met een oefening, dan ook niet
 (`hold_under_limit`). Lager mag altijd.
+
+## Gewichten die je kunt maken
+Een gewicht wordt altijd naar beneden afgerond op wat er echt op de stang of in het rek past. Op
+een halterstang komen aan beide kanten dezelfde schijven, dus de stap is twee keer de kleinste
+schijf: `round_barbell_kg` hoort bij schijven van 2,5 kg, die bijna overal liggen. Heeft de atleet
+een andere kleinste schijf ingevuld, dan geldt die (5 kg geeft stappen van 10). Machines en
+kabels houden `round_kg`, dumbbells de gewichten die de atleet heeft.
 
 ## Geen training zonder gewicht
 VibeSynergy vult in elke krachtsessie van de komende `plan_weeks` weken zelf `weight=` en `src=`
@@ -150,6 +157,7 @@ done_weeks = 13
 [progression]
 max_increase_percent = 10
 round_kg = 2.5
+round_barbell_kg = 5
 hold_weeks = ["recovery", "taper", "race"]
 hold_under_limit = true
 

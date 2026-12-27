@@ -24,7 +24,7 @@ from vibesynergy.coach_runner import schedule as runner_schedule
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import CACHE_CONTROL
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import coach_replies, full_ai_page, harness_audit
+from vibesynergy.query import coach_replies, full_ai_page, harness_audit, plan_review
 from vibesynergy.store.schema import coach_decision_log
 
 SettingsError = runner_settings.RunnerSettingsError
@@ -110,6 +110,9 @@ def overview(rt) -> dict[str, Any]:
         "timezone": runner.zone(rt).key,
         "jobs": list(JOBS),
         "last_runs": runner.last_runs(rt),
+        # What the plan review found and still holds (#61), for its task card: the AI coach
+        # handles it, the athlete gets no notice.
+        "plan_review": plan_review.shown(rt.engine),
         "rules": {job: prompts.rules_for(job, prompts.athlete_name(rt.settings)) for job in JOBS},
         "athlete_name": prompts.athlete_name(rt.settings),
         # The harness task list: what each task loads first and how it starts.

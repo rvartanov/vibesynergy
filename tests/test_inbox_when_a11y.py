@@ -78,8 +78,9 @@ def test_arrival_time_and_unread_icon_at_phone_width(runtime):
         browser.close()
 
 
-def test_plan_review_findings_are_shown_as_text(runtime):
-    """What the independent plan review found (#61): the model's words, never as markup."""
+def test_plan_review_findings_are_no_notices_but_read_back_on_the_task(runtime):
+    """What the independent plan review found (#61) is work for the AI coach: no notice, and on
+    its task card as the model's words, never as markup."""
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -120,27 +121,21 @@ def test_plan_review_findings_are_shown_as_text(runtime):
         context.add_init_script(axe_script())
         page = context.new_page()
         page.goto(f"{base}/#/inbox")
-        row = page.locator("[data-plan-review]")
-        row.wait_for()
-        assert "Easy ride 60'" in row.inner_text() and "<img src=x" in row.inner_text()
-        assert row.locator("img").count() == 0
-        assert not run_axe(page)
-        # Ignore it, say why, and take it back: only this line is drawn again.
-        row.get_by_role("button", name="Ignore").click()
-        status = row.get_by_role("status")
-        status.get_by_text("Ignored. Your AI coach leaves it too.").wait_for()
-        assert status.evaluate("(node) => node === document.activeElement")
-        row.get_by_text("Add a comment").click()
-        row.get_by_label("Your comment for your AI coach").fill("On purpose <b>")
-        assert not run_axe(page)
-        row.get_by_role("button", name="Send comment").click()
-        row.get_by_text("Your comment: On purpose <b>").wait_for()
+        page.locator("#inbox-notices").wait_for()
+        assert "a race that is gone" not in page.locator("main").inner_text()
+        page.goto(f"{base}/#/coach/tasks")
+        found = page.locator("[data-review-found]")
+        found.wait_for(state="attached")
+        page.evaluate(
+            """() => { let el = document.querySelector('[data-review-found]');
+              while (el) { if (el.tagName === 'DETAILS') el.open = true;
+                el = el.parentElement; } }"""
+        )
+        text = found.inner_text()
+        assert "Easy ride 60'" in text and "a race that is gone" in text and "<img src=x" in text
+        assert found.locator("img, button").count() == 0
         assert not run_axe(page)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        page.reload()
-        row.get_by_role("button", name="Undo").click()
-        row.get_by_text("The finding is back.").wait_for()
-        assert row.get_by_role("button", name="Ignore").is_enabled()
         browser.close()
 
 
@@ -217,7 +212,7 @@ def test_a_proposal_after_a_complaint_says_what_changes_and_the_athlete_decides(
         if shot := os.environ.get("VS_SHOT"):
             page.screenshot(path=f"{shot}-proposal.png")
         # Left as it is: nothing in the plan changed.
-        row.get_by_role("button", name="Laat mijn schema zo").click()
+        row.get_by_role("button", name="Niet doen").click()
         row.wait_for(state="detached", timeout=20000)
         planned = plan_model.view(runtime.engine, monday, monday + timedelta(days=6))["sessions"]
         assert {s["session_id"] for s in planned} == {first, second}

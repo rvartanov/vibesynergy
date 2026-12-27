@@ -223,29 +223,6 @@ def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
     ]
 
 
-def plan_review_item(item: dict[str, Any]) -> dict[str, Any]:
-    """A finding of the plan review (#61) as the page shows it."""
-    return {
-        "kind": "plan_review",
-        **{k: item[k] for k in ("ref", "level", "name", "found", "fix", "at")},
-        "date": item["date"].isoformat(),
-        "ignored": bool(item.get("ignored")),
-        "comment": item.get("comment"),
-        "link": f"#/schedule?view=week&date={item['date'].isoformat()}",
-    }
-
-
-def _plan_review(engine: Engine, today: date) -> list[dict[str, Any]]:
-    from vibesynergy.query import plan_review
-
-    # What the athlete ignored stays for the rest of that day, with its undo.
-    return [
-        plan_review_item(item)
-        for item in plan_review.open_findings(engine, today)
-        if item.get("ignored") in (None, today.isoformat())
-    ]
-
-
 def _fallbacks(engine: Engine) -> list[dict[str, Any]]:
     """The fallback model took over from a provider that failed (#1062): one line per pair of
     models over the last two days, with how often and why the last time."""
@@ -287,8 +264,6 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
         out.extend(_chat_changes(rt.engine, today))
     with contextlib.suppress(Exception):  # a notice must never break the list
         out.extend(_plan_conflicts(rt))
-    with contextlib.suppress(Exception):
-        out.extend(_plan_review(rt.engine, today))
     with contextlib.suppress(Exception):
         out.extend(_disagreements(rt, today))
     with contextlib.suppress(Exception):
@@ -368,7 +343,7 @@ def marks(data_dir: Any) -> dict[str, Any]:
 
 
 def _unread(item: dict[str, Any], read: dict[str, Any]) -> bool:
-    if item.get("ignored") or item["key"] in read["read"]:
+    if item["key"] in read["read"]:
         return False
     at = _moment(item)
     return not (at and read["seen_at"] and at <= datetime.fromisoformat(read["seen_at"]))

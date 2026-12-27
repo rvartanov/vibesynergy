@@ -60,7 +60,7 @@ const EVENT_TEXT = {
   injury: N("Starts at once when you log pain or an injury for today, and makes a new version of today's advice. Counts toward the updates per day."),
   checkin: N("Starts a few minutes after you save your check-in after the morning advice, and makes a new version of today's advice. A check-in saved before it is read by the morning advice. Counts toward the updates per day."),
   reply: N("Starts when you reply to a report. It writes one short answer in the same thread, without a new version of the advice. Your reply also makes a new version of the advice, which carries out an approval or a change. Each answer counts toward the monthly limit."),
-  plan_review: N("Runs after the morning advice when your plan or the rules changed, or after a week. What it finds is under Waiting for you until you change that session or week. It changes nothing in your plan."),
+  plan_review: N("Runs after the morning advice when your plan or the rules changed, or after a week. What it finds goes to your AI coach: a text that is out of date is corrected, and for a change of your training you get one proposal to decide on."),
   chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };
@@ -557,6 +557,7 @@ function taskCardHtml(entry, data) {
     ${!sched && WITH_REPORT.includes(task) ? `<div class="settings-save" data-autosave-skip><button class="btn" type="button" data-runner-test="${esc(task)}"${data.enabled ? "" : " disabled"}>${esc(t("Test now"))}</button></div>` : ""}
     ${loadsLine}
     <p class="sub">${esc(t("Last run"))}: ${lastRunHtml(task, run, data.enabled)}</p>
+    ${task === "plan_review" ? foundHtml(data.plan_review || []) : ""}
     ${skippedHtml(data, task)}
     ${rules}
   </details>`;
@@ -630,6 +631,16 @@ function fallbackHtml(data) {
     ${pickerHtml(data, { task: "", id: "coach-fallback", role: "fallback", choice })}
     <div class="settings-save" data-autosave-skip><button class="btn" type="button" data-fallback-off${choice ? "" : " hidden"}>${esc(t("No fallback model"))}</button></div>
   </details>`;
+}
+
+// What the plan review found and still holds: to read back, nothing to decide here.
+function foundHtml(found) {
+  if (!found.length) return "";
+  const rows = found.map((f) => {
+    const day = longDate(f.date);
+    return `<li><strong>${esc(f.name ? `${f.name}, ${day}` : t("The week of {day}", { day }))}</strong><br>${esc(f.found)} ${esc(f.fix)}</li>`;
+  });
+  return `<details class="settings-more" name="review-found" data-review-found><summary>${esc(t("What your AI coach still looks at"))} <span class="sub">${esc(number(found.length))}</span></summary><ul class="sub">${rows.join("")}</ul></details>`;
 }
 
 function purposeHtml(task) {

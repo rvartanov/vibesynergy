@@ -61,8 +61,7 @@ def test_the_bell_counts_unread_notices_until_they_are_read(runtime, monkeypatch
     after the list was made stays unread."""
     timed = {"kind": "model_fallback", "at": "2026-11-04T10:00:00+00:00", "link": "#/coach/tasks"}
     untimed = {"kind": "horizon_missing", "title": "Core", "date": "2026-11-05", "link": "#/x"}
-    ignored = {"kind": "plan_review", "ref": "a", "ignored": True, "link": "#/x"}
-    found = [timed, untimed, ignored]
+    found = [timed, untimed]
     monkeypatch.setattr(inbox, "_notices", lambda rt, today: [dict(item) for item in found])
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     headers = {"X-VibeSynergy": "portal", "Origin": "http://localhost"}
@@ -74,14 +73,14 @@ def test_the_bell_counts_unread_notices_until_they_are_read(runtime, monkeypatch
     def seen(body: dict) -> int:
         return api.post("/api/inbox/seen", headers=headers, json=body).status_code
 
-    assert look() == ([True, True, False], 2)
+    assert look() == ([True, True], 2)
     page = api.get("/api/inbox").json()["data"]
     assert seen({"key": page["notices"][1]["key"]}) == 200
-    assert look() == ([True, False, False], 1)
+    assert look() == ([True, False], 1)
     assert seen({"until": "2026-11-04T10:00:00Z", "keys": [page["notices"][1]["key"]]}) == 200
-    assert look() == ([False, False, False], 0)
+    assert look() == ([False, False], 0)
     found.append({**timed, "at": "2026-11-04T10:00:01+00:00"})
-    assert look() == ([False, False, False, True], 1)
+    assert look() == ([False, False, True], 1)
     assert seen({"until": "yesterday"}) == 422
     assert seen({"key": "x" * 201}) == 400
 
