@@ -184,6 +184,47 @@ def test_hours_and_a_goal_set_in_the_chat_stay_and_a_note_holds_nothing(plan) ->
     assert found["weeks"] == []
 
 
+def test_hours_stay_when_only_the_note_changes_later(plan) -> None:
+    rt, plan_id, _ = plan
+    n = _week_no(rt)
+    _ask(rt, "vibesynergy_plan_week_set", week=n, hours={"run": 3.0})
+    done = _ask(rt, "vibesynergy_plan_week_set", week=n, note="Take it easy")
+    with rt.engine.connect() as conn:
+        assert done["version"] not in chat_approval.asked_versions(conn, plan_id)
+    assert _merge(rt, plan_id, _season(hours=7.0))[0]["weeks"] == []
+
+
+def test_a_goal_taken_away_in_the_chat_stays_away(plan) -> None:
+    rt, plan_id, _ = plan
+    n = _week_no(rt)
+    _ask(rt, "vibesynergy_plan_target_set", week=n, sport="run")
+    assert _merge(rt, plan_id, _season(hours=7.0))[0]["targets"] == []
+    with rt.engine.connect() as conn:
+        assert chat_approval.removed_targets(conn, plan_id) == {(n, "run")}
+        assert chat_approval.removed_targets(conn, "another plan") == set()
+    _ask(rt, "vibesynergy_plan_target_set", week=n, sport="run", time_s=9000)
+    with rt.engine.connect() as conn:
+        assert chat_approval.removed_targets(conn, plan_id) == set()
+
+
+def test_a_change_in_another_plan_with_the_same_number_says_nothing_here(plan) -> None:
+    rt, plan_id, _ = plan
+    ident, target = _id(plan_id, TUESDAY), MONDAY + timedelta(days=2)
+    done = _ask(rt, "vibesynergy_plan_session_move", session_id=ident, date=target.isoformat())
+    table = chat_approval.plan_chat_change
+    with rt.engine.begin() as conn:
+        row = dict(conn.execute(select(table).where(table.c.id == done["id"])).mappings().one())
+        row.pop("id")
+        row.update(
+            idempotency_key="other",
+            arguments={**row["arguments"], "date": "2031-02-09"},
+            undo={**row["undo"], "plan_id": "another plan"},
+        )
+        conn.execute(table.insert().values(**row))
+        assert chat_approval.asked_sessions(conn, plan_id) == {ident}
+        assert chat_approval.asked_versions(conn, "another plan") == {done["version"]}
+
+
 def test_a_limit_still_reaches_a_training_moved_in_the_chat(plan) -> None:
     rt, plan_id, _ = plan
     moved = _ask(

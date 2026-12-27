@@ -309,31 +309,82 @@ def _floor_blocker(rt: Any, day: date, name: str, sport: str | None, text: str) 
     return None
 
 
-def asked_versions(conn: Any, plan_id: str) -> set[int]:
-    """The plan versions of changes the athlete asked for or agreed to in a chat, still
-    applied. A rebuild of the season keeps what they wrote (``plan_builder.agreements``). A
-    week's note alone holds nothing: a rebuild never writes notes."""
+SEASON_FIELDS = ("phase", "kind", "hours")  # of a week: what a rebuild of the season writes
+
+
+def _asked(conn: Any, plan_id: str) -> list[tuple[int, str, dict[str, Any]]]:
+    """The changes to this plan the athlete asked for or agreed to in a chat, still applied:
+    (plan version, tool, arguments), oldest first."""
     rows = conn.execute(
         select(
             plan_chat_change.c.version,
-            plan_chat_change.c.undo,
             plan_chat_change.c.tool,
             plan_chat_change.c.arguments,
-        ).where(
+            plan_chat_change.c.undo,
+        )
+        .where(
             plan_chat_change.c.kind == CHAT,
             plan_chat_change.c.status == APPLIED,
             plan_chat_change.c.version.is_not(None),
         )
+        .order_by(plan_chat_change.c.version, plan_chat_change.c.id)
     ).all()
-    return {
-        r.version
+    return [
+        (r.version, r.tool, r.arguments or {})
         for r in rows
         if (r.undo or {}).get("plan_id") == plan_id
-        and (
-            r.tool != "vibesynergy_plan_week_set"
-            or any((r.arguments or {}).get(k) for k in ("phase", "kind", "hours", "targets"))
-        )
+    ]
+
+
+def asked_versions(conn: Any, plan_id: str) -> set[int]:
+    """The plan versions of what he asked for in a chat. A rebuild of the season keeps what
+    they wrote (``plan_builder.agreements``). A week's note alone holds nothing: a rebuild
+    never writes notes."""
+    return {
+        version
+        for version, tool, args in _asked(conn, plan_id)
+        if tool != "vibesynergy_plan_week_set"
+        or any(args.get(k) for k in (*SEASON_FIELDS, "targets"))
     }
+
+
+def asked_weeks(conn: Any, plan_id: str) -> set[int]:
+    """The weeks (their number) whose phase, kind and hours still are what he asked for,
+    also when only the note was written since."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_week
+
+    asked: dict[int, dict[str, Any]] = {}
+    for _, tool, args in _asked(conn, plan_id):
+        given = {k: args[k] for k in SEASON_FIELDS if args.get(k)}
+        if tool == "vibesynergy_plan_week_set" and given:
+            fields = plan_model.week_fields(**given)
+            asked.setdefault(int(args["week"]), {}).update(
+                {k: fields[k] for k in given if k in fields}
+            )
+    rows = conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id)).mappings()
+    return {
+        r["n"] for r in rows if r["n"] in asked and all(r[k] == v for k, v in asked[r["n"]].items())
+    }
+
+
+def removed_targets(conn: Any, plan_id: str) -> set[tuple[int, str]]:
+    """The weekly targets (week, sport) he had taken away in a chat and did not set again
+    there: no row is left that could carry his agreement."""
+    from vibesynergy.query import plan_model
+
+    last: dict[tuple[int, str], bool] = {}
+    for _, tool, args in _asked(conn, plan_id):
+        if tool == "vibesynergy_plan_target_set":
+            given = {args.get("sport"): args}
+        elif tool == "vibesynergy_plan_week_set":
+            given = args.get("targets") or {}
+        else:
+            continue
+        for sport, values in given.items():
+            empty = not any((values or {}).get(k) for k in plan_model.TARGET_FIELDS)
+            last[(int(args["week"]), str(sport or "").strip().lower())] = empty
+    return {key for key, empty in last.items() if empty}
 
 
 def asked_sessions(conn: Any, plan_id: str) -> set[str]:
@@ -342,26 +393,25 @@ def asked_sessions(conn: Any, plan_id: str) -> set[str]:
     or equipment give such a session a new version, but it stays his."""
     from vibesynergy.store.schema import plan_session, plan_version
 
-    versions = asked_versions(conn, plan_id)
-    if not versions:
+    changes = _asked(conn, plan_id)
+    if not changes:
         return set()
-    rows = conn.execute(
-        select(
-            plan_version.c.summary,
-            plan_chat_change.c.tool,
-            plan_chat_change.c.arguments,
-        )
-        .join(plan_chat_change, plan_chat_change.c.version == plan_version.c.n)
-        .where(plan_version.c.plan_id == plan_id, plan_version.c.n.in_(versions))
-        .order_by(plan_version.c.n)
-    ).all()
+    summaries = dict(
+        conn.execute(
+            select(plan_version.c.n, plan_version.c.summary).where(
+                plan_version.c.plan_id == plan_id,
+                plan_version.c.n.in_({version for version, _, _ in changes}),
+            )
+        ).all()
+    )
     asked: dict[str, tuple[str, dict[str, Any]]] = {}  # the last one per session
-    for r in rows:
-        said = r.summary if isinstance(r.summary, dict) else {}
+    for version, tool, args in changes:
+        said = summaries.get(version)
+        said = said if isinstance(said, dict) else {}
         ident = said.get("session") or said.get("skip") or said.get("put_back")
         ident = ident or (said.get("move") or [None])[0]
         if ident:
-            asked[ident] = (r.tool, r.arguments or {})
+            asked[ident] = (tool, args)
     out = set()
     for s in conn.execute(
         select(plan_session).where(
