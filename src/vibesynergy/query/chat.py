@@ -1526,7 +1526,9 @@ def history(
         message["files"] = [chat_files.brief(engine, f) for f in files.get(message["id"], [])]
         if read_labs(message):
             message["text"] = LAB_HIDDEN
-        message["tools"] = [_without_before(t) for t in message.get("tools") or []]
+        message["tools"] = [
+            _known_activity(engine, _without_before(t)) for t in message.get("tools") or []
+        ]
     return {"session": session_view(session), "summary": session["summary"], **found}
 
 
@@ -1536,6 +1538,21 @@ def _without_before(item: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(result, dict) or "texts" not in result:
         return item
     return {**item, "result": {k: v for k, v in result.items() if k != "before"}}
+
+
+def _known_activity(engine: Engine, item: dict[str, Any]) -> dict[str, Any]:
+    """A shown activity without its id when ``engine`` does not have it: the app shows the
+    athlete's own activities by itself (``chat_known``), also those an AI may not see."""
+    from vibesynergy.query import views
+
+    result = item.get("result")
+    if not isinstance(result, dict) or result.get("part") != "activity":
+        return item
+    try:
+        views.resolve_activity(engine, str(result.get("id")))
+    except (LookupError, ValueError):
+        return {**item, "result": {k: v for k, v in result.items() if k != "id"}}
+    return item
 
 
 def session_list(engine: Engine) -> dict[str, Any]:
