@@ -631,9 +631,10 @@ def _decide(
         candidates.append((at or now, _RANK[platform], platform, text))
     if candidates and base is not None and _key(vs_text) != _key(base):
         candidates.append((_vs_time(current), _RANK["vs"], "vs", vs_text))
-    target = vs_text
+    target, origin = vs_text, "vs"
     if candidates:
         winner = max(candidates, key=lambda c: (c[0], c[1]))
+        origin = winner[2]
         lost: list[tuple[str, str]] = []
         for _at, _rank, source, text in candidates:
             if _key(text) != _key(winner[3]) and all(_key(t) != _key(text) for t, _ in lost):
@@ -654,7 +655,8 @@ def _decide(
             info["overwritten"] = [source for _, source in lost]
         target = winner[3]
     if first:
-        origin = winner[2] if candidates else current.get("source")
+        if origin == "vs" and workout_texts.from_strava(rt.engine, current):
+            origin = "strava"
         target = _first_sync(rt, group, field, target, remote, first, info, take, named, origin)
     return target, info
 

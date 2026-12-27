@@ -104,11 +104,8 @@ VIEWS: dict[str, str] = {
             THEN w.old_text END AS old_text,
             w.source, w.kind, w.author, w.restored_from, w.at
         FROM main.workout_text w WHERE w.source <> 'strava'
-        AND NOT (w.kind = 'restore' AND w.text <> '' AND EXISTS (
-            SELECT 1 FROM main.workout_text s WHERE s.source = 'strava'
-              AND s.field = w.field AND s.text = w.text)
-          AND NOT EXISTS (SELECT 1 FROM main.workout_text o WHERE o.source <> 'strava'
-              AND o.kind <> 'restore' AND o.field = w.field AND o.text = w.text))
+        AND NOT EXISTS (SELECT 1 FROM main.workout_text s
+            WHERE s.id = w.restored_from AND s.source = 'strava')
     """,
     "gear_change": "SELECT * FROM main.gear_change WHERE source <> 'strava'",
     # Photos read from Strava; the row does not say whether the API or the export had it.

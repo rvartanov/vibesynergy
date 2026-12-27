@@ -408,6 +408,10 @@ def test_a_preview_for_an_agent_hides_the_text_on_strava() -> None:
     }
     own_figures = publication.for_agent({**preview, "stats_source": "strava"})
     assert "owned_block" not in own_figures
+    there = publication.for_agent(
+        {**preview, "destination": "garmin", "stats_source": "strava", "undo_description": PLANTED}
+    )
+    assert PLANTED not in json.dumps(there)
     garmin = publication.for_agent({**preview, "destination": "garmin"})
     assert garmin["description"] == PLANTED
 
@@ -646,6 +650,27 @@ def test_a_text_of_several_sources_is_strava_text(rt) -> None:
         ["garmin"], {}, lambda *a, **k: kept.append(k["source"]), False, found["source"],
     )  # fmt: skip
     assert kept == ["strava"]
+
+
+def test_a_merge_with_a_restored_strava_text_stays_strava_text(rt) -> None:
+    ai = ai_view.runtime(rt).engine
+    workout_texts.set_texts(rt.engine, "garmin:1", public="Mine")
+    [old] = [
+        v for v in workout_texts.history(rt.engine, "garmin:1", "public") if PLANTED in v["text"]
+    ]
+    for _ in range(2):  # the second time from the restored version itself
+        workout_texts.restore(rt.engine, old["version"])
+        old = workout_texts.history(rt.engine, "garmin:1", "public")[0]
+        workout_texts.set_texts(rt.engine, "garmin:1", public="Mine again")
+        assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+    workout_texts.restore(rt.engine, old["version"])
+    current = workout_texts.texts(rt.engine, "garmin:1")["public"]
+    remote = {"garmin": {"public": "Garmin words", "name": ""}}
+    now = datetime.now(UTC)
+    text_sync._decide(rt, "garmin:1", "public", current, remote, {}, {}, now)
+    assert "Garmin words" in workout_texts.texts(rt.engine, "garmin:1")["public"]["text"]
+    assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+    assert PLANTED not in json.dumps(workout_texts.texts(ai, "garmin:1"))
 
 
 def test_a_preview_for_an_agent_has_no_place_or_hour() -> None:

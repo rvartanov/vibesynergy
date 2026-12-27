@@ -475,6 +475,15 @@ def _write(
     return {"activity_id": group, "changed": changed, "texts": texts(seen, group)}
 
 
+def from_strava(engine: Engine, current: dict[str, Any]) -> bool:
+    """Whether a text of ``texts`` is Strava's: read there, or a restored version of that."""
+    if current.get("source") == "strava" or not current.get("version"):
+        return current.get("source") == "strava"
+    with ai_view.engine(ai_view.full_engine(engine)).connect() as conn:
+        seen = select(workout_text.c.id).where(workout_text.c.id == current["version"])
+        return conn.scalar(seen) is None
+
+
 def _set_name(conn, table, group: str, name: str) -> None:
     conn.execute(table.update().where(table.c.group_id == group).values(name=name))
 
@@ -572,6 +581,12 @@ def restore(
     ``vs``) that copies it. The old versions all stay."""
     with engine.connect() as conn:
         row = conn.execute(select(workout_text).where(workout_text.c.id == int(version))).first()
+        # A restored version leads to the one it copies, so its source stays known (``ai_view``).
+        root = row
+        while root is not None and root.restored_from:
+            root = conn.execute(
+                select(workout_text).where(workout_text.c.id == root.restored_from)
+            ).first()
     if row is None:
         raise ValueError(f"no text version {version}")
     if activity_id is not None:
@@ -585,7 +600,7 @@ def restore(
         source="vs",
         kind="restore",
         author=author,
-        restored_from=row.id,
+        restored_from=(root or row).id,
     )
     out["restored"] = _version(row)
     return out

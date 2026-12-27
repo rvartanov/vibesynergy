@@ -296,6 +296,7 @@ def preview(
             "preview_version": previous["preview_version"],
             "description": current,
             "undo_description": previous["description"],
+            "stats_source": "strava",  # not known: the block is an earlier one
             "plugins": {},
         }
     block = annotations.preview(rt, activity_id, language=language)
@@ -409,7 +410,8 @@ def preview(
 def _without_place(state: Any) -> Any:
     if not isinstance(state, dict) or not isinstance(state.get("provenance"), dict):
         return state
-    kept = {k: v for k, v in state["provenance"].items() if k in ("source", "method", "language")}
+    where = ("latitude", "longitude", "time")
+    kept = {k: v for k, v in state["provenance"].items() if k not in where}
     return {**state, "provenance": kept}
 
 
@@ -422,7 +424,7 @@ def for_agent(result: dict) -> dict:
     if out.get("destination") == "strava":
         hidden += ["description", "current_description", "undo_description"]
     if out.get("stats_source") == "strava":
-        hidden += ["description", "owned_block"]
+        hidden += ["description", "current_description", "undo_description", "owned_block"]
     for key in dict.fromkeys(hidden):
         if out.pop(key, None) is not None:
             out.setdefault("not_shown", []).append(key)
