@@ -167,6 +167,24 @@ def test_personal_calendar_context_is_not_added_to_existing_shared_pages(public)
         assert "calendar_url" not in reply.text
 
 
+def test_the_calendar_page_is_events_only_without_metrics(public, monkeypatch) -> None:
+    from vibesynergy.portal.routes import health
+
+    rt, client = public
+    monkeypatch.setattr(health.catalog, "check_metrics", lambda engine, ids: None)
+    monkeypatch.setattr(
+        health.qs, "daily_values", lambda engine, ids, span: {ids[0]: {span.start: 71.5}}
+    )
+    monkeypatch.setattr(health.training, "daily_trimp", lambda *a: {a[1].start: 71.5})
+    for pages, shown in ((["calendar"], False), (["calendar", "metrics"], True)):
+        code, _ = share.create(rt.engine, "Reader", pages)
+        for metric in ("body.weight", "load"):
+            url = f"/vibesynergy/share/{code}/api/calendar"
+            data = client.get(url, params={"metric": metric}).json()["data"]
+            assert bool(data["days"]) is shown
+            assert "events" in data
+
+
 def test_everything_link_follows_new_pages_and_edits_save_in_place(public) -> None:
     from vibesynergy.portal.app import create_portal_app
 

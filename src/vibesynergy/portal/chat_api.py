@@ -36,7 +36,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from vibesynergy import i18n
+from vibesynergy import ai_view, i18n
 from vibesynergy.coach_runner import chat as chat_runner
 from vibesynergy.coach_runner import chat_known, full_ai, handler, runner, trigger_inbox
 from vibesynergy.coach_runner import settings as runner_settings
@@ -323,7 +323,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         try:
             kept, text = None, body.text
             if body.form is not None:
-                kept, fallback = chat_runner.form_of(rt, body.form)
+                kept, fallback = chat_runner.form_of(ai_view.runtime(rt), body.form)
                 text = str(text or "").strip() or fallback
             session_row = chat_q.main_session(engine, create=True) or {}
             user = chat_q.start_message(

@@ -631,9 +631,10 @@ def _decide(
         candidates.append((at or now, _RANK[platform], platform, text))
     if candidates and base is not None and _key(vs_text) != _key(base):
         candidates.append((_vs_time(current), _RANK["vs"], "vs", vs_text))
-    target = vs_text
+    target, origin = vs_text, "vs"
     if candidates:
         winner = max(candidates, key=lambda c: (c[0], c[1]))
+        origin = winner[2]
         lost: list[tuple[str, str]] = []
         for _at, _rank, source, text in candidates:
             if _key(text) != _key(winner[3]) and all(_key(t) != _key(text) for t, _ in lost):
@@ -654,7 +655,9 @@ def _decide(
             info["overwritten"] = [source for _, source in lost]
         target = winner[3]
     if first:
-        target = _first_sync(rt, group, field, target, remote, first, info, take, named)
+        if origin == "vs" and workout_texts.from_strava(rt.engine, current):
+            origin = "strava"
+        target = _first_sync(rt, group, field, target, remote, first, info, take, named, origin)
     return target, info
 
 
@@ -668,8 +671,10 @@ def _first_sync(
     info: dict,
     take,
     named: bool = False,
+    origin: str | None = None,
 ) -> str:
-    """A platform without a last-written text: merge, never drop (see the module text)."""
+    """A platform without a last-written text: merge, never drop (see the module text).
+    ``origin``: where ``target`` came from; a merge with Strava's text stays Strava's."""
     from vibesynergy.query import workout_texts
 
     if field == "public":
@@ -684,7 +689,7 @@ def _first_sync(
                 merged = f"{merged}\n\n{extra}" if merged else extra
                 source = source or platform
         if source is not None:
-            take("public", merged, source=source)
+            take("public", merged, source="strava" if origin == "strava" else source)
             info["taken_from"] = info.get("taken_from") or source
         return merged
     if len(first) < len(remote):

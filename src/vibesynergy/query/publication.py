@@ -7,7 +7,7 @@ are isolated in adapters so offline tests can supply synthetic providers.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from sqlalchemy import select
 
@@ -296,6 +296,7 @@ def preview(
             "preview_version": previous["preview_version"],
             "description": current,
             "undo_description": previous["description"],
+            "stats_source": "strava",  # not known: the block is an earlier one
             "plugins": {},
         }
     block = annotations.preview(rt, activity_id, language=language)
@@ -406,18 +407,29 @@ def preview(
     }
 
 
+def _without_place(state: Any) -> Any:
+    if not isinstance(state, dict) or not isinstance(state.get("provenance"), dict):
+        return state
+    where = ("latitude", "longitude", "time")
+    kept = {k: v for k, v in state["provenance"].items() if k not in where}
+    return {**state, "provenance": kept}
+
+
 def for_agent(result: dict) -> dict:
     """A preview or outcome as an AI may see it (``ai_view``): without the text that is on
-    Strava now, and without a block of Strava's own figures."""
+    Strava now, without a block of Strava's own figures, and without the place and hour the
+    weather was looked up for."""
     out = dict(result)
     hidden = []
     if out.get("destination") == "strava":
         hidden += ["description", "current_description", "undo_description"]
     if out.get("stats_source") == "strava":
-        hidden += ["description", "owned_block"]
+        hidden += ["description", "current_description", "undo_description", "owned_block"]
     for key in dict.fromkeys(hidden):
         if out.pop(key, None) is not None:
             out.setdefault("not_shown", []).append(key)
+    if isinstance(out.get("plugins"), dict):
+        out["plugins"] = {name: _without_place(state) for name, state in out["plugins"].items()}
     if isinstance(out.get("texts"), dict):
         out["texts"] = {"state": out["texts"].get("state")}
     return out

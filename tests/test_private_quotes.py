@@ -8,7 +8,7 @@ from test_evidence import START, put
 from test_publication import garmin_activity
 
 from vibesynergy import ai_view
-from vibesynergy.query import coach_workouts, journal, private_quotes, workout_texts
+from vibesynergy.query import coach_workouts, journal, private_quotes, public_health, workout_texts
 
 DAY = START.date()
 GROUP = "garmin:1"
@@ -238,3 +238,21 @@ def test_another_day_and_public_words_do_not_count(runtime) -> None:
     journal.add_note(runtime.engine, text=SECRET, start=DAY)
     workout_texts.set_texts(runtime.engine, GROUP, public=SECRET)
     assert _write(runtime, public_insight=QUOTE)
+
+
+def test_a_name_or_public_text_is_checked_like_an_insight(runtime) -> None:
+    put(runtime, "garmin", garmin_activity())
+    engine = runtime.engine
+    journal.add_note(engine, text=SECRET, start=DAY)
+    for field in ("name", "public"):
+        with pytest.raises(ValueError, match="copies"):
+            public_health.check_texts(engine, GROUP, **{field: QUOTE})
+        public_health.check_texts(engine, GROUP, **{field: OWN})
+    workout_texts.set_texts(engine, GROUP, public=SECRET)  # the athlete made it public
+    public_health.check_texts(engine, GROUP, public=f"{SECRET} Easy run.")
+
+
+def test_an_activity_that_is_not_there_yet_gets_no_public_line(runtime) -> None:
+    old = {"activity_id": None, "details": "public_insight", "summary": OWN}
+    with pytest.raises(ValueError, match="not there"):
+        _write(runtime, evidence_refs=["garmin:999"], **old)

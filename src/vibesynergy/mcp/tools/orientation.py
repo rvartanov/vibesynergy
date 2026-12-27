@@ -1616,8 +1616,12 @@ def register(kit: ToolKit) -> None:
         "Give workouts a name automatically" is on, the workout is new and the athlete has
         not changed its name himself; it needs the ``publish`` permission too.
         """
+        from vibesynergy.query import publication_insight
+
         public = bool(
-            (public_insight and public_insight.strip()) or (workout_name and workout_name.strip())
+            (public_insight and public_insight.strip())
+            or (workout_name and workout_name.strip())
+            or publication_insight.public_by_details(entry_type, details)
         )
         if public and "publish" not in current_scopes():
             raise ToolError(

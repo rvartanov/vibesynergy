@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy import desc, select
 
 from vibesynergy import ai_view
+from vibesynergy.derive.unify import ACTIVITY_PRIORITY
 from vibesynergy.query import public_health, views
 from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import activity_unified, coach_decision_log, publication_ledger
@@ -201,9 +202,15 @@ def _resolves_to(engine, ref: Any, group: str) -> bool | None:
         return None
 
 
+def public_by_details(entry_type: str, details: Any) -> bool:
+    """Whether an entry's first line is public by the earlier convention."""
+    return entry_type == ENTRY_TYPE and isinstance(details, str) and bool(MARKER.match(details))
+
+
 def marked_for(engine: Any, details: str | None, refs: list | None) -> list[str]:
     """The workouts whose public line an entry of the earlier convention is: ``details``
-    starts with ``public_insight`` and ``refs`` name them."""
+    starts with ``public_insight`` and ``refs`` name them. ValueError for a workout that is
+    not there: its line cannot be checked yet."""
     out = []
     for ref in refs or [] if isinstance(details, str) and MARKER.match(details) else []:
         if isinstance(ref, str) and ":" in ref:
@@ -211,7 +218,11 @@ def marked_for(engine: Any, details: str | None, refs: list | None) -> list[str]
                 # The full engine, as publication reads it: an AI's view can hide the workout.
                 out.append(views.resolve_activity(ai_view.full_engine(engine), ref))
             except (LookupError, ValueError):
-                continue
+                if ref.split(":", 1)[0] in ACTIVITY_PRIORITY:
+                    raise ValueError(
+                        "public_insight in details names an activity that is not there: write "
+                        "it with activity_id once the activity is"
+                    ) from None
     return out
 
 

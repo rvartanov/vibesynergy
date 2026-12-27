@@ -68,6 +68,21 @@ def test_a_public_insight_needs_the_publish_permission(runtime) -> None:
     ).is_error
 
 
+def test_the_earlier_form_of_a_public_insight_needs_it_too(runtime) -> None:
+    arguments = {
+        "entry_type": "activity_assessment",
+        "summary": "Solid tempo run.",
+        "idempotency_key": "insight-2",
+        "for_date": "2026-09-01",
+        "details": "public_insight",
+        "evidence_refs": ["garmin:1"],
+    }
+    denied = _call(
+        runtime, frozenset({"read", "coach.write"}), "vibesynergy_coach_write", arguments
+    )
+    assert denied.is_error and "isn't allowed to publish" in denied.content[0].text
+
+
 def test_a_public_insight_never_holds_private_terms_or_links() -> None:
     import pytest
 

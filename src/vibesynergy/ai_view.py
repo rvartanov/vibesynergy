@@ -95,14 +95,17 @@ VIEWS: dict[str, str] = {
               AND json_extract(a.extra, '$.description') = json_extract(e.extra, '$.description'))
     """,
     # The text before a change can be Strava's too: it stays only when it is a visible one.
+    # A restored version of a Strava text is that text again.
     "workout_text": """
         SELECT w.id, w.group_id, w.field, w.text,
             CASE WHEN w.old_text = '' OR EXISTS (SELECT 1 FROM main.workout_text v
-                WHERE v.source <> 'strava' AND v.group_id = w.group_id
+                WHERE v.source <> 'strava' AND v.kind <> 'restore' AND v.group_id = w.group_id
                   AND v.field = w.field AND v.text = w.old_text)
             THEN w.old_text END AS old_text,
             w.source, w.kind, w.author, w.restored_from, w.at
         FROM main.workout_text w WHERE w.source <> 'strava'
+        AND NOT EXISTS (SELECT 1 FROM main.workout_text s
+            WHERE s.id = w.restored_from AND s.source = 'strava')
     """,
     "gear_change": "SELECT * FROM main.gear_change WHERE source <> 'strava'",
     # Photos read from Strava; the row does not say whether the API or the export had it.

@@ -285,9 +285,10 @@ def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
     """Refuse (``ValueError``) an AI's ``name`` or ``public`` text for a workout when it brings
     a health detail that the workout's name and public text do not already have: what the
     athlete made public may stay when an AI edits the rest. A sentence with such a detail may
-    be cut or reordered, but not say more than it did."""
+    be cut or reordered, but not say more than it did. Words copied from the diary or the
+    private text are refused as in a public insight (``private_quotes``)."""
     from vibesynergy import ai_view
-    from vibesynergy.query import publication_insight, workout_texts
+    from vibesynergy.query import private_quotes, publication_insight, workout_texts
 
     given = {field: text for field, text in texts.items() if text}
     if not given:
@@ -296,9 +297,11 @@ def check_texts(engine: Any, activity_id: str, **texts: str | None) -> None:
     there = " \n ".join(str(current[field]["text"] or "") for field in ("name", "public"))
     known = publication_insight.private_words(there, engine)
     for field, text in given.items():
+        label = "the name" if field == "name" else "the public text"
+        if why := private_quotes.refusal(engine, current["activity_id"], text):
+            raise ValueError(f"{label} {why}")
         details = publication_insight.private_words(text, engine)
         if details - known or (details and _says_more(text, there, engine)):
-            label = "the name" if field == "name" else "the public text"
             raise ValueError(
                 f"{label} {REFUSED} If the athlete wants it public, the athlete types it on "
                 "the workout's page in VibeSynergy."

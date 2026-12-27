@@ -149,6 +149,11 @@ def _only_strava_has(titles: list[tuple[str, str | None]], name: str) -> bool:
     return having == {"strava"}
 
 
+def _merged_source(before: str | None, new: str | None) -> str | None:
+    """The source of a text made of several: Strava's as soon as a part is (``ai_view``)."""
+    return "strava" if "strava" in (before, new) else before or new
+
+
 def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
     """The texts as they follow from what is already there, per field ``{text, source}``.
 
@@ -211,7 +216,7 @@ def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
             new = unseen(own_text(extra.get("description")), seen)
             if new:
                 public.append(new)
-                public_source = public_source or platform
+                public_source = _merged_source(public_source, platform)
     if public:
         out["public"] = {"text": "\n\n".join(public), "source": public_source}
     private: list[str] = []
@@ -220,7 +225,7 @@ def derive(engine: Engine, activity_id: str) -> dict[str, dict[str, Any]]:
         new = unseen(text, seen)
         if new:
             private.append(new)
-            private_source = private_source or _platform(source)
+            private_source = _merged_source(private_source, _platform(source))
     if private:
         out["private"] = {"text": "\n\n".join(private), "source": private_source}
     return out
@@ -453,10 +458,14 @@ def _write(
     if "name" in changed:
         with engine.begin() as conn:
             name = stored_name(latest_names(conn), keys)
-            # A title typed on Strava is not for the AI's row (``ai_view``).
-            tables = [activity_unified, *([activity_unified_ai] if source != "strava" else [])]
-            for table in tables if name else ():
-                conn.execute(table.update().where(table.c.group_id == group).values(name=name))
+            if name:
+                _set_name(conn, activity_unified, group, name)
+        # A title typed on Strava is not for the AI's row (``ai_view``), nor one restored.
+        with ai_view.engine(engine).connect() as conn:
+            name = stored_name(latest_names(conn), keys)
+        if name:
+            with engine.begin() as conn:
+                _set_name(conn, activity_unified_ai, group, name)
     if changed and source in ("vs", "ai"):
         # A published workout's name or public text changed in VibeSynergy: the two-way
         # sync passes it on after its short wait (a no-op while the sync is off).
@@ -464,6 +473,19 @@ def _write(
 
         text_sync.touch(engine, group, [f for f in changed if f in text_sync.FIELDS], now)
     return {"activity_id": group, "changed": changed, "texts": texts(seen, group)}
+
+
+def from_strava(engine: Engine, current: dict[str, Any]) -> bool:
+    """Whether a text of ``texts`` is Strava's: read there, or a restored version of that."""
+    if current.get("source") == "strava" or not current.get("version"):
+        return current.get("source") == "strava"
+    with ai_view.engine(ai_view.full_engine(engine)).connect() as conn:
+        seen = select(workout_text.c.id).where(workout_text.c.id == current["version"])
+        return conn.scalar(seen) is None
+
+
+def _set_name(conn, table, group: str, name: str) -> None:
+    conn.execute(table.update().where(table.c.group_id == group).values(name=name))
 
 
 def set_texts(
@@ -559,6 +581,12 @@ def restore(
     ``vs``) that copies it. The old versions all stay."""
     with engine.connect() as conn:
         row = conn.execute(select(workout_text).where(workout_text.c.id == int(version))).first()
+        # A restored version leads to the one it copies, so its source stays known (``ai_view``).
+        root = row
+        while root is not None and root.restored_from:
+            root = conn.execute(
+                select(workout_text).where(workout_text.c.id == root.restored_from)
+            ).first()
     if row is None:
         raise ValueError(f"no text version {version}")
     if activity_id is not None:
@@ -572,7 +600,7 @@ def restore(
         source="vs",
         kind="restore",
         author=author,
-        restored_from=row.id,
+        restored_from=(root or row).id,
     )
     out["restored"] = _version(row)
     return out

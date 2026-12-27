@@ -22,6 +22,7 @@ from vibesynergy.model import Stream
 from vibesynergy.query import (
     activity_effort,
     agent_events,
+    annotations,
     best_source,
     coach,
     coach_workouts,
@@ -31,6 +32,7 @@ from vibesynergy.query import (
     race_test_marks,
     session_purpose,
     sql,
+    text_sync,
     training,
     views,
     workout_texts,
@@ -428,6 +430,10 @@ def test_a_preview_for_an_agent_hides_the_text_on_strava() -> None:
     }
     own_figures = publication.for_agent({**preview, "stats_source": "strava"})
     assert "owned_block" not in own_figures
+    there = publication.for_agent(
+        {**preview, "destination": "garmin", "stats_source": "strava", "undo_description": PLANTED}
+    )
+    assert PLANTED not in json.dumps(there)
     garmin = publication.for_agent({**preview, "destination": "garmin"})
     assert garmin["description"] == PLANTED
 
@@ -626,3 +632,85 @@ def test_the_delivery_times_leave_strava_out(rt) -> None:
     latency.stamp(rt.engine, "strava", "12", fetched_at=datetime.now(UTC))
     latency.stamp(rt.engine, "garmin", "1", fetched_at=datetime.now(UTC))
     assert [r["source"] for r in latency.recent(ai_view.engine(rt.engine))] == ["garmin"]
+
+
+def test_a_restored_text_stays_what_it_was(rt) -> None:
+    ai = ai_view.runtime(rt).engine
+    workout_texts.set_texts(rt.engine, "garmin:1", name="Mine")  # keeps the title before it
+    [seed] = [
+        v for v in workout_texts.history(rt.engine, "garmin:1", "name") if PLANTED in v["text"]
+    ]
+    workout_texts.restore(rt.engine, seed["version"])
+    assert workout_texts.texts(rt.engine, "garmin:1")["name"]["text"] == f"{PLANTED} title"
+    for _ in range(2):
+        assert PLANTED not in json.dumps(workout_texts.texts(ai, "garmin:1"))
+        assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+        with ai.connect() as conn:
+            assert PLANTED not in str(conn.execute(select(activity_unified.c.name)).all())
+        unify.rebuild(rt.engine)
+    # A later change keeps that title out of what was there before, too.
+    workout_texts.set_texts(rt.engine, "garmin:1", name="Mine again")
+    assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+    own = workout_texts.history(rt.engine, "garmin:1", "name")[-2]
+    assert own["text"] == "Mine"
+    workout_texts.restore(rt.engine, own["version"])
+    assert workout_texts.texts(ai, "garmin:1")["name"]["text"] == "Mine"
+
+
+def test_a_text_of_several_sources_is_strava_text(rt) -> None:
+    with rt.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE activity SET extra = :e WHERE source = 'garmin'"),
+            {"e": json.dumps({"description": "Garmin words"})},
+        )
+    found = workout_texts.derive(rt.engine, "garmin:1")["public"]
+    assert PLANTED in found["text"] and "Garmin words" in found["text"]
+    assert found["source"] == "strava"
+    kept: list = []
+    text_sync._first_sync(
+        rt, "garmin:1", "public", found["text"], {"garmin": {"public": "More words", "name": ""}},
+        ["garmin"], {}, lambda *a, **k: kept.append(k["source"]), False, found["source"],
+    )  # fmt: skip
+    assert kept == ["strava"]
+
+
+def test_a_merge_with_a_restored_strava_text_stays_strava_text(rt) -> None:
+    ai = ai_view.runtime(rt).engine
+    workout_texts.set_texts(rt.engine, "garmin:1", public="Mine")
+    [old] = [
+        v for v in workout_texts.history(rt.engine, "garmin:1", "public") if PLANTED in v["text"]
+    ]
+    for _ in range(2):  # the second time from the restored version itself
+        workout_texts.restore(rt.engine, old["version"])
+        old = workout_texts.history(rt.engine, "garmin:1", "public")[0]
+        workout_texts.set_texts(rt.engine, "garmin:1", public="Mine again")
+        assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+    workout_texts.restore(rt.engine, old["version"])
+    current = workout_texts.texts(rt.engine, "garmin:1")["public"]
+    remote = {"garmin": {"public": "Garmin words", "name": ""}}
+    now = datetime.now(UTC)
+    text_sync._decide(rt, "garmin:1", "public", current, remote, {}, {}, now)
+    assert "Garmin words" in workout_texts.texts(rt.engine, "garmin:1")["public"]["text"]
+    assert PLANTED not in json.dumps(workout_texts.history(ai, "garmin:1"))
+    assert PLANTED not in json.dumps(workout_texts.texts(ai, "garmin:1"))
+
+
+def test_a_preview_for_an_agent_has_no_place_or_hour() -> None:
+    where = {"source": "https://example.test", "latitude": 1.234, "longitude": 5.678}
+    state = {"status": "ok", "provenance": {**where, "time": "2026-03-02T08:00", "language": "nl"}}
+    seen = publication.for_agent({"plugins": {"weather": state, "quote": {"status": "off"}}})
+    assert seen["plugins"]["weather"] == {
+        "status": "ok",
+        "provenance": {"source": "https://example.test", "language": "nl"},
+    }
+    assert state["provenance"]["latitude"] == 1.234  # the portal's own stays whole
+
+
+def test_basics_filled_from_strava_are_strava_figures(rt) -> None:
+    with rt.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE activity SET avg_hr = NULL, distance_m = NULL WHERE source = 'garmin'")
+        )
+    unify.rebuild(rt.engine)
+    block = annotations.preview(rt, "garmin:1", language="nl")
+    assert block["stats_source"] == "strava"

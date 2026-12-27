@@ -9,6 +9,7 @@ adopt existing markers, or modify a human-written description.
 
 from __future__ import annotations
 
+from vibesynergy import ai_view
 from vibesynergy.core.config import current_publication
 from vibesynergy.core.localisation import for_settings
 from vibesynergy.query import coach, evidence, publication_format, publication_insight
@@ -62,8 +63,10 @@ def preview(rt, activity_id: str, *, language: str = "en") -> dict:
     if not stats:
         fields = publication_format.activity_fields(rt, activity_id)
         stats = publication_format.activity_stats_lines(fields, language)
+        # The basics can be filled from Strava's copy: then they are Strava's figures too.
+        own = publication_format.activity_fields(ai_view.runtime(rt), activity_id)
+        source = "activity" if own == fields else "strava"
         fields = {k: v for k, v in fields.items() if k != "sport"}
-        source = "activity"
     if not stats:
         # The coach's public sentence still shows on the workout page, with the reason (#146).
         return {**result, "reason": "no_public_statistics", "insight": insight(rt, activity_id)}
