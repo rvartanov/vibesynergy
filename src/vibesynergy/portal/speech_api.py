@@ -52,6 +52,7 @@ class LiveUsed(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(max_length=200)
     seconds: int = Field(ge=0, le=86_400)
+    hang_up: bool = False
 
 
 class LiveCap(BaseModel):
@@ -116,7 +117,7 @@ def build_speech_router(rt: Runtime) -> APIRouter:
 
     @router.post("/speech/live/used")
     def speech_live_used(body: LiveUsed) -> dict[str, Any]:
-        return {"data": speech_live.used(rt, body.id, body.seconds)}
+        return {"data": speech_live.used(rt, body.id, body.seconds, hang_up=body.hang_up)}
 
     @router.post("/speech/live/cap")
     def speech_live_cap(body: LiveCap) -> Any:

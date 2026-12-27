@@ -152,6 +152,11 @@ def _send(key: str, path: str, **what: Any) -> Any:
     return response
 
 
+def hang_up(rt, session: str) -> None:
+    """End a live conversation from here (``speech_live``)."""
+    _send(_key(rt), f"/live/sessions/{session}/hangup")
+
+
 def post(rt, path: str, **what: Any) -> dict[str, Any]:
     response = _send(_key(rt), path, **what)
     try:

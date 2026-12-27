@@ -343,6 +343,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     messageText: (id) => texts.get(id),
     liveHost: q("[data-chat-live]"),
     session,
+    agent: () => Boolean(state?.agent),
     // A question said in a live conversation (#1048): a message like a typed one.
     ask: async (text) => {
       if (state?.running) return "busy";
@@ -576,6 +577,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       if (at) showMessage(at);
       if (data.running) follow(data.running);
       setBusy(Boolean(data.running));
+      const last = data.messages.at(-1);
+      if (!data.running) speech.reloaded(last && last.role !== "user" ? last : null);
       drawSeen(data.seen);
       watchNews();
       field.load().catch((error) => say(problemText(error)));

@@ -11,6 +11,8 @@ kept and there is a monthly maximum, which can be turned off.
 
 from __future__ import annotations
 
+import contextlib
+import re
 import threading
 from datetime import datetime
 from typing import Any
@@ -25,9 +27,10 @@ USD_PER_MINUTE = 0.05  # the service's price for a live conversation, for the es
 CAP_USD = 5.0  # until the athlete chooses another amount
 MAX_CAP_USD = 1000.0
 FIRST_S = 15  # billed as soon as a conversation starts
-QUIET_S = 30  # without a word: the service waits at a lower price
 HISTORY = 8  # messages of the chat the voice knows when it starts
+HISTORY_CHARS = 1500  # of each: the service takes a limited start, the whole is with the AI coach
 _LOCK = threading.Lock()
+_IDENT = re.compile(r"[\w-]{1,200}")
 
 INSTRUCTIONS = """You are the voice of the athlete's AI coach in a training app. The AI coach \
 itself is the backend: it has the athlete's data, plan, knowledge base and tools. You listen, \
@@ -113,15 +116,19 @@ def set_cap(rt, on: bool, usd: float | None) -> dict[str, Any]:
     return state(rt)
 
 
-def used(rt, session: str, seconds: int) -> dict[str, Any]:
+def used(rt, session: str, seconds: int, *, hang_up: bool = False) -> dict[str, Any]:
     """How long a conversation lasts so far, as the page counts it; it never goes down. One this
-    server did not start is not counted."""
+    server did not start is not counted. ``hang_up``: the page left without the service's own
+    goodbye, so it is asked to end; when that fails it ends by the lost connection."""
     with _LOCK:
         kept = _doc(rt)
         before = kept["sessions"].get(session)
         if before is not None and seconds > before:
             kept["sessions"][session] = seconds
             runner_settings.store(rt).set(DOC, kept)
+    if hang_up and before is not None and _IDENT.fullmatch(session):
+        with contextlib.suppress(speech.SpeechError):  # logged there
+            speech.hang_up(rt, session)
     return state(rt)
 
 
@@ -132,12 +139,15 @@ def _history(rt, session_id: int) -> list[dict[str, Any]]:
     for message in found:
         if not (text := str(message.get("text") or "").strip()) or message["status"] != "done":
             continue
+        if chat_q.read_labs(message):
+            continue  # lab results stay with the AI coach
         mine = message["role"] == "user"
+        kind = "input_text" if mine else "output_text"
         out.append(
             {
                 "type": "message",
                 "role": "user" if mine else "assistant",
-                "content": [{"type": "input_text" if mine else "output_text", "text": text}],
+                "content": [{"type": kind, "text": text[:HISTORY_CHARS]}],
             }
         )
     return out
@@ -170,7 +180,6 @@ def start(
                 "audio": {"output": {"voice": voice if voice in speech.VOICES else "marin"}},
                 "speech_eagerness": "low",
                 "wake_policy": {"type": "speech"},
-                "idle_timeout_s": QUIET_S,
                 "store": False,
             },
             "transport": {"type": "webrtc", "sdp": sdp},

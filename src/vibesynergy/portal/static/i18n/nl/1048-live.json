@@ -9,12 +9,10 @@
   "{time} · about ${cost}": "{time} · ongeveer ${cost}",
   "Live talking reached its monthly maximum. You can raise it in Settings.": "Live praten zit aan het maximum van deze maand. Je kunt het verhogen bij Instellingen.",
   "Ending…": "Het gesprek stopt…",
-  "Nothing new was heard. Ask what the athlete means.": "Er is niets nieuws gehoord. Vraag wat de sporter bedoelt.",
   "The AI coach is thinking…": "De AI-coach denkt na…",
   "The question is in the chat. The answer comes on the screen later.": "De vraag staat in de chat. Het antwoord komt later op het scherm.",
   "The AI coach could not take the question. What is wrong stands on the screen.": "De AI-coach kon de vraag niet aannemen. Op het scherm staat wat er mis is.",
   "The AI coach is talking": "De AI-coach praat",
-  "Quiet. Say something to go on.": "Stil. Zeg iets om verder te gaan.",
   "The live conversation stopped. Tap the microphone to start again.": "Het live gesprek is gestopt. Tik op de microfoon om opnieuw te beginnen.",
   "No microphone was found.": "Er is geen microfoon gevonden.",
   "The AI coach could not answer. What is wrong stands on the screen.": "De AI-coach kon niet antwoorden. Op het scherm staat wat er mis is.",
@@ -29,5 +27,9 @@
   "In steps: talk, check the text, send": "In stappen: praten, tekst nakijken, versturen",
   "Live: a conversation, with {name} (paid)": "Live: een gesprek, met {name} (betaald)",
   "Live: a conversation (paid). Add a key below": "Live: een gesprek (betaald). Voeg hieronder een sleutel toe",
-  "Choose an amount from 1 to 1000 dollars.": "Kies een bedrag van 1 tot 1000 dollar."
+  "Choose an amount from 1 to 1000 dollars.": "Kies een bedrag van 1 tot 1000 dollar.",
+  "The answer takes long. It comes in the chat.": "Het antwoord duurt lang. Het komt in de chat.",
+  "Something went wrong with the voice. The answer stands on the screen.": "Er ging iets mis met de stem. Het antwoord staat op het scherm.",
+  "The answer stands on the screen.": "Het antwoord staat op het scherm.",
+  "Live talking needs the AI coach inside the app. Your own AI agent answers here.": "Live praten werkt alleen met de AI-coach in de app. Hier antwoordt je eigen AI-agent."
 }

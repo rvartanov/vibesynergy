@@ -41,6 +41,7 @@ def test_the_ai_coach_thinks_and_the_service_only_talks(client, runtime, sent):
     assert made["delegation"] == {"type": "client"} and made["store"] is False
     assert "Speak Dutch" in made["instructions"]
     assert made["input"][0]["content"][0]["text"] == "Mijn vraag van gisteren"
+    assert "idle_timeout_s" not in made  # a slow answer must still be told
     wrong = client.post("/api/speech/live", json={**offer, "session_id": 999}, headers=WRITE)
     assert (wrong.status_code, len(sent)) == (404, 1)
 
@@ -70,6 +71,33 @@ def test_the_monthly_maximum_stops_a_new_conversation(client, sent, monkeypatch)
     assert client.post("/api/speech/live", json=offer, headers=WRITE).status_code == 200
     monkeypatch.setattr(speech_live, "_month", lambda rt: "2030-01")
     assert client.get("/api/speech").json()["data"]["live"]["seconds"] == 0
+
+
+def test_the_voice_starts_without_lab_results_and_with_short_texts(runtime, monkeypatch):
+    lab = [{"tool": chat_q.LAB_RESULTS, "ok": True}]
+    said = [
+        {"role": "assistant", "status": "done", "text": "Ferritine 1", "tools": lab},
+        {"role": "assistant", "status": "running", "text": "Half", "tools": None},
+        {"role": "user", "status": "done", "text": "x" * 5000, "tools": None},
+    ]
+    monkeypatch.setattr(chat_q, "page", lambda *a, **k: {"messages": said})
+    [only] = speech_live._history(runtime, 1)
+    assert only["content"][0]["text"] == "x" * speech_live.HISTORY_CHARS
+
+
+def test_a_page_that_just_leaves_has_its_conversation_ended(client, sent, monkeypatch):
+    ended = []
+
+    def hang_up(rt, session):
+        ended.append(session)
+        raise speech.SpeechError("The speech service could not do this.", "refused")
+
+    monkeypatch.setattr(speech, "hang_up", hang_up)
+    client.post("/api/speech/live", json={"sdp": "v=0 offer"}, headers=WRITE)
+    for ident in ("live_1", "../other"):
+        body = {"id": ident, "seconds": 20, "hang_up": True}
+        assert client.post("/api/speech/live/used", json=body, headers=WRITE).status_code == 200
+    assert ended == ["live_1"]
 
 
 def test_a_spoken_message_is_marked_and_its_yes_publishes_nothing(runtime):

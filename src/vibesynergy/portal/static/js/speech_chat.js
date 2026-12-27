@@ -37,7 +37,7 @@ function label(button) {
 
 /** Bind speech to one chat window. Returns `{sent, answered, leave}`: a message goes, its
  * answer came, the window closes. */
-export function bindSpeech({ root, input, host, log, say, keep, messageText, liveHost, session, ask }) {
+export function bindSpeech({ root, input, host, log, say, keep, messageText, liveHost, session, ask, agent }) {
   let ears = null;
   let live = null; // a live conversation (#1048)
   let spoken = false; // the message in the field was said, not typed
@@ -61,6 +61,7 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText, liv
   function talkLive() {
     stopReading();
     if (!canLive()) return say(t("Live talking does not work in this browser."));
+    if (agent()) return say(t("Live talking needs the AI coach inside the app. Your own AI agent answers here."));
     say("");
     const own = startLive({
       host: liveHost,
@@ -169,6 +170,14 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText, liv
       const now = wanted;
       wanted = false;
       if (now && message && canBeRead(message)) readAloud(message.text, String(message.id), (problem) => say(problem || t("Tap “Read aloud” under the answer to hear it.")));
+    },
+    // The chat was read again after a broken connection: `message` is an answer that is ready.
+    reloaded: (message) => {
+      live?.answered(message, true);
+      if (wanted && message) {
+        wanted = false;
+        if (canBeRead(message)) readAloud(message.text, String(message.id), (problem) => say(problem || t("Tap “Read aloud” under the answer to hear it.")));
+      }
     },
     leave,
     destroy: () => {
