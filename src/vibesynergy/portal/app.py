@@ -258,6 +258,10 @@ class PortalGuard:
                     (b"x-content-type-options", b"nosniff"),
                     (b"referrer-policy", b"no-referrer"),
                 ]
+                if scope["path"].startswith("/static/"):
+                    # The frame of a connected AI app loads these from another origin
+                    # (#1056). They are open without a login and hold nothing personal.
+                    extra.append((b"access-control-allow-origin", b"*"))
                 if headers.get("x-forwarded-proto") == "https":
                     extra.append((b"strict-transport-security", b"max-age=31536000"))
                 names = {k for k, _ in extra}
@@ -331,6 +335,8 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
 
     app.include_router(build_router(rt), prefix="/api")
     app.include_router(build_start_router(rt), prefix="/api")
+    # The zones page of a share link reads it; its writes are on no link's list (share.PAGES).
+    app.include_router(build_thresholds_router(rt), prefix="/api")
     if not share_mode:
         app.include_router(build_settings_router(rt), prefix="/api")
         app.include_router(build_caldav_router(rt, caldav_http), prefix="/api")
@@ -338,7 +344,6 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         app.include_router(build_coach_runner_router(rt), prefix="/api")
         app.include_router(build_chat_router(rt), prefix="/api")
         app.include_router(build_chat_files_router(rt), prefix="/api")
-        app.include_router(build_thresholds_router(rt), prefix="/api")
 
     @app.get("/", include_in_schema=False)
     def index() -> HTMLResponse:

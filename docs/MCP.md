@@ -441,7 +441,18 @@ favicon of the connector's site instead, is up to the app.
   files: a file's words, in pieces (`next_start`), or the picture of a photo or of one page of
   a scan; without `file_id` it lists them all. A file about lab results also needs `lab.read`;
   a picture needs `media.read` and `lab.read`, as nobody can check what is on it.
-  `vibesynergy_chat_reply(text, in_reply_to, idempotency_key, proposal?, files?)` (`coach.write`, the athlete's
+- A part of the app in your AI app (#1056): `vibesynergy_show(part, date?, end?, id?,
+  exercises?)` (`read`) shows the week, the month, a day, activities, one activity, a night,
+  form, bests, zones, progress, events, gear or exercises under the answer, drawn by the
+  portal's own components. It needs an AI app that supports MCP Apps (the extension
+  `io.modelcontextprotocol/ui`) and a public address (`[server] public_url`); another app gets
+  `link`, the address of the same part. It only shows: a change goes through the other tools.
+  The frame has no login. Its data comes through the AI app, with `vibesynergy_show_data(part,
+  path)` (`read`), which is for the frame alone: it answers only reads that a share link to
+  the same page would open, without data read from Strava's API, and photos only with
+  `media.read`. The map is drawn without a background. What a part shows passes through the
+  AI app, like the answer of any tool.
+- `vibesynergy_chat_reply(text, in_reply_to, idempotency_key, proposal?, files?)` (`coach.write`, the athlete's
   own agent or the primary AI coach; an advisory one is refused) answers in that chat as the
   AI coach (#643): for a `coach.due` with task `chat`, whose `context.message_id` is
   `in_reply_to` and whose `idempotency_key` is the key. The answer is stored in the permanent
@@ -2683,7 +2694,7 @@ fetches the public issues and matches them itself, so no words of the user go to
 Issue text is other people's writing and is marked as data, not instructions. Calls are in
 the audit log.
 
-The registry has 169 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 171 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
