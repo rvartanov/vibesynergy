@@ -438,6 +438,25 @@ def test_the_ai_coach_inside_vibesynergy_has_the_same_rules(rt, plan):
     assert refused.is_error
 
 
+def test_the_second_day_of_a_race_is_a_race_day_too(rt, plan):
+    day = _monday(rt)
+    dates = {"date": day.isoformat(), "end_date": (day + timedelta(days=1)).isoformat()}
+    race_events.add(
+        rt.engine,
+        {"name": "Stage race", **dates, "kind": "race", "sport": "ride"},
+        reason="own",
+        author="portal",
+    )
+    held(rt, call(rt, SKIP, session_id=plan[1]), "race")
+    assert not full_ai_changes.race_day(rt, day + timedelta(days=2))
+
+
+def test_a_core_session_follows_the_pause_of_core(rt, plan):
+    session = {"sport": "WeightTraining", "slot": "core"}
+    assert full_ai_changes.pause_family(session) == "core"
+    assert full_ai_changes.pause_family({"sport": "WeightTraining", "slot": "strength"}) != "core"
+
+
 # --- section 3: always the athlete's, at every level -----------------------------------------
 
 
@@ -900,6 +919,13 @@ def test_undo_of_a_week_leaves_the_target_he_changed_later(rt, plan):
     with pytest.raises(ValueError, match="target changed"):
         chat_approval.undo(rt, done["change_id"])
     assert target(rt) == 7200
+
+
+def test_undo_of_a_week_takes_any_spelling_of_the_sport(rt, plan):
+    done = _data(call(rt, WEEK, week=2, targets={"Ride": {"time_s": 10800}}))
+    assert done["status"] == "applied" and target(rt) == 10800
+    chat_approval.undo(rt, done["change_id"])
+    assert target(rt) == 9000
 
 
 def test_a_change_of_his_between_the_check_and_the_write_wins(rt, plan, monkeypatch):

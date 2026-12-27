@@ -537,6 +537,11 @@ def _undo_check(conn: Any, row: dict[str, Any], plan_id: str | None) -> str | No
         if tool == "vibesynergy_plan_week_set" and version not in (None, row["version"]):
             return "The week changed again since; change it back in the plan instead."
         if tool == "vibesynergy_plan_week_set":
+            # As the plan stores them: the call may have said "Ride".
+            asked = {
+                str(k).strip().lower(): v or {}
+                for k, v in ((row.get("arguments") or {}).get("targets") or {}).items()
+            }
             for sport in args.get("targets") or {}:
                 now = conn.execute(
                     select(plan_target.c.version).where(
@@ -545,7 +550,7 @@ def _undo_check(conn: Any, row: dict[str, Any], plan_id: str | None) -> str | No
                         plan_target.c.sport == sport,
                     )
                 ).scalar()
-                given = ((row.get("arguments") or {}).get("targets") or {}).get(sport) or {}
+                given = asked.get(sport) or {}
                 removed = all(given.get(k) is None for k in TARGET_KEYS)
                 if (now is None) != removed or (now is not None and now != row["version"]):
                     return "The target changed again since; change it back in the plan instead."
