@@ -119,6 +119,12 @@ def _revised(conn: Any, plan_id: str, days: list[date], now: dict[str, Any]) -> 
                     out.setdefault(put, []).append(
                         _off(after.get("name"), after.get("sport"), r.reverted_version)
                     )
+                # Moved by this revision, by hand after it, and left there by the undo: what took
+                # it off its first day is still this revision.
+                if left and was and put != was:
+                    out.setdefault(was, []).append(
+                        _off(before.get("name"), before.get("sport"), r.version, item.get("id"))
+                    )
                 continue
             # Taken out on its own day: the stored session says by which version.
             if not was or put == was or (after and after.get("status") != "planned"):
