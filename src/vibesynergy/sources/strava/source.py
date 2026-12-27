@@ -86,6 +86,7 @@ class StravaSource(Source):
         super().__init__(ctx)
         self._client: StravaClient | None = None
         self._lists: dict[Window, tuple[float, list[dict]]] = {}
+        self._left_out: dict[Window, set[str]] = {}
 
     @property
     def client(self) -> StravaClient:
@@ -168,6 +169,10 @@ class StravaSource(Source):
         connected = (self.ctx.secrets.get("athlete") or {}).get("id")
         return owner is None or connected is None or same_id(owner, connected)
 
+    def leave_out(self, window: Window, ids: set[str]) -> None:
+        """The activities of these days that need no request: they are here from elsewhere."""
+        self._left_out = {window: ids}
+
     def _list(self, window: Window) -> list[dict]:
         # Shared by the datasets of one sync (activities, streams), but not by later syncs:
         # the service keeps this object, and a list kept all day would miss new activities.
@@ -190,6 +195,7 @@ class StravaSource(Source):
                     if window.start.isoformat()
                     <= str(a.get("start_date_local"))[:10]
                     <= window.end.isoformat()
+                    and str(a.get("id")) not in self._left_out.get(window, ())
                 ],
             )
         return self._lists[window][1]

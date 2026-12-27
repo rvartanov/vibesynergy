@@ -326,7 +326,9 @@ encrypted server-side; a read-only grant is insufficient for publication.
 
 The API is for **new** activities only (webhook first, then a sync from the last one with a
 two-day overlap, never further back than 30 days); `vibesynergy backfill strava` and the History
-runs refuse older periods. The past comes from the account archive below, which you upload
+runs refuse older periods. Only the months an older run left partial can be completed (Settings →
+Sources, "Fetch partial months again"): the month's list is asked once, what the account archive
+already brought is left out, and when the budget is used up the month waits for the reset. The past comes from the account archive below, which you upload
 under Settings → Sources → Strava. Slowly changing datasets (profile, gear, routes, clubs) are
 fetched at most once a day (profile every 6 hours) and an activity is only fetched again when
 its summary changed, so the daily budget stays for new activities. When Strava asks us to
