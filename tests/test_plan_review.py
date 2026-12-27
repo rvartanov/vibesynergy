@@ -223,6 +223,47 @@ def test_a_changed_week_note_takes_its_findings_away(rt, model, session):
     assert shown(rt) == []
 
 
+def test_a_week_finding_goes_when_a_session_leaves_or_a_target_changes(rt, model, session):
+    monday = (DAY - timedelta(days=1)).isoformat()
+
+    def found_again(n: int) -> None:
+        model.script.append(answer(finding(monday=monday)))
+        assert review(rt, DAY + timedelta(days=n)).status == "done"
+        assert len(shown(rt)) == 1
+
+    found_again(0)
+    plan_model.move_session(
+        rt.engine, session_id=session, day=DAY + timedelta(days=9), reason="x", author="athlete"
+    )
+    assert shown(rt) == []
+    found_again(1)
+    target = {"week": 1, "sport": "ride", "reason": "x", "author": "athlete"}
+    plan_model.set_target(rt.engine, time_s=3600, **target)
+    assert shown(rt) == []
+    found_again(2)
+    plan_model.set_target(rt.engine, **target)  # removed
+    assert shown(rt) == []
+
+
+def test_the_review_uses_the_notes_the_level_and_opens_the_right_week(rt, model, session):
+    from vibesynergy.query import coach_prompts, kb_notes
+
+    coach_prompts.seed(rt.engine)
+    slug = coach_prompts.slug_for(plan_review.PROMPT)
+    kb_notes.add_note(rt.engine, slug, "Let extra op de lange duurloop.", author="athlete")
+    level = {"plan_review": {**MODEL, "reasoning": "medium"}}
+    runner_settings.save(rt, {"tasks": level})
+    model.script.append(answer(finding(session_id=session)))
+    assert review(rt).status == "done"
+    [request] = model.requests
+    assert "Let extra op de lange duurloop." in request["system"][0]["text"]
+    assert request["thinking"] == {"type": "enabled", "budget_tokens": 4000}
+    assert request["max_tokens"] > plan_review.MAX_TOKENS + 4000
+    assert "cache_control" not in request
+    [notice] = [n for n in inbox.inbox(rt, DAY)["notices"] if n["kind"] == "plan_review"]
+    assert notice["link"].endswith(f"&date={(DAY + timedelta(days=2)).isoformat()}")
+
+
 def test_a_crash_while_reading_the_answer_keeps_the_cost(rt, model, session, monkeypatch):
     def crash(*_args):
         raise TypeError("odd")

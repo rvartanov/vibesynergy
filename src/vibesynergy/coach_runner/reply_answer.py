@@ -211,7 +211,7 @@ def run(
         harness=restart.stamp(harness := {"task": TASK, "job": TASK, "reply_id": pending["id"]}),
     )
     text, error, values = one_call.call(
-        model, pick, lambda: INSTRUCTION, lambda: question(rt, entry, for_date), MAX_TOKENS
+        rt, model, pick, lambda: INSTRUCTION, lambda: question(rt, entry, for_date), MAX_TOKENS
     )
     stored = None
     if not error:
