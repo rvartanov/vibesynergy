@@ -422,10 +422,10 @@ def _linked(rt) -> dict[str, bool]:
 
 def has_access(rt, doc: dict[str, Any] | None = None) -> bool:
     """A key, a linked account or a server's address: something the runner can call."""
-    doc = doc if doc is not None else (store(rt).get(SETTINGS_DOC) or {})
+    kept: dict[str, Any] = doc if doc is not None else (store(rt).get(SETTINGS_DOC) or {})
     return (
         any(api_key(rt, p) for p in PROVIDERS)
-        or any(doc.get(name) for name in ADDRESSES.values())
+        or any(kept.get(name) for name in ADDRESSES.values())
         or any(_linked(rt).values())
     )
 
