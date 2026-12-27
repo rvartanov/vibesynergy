@@ -51,11 +51,42 @@ def test_proposals_count_and_a_missed_run_is_a_notice(runtime) -> None:
 def test_portal_serves_the_inbox_and_the_count(runtime) -> None:
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     data = api.get("/api/inbox").json()["data"]
-    assert set(data) == {"decisions", "notices", "count", "releases", "seen_at"}
-    assert api.get("/api/inbox/count").json()["data"] == {"count": 0}
+    assert set(data) == {"decisions", "notices", "count", "releases", "seen_at", "read", "now"}
+    bell = api.get("/api/inbox/count").json()["data"]
+    assert bell == {"count": 0, "unread": len(data["notices"]), "seen_at": None, "read": []}
 
 
-def test_opening_the_page_marks_what_is_there_as_seen(runtime) -> None:
+def test_the_bell_counts_unread_notices_until_they_are_read(runtime, monkeypatch) -> None:
+    """The bell and the list agree: one read by itself, then all of them; what comes in
+    after the list was made stays unread."""
+    timed = {"kind": "model_fallback", "at": "2026-11-04T10:00:00+00:00", "link": "#/coach/tasks"}
+    untimed = {"kind": "horizon_missing", "title": "Core", "date": "2026-11-05", "link": "#/x"}
+    ignored = {"kind": "plan_review", "ref": "a", "ignored": True, "link": "#/x"}
+    found = [timed, untimed, ignored]
+    monkeypatch.setattr(inbox, "_notices", lambda rt, today: [dict(item) for item in found])
+    api = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    headers = {"X-VibeSynergy": "portal", "Origin": "http://localhost"}
+
+    def look() -> tuple[list[bool], int]:
+        rows = api.get("/api/inbox").json()["data"]["notices"]
+        return [n["unread"] for n in rows], api.get("/api/inbox/count").json()["data"]["unread"]
+
+    def seen(body: dict) -> int:
+        return api.post("/api/inbox/seen", headers=headers, json=body).status_code
+
+    assert look() == ([True, True, False], 2)
+    page = api.get("/api/inbox").json()["data"]
+    assert seen({"key": page["notices"][1]["key"]}) == 200
+    assert look() == ([True, False, False], 1)
+    assert seen({"until": "2026-11-04T10:00:00Z", "keys": [page["notices"][1]["key"]]}) == 200
+    assert look() == ([False, False, False], 0)
+    found.append({**timed, "at": "2026-11-04T10:00:01+00:00"})
+    assert look() == ([False, False, False, True], 1)
+    assert seen({"until": "yesterday"}) == 422
+    assert seen({"key": "x" * 201}) == 400
+
+
+def test_marking_as_read_sets_the_moment(runtime) -> None:
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     assert api.get("/api/inbox").json()["data"]["seen_at"] is None
     marked = api.post(

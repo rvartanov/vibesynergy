@@ -1,6 +1,6 @@
 """Waiting for you shows when each item arrived and which ones are new (#511): newest first,
 the moment through the shared formatter, a quiet icon with the name "Nieuw" on what came after
-the page was last opened, and none on what was already seen. Axe clean at phone width. A
+everything was marked as read, and none on what came before. Axe clean at phone width. A
 throwaway portal with synthetic data."""
 
 import json
@@ -68,15 +68,10 @@ def test_arrival_time_and_unread_icon_at_phone_width(runtime):
         assert not violations, json.dumps(violations, indent=2)
         overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth")
         assert not overflow, "the page overflows sideways at phone width"
-        # Opening the page marked everything as seen; a new visit shows no icon.
-        page.wait_for_function(
-            "(seen) => fetch('/api/inbox').then((r) => r.json())"
-            ".then((j) => j.data.seen_at !== seen)",
-            arg=SEEN,
-        )
+        # Opening the page reads nothing: that is what "Mark all as read" is for.
         page.reload()
         page.locator("[data-resolved-alerts]").wait_for(timeout=20000)
-        assert page.locator("#inbox-decisions ~ .inbox-list .inbox-new").count() == 0
+        assert page.locator("#inbox-decisions ~ .inbox-list .inbox-new").count() == 1
         assert not errors, errors
         context.close()
         browser.close()

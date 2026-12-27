@@ -12,17 +12,22 @@ in the coming two weeks (#61, until that session or week changes), the knowledge
 VibeSynergy fixed itself (#137), and a provider that failed, so that the fallback model answered
 (#1062). What changed per version (#140) is listed with the notices.
 Each item links to the
-page where it is handled, so a proposal handled there leaves this list by itself. The
-portal shows the decision count next to the bell in the header.
+page where it is handled, so a proposal handled there leaves this list by itself. The number
+next to the bell is what waits for a decision plus the notices that are still unread.
 
-Each item that has a moment (``at``, or ``since``) shows it; "new" is what arrived after the
-page was last opened (``seen_at``, set by :func:`mark_seen`, kept in the portal preferences).
+Each item that has a moment (``at``, or ``since``) shows it. A notice is unread until the
+athlete follows it (:func:`mark_read`) or marks everything as read (:func:`mark_seen`): what
+arrived after ``seen_at`` and is not among the keys in ``read``. Both are kept in the portal
+preferences, so every device agrees. The warnings of ``alerts`` join the list in the portal
+(``js/screen_alerts.js``), by the same rule.
 """
 
 from __future__ import annotations
 
 import contextlib
-from datetime import date, datetime, timedelta
+import hashlib
+import time
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, select
@@ -31,6 +36,15 @@ from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.store.schema import athlete_threshold, coach_run
 
 FALLBACK_DAYS = 2  # how long a fallback stays among the notices
+READ_KEPT = 300  # notices read one by one since the last "mark all as read"
+COUNT_SECONDS = 60  # the bell is on every page: it looks through the notices this often
+# What makes a notice the same one the next time the list is made.
+IDENTITY = (
+    *("kind", "id", "ref", "mirror", "held", "task", "title", "author_name"),
+    *("date", "from", "to", "at", "since"),
+)
+# Per data folder: when the notices were last gathered, for which day, and which they were.
+_gathered: dict[str, tuple[float, date, list[dict[str, Any]]]] = {}
 
 
 def _kb(engine: Engine) -> list[dict[str, Any]]:
@@ -337,19 +351,66 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
     return out
 
 
+def _moment(item: dict[str, Any]) -> datetime | None:
+    try:
+        at = datetime.fromisoformat(str(item.get("at") or item.get("since")))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def marks(data_dir: Any) -> dict[str, Any]:
+    """What was read: everything up to ``seen_at``, and the notices in ``read``."""
+    from vibesynergy.portal import prefs
+
+    stored = prefs.load(data_dir)
+    return {"seen_at": stored.get("inbox_seen_at"), "read": stored.get("inbox_read") or []}
+
+
+def _unread(item: dict[str, Any], read: dict[str, Any]) -> bool:
+    if item.get("ignored") or item["key"] in read["read"]:
+        return False
+    at = _moment(item)
+    return not (at and read["seen_at"] and at <= datetime.fromisoformat(read["seen_at"]))
+
+
+def _gather(rt: Any, today: date) -> list[dict[str, Any]]:
+    """The notices, each with its key; kept for a moment for :func:`unread`."""
+    found = _notices(rt, today)
+    for item in found:
+        same = "|".join(f"{field}={item[field]}" for field in IDENTITY if field in item)
+        item["key"] = hashlib.sha256(same.encode()).hexdigest()[:16]
+    _gathered[str(rt.settings.data_dir)] = (time.monotonic(), today, found)
+    return found
+
+
+def forget(rt: Any) -> None:
+    """A notice was handled: the bell looks again."""
+    _gathered.pop(str(rt.settings.data_dir), None)
+
+
+def unread(rt: Any, today: date) -> int:
+    """How many notices are unread, for the bell."""
+    kept = _gathered.get(str(rt.settings.data_dir))
+    fresh = kept and kept[1] == today and time.monotonic() - kept[0] < COUNT_SECONDS
+    read = marks(rt.settings.data_dir)
+    return sum(_unread(item, read) for item in (kept[2] if kept and fresh else _gather(rt, today)))
+
+
 def inbox(rt: Any, today: date) -> dict[str, Any]:
     from vibesynergy.core.timeutil import local_now
 
     groups = _group_trainings(rt.engine, today, local_now(rt.settings.timezone))
     decisions = _plan_proposals(rt.engine) + groups + _kb(rt.engine) + _thresholds(rt.engine)
-    from vibesynergy.portal import prefs
     from vibesynergy.query import release_news
 
+    now = utc_now().isoformat()  # "mark all as read" goes up to here, not to what came later
+    read = marks(rt.settings.data_dir)
     return {
         "decisions": decisions,
-        # When the page was last opened: items with a later moment are new.
-        "seen_at": prefs.load(rt.settings.data_dir).get("inbox_seen_at"),
-        "notices": _notices(rt, today),
+        **read,
+        "now": now,
+        "notices": [{**item, "unread": _unread(item, read)} for item in _gather(rt, today)],
         "count": len(decisions),
         # What changed per version (#140): after the card, it stays readable here.
         "releases": release_news.history(),
@@ -357,16 +418,25 @@ def inbox(rt: Any, today: date) -> dict[str, Any]:
 
 
 def count(engine: Engine, today: date | None = None) -> int:
-    """The number next to the bell: decisions only, cheap enough for every page."""
+    """How many proposals wait for a decision, cheap enough for every page."""
     groups = _group_trainings(engine, today or user_today())
     return len(_plan_proposals(engine)) + len(groups) + len(_kb(engine)) + len(_thresholds(engine))
 
 
-def mark_seen(data_dir: Any, now: datetime | None = None) -> str:
-    """The page was opened: everything up to now counts as seen. Returns that moment."""
-    from vibesynergy.core.timeutil import utc_now
+def mark_seen(data_dir: Any, now: datetime | None = None, keys: list[str] | None = None) -> str:
+    """Everything up to ``now`` counts as read, and so do the notices in ``keys`` (the ones
+    without a moment). Returns that moment."""
     from vibesynergy.portal import prefs
 
-    moment = (now or utc_now()).isoformat()
-    prefs.save(data_dir, {"inbox_seen_at": moment})
+    moment = min(now or utc_now(), utc_now()).isoformat()
+    prefs.save(data_dir, {"inbox_seen_at": moment, "inbox_read": keys or []})
     return moment
+
+
+def mark_read(data_dir: Any, key: str) -> None:
+    """The athlete followed one notice."""
+    from vibesynergy.portal import prefs
+
+    read = marks(data_dir)["read"]
+    if key not in read:
+        prefs.save(data_dir, {"inbox_read": [*read, key][-READ_KEPT:]})

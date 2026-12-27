@@ -12,11 +12,11 @@ import { planChangeText } from "../plan_change_text.js";
 import { bindPlanReview, planReviewHtml } from "../plan_review.js";
 import { historyHtml } from "../release_news.js";
 import { fixKinds } from "../kb_lint.js";
-import { screenAlerts } from "../screen_alerts.js";
+import { listedAlerts } from "../screen_alerts.js";
 import { sportLabel } from "../symbols.js";
 import { missingText } from "../garmin_watch.js";
 
-// When the page was last opened (set per render): what arrived later is new.
+// Up to when everything was marked as read (set per render): what arrived later is new.
 let seenAt = null;
 
 const whenOf = (item) => item.at || item.since || null;
@@ -34,13 +34,14 @@ export function newestFirst(items) {
     .map(({ item }) => item);
 }
 
-/** A quiet icon with a name for what arrived since the page was last opened, and the moment
- * it arrived (#511); nothing for an item that has no moment. */
+/** A quiet icon with a name for what you have not read yet, and the moment it arrived (#511).
+ * A notice says itself whether it is unread; a proposal is new by its moment. */
 export function stampHtml(item, seen = seenAt) {
   const moment = momentOf(item);
-  if (Number.isNaN(moment)) return "";
-  const unread = !seen || moment > Date.parse(seen);
+  const timed = !Number.isNaN(moment);
+  const unread = item.unread ?? (timed && (!seen || moment > Date.parse(seen)));
   const icon = unread ? `<span class="inbox-new" role="img" aria-label="${esc(t("New"))}" title="${esc(t("New"))}">●</span>` : "";
+  if (!timed) return icon;
   return `${icon}<time class="sub inbox-when" datetime="${esc(whenOf(item))}">${esc(dayDateTime(whenOf(item)))}</time>`;
 }
 
@@ -197,6 +198,25 @@ function noticeHtml(n) {
   return `<li${n.advice ? " data-advice-notice" : ""}><span class="chip ${n.advice ? "info" : "warning"}">${esc(n.advice ? t("Advice") : t("Notice"))}</span>${stampHtml(n)} <a href="${esc(n.link)}">${esc(noticeText(n))}</a></li>`;
 }
 
+// Any of these lines, with the key it is marked as read by.
+const rowHtml = (n) => noticeHtml(n).replace("<li", `<li${n.unread ? ` data-unread="${esc(n.key)}"` : ""}`);
+
+// The bell and the notices at the top follow what was read here.
+const tellHeader = () => window.dispatchEvent(new Event("vibesynergy-alerts"));
+
+// Following a notice, or opening its details, marks that one as read.
+function bindReading(view) {
+  view.querySelectorAll("[data-unread]").forEach((row) => {
+    row.addEventListener("click", (event) => {
+      if (!row.dataset.unread || !event.target.closest("a[href], summary")) return;
+      const key = row.dataset.unread;
+      delete row.dataset.unread;
+      row.querySelector(".inbox-new")?.remove();
+      post("inbox/seen", { key }).then(tellHeader, () => {});
+    });
+  });
+}
+
 // An alert that ended in the last week stays visible: what it was, when it started and when
 // and how it ended (#224).
 function resolvedHtml(item) {
@@ -207,25 +227,22 @@ function resolvedHtml(item) {
     <span class="sub">${esc(item.text)} ${esc(started)}${esc(t("Ended {when}", { when: dayDateTime(item.ended) }))} · ${esc(how)}</span></li>`;
 }
 
-export async function render(view, { stale, baseline }) {
+export async function render(view, { stale }) {
   document.title = `${t("Waiting for you")} · VibeSynergy`;
   const [{ data }, alerts] = await Promise.all([get("inbox"), get("alerts").catch(() => null)]);
   if (stale()) return;
-  // The moment of the first load of this visit stays the baseline when the page redraws after
-  // a decision, so what was new stays marked until you leave.
-  const first = baseline === undefined;
-  seenAt = first ? data.seen_at || null : baseline;
+  seenAt = data.seen_at || null;
   const decisions = newestFirst(data.decisions || []);
   const resolved = alerts?.data?.resolved || [];
-  // A plan conflict has its own line with the confirmation (#110): not twice.
-  // A group training and a workout that is not on Garmin have their own line too.
-  const notices = newestFirst([...(data.notices || []), ...screenAlerts(alerts?.data).filter((a) => !["plan_conflict", "group_training", "garmin_delivery"].includes(a.alertKind))]);
+  const notices = newestFirst([...(data.notices || []), ...listedAlerts(alerts?.data, data)]);
+  const unread = notices.filter((n) => n.unread);
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Waiting for you"))}</h1>
       <p class="sub">${esc(t("Proposals only you can take or leave, then notices about what went wrong or needs attention. Each one opens where you handle it."))}</p></div></div>
     <section class="card" aria-labelledby="inbox-decisions"><h2 id="inbox-decisions">${esc(t("Your decision ({n})", { n: decisions.length }))}</h2>
       ${decisions.length ? `<ul class="inbox-list">${decisions.map(decisionHtml).join("")}</ul>` : `<p class="empty">${esc(t("Nothing waits for your decision."))}</p>`}</section>
     <section class="card" aria-labelledby="inbox-notices"><h2 id="inbox-notices">${esc(t("Notices ({n})", { n: notices.length }))}</h2>
-      ${notices.length ? `<ul class="inbox-list">${notices.map(noticeHtml).join("")}</ul>` : `<p class="empty">${esc(t("All quiet."))}</p>`}
+      ${unread.length ? `<p class="actions"><button class="btn" type="button" data-all-read>${esc(t("Mark all as read"))}</button> <span class="sub" role="status" data-read-status></span></p>` : ""}
+      ${notices.length ? `<ul class="inbox-list">${notices.map(rowHtml).join("")}</ul>` : `<p class="empty">${esc(t("All quiet."))}</p>`}
       ${historyHtml(data.releases)}</section>
     <section class="card" aria-labelledby="inbox-resolved" data-resolved-alerts><h2 id="inbox-resolved">${esc(t("Resolved in the last 7 days ({n})", { n: resolved.length }))}</h2>
       ${resolved.length ? `<ul class="inbox-list">${resolved.map(resolvedHtml).join("")}</ul>` : `<p class="empty">${esc(t("Nothing was resolved in the last 7 days."))}</p>`}</section>`;
@@ -238,7 +255,8 @@ export async function render(view, { stale, baseline }) {
       try {
         await post(`plan_proposals/${row.dataset.planProposal}/${decision}`, {});
         if (stale()) return;
-        await render(view, { stale, baseline: seenAt });
+        await render(view, { stale });
+        tellHeader();
       } catch (error) {
         if (stale() || !row.isConnected) return;
         status.textContent = t(error.message);
@@ -255,7 +273,8 @@ export async function render(view, { stale, baseline }) {
       try {
         await post(`plan_chat_changes/${button.dataset.chatUndo}/undo`, {});
         if (stale()) return;
-        await render(view, { stale, baseline: seenAt });
+        await render(view, { stale });
+        tellHeader();
       } catch (error) {
         if (stale() || !row.isConnected) return;
         status.textContent = t(error.message);
@@ -276,8 +295,27 @@ export async function render(view, { stale, baseline }) {
     wanted.scrollIntoView({ block: "center" });
     wanted.focus({ preventScroll: true });
   }
-  // Opened: what arrived until now is no longer new the next time (a failure changes nothing).
-  if (first) post("inbox/seen", {}).catch(() => {});
+  bindReading(view);
+  view.querySelector("[data-all-read]")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      // What has no moment is read by its key; the rest up to when this list was made.
+      const keys = notices.filter((n) => Number.isNaN(momentOf(n))).map((n) => n.key);
+      await post("inbox/seen", { until: data.now, keys });
+      if (stale()) return;
+      await render(view, { stale });
+      if (stale()) return;
+      tellHeader();
+      const heading = view.querySelector("#inbox-notices");
+      heading.setAttribute("tabindex", "-1");
+      heading.focus();
+    } catch (error) {
+      if (stale() || !button.isConnected) return;
+      view.querySelector("[data-read-status]").textContent = t(error.message);
+      button.disabled = false;
+    }
+  });
   view.querySelectorAll("[data-proposal-approve]").forEach((b) => decide(b, "approve"));
   view.querySelectorAll("[data-proposal-reject]").forEach((b) => decide(b, "reject"));
   bindGroupTrainings(view);
@@ -291,7 +329,8 @@ export async function render(view, { stale, baseline }) {
       try {
         await post(`plan_conflict/${button.dataset.conflictResume}/resume`, {});
         if (stale()) return;
-        await render(view, { stale, baseline: seenAt });
+        await render(view, { stale });
+        tellHeader();
       } catch (error) {
         if (stale() || !row.isConnected) return;
         status.textContent = t(error.message);

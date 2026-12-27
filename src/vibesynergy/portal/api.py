@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal.tiles import DEFAULT_MAX_AGE_DAYS, DEFAULT_UPSTREAM, TileCache
@@ -52,6 +52,14 @@ class PublicationRequest(BaseModel):
     destination: Literal["strava", "garmin"]
     preview_version: str
     language: Literal["en", "nl"] = "en"
+
+
+class InboxSeen(BaseModel):
+    """One notice (``key``), or everything ``until`` a moment and the notices in ``keys``."""
+
+    key: str | None = None
+    until: AwareDatetime | None = None
+    keys: list[str] = []
 
 
 class KnowledgeDecision(BaseModel):
