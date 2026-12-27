@@ -336,6 +336,52 @@ def asked_versions(conn: Any, plan_id: str) -> set[int]:
     }
 
 
+def asked_sessions(conn: Any, plan_id: str) -> set[str]:
+    """The sessions that still are as he asked in a chat (moved there, skipped, this template
+    on this day), also when their text was written again since: new training values, a limit
+    or equipment give such a session a new version, but it stays his."""
+    from vibesynergy.store.schema import plan_session, plan_version
+
+    versions = asked_versions(conn, plan_id)
+    if not versions:
+        return set()
+    rows = conn.execute(
+        select(
+            plan_version.c.summary,
+            plan_chat_change.c.tool,
+            plan_chat_change.c.arguments,
+        )
+        .join(plan_chat_change, plan_chat_change.c.version == plan_version.c.n)
+        .where(plan_version.c.plan_id == plan_id, plan_version.c.n.in_(versions))
+        .order_by(plan_version.c.n)
+    ).all()
+    asked: dict[str, tuple[str, dict[str, Any]]] = {}  # the last one per session
+    for r in rows:
+        said = r.summary if isinstance(r.summary, dict) else {}
+        ident = said.get("session") or said.get("skip") or said.get("put_back")
+        ident = ident or (said.get("move") or [None])[0]
+        if ident:
+            asked[ident] = (r.tool, r.arguments or {})
+    out = set()
+    for s in conn.execute(
+        select(plan_session).where(
+            plan_session.c.plan_id == plan_id, plan_session.c.id.in_(list(asked))
+        )
+    ).mappings():
+        tool, args = asked[s["id"]]
+        if tool == "vibesynergy_plan_session_skip":
+            fits = (s["status"] == "skipped") != bool(args.get("put_back"))
+        else:
+            fits = s["status"] == "planned" and s["date"].isoformat() == args.get("date")
+            if fits and tool == "vibesynergy_plan_session_set":
+                stamp = (s["workout"] or {}).get("template")
+                stamp = stamp if isinstance(stamp, dict) else {}
+                fits = bool(args.get("template_id")) and stamp.get("id") == args["template_id"]
+        if fits:
+            out.add(s["id"])
+    return out
+
+
 def blockers(
     rt: Any,
     tool: str,
