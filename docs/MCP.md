@@ -2673,7 +2673,7 @@ status `filed` or `posted`, with `number` and `url`. Without it they always draf
 caller without a grant (stdio) cannot file. One search files one issue; at most five issues and
 twenty comments per 24 hours, all apps together, counted in the audit log (`issue.filed`,
 `issue.commented`), and ten refusals by GitHub stop it for a day. An `@name` is not made into a
-mention, nor `owner/repo#1` into a reference. When GitHub gives no clear answer the call says so
+mention, nor `owner/repo#1` into a reference. The holder of full AI mode only drafts. When GitHub gives no clear answer the call says so
 and stays counted, for it may have arrived. The token is never returned or logged.
 
 - `vibesynergy_issue_search(query)`: possible duplicates, open and closed, and the

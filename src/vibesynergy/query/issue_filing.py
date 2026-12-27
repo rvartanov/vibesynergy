@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import requests
+from requests.auth import AuthBase
 from sqlalchemy import Connection, func, insert, select, update
 
 from vibesynergy.core.secrets import SecretStore
@@ -61,7 +62,8 @@ def save_token(settings: Any, repo: str, value: str) -> None:
     try:
         reply = requests.get(
             f"{_API}/repos/{repo}",
-            headers=_headers(value),
+            headers=_HEADERS,
+            auth=_Bearer(value),
             timeout=_TIMEOUT,
             allow_redirects=False,
         )
@@ -86,12 +88,18 @@ def remove_token(settings: Any) -> None:
     SecretStore(settings.secrets_dir, SECRETS).set("issues", {})
 
 
-def _headers(secret: str) -> dict[str, str]:
-    return {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {secret}",
-        "User-Agent": "vibesynergy",
-    }
+_HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "vibesynergy"}
+
+
+class _Bearer(AuthBase):
+    """The stored token as the call's own sign-in, so that nothing else on the server is used."""
+
+    def __init__(self, secret: str) -> None:
+        self.secret = secret
+
+    def __call__(self, r: requests.PreparedRequest) -> requests.PreparedRequest:
+        r.headers["Authorization"] = f"Bearer {self.secret}"
+        return r
 
 
 def quiet(text: str) -> str:
@@ -237,7 +245,8 @@ def _send(
         reply = requests.post(
             f"{_API}{path}",
             json=payload,
-            headers=_headers(secret),
+            headers=_HEADERS,
+            auth=_Bearer(secret),
             timeout=_TIMEOUT,
             allow_redirects=False,  # the token goes to this address only
         )

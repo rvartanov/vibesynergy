@@ -1,0 +1,2 @@
+- Reports: the privacy check recognises more ways a text can hold a secret, related numbers are issue numbers only, and a call to GitHub signs in with the stored token alone.
+- Full AI mode: a report is a draft for the athlete to submit, and a pain score follows only from words that give a score.

@@ -39,7 +39,8 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
         r"gh[pousr]_\w{16,}|github_pat_\w{20,}|\bsk-[\w-]{16,}|\bxox[abprs]-[\w-]{10,}"
         r"|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{8,}\.[\w-]{8,}|\bbearer\s+[\w.~+/-]{16,}"
         r"|\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{32,}"
-        r"|\b(password|passwd|secret|api[_ -]?key|token)\s*[:=]\s*\S{6,}",
+        r"|(password|passwd|passphrase|wachtwoord|secret|api[_ -]?key|token)"
+        r"[\"'`\u201c\u201d\u2018\u2019*\\]*\s*[:=]\s*\S{6,}",
     ),
     ("an IP address", r"\b(\d{1,3}\.){3}\d{1,3}\b|\b([0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b"),
     ("an IP address", r"\b[0-9a-f]{1,4}(:[0-9a-f]{1,4})*::([0-9a-f]{1,4}\b)?"),
@@ -280,6 +281,8 @@ def _compose(
     require_clean(fields, repo, private)
     footer = FILED_BY if filed else _drafted_by(app, repo, private)
     if related:
+        if any(not 0 < int(n) < 1_000_000 for n in related):
+            raise ValueError("related: numbers of issues only")
         footer = f"Related: {', '.join(f'#{int(n)}' for n in related)}\n\n{footer}"
     body = f"{description.strip()}\n\n{footer}"
     if kind == "bug":
