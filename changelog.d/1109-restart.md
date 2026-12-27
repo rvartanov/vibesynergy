@@ -1,0 +1,1 @@
+- Chat: an answer that is being written no longer holds up a restart of the app. The page waits until the app is back and then shows the answer, instead of an error.

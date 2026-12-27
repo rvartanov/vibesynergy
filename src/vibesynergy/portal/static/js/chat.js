@@ -609,6 +609,16 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     q("[data-chat-stop]").hidden = !busy;
   }
 
+  // Until the app answers again, at most a minute; `waiting` once, when it does not at first.
+  async function appAnswers(waiting) {
+    for (let tries = 0; tries < 30; tries += 1) {
+      const up = await fetch("version", { cache: "no-store" }).then((r) => r.ok, () => false);
+      if (up) return;
+      if (!tries) waiting();
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+
   function closeStream() {
     state?.source?.close();
     if (state) state.source = null;
@@ -667,10 +677,14 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       speech.answered(message);
     });
     source.addEventListener("error", () => {
-      // The browser tries again by itself; a closed stream means the turn is over: read it.
+      // The browser tries again by itself; a closed stream means that the turn is over, or
+      // that the app restarts and something in front of it answered: wait, then read it.
       if (source.readyState === EventSource.CLOSED && state.source === source) {
         state.source = null;
-        load();
+        const mine = state;
+        appAnswers(() => say(t("The app restarts. Your answer follows in a moment."))).then(() => {
+          if (state === mine && !state.source) load();
+        });
       }
     });
   }
