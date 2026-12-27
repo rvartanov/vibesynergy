@@ -1,7 +1,8 @@
 """What the last plan review (#61, ``coach_runner.plan_review``) found and still holds.
 
 A review is about the plan as it was. A finding is left out once its session or week changed
-after the review read it, its session was skipped, or its day has passed.
+after the review read it, its session was skipped, or its day has passed. For a finding about a
+week that includes its targets and which sessions stand in it (``week_mark``).
 
 The athlete can ignore a finding, with a word about why. That is kept on the finding itself, so
 it can be undone, the next review leaves it alone (``ignored``) and the AI coach reads it
@@ -9,13 +10,15 @@ it can be undone, the next review leaves it alone (``ignored``) and the AI coach
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Connection, Engine, func, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.store.schema import audit_log, coach_run, plan_session, plan_week
+from vibesynergy.store.schema import audit_log, coach_run, plan_session, plan_target, plan_week
 
 TASK = "plan_review"
 PROBLEM, LOOK = "problem", "look"
@@ -41,6 +44,33 @@ def last_run(engine: Engine) -> dict[str, Any] | None:
             .first()
         )
     return {**row, "harness": row["harness"] or {}} if row else None
+
+
+def _week_mark(conn: Connection, plan_id: str, monday: date) -> str:
+    sessions = conn.scalars(
+        select(plan_session.c.id)
+        .where(
+            plan_session.c.plan_id == plan_id,
+            plan_session.c.date.between(monday, monday + timedelta(days=6)),
+        )
+        .order_by(plan_session.c.id)
+    ).all()
+    t = plan_target.c
+    targets = conn.execute(
+        select(t.sport, t.time_s, t.distance_m, t.load)
+        .join(plan_week, (plan_week.c.plan_id == t.plan_id) & (plan_week.c.n == t.week))
+        .where(t.plan_id == plan_id, plan_week.c.monday == monday)
+        .order_by(t.sport)
+    ).all()
+    told = json.dumps([list(sessions), [list(x) for x in targets]], default=str)
+    return hashlib.sha256(told.encode()).hexdigest()[:16]
+
+
+def week_marks(engine: Engine, plan_id: str, mondays: list[str]) -> dict[str, str]:
+    """Per week which sessions stand in it and its targets, as one short mark. A session that
+    left the week or a target that went leaves no version behind; the mark changes."""
+    with engine.connect() as conn:
+        return {m: _week_mark(conn, plan_id, date.fromisoformat(m)) for m in mondays}
 
 
 def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
@@ -92,6 +122,8 @@ def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
                         )
                     )
                 )
+                if item.get("week_mark") not in (None, _week_mark(conn, plan_id, monday)):
+                    continue
             if max(v or 0 for v in changed) > read:
                 continue
             out.append(
@@ -108,7 +140,7 @@ def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
 
 def ignored(engine: Engine, today: date) -> list[dict[str, Any]]:
     """What the athlete ignored and still holds, as the next run keeps it."""
-    keep = (*FORM, "ignored", "comment", "ref", "at")
+    keep = (*FORM, "week_mark", "ignored", "comment", "ref", "at")
     return [
         {k: f[k] for k in keep if k in f} for f in open_findings(engine, today) if f.get("ignored")
     ]

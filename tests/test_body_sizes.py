@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import body_sizes, public_health
+from vibesynergy.query import body_sizes, manual_entries, public_health
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import daily_unified
 
@@ -98,6 +98,33 @@ def test_correcting_the_first_of_a_day_does_not_make_it_the_last(portal) -> None
     client.post("/api/manual/sizes", json=before, headers=WRITE)
     assert [e["values"][WAIST] for e in _sizes(client)["entries"]] == [83, 85]
     assert _daily(rt, WAIST) == {str(today): 85}
+
+
+def test_two_changes_at_once_leave_no_value_behind(portal, monkeypatch) -> None:
+    rt, client, today = portal
+    ident = _save(client, {WAIST: 84}, date=str(today)).json()["data"]["id"]
+    put, waiting = rt.raw.put, [{THIGH: 55}, None]
+
+    def meanwhile(**kwargs):
+        if waiting:
+            values = waiting.pop(0)
+            if values:
+                body_sizes.save(rt, day=str(today), clock=None, values=values, entry_id=ident)
+        return put(**kwargs)
+
+    monkeypatch.setattr(rt.raw, "put", meanwhile)
+    body_sizes.save(rt, day=str(today), clock=None, values={WAIST: 83}, entry_id=ident)
+    assert _daily(rt, WAIST) == {str(today): 83}
+    assert _daily(rt, THIGH) == {}
+
+    def deleted(**kwargs):
+        manual_entries.remove(rt, ident)
+        return put(**kwargs)
+
+    monkeypatch.setattr(rt.raw, "put", deleted)
+    with pytest.raises(ValueError, match="not there any more"):
+        body_sizes.save(rt, day=str(today), clock=None, values={WAIST: 82}, entry_id=ident)
+    assert _daily(rt, WAIST) == {}
 
 
 def test_the_change_is_between_the_numbers_shown(portal) -> None:

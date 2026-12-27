@@ -207,7 +207,7 @@ def material(rt, day: date, now: datetime) -> dict[str, Any]:
         ],
         "found_by_checks": _known(rt, day, [w["week"] for w in seen["weeks"]]),
         "ignored_by_athlete": [
-            {k: v for k, v in f.items() if k not in ("ref", "at")}
+            {k: v for k, v in f.items() if k not in ("ref", "at", "week_mark")}
             for f in plan_review_q.ignored(rt.engine, day)
         ],
         "recent_changes": _reasons(rt, seen["plan_id"], now),
@@ -265,13 +265,10 @@ def validate(text: str, given: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _instruction(rt) -> str:
     from vibesynergy.coach_runner import report
-    from vibesynergy.query import coach_prompts
 
-    found = coach_prompts.prompt(rt.engine, PROMPT, overlay=coach_prompts.overlay_dir(rt.settings))
+    body = prompts.job_body(rt.settings, PROMPT, rt.engine)
     language = {"nl": "Dutch", "en": "English"}[report.language(rt.settings, rt.engine)]
-    return f"{prompts.clean(found['body_md'])}\n\n" + FORM.format(
-        most=MAX_FINDINGS, language=language
-    )
+    return f"{body}\n\n" + FORM.format(most=MAX_FINDINGS, language=language)
 
 
 @ai_view.only
@@ -305,20 +302,28 @@ def run(
     harness: dict[str, Any] = {"task": TASK, "job": TASK, **(basis(rt) or {})}
     runner._save(rt, row["id"], model=pick["model"], harness=restart.stamp(harness))
     given: dict[str, Any] = {}
+    marks: dict[str, str] = {}
 
     def words() -> str:
         given.update(material(rt, for_date, utc_now()))
+        marks.update(
+            plan_review_q.week_marks(
+                rt.engine, harness["plan_id"], [w["monday"] for w in given["weeks"]]
+            )
+        )
         base = context.preload(rt, TASK, for_date)["text"]
         return f"{base}\n\nThe plan to review:\n{json.dumps(given, ensure_ascii=False)}"
 
-    text, error, values = one_call.call(model, pick, lambda: _instruction(rt), words, MAX_TOKENS)
+    text, error, values = one_call.call(
+        rt, model, pick, lambda: _instruction(rt), words, MAX_TOKENS
+    )
     if not error:
         try:
             # What was ignored is kept, so it stays ignored for the review after this one.
             # Read now: the athlete may have ignored something while the model was busy.
             kept = plan_review_q.ignored(rt.engine, for_date)
             harness["findings"] = kept + [
-                f
+                {**f, "week_mark": marks.get(f["monday"])} if f["monday"] else f
                 for f in validate(text, given)
                 if not any(plan_review_q.same(f, one) for one in kept)
             ]

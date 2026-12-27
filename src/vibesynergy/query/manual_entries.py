@@ -95,7 +95,9 @@ def _store(
     records: list[Record],
     replaces: Iterable[str] = (),
 ) -> None:
-    """Write one entry. ``replaces``: the metrics the entry had before; they give way."""
+    """Write one entry. ``replaces``: the metrics the entry had before; what it has at the
+    moment of writing gives way, also when another change came in between. ValueError when it
+    was deleted meanwhile."""
     stored = rt.raw.put(
         source=SOURCE,
         dataset=DATASET,
@@ -106,11 +108,16 @@ def _store(
     rt.raw.mark_normalised(stored.id)  # nothing maps it again: the records are written here
     with rt.engine.begin() as conn:
         if replaces:
-            conn.execute(
-                delete(body_measurement).where(
+            gone = conn.scalars(
+                delete(body_measurement)
+                .where(
                     body_measurement.c.source == SOURCE, body_measurement.c.source_id == entry_id
                 )
-            )
+                .returning(body_measurement.c.metric)
+            ).all()
+            if not gone:
+                raise ValueError("this measurement is not there any more")
+            replaces = {*replaces, *gone}
         write_records(conn, records, source=SOURCE, raw_item_id=stored.id)
         # A backdated reading must not become the day's value: the day's value is always the
         # chronologically latest reading of that day, whatever order they were entered in.

@@ -517,6 +517,25 @@ def test_the_same_picture_in_another_size_is_merged_at_finish(rt, web, run):
     assert len(media_access.listing(rt.engine, run)["media"]) == 1
 
 
+def test_a_file_the_reader_may_not_see_ends_as_a_duplicate(rt, web, run, monkeypatch):
+    data = picture(18)
+    first = _data(_start(rt, run, data))
+    _put(web, first, data)
+
+    def hidden(engine, media_id):
+        raise ValueError(f"no photo or video {media_id!r}")
+
+    monkeypatch.setattr(media_access, "show", hidden)
+    monkeypatch.setattr(workout_media, "add", _as_same(workout_media.add))
+    for repeated in (False, True):
+        found = _data(_finish(rt, first["upload_id"]))
+        assert found["media"] is None and found["repeated"] is repeated
+
+
+def _as_same(add):
+    return lambda *args, **kwargs: {**add(*args, **kwargs), "state": "same"}
+
+
 # --- the place ----------------------------------------------------------------------------
 
 

@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import context, runner, schedule
+from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import Window
 from vibesynergy.derive import unify
 from vibesynergy.mcp.server import build_server
@@ -28,6 +29,7 @@ from vibesynergy.query import (
     journal,
     own_load,
     publication,
+    race_test_marks,
     session_purpose,
     sql,
     text_sync,
@@ -40,6 +42,7 @@ from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import (
     activity,
     activity_lap,
+    activity_purpose_override,
     activity_unified,
     media_item,
     metadata,
@@ -389,6 +392,25 @@ def test_a_due_task_leaves_the_strava_copies_out(rt) -> None:
     assert len(context["sources"]) == 2  # the stored event stays whole
     chat = {"type": "coach.due", "data": {"task": "chat", "context": {"message_id": 1}}}
     assert agent_events._for_agent(chat) == chat
+
+
+def test_a_purpose_for_a_workout_the_ai_cannot_see_changes_nothing(rt) -> None:
+    with pytest.raises(LookupError):
+        session_purpose.set_override(ai_view.engine(rt.engine), "strava:12", "leisure")
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(activity_purpose_override)).all() == []
+    session_purpose.set_override(rt.engine, "strava:12", "leisure")  # the athlete can
+
+
+def test_a_test_run_only_gets_workouts_the_ai_can_see(rt, monkeypatch) -> None:
+    planned = [{"session_id": "s1", "name": "Looptest", "sport": "Run"}]
+    monkeypatch.setattr(race_test_marks, "test_sessions", lambda engine, day: planned)
+    cfg = runner_settings.load(rt)
+    [(session, ids)] = schedule.tests_done(rt, cfg, DAY)
+    assert session == "s1" and "garmin:1" in ids
+    assert "strava:12" not in ids
+    [(_, every)] = race_test_marks.tests_done(rt.engine, DAY)
+    assert "strava:12" in every  # the mark itself still counts them
 
 
 def test_a_preview_for_an_agent_hides_the_text_on_strava() -> None:

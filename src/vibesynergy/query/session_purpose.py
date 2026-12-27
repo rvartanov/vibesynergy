@@ -145,6 +145,7 @@ def set_override(
     """The athlete's choice (null: the automatic rules). An automatic race or test mark that
     the athlete changes or removes is kept as undone, so it never comes back by itself."""
     purpose = _validate(purpose)
+    _sources(engine, activity_id)  # refused before anything is written when it is not visible
     engine = ai_view.full_engine(engine)  # a choice counts for every copy
     sources = _sources(engine, activity_id)
     with engine.begin() as conn:

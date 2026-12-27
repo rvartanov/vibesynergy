@@ -18,9 +18,9 @@ from typing import Any
 from uuid import uuid4
 
 from vibesynergy import ai_view
-from vibesynergy.coach_runner import chat, fallback, pricing, runner
+from vibesynergy.coach_runner import catalog, chat, fallback, pricing, runner
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner.model import ModelClient, ModelError
+from vibesynergy.coach_runner.model import ModelClient, ModelError, request_options
 from vibesynergy.core.timeutil import utc_now
 
 log = logging.getLogger(__name__)
@@ -39,7 +39,20 @@ def text_of(response: dict[str, Any]) -> str:
     ).strip()
 
 
+THINKING_TOKENS = 24_000  # room next to the answer: thinking counts as output
+
+
+def thinking(rt, pick: dict[str, Any]) -> dict[str, Any]:
+    """The request fields for the thinking level chosen for the task, fitted to the model."""
+    spec = catalog.reasoning(rt, pick["provider"], pick["model"])
+    level = catalog.resolve(spec, pick.get("reasoning"))
+    options = request_options(pick["provider"], pick["model"], level, spec)
+    options.pop("cache_control", None)  # one call: nothing reads the cache again
+    return options
+
+
 def call(
+    rt,
     model: ModelClient,
     pick: dict[str, Any],
     system: Callable[[], str],
@@ -48,15 +61,20 @@ def call(
 ) -> tuple[str, str | None, dict[str, Any]]:
     """One call without tools for a queued run: ``(text, error, values)``. ``values`` are the
     run row's counts, cost and stop reason. A failed, empty or cut-off answer is an error, and
-    so is a message (``system``, ``words``) that cannot be made: the run never stays open."""
+    so is a message (``system``, ``words``) that cannot be made: the run never stays open.
+    ``max_tokens`` is for the answer; thinking gets its own room on top."""
     text, error = "", None
     try:
+        options = thinking(rt, pick)
+        room = max_tokens + (THINKING_TOKENS if options else 0)
+        most = catalog.output_limit(rt, pick["provider"], pick["model"])
         response = model.create(
             {
                 "model": pick["model"],
-                "max_tokens": max_tokens,
+                "max_tokens": min(room, most or room),
                 "system": [{"type": "text", "text": system()}],
                 "messages": [{"role": "user", "content": words()}],
+                **options,
             }
         )
         text = text_of(response)
