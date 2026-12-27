@@ -364,14 +364,16 @@ def _held(rt, now: datetime) -> list[dict[str, Any]]:
                 .limit(1)
             )
             inner = item.get("payload") if isinstance(item, dict) else None
-            ids = inner.get("activity_ids") if isinstance(inner, dict) else None
-            if not ids:
+            if not isinstance(item, dict) or not isinstance(inner, dict):
+                continue
+            ids, since = inner.get("activity_ids"), _when(run.started_at)
+            if not ids or since is None:
                 continue
             missing = []
             for ident in schedule.current_groups(rt.engine, ids):
                 insight = publication_insight.for_activity(rt.engine, ident)
                 written = _when(insight["at"]) if insight else None
-                rewrite = bool(inner.get("redo")) and written and written < _when(run.started_at)
+                rewrite = bool(inner.get("redo")) and written and written < since
                 if (insight is None or rewrite) and not schedule.insight_busy(conn, [ident]):
                     missing.append(ident)
             if missing:
