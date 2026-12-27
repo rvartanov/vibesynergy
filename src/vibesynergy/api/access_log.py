@@ -18,12 +18,14 @@ from typing import Any
 # base64 (may hold ``-`` and ``_``).
 _KEY_SEGMENT = re.compile(r"(?<=/)[A-Za-z0-9_-]{20,}(?=(?:\.[A-Za-z0-9_-]+)?(?:/|$))")
 _MEDIA_LINK = re.compile(r"(?<=/media/[du]l/)[^/?]+")
+# A map tile's numbers say which area was looked at.
+_MAP_TILE = re.compile(r"(?<=/tiles/)\d.*")
 REDACTED = "[redacted]"
 
 
 def redact_path(path: str) -> str:
     path, sep, _query = path.partition("?")
-    path = _MEDIA_LINK.sub(REDACTED, path)
+    path = _MAP_TILE.sub(REDACTED, _MEDIA_LINK.sub(REDACTED, path))
     return _KEY_SEGMENT.sub(REDACTED, path) + (f"?{REDACTED}" if sep else "")
 
 

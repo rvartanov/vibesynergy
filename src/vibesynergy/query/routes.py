@@ -351,6 +351,12 @@ def current(engine: Engine, session_id: str) -> dict[str, Any] | None:
     return summary(row) if row else None
 
 
+def gpx_of(engine: Engine, route_id: str) -> str | None:
+    """The GPX of exactly this route, whatever its session has by now; None when it is gone."""
+    with engine.connect() as conn:
+        return conn.execute(select(route.c.gpx).where(route.c.id == route_id)).scalar()
+
+
 def gpx(engine: Engine, session_id: str) -> str:
     """The GPX of the session's route: places, for the athlete's own screen and download."""
     with engine.connect() as conn:

@@ -266,7 +266,9 @@ export async function labScan(host, { pages, signal, cardHtml, cancelHtml, onRea
         if (how !== "ok") problem = REASONS[how]?.() ?? null;
         if (!page) break;
         found.push(page);
-      } catch {
+      } catch (failure) {
+        // Signed out elsewhere: what was read goes with the session, like its drafts.
+        if (failure?.code === "session_revoked") found.length = 0;
         break;
       }
       if (signal.aborted) break;

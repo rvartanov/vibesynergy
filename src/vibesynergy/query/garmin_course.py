@@ -16,7 +16,7 @@ import re
 import time
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, NoReturn
 
 from sqlalchemy import Engine, delete, insert, select, update
 
@@ -33,6 +33,9 @@ log = logging.getLogger(__name__)
 JOB = "garmin_course"
 AUTO = "garmin_routes"  # the portal preference; absent = on
 PRIVATE = 2  # Garmin's ``rulePK``: 1 is public
+# In ``route_id`` of a course that Garmin did not keep private and did not delete: it is nobody's
+# route any more, only something to take off.
+NOT_PRIVATE = "not-private"
 _ACTIVITY = {"run": 1, "ride": 10}  # Garmin's activity types: running, road cycling
 _FROM_DRAWING = 3  # ``sourceTypeId`` of a course made in Garmin Connect itself
 _NAME_LIMIT = 40
@@ -141,13 +144,15 @@ def by_itself(rt) -> bool:
     """Whether routes go to Garmin without a tap."""
     from vibesynergy.portal import prefs
 
-    return prefs.load(rt.settings.data_dir).get(AUTO, True) is not False
+    stored = prefs.read(rt.settings.data_dir)  # unreadable: nobody knows, so not by itself
+    return stored is not None and stored.get(AUTO, True) is not False
 
 
 def state(engine: Engine, session_id: str) -> dict[str, Any]:
     """Whether the session's route is on Garmin: ``sent`` is ``this`` (the route it has now),
     ``earlier`` (one it had before) or None; ``queued`` whether Garmin has it ready for the
-    watch; ``pending`` whether it is still to be sent. No places."""
+    watch; ``pending`` whether it is still to be sent; ``not_private`` whether Garmin still has
+    one that it did not keep private. No places."""
     ours = _ours(engine, session_id)
     pending = _pending(engine, session_id)
     if not ours:
@@ -160,6 +165,7 @@ def state(engine: Engine, session_id: str) -> dict[str, Any]:
         "name": row["name"],
         "queued": row["queued_at"] is not None,
         "pending": pending,
+        "not_private": any(row["route_id"] == NOT_PRIVATE for row in ours),
     }
 
 
@@ -199,8 +205,20 @@ def _there(engine: Engine, api: Any, course_id: str, tap: bool) -> bool:
         raise
     if course.get("rulePK") == PRIVATE:
         return True
+    _take_back(engine, api, course_id, tap)
+
+
+def _take_back(engine: Engine, api: Any, course_id: str, tap: bool) -> NoReturn:
+    """Delete a course that is not private; always raises. One that Garmin holds on to is
+    remembered as such, so that ``follow_plan`` keeps trying and the athlete is told."""
     if _delete(engine, api, course_id, tap):
         raise NotPrivateError("Garmin did not keep the route private, so it was taken off again")
+    with engine.begin() as conn:
+        conn.execute(
+            update(garmin_course)
+            .where(garmin_course.c.course_id == course_id)
+            .values(route_id=NOT_PRIVATE)
+        )
     raise CourseError(
         "Garmin did not keep the route private and did not delete it; take it off later"
     )
@@ -211,7 +229,9 @@ def _make(
 ) -> dict[str, Any]:
     """Create the course and remember it."""
     name = _name(session)
-    gpx = routes.gpx(engine, session["id"])
+    gpx = routes.gpx_of(engine, route["id"])
+    if gpx is None:
+        raise CourseError("this session has no route")
     made = _body(api.create_course(_course(gpx, name, session["sport"])))
     course_id = str(made["courseId"])
     row = {
@@ -291,7 +311,8 @@ def send(rt, session_id: str, *, tap: bool = True, job_id: int | None = None) ->
     engine = rt.engine
 
     def work(api: Any) -> None:
-        if _cancelled(engine, job_id):
+        # Asked again here: the job may have waited for the lock while the athlete switched it off.
+        if _cancelled(engine, job_id) or not (tap or by_itself(rt)):
             return
         route = routes.current(engine, session_id)
         if route is None:
@@ -301,6 +322,9 @@ def send(rt, session_id: str, *, tap: bool = True, job_id: int | None = None) ->
             raise CourseError("this session is not in the plan")
         wanted = (route["id"], _name(session))
         ours = _ours(engine, session_id)
+        for row in ours:  # first of all; a new one could end up in public just the same
+            if row["route_id"] == NOT_PRIVATE:
+                _take_back(engine, api, row["course_id"], tap)
         now = next((row for row in ours if (row["route_id"], row["name"]) == wanted), None)
         if now and not _there(engine, api, now["course_id"], tap):
             _forget(engine, now["course_id"])
@@ -309,6 +333,10 @@ def send(rt, session_id: str, *, tap: bool = True, job_id: int | None = None) ->
             now = _make(engine, api, session, route)
             if not _there(engine, api, now["course_id"], tap):
                 raise CourseError("Garmin did not answer as expected; try again later")
+            if routes.current(engine, session_id) is None:  # taken away in the meantime
+                held = routes.holder(engine, session_id)
+                _later(rt, session_id, None, timedelta(0) if held else _UNDO)
+                return
         if tap or now["queued_at"] is None:
             _queue(engine, api, now)
         for row in _ours(engine, session_id):
@@ -363,7 +391,7 @@ def changed(rt, session_id: str) -> None:
     if session and (session["own"] or not by_itself(rt)):
         return
     route = routes.current(rt.engine, session_id)
-    if route or _ours(rt.engine, session_id):
+    if route or _ours(rt.engine, session_id) or _pending(rt.engine, session_id):
         wait = timedelta(0) if session else _UNDO
         _later(rt, session_id, route["id"] if route else None, wait)
 
@@ -381,23 +409,28 @@ def _gave_up(engine: Engine, session_id: str) -> bool:
 
 def follow_plan(rt) -> None:
     """Bring our courses in line with the plan: a session that moved or got another name gives
-    its course the new date and name, one that left the plan has its course deleted, and an
-    earlier course that Garmin held on to is deleted after all."""
+    its course the new date and name, one that left the plan or has no route any more has its
+    course deleted, and a course that Garmin held on to is deleted after all."""
     if not connected(rt):
         return
     t = garmin_course
     with rt.engine.connect() as conn:
-        rows = conn.execute(select(t.c.session_id, t.c.name).order_by(t.c.created_at)).all()
+        rows = conn.execute(
+            select(t.c.session_id, t.c.name, t.c.route_id).order_by(t.c.created_at)
+        ).all()
     newest = {row.session_id: row.name for row in rows}
     today, auto = today_in(rt.settings.timezone), by_itself(rt)
     for session_id, course in newest.items():
         session = routes.holder(rt.engine, session_id)
+        route = routes.current(rt.engine, session_id)
         renamed = False
+        bare = auto and session is not None and not session["own"] and route is None
         if auto and session and session["date"] and session["date"] >= today:
             renamed = course != _name(session)
-        left = sum(row.session_id == session_id for row in rows) > 1
-        if (session is None or renamed or left) and not _gave_up(rt.engine, session_id):
-            route = routes.current(rt.engine, session_id)
+        mine = [row for row in rows if row.session_id == session_id]
+        left = len(mine) > 1 or any(row.route_id == NOT_PRIVATE for row in mine)
+        off = session is None or bare
+        if (off or renamed or left) and not _gave_up(rt.engine, session_id):
             _later(rt, session_id, route["id"] if route else None)
 
 
@@ -422,9 +455,11 @@ def _bring_in_line(rt, session_id: str, job_id: int | None) -> None:
         _off(rt, session_id, tap=False)
     elif session["own"] or not by_itself(rt):  # not without a tap: only clear an earlier course
         ours = _ours(rt.engine, session_id)
-        now = next((row for row in ours if route and row["route_id"] == route["id"]), None)
+        good = [row for row in ours if row["route_id"] != NOT_PRIVATE]
+        now = next((row for row in good if route and row["route_id"] == route["id"]), None)
+        keep = now or next(iter(good), None)
         if ours:
-            _off(rt, session_id, tap=False, keep=(now or ours[0])["course_id"])
+            _off(rt, session_id, tap=False, keep=keep["course_id"] if keep else None)
     elif route is None:
         _off(rt, session_id, tap=False)
     else:
