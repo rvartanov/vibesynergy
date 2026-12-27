@@ -1,1 +1,1 @@
-- Data: an old Strava run no longer offers to fetch its months again, which was always refused; the button is grey and says that the Strava archive brings in the past.
+- Strava: "Fetch partial months again" works for an old run. It fetches only what is missing and waits when Strava's limit is reached, instead of being refused.

@@ -334,7 +334,7 @@ function forget(key) {
   }
 }
 
-export function fillHtml(f, canWrite) {
+function fillHtml(f, canWrite) {
   const [tone, word] = STATUS[f.status] || ["", f.status];
   const what = f.method === "api" ? `${sourceName(f.source)}, ${t("{from} to {until}", { from: month(f.start), until: month(f.end) })}` : `${t(f.name)}: ${(f.file || "").split("/").pop()}`;
   const facts = [];
@@ -359,13 +359,7 @@ export function fillHtml(f, canWrite) {
 }
 
 function actions(f) {
-  const why = `fill-${f.id}-why`;
-  let refused = false;
-  const button = (action, label) => {
-    const off = f.api_off && ["resume", "retry"].includes(action);
-    refused ||= Boolean(off);
-    return `<button class="btn" type="button" data-fill="${f.id}" data-action="${action}"${off ? ` disabled aria-describedby="${why}"` : ""}>${esc(label)}</button>`;
-  };
+  const button = (action, label) => `<button class="btn" type="button" data-fill="${f.id}" data-action="${action}">${esc(label)}</button>`;
   const list = [];
   if (f.method === "api") {
     if (f.status === "running" || f.status === "waiting") list.push(button("pause", t("Pause")));
@@ -374,7 +368,7 @@ function actions(f) {
     if (!ACTIVE.includes(f.status) && f.partial?.length) list.push(button("retry", t("Fetch partial months again")));
   }
   if ([...ACTIVE, "stuck"].includes(f.status)) list.push(button("cancel", t("Cancel")));
-  return list.length ? `<div class="fill-actions">${list.join("")}</div>${refused ? `<p class="sub" id="${why}">${esc(t(f.api_off))}</p>` : ""}` : "";
+  return list.length ? `<div class="fill-actions">${list.join("")}</div>` : "";
 }
 
 function month(iso) {

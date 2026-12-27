@@ -24,6 +24,7 @@ from vibesynergy.sources import oauth
 from vibesynergy.sources.strava import source as strava_source
 from vibesynergy.sources.strava.client import StravaClient, StravaRateLimited, budget_wait
 from vibesynergy.store.schema import activity, activity_unified, dataset_state, job
+from vibesynergy.sync.engine import DatasetResult
 from vibesynergy.sync.scheduler import minutes_for
 
 TAILNET = "server.example.ts.net"
@@ -98,8 +99,66 @@ def test_a_queued_strava_run_is_cancelled_and_nothing_is_deleted(strava) -> None
     assert {history.get(rt, i)["status"] for i in (stuck, paused)} == {"cancelled"}
     with pytest.raises(ValueError, match="Strava archive"):
         history.act(rt, paused, "resume")
-    reasons = {f["id"]: f["api_off"] for f in history.fills(rt)}  # the page greys the button
-    assert "Strava archive" in reasons[paused] and reasons[garmin] is None
+
+
+def _september(rt, **values) -> int:
+    """An old run that was cut off, with one month it could not complete."""
+    kept = {"partial": ["2026-09"], "total": 81, "done": 3, "status": "cancelled"} | values
+    return history._insert(
+        rt, source="strava", method="api", start=date(2020, 1, 1), end=date(2026, 9, 30),
+        next_month=date(2020, 4, 1), **kept,
+    )  # fmt: skip
+
+
+def _run(rt, fill_id: int, steps: int = 3) -> dict:
+    for _ in range(steps):
+        history.run_step(rt, fill_id)
+    return history.get(rt, fill_id)
+
+
+def test_the_partial_months_of_an_old_run_are_completed_and_nothing_else(strava) -> None:
+    rt, fake, _ = strava
+    fill = _september(rt)
+    history.act(rt, fill, "retry")
+    assert history.cancel_api_history(rt) == 0  # a restart does not end it
+    done = _run(rt, fill)
+    assert (done["status"], done["partial"], done["retry"]) == ("done", [], [])
+    assert {r["source_id"] for r in _rows(rt, activity)} == {"9001", "9002"}
+    assert fake.calls.count("/athlete/activities") == 1  # one month, not the years before it
+    assert done["done"] == 3
+
+
+def test_what_the_archive_brought_is_not_asked_again(strava) -> None:
+    rt, fake, _ = strava
+    rt.sync.sync("strava", ["activities"], Window(date(2026, 9, 20), date(2026, 9, 20)))
+    with rt.engine.begin() as conn:  # as if it came from the account archive
+        conn.execute(
+            activity.update().where(activity.c.source_id == "9001").values(source="strava_export")
+        )
+        conn.execute(activity.delete().where(activity.c.source_id == "9002"))
+    fake.calls.clear()
+    fill = _september(rt)
+    history.act(rt, fill, "retry")
+    assert _run(rt, fill)["status"] == "done"
+    assert "/athlete/activities" in fake.calls
+    assert not [c for c in fake.calls if c.startswith("/activities/9001")]
+
+
+def test_a_used_up_budget_makes_a_month_wait_and_a_cancelled_one_can_be_asked_again(
+    strava, monkeypatch
+) -> None:
+    rt, _, _ = strava
+    reset = utc_now() + timedelta(hours=2)
+    limited = DatasetResult("strava", "activity_streams", None, error="wait", retry_at=reset)
+    fine = DatasetResult("strava", "activities", None)
+    monkeypatch.setattr(rt.sync, "sync", lambda *a, **k: [fine, limited])
+    fill = _september(rt)
+    history.act(rt, fill, "retry")
+    waiting = _run(rt, fill, 1)
+    assert (waiting["status"], waiting["retry"]) == ("waiting", ["2026-09"])
+    ended = history.act(rt, fill, "cancel")
+    assert (ended["partial"], ended["retry"]) == (["2026-09"], [])
+    assert history.act(rt, fill, "retry")["status"] == "running"
 
 
 def test_the_portal_refuses_strava_history_but_allows_recent_syncs(strava) -> None:

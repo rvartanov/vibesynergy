@@ -68,7 +68,8 @@ EXPORTS = {
         "a few hours.",
     },
 }
-# Sources whose API is never used for history: the reason shown when someone tries.
+# Sources whose API is not used for a long history: the reason shown when someone tries. The
+# months an older run left partial can still be completed (``_missing_only``).
 API_HISTORY_OFF = {
     "strava": "Strava's API is kept for new activities. Import the Strava archive for the past.",
 }
@@ -167,6 +168,7 @@ def cancel_api_history(rt: Any) -> int:
         if f["method"] == "api"
         and f["source"] in API_HISTORY_OFF
         and f["status"] in (*ACTIVE, "stuck")
+        and not f["retry"]  # completing partial months goes on
     ]
     for fill in cut:
         _update(
@@ -191,7 +193,7 @@ def cancel_api_history(rt: Any) -> int:
                     history_fill.c.source.in_(API_HISTORY_OFF), history_fill.c.method == "api"
                 )
             ).scalars()
-        )
+        ) - {f["id"] for f in fills(rt) if f["retry"] and f["status"] in (*ACTIVE, "stuck")}
         job_ids = [row.id for row in pending if row.payload.get("fill") in old_ids]
         if job_ids:
             conn.execute(
@@ -249,7 +251,16 @@ def act(rt: Any, fill_id: int, action: str) -> dict[str, Any]:
     if action == "cancel":
         if status not in (*ACTIVE, "stuck"):
             raise ValueError(f"this run is {status}")
-        _update(rt, fill_id, status="cancelled", finished_at=utc_now(), message="cancelled")
+        left = sorted({*fill["partial"], *fill["retry"]})  # they can be asked for again
+        _update(
+            rt,
+            fill_id,
+            status="cancelled",
+            finished_at=utc_now(),
+            message="cancelled",
+            partial=left,
+            retry=[],
+        )
         if fill["method"] == "archive" and fill["file"]:
             from vibesynergy import dropfolder
 
@@ -257,7 +268,7 @@ def act(rt: Any, fill_id: int, action: str) -> dict[str, Any]:
         return get(rt, fill_id)
     if fill["method"] != "api":
         raise ValueError("an archive import can only be cancelled")
-    if action in ("resume", "retry") and fill["source"] in API_HISTORY_OFF:
+    if action == "resume" and fill["source"] in API_HISTORY_OFF and not fill["retry"]:
         raise ValueError(API_HISTORY_OFF[fill["source"]])
     if action == "pause":
         if status not in ("running", "waiting"):
@@ -296,8 +307,12 @@ def run_step(rt: Any, fill_id: int) -> None:
     fill = _row(rt, fill_id)
     if fill is None or fill["status"] not in ("running", "waiting"):
         return  # paused, cancelled or finished meanwhile
-    if fill["source"] in API_HISTORY_OFF:
-        cancel_api_history(rt)  # a job queued before the change: no request is made
+    only_missing = fill["source"] in API_HISTORY_OFF
+    if only_missing and not fill["retry"]:
+        if fill["retried"]:
+            _finish(rt, fill)  # the partial months were all looked at; the rest is not fetched
+        else:
+            cancel_api_history(rt)  # a job queued before the change: no request is made
         return
     now = utc_now()
     if fill["wait_until"] and fill["wait_until"] > now + timedelta(minutes=1):
@@ -314,6 +329,8 @@ def run_step(rt: Any, fill_id: int) -> None:
     began = time.monotonic()
     try:
         datasets = fill["datasets"] or history_datasets(rt, fill["source"])
+        if only_missing:
+            _missing_only(rt, fill["source"], chunk)
         results = rt.sync.sync(fill["source"], datasets, chunk)
         crash = None
     except Exception as exc:  # e.g. the source was disabled or its login expired
@@ -323,7 +340,9 @@ def run_step(rt: Any, fill_id: int) -> None:
     failed = [r for r in results if r.error]
     label = format_user_month_year(month)
 
-    if results and len(failed) < len(results):  # progress, even if partial
+    limited = bool(failed) and all(r.retry_at for r in failed)
+    if results and len(failed) < len(results) and not (only_missing and limited):
+        # Progress, even if partial. A month that is completed waits for the limit instead.
         retrying = bool(fill["retry"])
         partial = [m for m in fill["partial"] if m != _key(month)]
         if failed:
@@ -343,7 +362,7 @@ def run_step(rt: Any, fill_id: int) -> None:
             values["next_month"] = _next_month(month)
             values["done"] = fill["done"] + 1
         _save_step(rt, fill_id, values)
-    elif results and all(r.retry_at for r in failed):
+    elif results and limited:
         until = max(r.retry_at for r in failed)
         values = {
             "status": "waiting",
@@ -369,6 +388,19 @@ def run_step(rt: Any, fill_id: int) -> None:
                 f"{format_user_datetime(again)}",
             )
             _save_step(rt, fill_id, values, run_after=again)
+
+
+def _missing_only(rt: Any, source: str, chunk: Window) -> None:
+    """Have the next sync of these days leave out what the account archive already brought, so
+    completing a month costs a request for its list and a few for each activity that is missing."""
+    with rt.engine.connect() as conn:
+        known = conn.execute(
+            select(activity.c.source_id).where(
+                activity.c.source == EXPORTS[source]["archive"],
+                activity.c.local_date.between(chunk.start, chunk.end),
+            )
+        ).scalars()
+        rt.registry.get(source).leave_out(chunk, {str(i) for i in known})
 
 
 def _save_step(
@@ -650,8 +682,6 @@ def _out(row: dict[str, Any]) -> dict[str, Any]:
     for key in ("wait_until", "created_at", "updated_at", "finished_at"):
         out[key] = out[key].isoformat() if out[key] else None
     out["name"] = ARCHIVES.get(row["source"], row["source"])
-    # Why this run cannot fetch again (None: it can), so the page does not offer it.
-    out["api_off"] = API_HISTORY_OFF.get(row["source"]) if row["method"] == "api" else None
     total, done = row["total"], row["done"]
     out["progress"] = round(done / total, 3) if total else None
     remaining = (total - done) + len(row["retry"]) if total else None
