@@ -572,15 +572,26 @@ def blocked_day(rt: Any, day: date) -> bool:
 
 
 def race_day(rt: Any, day: date) -> bool:
-    from vibesynergy.query import races
+    """Any day of a race, also the later ones of a race over more days."""
+    from vibesynergy.query import race_events
 
-    return bool(races.rows(rt.engine, day, day, day))
+    return bool(race_events.listing(rt.engine, since=day, until=day, kind="race", today=day))
 
 
-def paused(rt: Any, day: date, family: str) -> bool:
+def pause_families(row: dict[str, Any]) -> set[str]:
+    """Every sport whose pause holds this session: a core session is stored as strength
+    training, so both count for it, by its slot or by its name."""
+    from vibesynergy.query import plan
+
+    named = re.search(r"\bcore\b", str(row.get("name") or ""), re.IGNORECASE)
+    core = plan.plan_core_family(row.get("slot")) or (named and family_of(row) == "strength")
+    return {family_of(row), "core"} if core else {family_of(row)}
+
+
+def paused(rt: Any, day: date, row: dict[str, Any]) -> bool:
     from vibesynergy.query import limits
 
-    return family in limits.paused_sports(limits.active_rows(rt.engine), day)
+    return bool(pause_families(row) & set(limits.paused_sports(limits.active_rows(rt.engine), day)))
 
 
 def _week(conn: Any, plan_id: str, monday: date) -> dict[str, Any]:
@@ -824,7 +835,7 @@ def blockers(
                 day, family = after["date"], family_of(after)
                 if blocked_day(rt, day):
                     out.append("rest_day")
-                if paused(rt, day, family):
+                if paused(rt, day, after):
                     out.append("limit")
                 fill = before is None and plan_proposals.is_horizon_fill(
                     rt.engine, tool, a, horizon
