@@ -338,7 +338,7 @@ def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -
                 plan_proposal.c.author == identity.current_connection().author,
             )
         ).all()
-    if len(str(said.text).split()) > YES_WORDS or not plan_proposals.is_yes(said.text):
+    if len(str(said.text).split()) > YES_WORDS or not plan_proposals.is_plain_yes(said.text):
         return None
     if asked is None or asked.role != chat.ASSISTANT or len(waiting) != 1:
         return None

@@ -82,7 +82,7 @@ provider or model, and the server enforces them for every write tool
   `held_because`.
 - **Approval reference.** `approval_id` on the plan tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
-  with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A
+  with an explicit yes such as 'akkoord' and no 'niet'/'no', question or condition), not older than 48 hours. A
   reference that does not hold is refused, never turned into a proposal. One approval is
   for one change and its COACH-5 follow-up writes in the same run (week note, targets,
   linked workouts); a later run cannot use it again for another change (#304).

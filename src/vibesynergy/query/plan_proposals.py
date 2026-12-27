@@ -45,7 +45,67 @@ _YES = re.compile(
     r"ja|yes|ok|oke|oké|okay)\b",
     re.IGNORECASE,
 )
-_NO = re.compile(r"\b(niet|geen|not|no|nee|don't|do not|never|nooit)\b", re.IGNORECASE)
+_NO = re.compile(
+    r"\b(niet|geen|not|no|nee|\w+n't|dont|cant|cannot|never|nooit|cancel|reject|laat maar"
+    r"|(?:iets|wat) anders)\b",
+    re.IGNORECASE,
+)
+# What may stand before the yes in its part of the sentence: "dat is akkoord", "I agree".
+_LEAD = re.compile(
+    r"\s*(?:(?:dat|that|is|that's|ik|ga|i|lijkt|me|mij|oh|nou|well|helemaal|en|and)\s+)*",
+    re.IGNORECASE,
+)
+# A question, a condition or a "yes, but": no yes yet. "Doe maar" and "pas het maar aan" are.
+_DOUBT = re.compile(
+    r"\?|\b(but|wait|wacht|eerst|if|als|unless|tenzij|mits|zodra|wanneer"
+    r"|when|once|however|maybe|perhaps|misschien|behalve"
+    r"|except|twijfel|unsure)\b"
+    r"|(?:^|[,.;:!\n]|\b(?:ja|yes|akkoord|goed|prima|ok|oke|oké|okay))\s*\bmaar\b"
+    r"|\b(?:ja|yes|ok|oke|oké|okay|prima|akkoord)\W+(?:\w+\W+){0,3}"
+    r"(?:later|morgen pas|pas morgen)\b"
+    r"|(?:^\W*|\b(?:ja|yes|ok|oke|oké|okay|prima|akkoord)\W+)"
+    r"(?:is|kan|mag|zou|can|may)\s+(?:dat|dit|het|that|this|it)\b",
+    re.IGNORECASE,
+)
+# A plain yes holds only these words (and what ``_YES`` names).
+_PLAIN = frozenset(
+    [
+        "doe",
+        "maar",
+        "dat",
+        "dit",
+        "het",
+        "is",
+        "goed",
+        "graag",
+        "hoor",
+        "top",
+        "please",
+        "do",
+        "it",
+        "that",
+        "this",
+        "go",
+        "ahead",
+        "lijkt",
+        "me",
+        "mij",
+        "helemaal",
+        "sure",
+        "yep",
+        "dank",
+        "je",
+        "thanks",
+        "thank",
+        "you",
+        "bedankt",
+    ]
+)
+
+# What may stand between and after the words of a plain yes: no digit, no other sign or face.
+_PLAIN_SIGNS = re.compile(
+    "[\\s,!.'\U0001f44d\U0001f44c\u2705\U0001f642\U0001f60a\U0001f3fb-\U0001f3ff\ufe0f]*"
+)
 
 APPROVAL_HELP = (
     "approval_id is 'proposal:<id>' (a proposal the athlete approved under Waiting for "
@@ -63,8 +123,37 @@ class ApprovalError(roles.RoleError):
 
 
 def is_yes(text: str) -> bool:
-    """An explicit yes without a no in it: 'akkoord', 'ja, doe maar', 'approved'."""
-    return bool(_YES.search(text or "")) and not _NO.search(text or "")
+    """An explicit yes that opens a part of the message ('akkoord', 'ja, doe maar', 'yes, move
+    it'), without a no, a question or a condition anywhere in it."""
+    text = _tidy(text)
+    if _NO.search(text) or _DOUBT.search(text):
+        return False
+    parts = re.split(r"[,.;:!\n]+", text)
+    return any(_YES.match(part, _end_of_lead(part)) for part in parts)
+
+
+def _tidy(text: str | None) -> str:
+    """One kind of apostrophe, and a run of blank lines as one line end."""
+    return re.sub(r"\s*\n\s*", "\n", (text or "").replace("\u2019", "'").strip())
+
+
+def _end_of_lead(part: str) -> int:
+    """Where the yes should start. The lead may not swallow the "is" of "is goed"."""
+    end = _LEAD.match(part).end()  # pyright: ignore[reportOptionalMemberAccess]
+    return end - 3 if part[end - 3 : end + 4].lower() == "is goed" else end
+
+
+def is_plain_yes(text: str) -> bool:
+    """A yes and nothing else: for where the message alone decides (full AI mode, #844)."""
+    text = _tidy(text)
+    left = _YES.sub(" ", text)
+    signs = re.sub(r"[^\W\d_]+", "", left)
+    return (
+        is_yes(text)
+        and ".." not in text
+        and _PLAIN_SIGNS.fullmatch(signs) is not None
+        and set(re.findall(r"[^\W\d_]+", left.lower())) <= _PLAIN
+    )
 
 
 def _run_key() -> str | None:
@@ -125,12 +214,19 @@ def use_in(conn: Any, reference: str, author: str, *, record: bool = True) -> No
 
 
 def check_approval(
-    engine: Engine, approval_id: str, *, author: str = "mcp", take: bool = True
+    engine: Engine,
+    approval_id: str,
+    *,
+    author: str = "mcp",
+    take: bool = True,
+    plain: bool = False,
 ) -> dict[str, Any]:
     """The approval a reference points at, or an ``ApprovalError`` saying what is wrong.
     Using it takes it (``_use``): it cannot be used again later for another change.
     ``take=False`` only checks it (also that it is not used yet); the caller takes it
-    with ``use_in`` once its change is really made."""
+    with ``use_in`` once its change is really made. ``plain``: a reply must be a yes and
+    nothing else (``is_plain_yes``)."""
+    said_yes = is_plain_yes if plain else is_yes
     text = (approval_id or "").strip()
     kind, _, ident = text.partition(":")
     if kind not in ("proposal", "reply") or not ident.strip().isdigit():
@@ -162,7 +258,7 @@ def check_approval(
             )
             if row is None:
                 raise ApprovalError(f"Refused: there is no reply {number}. " + APPROVAL_HELP)
-            if row["author"] != "user" or not is_yes(row["text"]):
+            if row["author"] != "user" or not said_yes(row["text"]):
                 raise ApprovalError(
                     f"Refused: reply {number} is not an explicit 'akkoord' from the athlete. "
                     "Nothing was changed. Without approval_id the change is stored as a "
@@ -863,7 +959,8 @@ def gate(
         # as for a setting. A replan without that stays a proposal.
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():
-        check_approval(engine, approval_id or "", author=author)
+        # In full AI mode nobody else reads the reply first: only a yes and nothing else counts.
+        check_approval(engine, approval_id or "", author=author, plain=full_ai)
         return None
     if role == roles.PRIMARY and is_horizon_fill(engine, tool, arguments, horizon):
         return None  # the standing approval: a new session in a free slot of an approved week
