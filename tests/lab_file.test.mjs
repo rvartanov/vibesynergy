@@ -1,7 +1,7 @@
 // Lab results from a file (#219): what is read from a CSV on the device. Made-up values only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeText, markStored, parseAmount, parseDate, parseRange, parseTable, readCsv, readPages } from "../src/vibesynergy/portal/static/js/lab_file.js";
+import { decodeText, markStored, parseAmount, parseDate, parseRange, parseTable, readCopied, readCsv, readPages } from "../src/vibesynergy/portal/static/js/lab_file.js";
 
 const TODAY = "2030-03-04";
 const read = (text) => readCsv(text, { today: TODAY });
@@ -305,4 +305,22 @@ test("a table this reader does not know is not read, and that is said", () => {
 test("a PDF without words is a scan; one without the columns says so", () => {
   assert.equal(pdf([], []).problem, "scan");
   assert.equal(pdf(page([700, [50, "Beste lezer"]])).problem, "columns");
+});
+
+const copied = (...pages) => readCopied(pages.map(({ date = "", results }) => ({ date, results: results.map((r) => ({ name: "Ferritin", value: "50", unit: "\u00b5g/L", range: "", date: "", sample: "", ...r })) })), { today: TODAY });
+
+test("a copied column without a readable date does not get the date of another column", () => {
+  const days = ({ shared, items }) => [shared, items.map((i) => i.date)];
+  const [known, lost] = [{ date: "01-02-2030" }, { value: "60" }];
+  assert.deepEqual(days(copied({ results: [known, lost] })), [false, ["2030-02-01", null]]);
+  assert.deepEqual(days(copied({ date: "03-02-2030", results: [known, lost] })), [false, ["2030-02-01", null]]);
+  // Without columns per date the page's day holds for all, on a page without one too.
+  assert.deepEqual(days(copied({ date: "01-02-2030", results: [lost, lost] }, { results: [lost] })), [true, ["2030-02-01", "2030-02-01", "2030-02-01"]]);
+  assert.deepEqual(days(copied({ results: [known, known] })), [true, ["2030-02-01", "2030-02-01"]]);
+});
+
+test("a copied result of another sample stays to be checked behind a missing unit", () => {
+  const [item, blood] = copied({ results: [{ name: "Sodium", value: "40", unit: "", sample: "urine" }, { name: "Sodium", value: "140", unit: "mmol/L", sample: "serum" }] }).items;
+  assert.deepEqual([item.problem, item.guessed], ["unit", true]);
+  assert.deepEqual([blood.problem, blood.guessed], [null, false]);
 });

@@ -1783,7 +1783,8 @@ Details: [SOURCES.md](SOURCES.md).
   such a file is never uploaded or kept and goes to no AI service. You see every result it found,
   change or untick any of them, and save the rest together, with one Undo. A test that is not
   in the list is added under the lab's own name. What the file leaves unclear (a value, a unit,
-  a date such as 01/02/2030) you fill in yourself; a result that is there already or has no
+  a date such as 01/02/2030, the date of one column) you fill in yourself, and a result of
+  another sample than blood asks you to check its name; a result that is there already or has no
   exact number ("< 5") is greyed with its reason. A scan or photo, also taken on the spot,
   needs the AI: the page shows it, you cover what is nobody's business (name, date of birth,
   patient number), and only your tap on **Let AI read this** sends it to the AI service you
