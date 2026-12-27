@@ -24,30 +24,28 @@ REASON_MAX = 500
 
 def not_retracted(id_col=None):
     """A ``where`` clause: the entry is not retracted right now (for any select on
-    ``coach_decision_log``). Retraction and restore rows themselves are never retracted."""
+    ``coach_decision_log``). Retraction and restore rows themselves are never retracted.
+
+    The retracted ids are one list the database makes once per query. Looked up per entry,
+    it would read the whole log again for each one, which takes seconds on a grown log."""
     id_col = coach_decision_log.c.id if id_col is None else id_col
-    base = coach_decision_log
-    r = base.alias("retraction")
-    s = base.alias("restore")
+    r = coach_decision_log.alias("retraction")
+    s = coach_decision_log.alias("restore")
+    target = func.json_extract(r.c.meta, "$.retracts")
     restored_later = (
         exists()
         .where(
             s.c.entry_type == ENTRY_TYPE,
-            func.json_extract(s.c.meta, "$.restores") == id_col,
+            func.json_extract(s.c.meta, "$.restores") == target,
             s.c.id > r.c.id,
         )
-        .correlate(r, base)
+        .correlate(r)
     )
-    retracted = (
-        exists()
-        .where(
-            r.c.entry_type == ENTRY_TYPE,
-            func.json_extract(r.c.meta, "$.retracts") == id_col,
-            ~restored_later,
-        )
-        .correlate(base)
+    # Without the null check one retraction row without a target would hide every entry.
+    retracted = select(target).where(
+        r.c.entry_type == ENTRY_TYPE, target.is_not(None), ~restored_later
     )
-    return ~retracted
+    return id_col.not_in(retracted)
 
 
 def retracted_by(conn, ids: list[int] | None = None) -> dict[int, dict[str, Any]]:

@@ -46,6 +46,11 @@ def once[T](key: Hashable, compute: Callable[[], T]) -> T:
         return value
 
 
+def known(key: Hashable) -> bool:
+    """Whether this scope already holds ``key``."""
+    return key in (_memo.get() or {})
+
+
 def forget() -> None:
     """Drop what this scope holds: call it after a write the memoised values depend on."""
     memo = _memo.get()

@@ -5,7 +5,7 @@ it does not depend on the machine."""
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,8 +15,9 @@ from tests_helpers import add_public_url
 from vibesynergy.core.config import load_settings
 from vibesynergy.core.timeutil import Window
 from vibesynergy.portal.app import create_portal_app, warm_up
-from vibesynergy.query import journal, request_memo, training
+from vibesynergy.query import journal, request_memo, training, views
 from vibesynergy.runtime import Runtime
+from vibesynergy.store.schema import dataset_state
 
 DAY = date(2026, 3, 10)
 
@@ -167,3 +168,33 @@ def test_warm_up_runs_behind_the_login_gate(web, monkeypatch) -> None:
     create_portal_app(web)
     web.portal_warm_up()
     assert [type(app) for app in called] == [portal_app.RequestMemo]
+
+
+def test_the_archive_is_counted_once_per_request(runtime, statements) -> None:
+    """The same answers as without the memo, whole, per source and per dataset."""
+    now = datetime(2026, 3, 10, tzinfo=UTC)
+    with runtime.engine.begin() as conn:
+        for source, dataset in (("garmin", "sleep"), ("garmin", "hrv"), ("withings", "weight")):
+            conn.execute(
+                dataset_state.insert().values(
+                    source=source, dataset=dataset, last_attempt_at=now, last_error="x"
+                )
+            )
+    one = {("garmin", "hrv")}
+
+    def ask() -> list:
+        return [
+            views.sync_status(runtime.engine, datasets=one),
+            views.sync_status(runtime.engine, "garmin"),
+            views.sync_status(runtime.engine),
+            views.sync_status(runtime.engine, datasets=one),
+            views.sync_status(runtime.engine, "withings", datasets=one),
+        ]
+
+    plain = ask()
+    assert [len(x["problems"]) for x in plain] == [1, 2, 3, 1, 0]
+    statements.clear()
+    with request_memo.scope():
+        assert ask() == plain
+    # A few datasets asked before anything else are a small question of their own.
+    assert len([s for s in statements if "FROM raw_item" in s]) == 2

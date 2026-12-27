@@ -789,6 +789,29 @@ def sync_status(
     datasets: set[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Fetch and processing are separate; optionally restrict status to selected datasets."""
+    from vibesynergy.query import request_memo
+
+    # Counting the archive is the slow part of a page that asks for it more than once: one
+    # portal request counts it once, for every source together, and slices from that. A few
+    # datasets alone are a quick question of their own.
+    key = ("sync_status", engine)
+    shared = getattr(engine, "conn", None) is None and request_memo.active()
+    if shared and (datasets is None or request_memo.known(key)):
+        full = request_memo.once(key, lambda: _sync_status(engine))
+        if source is None and datasets is None:
+            return full
+        rows = {(row["source"], row["dataset"]) for row in full["datasets"]}
+        wanted = rows if datasets is None else rows & datasets
+        return _slice_sync_status(full, {k for k in wanted if source in (None, k[0])})
+    return _sync_status(engine, source, datasets=datasets)
+
+
+def _sync_status(
+    engine: Engine,
+    source: str | None = None,
+    *,
+    datasets: set[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     # One archive GROUP BY per connection: later calls reuse it, including a dataset slice.
     bound = getattr(engine, "conn", None)
     cache = bound.info.setdefault("vibesynergy_sync_status", {}) if bound is not None else None

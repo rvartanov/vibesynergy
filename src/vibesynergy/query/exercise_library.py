@@ -200,7 +200,13 @@ def _articles(engine: Engine | None) -> dict[str, dict[str, Any]]:
 
 def load(engine: Engine | None) -> Library:
     """The library in use: each article from the knowledge base when it is there and reads,
-    else from its seed."""
+    else from its seed. One portal request reads it once, however many workouts ask."""
+    from vibesynergy.query import request_memo
+
+    return request_memo.once(("exercise_library", engine), lambda: _load(engine))
+
+
+def _load(engine: Engine | None) -> Library:
     seeds = _seed_bodies()
     stored = _articles(engine)
     library = Library()
