@@ -600,6 +600,11 @@ def test_a_urine_result_is_checked_and_an_older_scan_never_replaces_a_newer_file
         row.get_by_role("button", name="Invullen").click()
         row.locator("button[type=submit]").click()
         assert page.locator("[data-import-save]").is_enabled()
+        # A later correction does not ask for the name again.
+        row.get_by_role("button", name="Bewerken").click()
+        row.locator("[name=value]").fill("41")
+        row.locator("button[type=submit]").click()
+        assert page.locator("[data-import-save]").is_enabled()
         page.locator("[data-import-cancel]").click()
 
         # Left while the AI reads one report; another file is being checked when it is done.

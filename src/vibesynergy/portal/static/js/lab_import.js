@@ -300,7 +300,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
     // athlete chose another test or name just now.
     const same = listed ? entry.test === item.test : entry.test.toLowerCase() === item.name.toLowerCase();
     const unchecked = item.guessed && item.problem !== "name" && same;
-    Object.assign(item, entry, { test: listed ? entry.test : CUSTOM, name: listed ? item.name : entry.test, problem: unchecked ? "name" : null, unclear: null, picked: true });
+    Object.assign(item, entry, { test: listed ? entry.test : CUSTOM, name: listed ? item.name : entry.test, problem: unchecked ? "name" : null, guessed: unchecked, unclear: null, picked: true });
     delete item.draft;
     keep();
     drawRows();
