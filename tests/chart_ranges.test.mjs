@@ -68,7 +68,7 @@ test("each limit is a dashed line in its colour; no range, no lines", () => {
 
 test("the key names every limit with the triangle and where it starts", () => {
   const html = limitKeyHtml(pain, (v) => `${v}/10`);
-  assert.match(html, /▲ Pain: keep hard work easy \(from 3\/10\)/);
+  assert.match(html, /▲ Pain: weigh it before hard work \(from 3\/10\)/);
   assert.match(html, /▲ Pain: rest or very easy \(from 7\/10\)/);
   assert.match(html, /var\(--msg-danger\)/);
   assert.match(limitKeyHtml(sleep, () => "6:00"), /Short night \(under 6:00\)/);

@@ -6,8 +6,11 @@ names the missing rule and is the same as with the checkbox off. Synthetic data 
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import date, timedelta
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -217,11 +220,12 @@ def test_phase_progress_is_kept_so_base_does_not_restart(runtime) -> None:
     assert _season(runtime)["weeks"][0]["phase"] == "base"
 
 
-def test_an_open_injury_holds_the_first_block(runtime) -> None:
+def test_an_open_complaint_changes_nothing_unless_the_athlete_chooses_it(runtime) -> None:
     _kb(runtime)
     _settings(runtime)
     _plan(runtime, [("base", "recovery")])
     _trained(runtime)
+    before = [w["hours"] for w in _season(runtime)["weeks"][:3]]
     now = utc_now()
     with runtime.engine.begin() as conn:
         conn.execute(
@@ -241,10 +245,16 @@ def test_an_open_injury_holds_the_first_block(runtime) -> None:
             },
         )
     season = _season(runtime)
-    # injury_max_ramp 0: the load weeks up to the first recovery week stay at 8 hours.
-    assert [w["hours"] for w in season["weeks"][:3]] == [8.0, 8.0, 8.0]
-    assert season["start_point"]["injuries"] == 1
-    assert "open blessure" in season["start_point"]["text"]
+    assert [w["hours"] for w in season["weeks"][:3]] == before
+    offered = plan_builder.settings(runtime.engine, runtime.settings.data_dir, TODAY)
+    assert offered["choices"]["open_complaint"] is True
+    assert offered["settings"]["calm_start"] is False
+    # His choice. injury_max_ramp 0: the load weeks up to the first recovery week stay at 8 hours.
+    _settings(runtime, calm_start=True)
+    season = _season(runtime)
+    assert [w["hours"] for w in season["weeks"][:3]] == [8.0, 8.0, 8.0] != before
+    assert season["start_point"]["calm"] is True
+    assert "zoals je koos" in season["start_point"]["text"]
 
 
 def test_a_recent_a_race_brings_its_recovery_weeks_first(runtime) -> None:
@@ -431,3 +441,12 @@ def test_a_short_c_race_before_the_first_new_week_changes_nothing(runtime) -> No
     season = _season(runtime)
     assert not season["weeks"][0].get("after_race")
     assert season["start_point"]["race_recovery_weeks"] == 0
+
+
+def test_the_form_in_the_chat_may_send_every_plan_setting_the_page_has() -> None:
+    """The page's list and the server's: a setting in only one of them refuses the whole form."""
+    from vibesynergy.coach_runner import functions
+
+    page = Path(functions.__file__).parents[1] / "portal" / "static" / "js" / "plan_builder.js"
+    line = re.search(r"const DETAIL_KEYS = (\[.*?\]);", page.read_text(encoding="utf-8"), re.S)
+    assert line and tuple(json.loads(line.group(1))) == functions.DETAIL_KEYS

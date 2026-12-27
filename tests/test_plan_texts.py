@@ -316,7 +316,7 @@ def _third_flags() -> list[dict[str, Any]]:
         "first": {"monday": "2026-03-02", "week": 6, "hours": 9.0},
         "next_recovery": {"monday": "2026-03-23", "week": None},
         "race_recovery_weeks": 2,
-        "injuries": True,
+        "calm": True,
         "held": True,
         "missed": 1,
         "missed_counted": False,
@@ -380,7 +380,7 @@ def test_third_slice_in_english():
         "Starting point: Last 4 weeks averaged 8.5 h (running 3 · cycling 5.5); starts week 6 at "
         "9 h, "
         "the recovery week in the week of 23-03-2026 follows your rhythm; first 2 recovery "
-        "weeks after your race; with an open injury the first weeks do not build up faster; "
+        "weeks after your race; the first weeks do not build up faster, as you chose; "
         "you are tired, so the first week does not build; 1 missed week does not count in the "
         "average; your longest session now: running 95 min."
     )

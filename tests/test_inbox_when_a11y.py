@@ -4,6 +4,7 @@ everything was marked as read, and none on what came before. Axe clean at phone 
 throwaway portal with synthetic data."""
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -14,7 +15,7 @@ from vibesynergy.coach_runner import plan_review, runner
 from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import knowledge, plan_model
+from vibesynergy.query import knowledge, plan_model, plan_proposals
 from vibesynergy.store.schema import kb_proposal
 
 pytestmark = pytest.mark.integration
@@ -140,4 +141,92 @@ def test_plan_review_findings_are_shown_as_text(runtime):
         row.get_by_role("button", name="Undo").click()
         row.get_by_text("The finding is back.").wait_for()
         assert row.get_by_role("button", name="Ignore").is_enabled()
+        browser.close()
+
+
+def test_a_proposal_after_a_complaint_says_what_changes_and_the_athlete_decides(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    today = user_today()
+    monday = today - timedelta(days=today.weekday()) + timedelta(days=7)
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=monday - timedelta(days=7),
+        end=monday + timedelta(days=55),
+        reason="new season",
+        author="athlete",
+    )
+
+    def session(day: int, name: str) -> str:
+        made = plan_model.set_session(
+            runtime.engine,
+            session_id=None,
+            day=monday + timedelta(days=day),
+            name=name,
+            sport="Run",
+            description="- 40m Z2 HR",
+            reason="plan",
+            author="athlete",
+        )
+        return str(made["session_id"])
+
+    first, second = session(1, "Heuvels"), session(3, "Tempoloop")
+
+    def propose() -> None:
+        plan_proposals.propose_adjustment(
+            runtime,
+            reason="Je kuit is nog gevoelig. Laat je het zo, dan blijft de week zwaar.",
+            cause={"kind": "injury", "text": "Klacht: linkerkuit"},
+            sessions=[
+                {"session_id": first, "remove": True},
+                {
+                    "session_id": second,
+                    "date": (monday + timedelta(days=4)).isoformat(),
+                    "name": "Tempoloop",
+                    "sport": "Run",
+                    "description": "- 40m Z2 HR",
+                },
+            ],
+            weeks=None,
+            targets=None,
+            author="client:coach-runner",
+        )
+
+    propose()
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/inbox")
+        row = page.locator("[data-plan-proposal]")
+        row.wait_for(timeout=20000)
+        text = row.inner_text()
+        assert "Je schema aanpassen: Klacht: linkerkuit" in text
+        assert "Heuvels" in text and "Tempoloop" in text
+        assert row.locator("ul li").count() == 2
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth")
+        assert not overflow, "the page overflows sideways at phone width"
+        if shot := os.environ.get("VS_SHOT"):
+            page.screenshot(path=f"{shot}-proposal.png")
+        # Left as it is: nothing in the plan changed.
+        row.get_by_role("button", name="Laat mijn schema zo").click()
+        row.wait_for(state="detached", timeout=20000)
+        planned = plan_model.view(runtime.engine, monday, monday + timedelta(days=6))["sessions"]
+        assert {s["session_id"] for s in planned} == {first, second}
+        # Approved: both changes in one go.
+        propose()
+        page.reload()
+        row.locator("[data-proposal-approve]").click()
+        row.wait_for(state="detached", timeout=20000)
+        planned = plan_model.view(runtime.engine, monday, monday + timedelta(days=6))["sessions"]
+        assert [s["session_id"] for s in planned if s["status"] == "planned"] == [second]
+        assert not errors, errors
         browser.close()

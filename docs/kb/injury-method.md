@@ -26,8 +26,8 @@ lezen ze daar.
 |---|---|---|
 | onbekend | geen (onbekend is nooit "geen pijn") | niets uit de score |
 | 0–2 | geen | geen beperking uit de score |
-| 3 | geen | zwaar werk blijft rustig (vlag) |
-| 4–6 | ja, "boven 3" | zwaar werk blijft rustig (vlag) |
+| 3 | geen | een overweging voor zwaar werk; de atleet beslist |
+| 4–6 | ja, "boven 3" | een overweging voor zwaar werk; de atleet beslist |
 | 7–10 | ja | rust, of alleen de belaste sporten rusten bij een kort, wisselend, bewegingsgebonden patroon |
 
 De waarschuwing in het dagboek meldt een klacht die opvalt (boven 3, drie dagen erger, geen
@@ -39,9 +39,10 @@ hierboven. Elke wijziging van deze grenzen is een bewuste keuze van de maintaine
 ## Hoe de AI-coach dit weegt
 Alles hieronder is kennis die de AI-coach samen met de atleet en de context weegt. Het zijn
 geen regels die blokkeren: de code geeft signalen (het pijnpatroon, de soort nachtpijn, een
-beoordeling door een professional, hoe de klacht na belasting reageert) en de coach beslist,
-legt uit waarom, en past het plan aan: eromheen trainen, het gebied ontzien, een sessie
-aanpassen. Alleen gevaar blijft hard en krijgt altijd zijn reden: ziekte, een rode-vlag-notitie,
+beoordeling door een professional, hoe de klacht na belasting reageert) en de coach weegt ze, legt
+uit waarom, en stelt voor wat kan: eromheen trainen, het gebied ontzien, een sessie
+aanpassen. Een klacht is een dagboekregel: het plan verandert pas als de atleet ja zegt. Een
+beperking die hij zelf instelt, volgen de trainingen wel meteen. Alleen gevaar blijft hard en krijgt altijd zijn reden: ziekte, een rode-vlag-notitie,
 een klacht die het bewegen verandert en een klacht die erger wordt. Wat niet is ingevuld, is
 onbekend en nooit "geen klachten".
 

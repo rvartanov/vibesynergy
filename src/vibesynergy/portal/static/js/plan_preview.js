@@ -277,7 +277,7 @@ export function startPointText(sp) {
   }
   const extra = [];
   if (sp.race_recovery_weeks) extra.push(t("first {n} recovery week(s) after your race", { n: sp.race_recovery_weeks }));
-  if (sp.injuries) extra.push(t("with an open injury the first weeks do not build up faster"));
+  if (sp.calm) extra.push(t("the first weeks do not build up faster, as you chose"));
   if (sp.held) extra.push(t("you are tired, so the first week does not build up"));
   if (sp.missed) extra.push(sp.missed_counted ? t("{n} missed week(s) count in the average", { n: sp.missed }) : t("{n} missed week(s) do not count in the average", { n: sp.missed }));
   if (sp.tests_later?.length) extra.push(t("no new test yet where you tested recently"));

@@ -1324,6 +1324,7 @@ def _plan_settings(rt, day, cache):
         "mobility",
         "core",
         "tests",
+        "calm_start",
         "preferences",
         "block_sports",
         "sport_methods",

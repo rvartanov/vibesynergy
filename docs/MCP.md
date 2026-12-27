@@ -2199,7 +2199,9 @@ Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien", #22
 refused anywhere else, so over MCP use the plan tools. Fine-tunes that run's revision,
 applied at once: the changes go into the same revision (`plan_revision.amend`: one entry,
 one notice, one undo; the revision's `tuning` lists them). Without a revision yet, the first
-call makes one with the run's cause. Comments get `read_at`, `read_run_id`, `answer` and
+call makes one with the run's cause. In a run about a complaint, missed weeks or poor
+recovery nothing is applied: the call is stored as one proposal the athlete decides on
+(`status` `waiting`, `proposal_id`, `change`), and a second call takes its place. Comments get `read_at`, `read_run_id`, `answer` and
 `answered_at`.
 - Params: `reason`; `sessions` (`{session_id?, date, name?, sport?, description?,
   template_id?, template_params?}` or `{session_id, remove: true}`), `weeks` (`{monday,

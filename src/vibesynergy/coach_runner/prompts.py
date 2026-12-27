@@ -52,7 +52,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # rule ids, setting keys) in text for the athlete (#766). 27: the parts of the readiness that
 # still count after a badly measured night (#125). 28: the chat looks up the tools it is not
 # shown in full (#913).
-RULES_VERSION = 28
+RULES_VERSION = 29
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -400,7 +400,11 @@ REPLAN_RULES = """\
    vibesynergy_coach_write: de herziening is de uitkomst. VibeSynergy zet de feedregel en de
    melding "Schema herzien: …" zelf neer, met per week voor en na, de aanleiding, herstellen
    en commentaar geven.
-2. Wijzig het plan in deze run alleen met vibesynergy_revision_tune. Je wijzigingen gelden
+2. {name} beslist over zijn schema. Zegt de start dat deze run alleen een voorstel mag doen
+   (een klacht, gemiste weken of slecht herstel), dan verandert er niets aan het plan: je
+   doet hooguit één voorstel met vibesynergy_revision_tune, of niets. Dat gaat voor alles
+   wat de werkwijze over aanpassen na een blessure of een gemiste week zegt.
+   Anders: wijzig het plan in deze run alleen met vibesynergy_revision_tune. Je wijzigingen gelden
    meteen, zonder approval_id, en komen in de herziening van deze run: één herziening, één
    melding, één keer herstellen. vibesynergy_plan_session_set, _move, _skip,
    vibesynergy_plan_week_set, vibesynergy_plan_target_set en de andere schrijftools worden in
@@ -469,9 +473,15 @@ CHAT_RULES = """\
    hij het zei; onbekend blijft onbekend, nooit 0. Vraag hooguit één vervolgvraag, en alleen
    als het antwoord je advies verandert. Een beperking in zijn woorden ("niet springen
    voorlopig") zet je in Beperkingen; zeg in advice in één regel wat het voor de training
-   betekent. Weeg de methode uit de kennisbank, pas het plan aan, leg uit waarom en zeg
-   wanneer hij iemand moet laten kijken. Alarmsignalen zijn kennis die je weegt en
-   benoemt, geen blokkade.
+   betekent; de trainingen volgen die beperking vanzelf.
+   Een klacht is een dagboekregel: het schema blijft staan. Dat geldt ook bij slecht
+   herstel en gemiste trainingen, en gaat voor alles wat een werkwijze over zelf aanpassen
+   zegt. Ga niet direct wijzigen: lijkt een aanpassing je zinvol, stel haar dan voor met
+   de reden, de overwegingen en de methode uit de kennisbank. Voer haar uit als hij ja
+   zegt of er zelf om vraagt. Is de reden voor een gemiste training al bekend, vraag er
+   dan niet naar.
+   Breng een kleine klacht niet als alarm. Wijs rustig op een echt risico en zeg wanneer hij
+   iemand moet laten kijken; de keuze blijft aan hem.
 5. Schrijf als een coach die even appt: het antwoord of advies eerst, kort, in gewone
    woorden, cijfers vertaald naar betekenis, hooguit één voorbehoud. Geen toolnamen, id's,
    regel-id's, interne namen (floor, ease, flag, refuse, regelnamen, instellingssleutels)

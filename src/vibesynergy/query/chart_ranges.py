@@ -83,7 +83,7 @@ def daily(engine: Engine, day: date) -> dict[str, dict[str, Any]]:
 
 
 def pain() -> dict[str, Any]:
-    """Pain 0-10 of a complaint: from the floor's flag (keep hard work easy) to its refuse
+    """Pain 0-10 of a complaint: from the floor's first step (weigh it) to its refuse
     level (rest or very easy)."""
     floor = safety_floor.THRESHOLDS
     return _range(

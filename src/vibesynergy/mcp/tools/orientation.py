@@ -1375,8 +1375,9 @@ def register(kit: ToolKit) -> None:
         """Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien",
         #229): fine-tune that run's plan revision, applied at once without approval. The
         changes go into the same revision (one entry, one notice, one undo); without a
-        revision yet, the first call makes one with the run's cause. Anywhere else it is
-        refused: use the plan tools.
+        revision yet, the first call makes one with the run's cause. In a run about a
+        complaint, missed weeks or poor recovery nothing is applied: the call is stored as one
+        proposal the athlete decides on. Anywhere else it is refused: use the plan tools.
 
         sessions: {"session_id"?, "date", "name"?, "sport"?, "description"?, "template_id"?,
         "template_params"?} to add or change one (template_id from
@@ -1418,6 +1419,34 @@ def register(kit: ToolKit) -> None:
             if under.get("horizon_end")
             else day + timedelta(days=8)
         )
+        if under.get("propose"):
+            # A complaint, missed weeks or poor recovery: the athlete decides, so this call is
+            # stored as his one proposal and the plan stays as it is.
+            from vibesynergy.query import plan_proposals
+
+            try:
+                found = plan_proposals.propose_adjustment(
+                    rt,
+                    reason=reason,
+                    cause=under.get("cause"),
+                    sessions=sessions,
+                    weeks=weeks,
+                    targets=targets,
+                    author=RUNNER_AUTHOR,
+                )
+            except (LookupError, ValueError) as exc:
+                raise ToolError(str(exc)) from exc
+            return envelope(
+                {
+                    "status": "waiting",
+                    "written": False,
+                    "proposal_id": found["id"],
+                    "change": found["summary"],
+                    "flags": found["flags"],
+                    "note": "Stored as a proposal; the plan is unchanged until the athlete "
+                    "approves it. A second call takes the place of this one.",
+                }
+            )
         out: dict[str, Any] = {"revision": under.get("revision"), "changed": None}
         from vibesynergy.query import plan_checks
 

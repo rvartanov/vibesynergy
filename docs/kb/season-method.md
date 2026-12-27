@@ -74,7 +74,7 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   gedeeltelijke week telt altijd mee met de uren die gedaan zijn), `missed_is_recovery` (telt
   een gemiste week in het ritme als herstelweek; zo niet, dan slaat het ritme hem over; als
   gedane basis- of opbouwweek telt hij nooit), `injury_max_ramp` (de stijging per laadweek
-  met een open blessure, tot de eerste herstelweek), `hold_below_form_pct` (vorm als % van de
+  als de atleet voor een rustige start kiest, tot de eerste herstelweek), `hold_below_form_pct` (vorm als % van de
   fitheid; daaronder bouwt de eerste week niet op) en `test_fresh_weeks` (zoveel weken na een
   nieuwe drempel van een sport plant de bouwer voor die sport nog geen nieuwe test). Ontbreekt
   er een, dan noemt de bouwer de ontbrekende regel en bouwt hij alleen vanuit de instellingen.
@@ -149,9 +149,10 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   `long_share` van hun minuten; `test_free_days`: zoveel dagen erna geen test. Zonder deze regel blijven ze zoals ze zijn en noemt het
   schema de ontbrekende regel. `test_fresh_weeks` in `[recent]` is ook de minste afstand in
   weken tussen twee testen van een sport (#290).
-- `[triggers.<id>]`: wanneer het schema vanzelf herzien wordt (#259), naast races en
+- `[triggers.<id>]`: signalen die een herziening van het schema aanleveren (#259), naast races en
   evenementen, de planinstellingen, een nieuwe blessure, een helemaal gemiste week en een
-  opmerking op een herziening. Elk signaal geeft hoogstens één herziening (met de wachttijd
+  opmerking op een herziening. Wat de atleet zelf koos geldt direct; op een klacht, gemiste
+  training of slecht herstel volgt alleen een voorstel. Elk signaal geeft hoogstens één herziening (met de wachttijd
   en het daglimiet van de herziening), met een melding, Herstellen en Commentaar. `action`
   is de lichtste stap die werkt: `tune` (de AI-coach stemt af binnen de horizon), `rerender`
   (de geplande trainingen opnieuw opgebouwd met de nieuwe waarden, zelfde opbouw) of

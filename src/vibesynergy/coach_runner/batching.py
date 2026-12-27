@@ -14,7 +14,7 @@ again, so they can wait for one moment a day.
   change and the Publish tick are the athlete's own action and go at once.
 - **Replans** wait for the evening report's moment (Coach, Settings, Schedule, ``evening``;
   also when that report is off) and run at most ``replan.per_day`` times a local day (default
-  once). An injury or an illness does not wait and does not count toward that limit
+  once). A comment on a revision does not wait and does not count toward that limit
   (``replan.URGENT_KINDS``), and neither does a change the athlete carried out on purpose
   (his Doorvoeren, or a change he asked the AI coach for, #245).
 

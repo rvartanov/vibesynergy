@@ -267,6 +267,7 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
         "taper_weeks": 2,
         # Build on your recent training (#251): on until the athlete turns it off.
         "recent": True,
+        "calm_start": False,  # the first weeks no faster than now: the athlete's own choice
         # When you train (#339): the days you train, the others are rest days; part of
         # building a plan, editable while it runs.
         "training_days": list(range(7)),
@@ -449,7 +450,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if item not in RHYTHMS:
                 raise ValueError(f"plan_builder.rhythm: one of {', '.join(RHYTHMS)}")
             out[key] = item
-        elif key in ("doubles", "strength", "tests", "recent"):
+        elif key in ("doubles", "strength", "tests", "recent", "calm_start"):
             out[key] = _flag(key, item)  # ``doubles``: no longer used (#339)
         elif key == "strength_place":
             out[key] = _strength_place_setting(item)  # no longer used (#339)
@@ -1598,7 +1599,13 @@ def complete_options(
 
 def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
-    from vibesynergy.query import plan_preferences, race_formats, training_plan, workout_method
+    from vibesynergy.query import (
+        plan_preferences,
+        race_formats,
+        recent_start,
+        training_plan,
+        workout_method,
+    )
 
     chosen = chosen_settings(data_dir)
     method = workout_method.load(engine)
@@ -1637,6 +1644,8 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
                 for k, d in SPORTS.items()
             },
             "rhythms": list(RHYTHMS),
+            # The calmer start is offered while a complaint is open; it is his choice.
+            "open_complaint": recent_start.open_complaint(engine),
             "priorities": list(PRIORITIES),
             # What the main race allows (#339): per race sport the plan sports and the type.
             "race_sports": {k: list(v) for k, v in RACE_PLAN_SPORTS.items()},

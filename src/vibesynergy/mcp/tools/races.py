@@ -236,6 +236,7 @@ def register(kit: ToolKit) -> None:
         tests: bool | None = None,
         doubles: bool | None = None,
         recent: bool | None = None,
+        calm_start: bool | None = None,
         method: str | None = None,
         sport_methods: dict[str, str] | None = None,
         block_sports: dict[str, bool] | None = None,
@@ -262,8 +263,10 @@ def register(kit: ToolKit) -> None:
         taper_weeks (1-4), tests, recent ("Bouw verder op je recente training", on by default:
         the build
         starts from the hours he trained the last weeks, his rhythm and phase, a recent A
-        race, open injuries, form and recent tests, by the season method's [recent]; off:
-        from the settings alone), method (a training method from the knowledge base: the id
+        race, form and recent tests, by the season method's [recent]; off:
+        from the settings alone), calm_start (default off: no rise in hours until the first
+        recovery week; only when the athlete chooses it), method (a training method from the
+        knowledge base: the id
         of an article method-<id>, topic plan-methods; vibesynergy_kb_search with that topic
         lists them; a method whose [method] sports and distances do not fit the plan's sport
         and distance is refused, and without a main race only one with no_race = true (#339);
@@ -342,6 +345,7 @@ def register(kit: ToolKit) -> None:
                 "tests": tests,
                 "doubles": doubles,
                 "recent": recent,
+                "calm_start": calm_start,
             }.items()
             if v is not None
         }

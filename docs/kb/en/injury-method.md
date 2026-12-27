@@ -12,14 +12,14 @@ The same latest pain score has a different, intended threshold in two places. Th
 |---|---|---|
 | unknown | none (unknown is never "no pain") | nothing from the score |
 | 0–2 | none | no restriction from the score |
-| 3 | none | hard work stays easy (flag) |
-| 4–6 | yes, "above 3" | hard work stays easy (flag) |
+| 3 | none | something to weigh before hard work; the athlete decides |
+| 4–6 | yes, "above 3" | something to weigh before hard work; the athlete decides |
 | 7–10 | yes | rest, or only the loaded sports rest with a short, changing, movement-linked pattern |
 
 The warning in the diary reports a complaint that stands out (above 3, three days worse, no score any more). The day assessment is deliberately more sensitive, because it decides what is sensible today. The advice explains this: at 3/10 it says the pain already counts for today, one step earlier than the warning. The day's maximum score and the movement pattern apply as above. Any change to these limits is a deliberate choice of the maintainer.
 
 ## How the AI coach weighs this
-Everything below is knowledge the AI coach weighs together with the athlete and the context. These are not rules that block: the code gives signals (the pain pattern, the kind of night pain, an assessment by a professional, how the complaint reacts to load) and the coach decides, explains why, and adjusts the plan: training around it, sparing the area, adjusting a session. Only danger stays hard and always gets its reason: illness, a red-flag note, a complaint that changes how you move and a complaint that gets worse. What is not filled in is unknown and never "no complaints".
+Everything below is knowledge the AI coach weighs together with the athlete and the context. These are not rules that block: the code gives signals (the pain pattern, the kind of night pain, an assessment by a professional, how the complaint reacts to load) and the coach weighs them, explains why, and proposes what is possible: training around it, sparing the area, adjusting a session. A complaint is a diary entry: the plan changes only when the athlete says yes. The sessions do follow a limit he sets himself at once. Only danger stays hard and always gets its reason: illness, a red-flag note, a complaint that changes how you move and a complaint that gets worse. What is not filled in is unknown and never "no complaints".
 
 ### Night pain: position-dependent or not
 - Pain at night that only occurs when you lie on the area and eases when you change position is usually mechanical (for example in a shoulder). That is a reason to limit the load on that area, not a reason for rest for the whole day.

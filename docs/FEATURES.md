@@ -331,9 +331,10 @@ Details: [SOURCES.md](SOURCES.md).
   or more, an injury that changes how you move, or a complaint getting worse milder than
   the rules.
 - **Pain 3 and 4 (#684)**: the diary's warning on a complaint starts above 3/10 (4 and up),
-  while the day's advice is more sensitive: from 3/10 hard work stays easy, from 7/10 the day
-  (or the loading sports) rests. At 3/10 the advice says that the pain already counts for
-  today, a step before the diary's warning. The numbers are defined once
+  while the day's advice is more sensitive: from 3/10 it names the pain as something
+  to weigh before hard work, without making the day stricter (you decide), and from 7/10 the
+  day (or the loading sports) rests. A complaint that gets worse, or that changes how you
+  move, still gives clear advice. The numbers are defined once
   (`query/injury_assessment.py`) and explained in the `injury-method` article.
 - **Pain per complaint and per sport** (#328): each open complaint is judged on its own.
   High pain that is short, comes and goes and only with some movements, while rest is
@@ -929,10 +930,10 @@ Details: [SOURCES.md](SOURCES.md).
   A replan that starts in a later week goes on from the weeks that stay before it: the rhythm,
   the hours of the last load weeks, and the recovery days after a B or C race just before it.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
-  settings, a new injury or a missed week change, or you comment on a revision, your AI coach
+  settings or a limit change, or you comment on a revision, your AI coach
   revises the season once a day, at the time of the evening report, with all of the day's
   changes together (one at a time, at most `[coach_runner] replans_per_day` a day, default
-  one); a new injury or illness, and a change you carried out yourself, are followed a few
+  one); a comment and a change you carried out yourself are followed a few
   minutes after the last change: the plan builder rebuilds from the first week that
   changes, then the AI coach fine-tunes within the knowledge base's rules in the same
   revision and answers your comments. Applied at once, with the cause in the entry and the
@@ -941,10 +942,17 @@ Details: [SOURCES.md](SOURCES.md).
   the install sets `[coach_runner] replan = true`; until then the trigger only logs.
   Garmin and intervals.icu events are no races; the races they held moved into VibeSynergy
   once, and `vibesynergy plan import-races` copies new ones on request.
-- **More replan triggers, from the knowledge base** (#259): a revision also starts on a
-  partial week (done hours under the season method's `[recent] missed_share` of planned), a
-  key or long session the AI coach could not move, unplanned extra load (adds recovery), an
-  injury cleared (a return ramp), low readiness for several days (HRV, resting HR,
+- **You decide about your plan**: logging a complaint or illness is a diary entry, tracked over
+  time; the plan stays as it is. After a complaint, missed weeks or poor recovery for days
+  the AI coach may make one proposal, under Waiting for you: which sessions would change, why,
+  and what happens if you leave it. **Approve and carry out** or **Leave my plan as it is**; a
+  newer proposal takes the place of an open one, and one for a week that changed since is
+  refused. One missed or extra training is no reason. An open complaint is taken as the known
+  reason for missed training. A limit you set (temporary or permanent) is different: the
+  sessions follow it at once, within your goal and method. The same holds in full AI mode.
+- **More replan triggers, from the knowledge base** (#259): a revision, or a proposal for what
+  the app only observed, also starts on a partial week (done hours under the season method's
+  `[recent] missed_share` of planned), an injury cleared (a return ramp), low readiness for several days (HRV, resting HR,
   readiness), a new confirmed threshold, fitness (CTL) off the plan's curve for weeks, a B or
   C race result and the end of the season after an A race (recovery, then a prompt for the
   next season); a race or event in a sport the plan does not train yet is named as such.
@@ -1620,12 +1628,15 @@ Details: [SOURCES.md](SOURCES.md).
   build); the base and build weeks already done
   count, so a revision does not restart base; a replan from a later date goes on from the weeks
   before it that stay as stored; after a recent A race (also one in the days before the first new week) its recovery weeks come
-  first, and a long B or C race in that week makes it a recovery week; an open injury holds the first block, low form holds the first week, a sport tested
+  first, and a long B or C race in that week makes it a recovery week; low form holds the first week, a sport tested
   recently gets no new test yet, and a missed week (too little of its planned hours) counts
   as the method says. Agreements and hand edits stay protected. Every value (weeks to look
   back, ramp, what a missed week is and how it counts, the injury ramp, the form limit, how
   long a test stays fresh) comes from `[recent]` in the KB season method; without it the
   build names the missing rule and starts from the settings alone, as with the checkbox off.
+  An open complaint changes nothing here by itself: while one is open the builder offers
+  "Build up more calmly in the first weeks" (off until you choose it, `calm_start`), which
+  holds the hours until the first recovery week.
   The preview, the draft and the revision's entry show the starting point ("Laatste 4 weken
   gemiddeld 8,5 u (hardlopen 3,1 · fietsen 3,4 · zwemmen 1,6 · kracht 0,4); start week 6 op
   9 u, herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
@@ -2128,7 +2139,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   shows when a connected app was last active and how many messages a day it may start. While the
   mode is on, the chat shows a quiet icon (a warning icon when the AI coach is away). The
   Coach page lists what it changed by itself in the last four weeks: what, why and when,
-  each with Undo. A change that may not go by itself waits as a proposal. Without an AI
+  each with Undo. A change that may not go by itself waits as a proposal, and so does every
+  change to a planned session while a complaint is open. Without an AI
   coach the switch is greyed with its reason.
 - **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then five closed
   rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,

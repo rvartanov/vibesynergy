@@ -8,7 +8,7 @@ import { N, t } from "../i18n.js";
 import { linesHtml } from "../kb_diff.js";
 import { fallbackHtml } from "../model_fallback.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
-import { planChangeText } from "../plan_change_text.js";
+import { adjustLines, planChangeText } from "../plan_change_text.js";
 import { bindPlanReview, planReviewHtml } from "../plan_review.js";
 import { historyHtml } from "../release_news.js";
 import { fixKinds } from "../kb_lint.js";
@@ -73,11 +73,13 @@ function proposalHtml(item) {
   const text = item.change?.text
     ? `<details name="inbox-proposals"><summary>${esc(t("What it would say"))} ${summarySpan(shortText(item.change.text))}</summary><p class="sub proposal-text">${esc(item.change.text)}</p></details>`
     : "";
+  const adjust = item.change?.action === "adjust";
+  const lines = adjust ? `<ul class="sub">${adjustLines(item.change).map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : "";
   return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
     <span>${esc(planChangeText(item.change))}</span>
-    <p class="sub">${esc(who)} ${esc(item.why || "")}</p>${text}
+    <p class="sub">${esc(who)} ${esc(item.why || "")}</p>${lines}${text}
     <p class="actions"><button class="btn primary" type="button" data-proposal-approve="${esc(String(item.id))}">${esc(t("Approve and carry out"))}</button>
-      <button class="btn" type="button" data-proposal-reject="${esc(String(item.id))}">${esc(t("Reject"))}</button>
+      <button class="btn" type="button" data-proposal-reject="${esc(String(item.id))}">${esc(adjust ? t("Leave my plan as it is") : t("Reject"))}</button>
       <span class="sub" data-proposal-status role="status"></span></p></li>`;
 }
 
