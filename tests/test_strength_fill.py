@@ -349,6 +349,53 @@ def test_only_the_filled_line_of_the_block_loses_its_weight() -> None:
         assert strength_fill.restore(block, filled) == block
 
 
+def test_a_written_weight_stays_when_the_filled_line_beside_it_is_edited(runtime, today) -> None:
+    _plan(runtime, today)
+    day = today + timedelta(days=2)
+    _guided(runtime, "1", today - timedelta(days=7), ("SQUAT", "LEG_PRESS", 90.0))
+    ident = _write(runtime, day, PRESS)["session_id"]
+    (line,) = _row(runtime, ident)["workout"]["filled"]
+    own = line["now"].replace("reps=10", "reps=6")  # the writer's, with the same weight
+    _write(runtime, day, PRESS, own, session_id=ident)
+    block = _block(runtime, ident)
+    assert line["now"] in block and own in block
+    weight = next(p for p in own.split() if p.startswith("weight="))
+    # Another weight on the filled line says nothing about the writer's.
+    heavier = line["now"].replace(weight, "weight=70kg")
+    _write(runtime, day, heavier, own, session_id=ident)
+    assert _block(runtime, ident).split("\n")[1:] == [heavier, own]
+    # Other reps on the filled line: only that weight is worked out again.
+    _write(runtime, day, PRESS, own, session_id=ident)
+    _write(runtime, day, line["now"].replace("reps=10", "reps=8"), own, session_id=ident)
+    (again,) = _row(runtime, ident)["workout"]["filled"]
+    assert again["was"] == PRESS.replace("reps=10", "reps=8")
+    assert own in _block(runtime, ident)
+    # Both changed: nobody can tell which was filled, so no weight goes.
+    text = _block(runtime, ident).replace("sets=2", "sets=3")
+    _write(runtime, day, *text.split("\n")[1:], session_id=ident)
+    assert _block(runtime, ident) == text
+
+
+def test_a_change_made_during_the_refresh_stays(runtime, today, monkeypatch) -> None:
+    _plan(runtime, today)
+    day = today + timedelta(days=2)
+    ident = _write(runtime, day, PRESS)["session_id"]
+    other = _write(runtime, day + timedelta(days=1), PRESS)["session_id"]
+    _guided(runtime, "1", today - timedelta(days=7), ("SQUAT", "LEG_PRESS", 90.0))
+    mine = PRESS.replace("rest=90s", "rest=90s weight=60kg")
+    apply, written = strength_fill._apply, []
+
+    def between(*args) -> None:
+        apply(*args)
+        if not written:
+            written.append(ident)
+            _write(runtime, day, mine, session_id=ident)
+
+    monkeypatch.setattr(strength_fill, "_apply", between)
+    assert strength_fill.refresh(runtime.engine, today) == [other]
+    assert mine in _block(runtime, ident)
+
+
 def test_the_plan_says_where_a_weight_comes_from(runtime, today) -> None:
     _plan(runtime, today)
     done, day = today - timedelta(days=7), today + timedelta(days=2)

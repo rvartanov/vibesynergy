@@ -52,7 +52,9 @@ Filled = list[dict[str, str]]
 def restore(text: str, filled: Filled | None) -> str:
     """``text`` with the lines VibeSynergy filled in as they were written. A filled line that
     was edited since keeps the edit and loses only the filled weight. Each filled line stands
-    for one line of the ``[garmin]`` block: a second one with the same weight is the writer's."""
+    for one line of the ``[garmin]`` block: a second one with the same weight is the writer's.
+    ``beside`` are the writer's own lines of that exercise and weight: when one of them changed
+    too, nobody can tell which line was filled, and every weight stays."""
     if not filled:
         return text
     lines = text.split("\n")
@@ -63,19 +65,33 @@ def restore(text: str, filled: Filled | None) -> str:
     left = list(filled)
     edited = []
     for i in range(start + 1, end):
-        item = next((x for x in left if x["now"] == lines[i].strip()), None)
+        line = lines[i].strip()
+        item = next((x for x in left if x["now"] == line), None) or next(
+            (x for x in left if x["was"] == line), None
+        )
         if item is None:
             edited.append(i)
             continue
-        lines[i] = item["was"]
+        if line == item["now"]:
+            lines[i] = item["was"]
         left.remove(item)
+    there = {lines[i].strip() for i in edited}
+    left = [x for x in left if set(_beside(x)) <= there]
+    own = {line for item in left for line in _beside(item)}
     for i in edited:
+        if lines[i].strip() in own:
+            continue
         for item in left:
             if (found := _emptied(lines[i], item)) is not None:
                 lines[i] = found
                 left.remove(item)
                 break
     return "\n".join(lines)
+
+
+def _beside(item: dict[str, str]) -> list[str]:
+    """The writer's own lines with the exercise and the weight of a filled line."""
+    return [line for line in item.get("beside", "").split("\n") if line]
 
 
 def _parts(line: str) -> tuple[str, list[str], str]:
@@ -274,6 +290,11 @@ def block(checker: strength_load.Checker, text: str, day: date, lang: str) -> tu
         cue = method.cue(lang) if found["weight_kg"] is None else None
         filled.append({"was": line, "now": _with(line, found["tokens"], cue)})
         garmin_strength.parse_block(f"{garmin_strength.MARKER}\n{filled[-1]['now']}")
+    was = {item["was"] for item in filled}
+    for item in filled:
+        same = [x for x in lines if x not in was and _emptied(x, item) is not None]
+        if same:
+            item["beside"] = "\n".join(same)
     now = {item["was"]: item["now"] for item in filled}
     return "\n".join(now.get(line.strip(), line) for line in text.split("\n")), filled
 
@@ -333,7 +354,7 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
     known = exercise_time.learned(engine, today)
     weighed: list[str] = []
     retimed: list[str] = []
-    changed: list[tuple[str, dict[str, Any]]] = []
+    changed: list[tuple[Any, dict[str, Any]]] = []
     with engine.begin() as conn:
         rows = conn.execute(
             select(plan_session)
@@ -356,22 +377,38 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
                 continue
             values: dict[str, Any] = {"workout": after}
             if after != before:
-                weighed.append(row["name"])
+                weighed.append(row["id"])
             if row["date"] > today:  # one of today may be under way
                 fitted = exercise_time.fit({**row, "workout": after}, known)
                 if any(fitted[k] != row[k] for k in fitted.keys() - {"workout"}):
-                    retimed.append(row["name"])
+                    retimed.append(row["id"])
                     values = fitted
             if any(value != row[key] for key, value in values.items()):
-                changed.append((row["id"], values))
+                changed.append((row, values))
+        # The first write takes the lock. A session that someone changed since it was read keeps
+        # that change: the new plan version brings the next look at it.
+        changed = [
+            (row, values)
+            for row, values in changed
+            if conn.execute(
+                update(plan_session)
+                .where(
+                    plan_session.c.id == row["id"],
+                    plan_session.c.version == row["version"],
+                    plan_session.c.status == "planned",
+                    plan_session.c.date == row["date"],
+                )
+                .values(**values)
+            ).rowcount
+        ]
         if not changed:
             return []
         reason = ". ".join(
             (say or str.format)(text, sessions=", ".join(dict.fromkeys(names)))
-            for text, names in ((REASON, weighed), (TIME_REASON, retimed))
-            if names
+            for text, which in ((REASON, weighed), (TIME_REASON, retimed))
+            if (names := [row["name"] for row, _ in changed if row["id"] in which])
         )
-        ids = [ident for ident, _ in changed]
+        ids = [row["id"] for row, _ in changed]
         version = plan_model._bump(
             conn, plan_id, author=AUTHOR, reason=reason, summary={"weights": ids}
         )
@@ -383,8 +420,6 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
             version=version,
             change={"action": "weights", "sessions": ids},
         )
-        for ident, values in changed:
-            conn.execute(update(plan_session).where(plan_session.c.id == ident).values(**values))
     return ids
 
 
