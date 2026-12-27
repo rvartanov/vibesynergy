@@ -267,7 +267,9 @@ class FallbackClient:
         }
         if self._retried:
             self.fell["retried"] = True
-        if to["provider"] != "local" and getattr(self._second, "billing", None) != PLAN:
+        # Nobody knows what another OpenAI-compatible API costs, so nothing is said about it.
+        free = to["provider"] in ("compatible", "local")
+        if not free and getattr(self._second, "billing", None) != PLAN:
             self.fell["paid"] = True
         log.warning(
             "coach runner: %s failed (%s, status %s, code %s); the fallback model takes over",
