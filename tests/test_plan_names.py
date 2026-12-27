@@ -236,3 +236,29 @@ def test_the_workout_of_an_event_and_an_own_workout(runtime) -> None:
     changed = {**save, "text": "- 20m free", "workout_id": made["id"]}
     said, failed = chat.save_workout(runtime, fn, changed, {})
     assert not failed, said
+
+
+def test_a_name_taken_from_an_own_workout_or_an_event_is_checked(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    event_plan(runtime)
+    save = {"name": BAD, "purpose": "Made up.", "sport": "run", "text": "- 30m free"}
+    made = own_workouts.write(runtime.engine, author="user", **save)
+    args = {"reason": "Made up", "date": DAY, "template_id": f"own:{made['id']}"}
+    if str(made["id"]).startswith("own:"):
+        args["template_id"] = made["id"]
+    said = call("vibesynergy_plan_session_set", error=True, **args)
+    assert "INS-2" in said and "Pass a name" in said
+    call("vibesynergy_plan_session_set", name="Easy run", **args)
+
+    tuesday = _next(_today(runtime) + timedelta(days=1), 1)
+    session = {"sport": "run", "duration_min": 60}
+    ident = _series(
+        runtime, start=tuesday, rule={"byday": TUESDAY}, session=session, name="Physio run"
+    )
+    on_day = f"{ident}@{tuesday.isoformat()}"
+    for given in ({"template_id": args["template_id"]}, {"description": STEPS}):
+        said = call(
+            "vibesynergy_event_workout", error=True, reason="Made up", race_id=on_day, **given
+        )
+        assert "INS-2" in said
+    public_health.check_event_workout_name(runtime.engine, "Easy run", on_day)

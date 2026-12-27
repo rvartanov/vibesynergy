@@ -1,0 +1,1 @@
+- The check on what an AI coach writes for others to read is stricter: it also looks at the name of an own workout or event that becomes a session's name, and at private texts of a workout that were changed later.

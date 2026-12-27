@@ -882,7 +882,7 @@ def register(kit: ToolKit) -> None:
             workout_rerender,
         )
 
-        try:  # the name given here, not the one of the athlete's own workout
+        try:
             public_health.check_session_name(engine, name, session_id)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
@@ -905,7 +905,12 @@ def register(kit: ToolKit) -> None:
             except ValueError as exc:
                 raise ToolError(str(exc)) from exc
             description = built["text"]
-            name = name.strip() or built["name"]
+            if not name.strip():
+                name = built["name"]
+                try:  # an own workout's title can say more than a session's name may
+                    public_health.check_session_name(engine, name, session_id)
+                except ValueError as exc:
+                    raise ToolError(f"{exc} Pass a name of its own.") from exc
             sport = sport or built["type"]
             template = workout_rerender.stamp(built, method, "nl")
             if built["sport"] == "core" and not slot and not session_id:

@@ -177,6 +177,15 @@ def test_a_whole_plain_sentence_of_the_private_text_is_a_quote_too(runtime) -> N
         _write(runtime, public_insight=f"Easy run. {said}")
 
 
+def test_an_earlier_private_text_counts_too(runtime) -> None:
+    put(runtime, "garmin", garmin_activity())
+    said = "Felt low all week and it was tough."
+    workout_texts.set_texts(runtime.engine, GROUP, private=said)
+    workout_texts.set_texts(runtime.engine, GROUP, private="")
+    with pytest.raises(ValueError, match="copies"):
+        _write(runtime, public_insight=f"Easy run. {said}")
+
+
 def test_a_complaint_is_private_too(runtime) -> None:
     put(runtime, "garmin", garmin_activity())
     journal.log_injury(
