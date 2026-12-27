@@ -64,7 +64,7 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
       return;
     }
     const before = input.value.trimEnd();
-    say(t("I am listening…"));
+    say(t("I am listening… Tap the microphone again when you are done."));
     const own = listen({
       words: (text) => {
         input.value = [before, text].filter(Boolean).join(" ");
@@ -113,7 +113,14 @@ export function bindSpeech({ root, input, host, log, say, keep, messageText }) {
     const text = messageText(id);
     if (text) readAloud(text, id, (problem) => say(problem || t("This device could not read it aloud.")));
   }
-  const relabel = () => root.querySelectorAll("[data-chat-read]").forEach(label);
+  let aloudHere = false;
+  const relabel = () => {
+    root.querySelectorAll("[data-chat-read]").forEach(label);
+    const now = Boolean(readingId() && messageText(readingId()));
+    if (now) say(t("I am reading the answer aloud…"));
+    else if (aloudHere) say("");
+    aloudHere = now;
+  };
   const hidden = () => {
     if (!document.hidden) return;
     if (speechSettings().listen === "service") ears?.stop(); // what was said is still written down

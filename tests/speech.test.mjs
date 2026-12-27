@@ -4,10 +4,12 @@ import test from "node:test";
 import { cleanSpeech, pieces, speakable, speechTag } from "../src/vibesynergy/portal/static/js/speech.js";
 
 test("speech is off by default and an unknown value is the default", () => {
-  const plain = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin" };
+  const plain = { on: false, listen: "device", read: "device", auto: true, language: "auto", pace: "1", voice: "", serviceVoice: "marin", listenModel: "", captionModel: "", readModel: "" };
   assert.deepEqual(cleanSpeech(null), plain);
   assert.deepEqual(cleanSpeech({ on: "yes", read: "someone", pace: 9, language: "xx", voice: 3 }), plain);
   assert.equal(cleanSpeech({ on: true, auto: false }).auto, false);
+  const chosen = cleanSpeech({ listenModel: "model-b", captionModel: "off", readModel: "<b>" });
+  assert.deepEqual([chosen.listenModel, chosen.captionModel, chosen.readModel], ["model-b", "off", ""]);
 });
 
 test("an answer is read as sentences, without the marks of the card", () => {

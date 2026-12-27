@@ -28,6 +28,14 @@ function keyHtml({ name, ready, own_key: own, coach_key: shared }) {
   </details>`;
 }
 
+/** The models of the service for one kind of work; the recommended one stands first. */
+function modelField(name, kind, text, { models = {}, recommended = {} }, value, { none = "", off = false, why = "" } = {}) {
+  const others = (models[kind] || []).filter((id) => id !== recommended[kind]);
+  if (value && value !== "off" && value !== recommended[kind] && !others.includes(value)) others.push(value);
+  const first = recommended[kind] ? t("Recommended ({model})", { model: recommended[kind] }) : t("Recommended");
+  return field(name, text, [["", first], ...others.map((id) => [id, id]), ...(none ? [["off", none]] : [])], value === recommended[kind] ? "" : value, { off, why });
+}
+
 function html(service) {
   const now = speechSettings();
   const { name } = service;
@@ -51,10 +59,13 @@ function html(service) {
         off: !now.on || (!canListen() && !service.ready),
         why: listens,
       })}
+      ${now.listen === "service" ? modelField("listenModel", "listen", t("Model that writes down your words"), service, now.listenModel, { off: !now.on })
+        + modelField("captionModel", "captions", t("Model that shows your words while you talk"), service, now.captionModel, { off: !now.on, none: t("None: only after the recording") }) : ""}
       ${field("read", t("Who reads aloud"), [["device", t("This device"), !deviceReads()], theService, ["nobody", t("Nobody, text only")]], now.read === "device" && !deviceReads() ? "nobody" : now.read, {
         off: !now.on || (!deviceReads() && !paid && !service.ready),
         why: reads,
       })}
+      ${paid ? modelField("readModel", "read", t("Model that reads aloud"), service, now.readModel, { off: !now.on }) : ""}
       ${field("language", t("Language you speak"), SPOKEN.map(([id, text]) => [id, t(text)]), now.language, { off: !now.on })}
       ${field(paid ? "serviceVoice" : "voice", t("Voice"), voices, paid ? now.serviceVoice : now.voice, {
         off: !aloud || bare,
@@ -91,10 +102,16 @@ export function speechCard(host, changed = () => {}) {
     say(t("Saved on this device."));
     changed();
   });
+  // The models come from the provider's own list, so they need the key.
+  const loadModels = () => service.ready && get("speech/models").then(({ data }) => {
+    service = { ...service, ...data };
+    if (host.isConnected) draw();
+  }, () => {});
   const key = async (path, body, done) => {
     try {
       const { data } = await post(path, body);
       service = data;
+      loadModels();
       host.querySelector("#speech-key").value = "";
       draw();
       say(done);
@@ -127,5 +144,6 @@ export function speechCard(host, changed = () => {}) {
   get("speech").then(({ data }) => {
     service = data;
     if (host.isConnected) draw();
+    return loadModels();
   }, () => {});
 }
