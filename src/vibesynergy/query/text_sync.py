@@ -654,7 +654,8 @@ def _decide(
             info["overwritten"] = [source for _, source in lost]
         target = winner[3]
     if first:
-        target = _first_sync(rt, group, field, target, remote, first, info, take, named)
+        origin = winner[2] if candidates else current.get("source")
+        target = _first_sync(rt, group, field, target, remote, first, info, take, named, origin)
     return target, info
 
 
@@ -668,8 +669,10 @@ def _first_sync(
     info: dict,
     take,
     named: bool = False,
+    origin: str | None = None,
 ) -> str:
-    """A platform without a last-written text: merge, never drop (see the module text)."""
+    """A platform without a last-written text: merge, never drop (see the module text).
+    ``origin``: where ``target`` came from; a merge with Strava's text stays Strava's."""
     from vibesynergy.query import workout_texts
 
     if field == "public":
@@ -684,7 +687,7 @@ def _first_sync(
                 merged = f"{merged}\n\n{extra}" if merged else extra
                 source = source or platform
         if source is not None:
-            take("public", merged, source=source)
+            take("public", merged, source="strava" if origin == "strava" else source)
             info["taken_from"] = info.get("taken_from") or source
         return merged
     if len(first) < len(remote):

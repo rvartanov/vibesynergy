@@ -369,6 +369,18 @@ def test_a_function_form_is_kept_with_the_message_and_named_in_the_due(agent_cha
     assert "40" not in json.dumps(item["context"])  # ids and the function only
 
 
+def test_a_form_for_the_agent_offers_what_the_agent_may_see(agent_chat, monkeypatch):
+    from vibesynergy import ai_view
+
+    _rt, post = agent_chat
+    seen, form_of = [], chat.form_of
+    monkeypatch.setattr(
+        chat, "form_of", lambda rt, form: seen.append(ai_view.is_ai(rt)) or form_of(rt, form)
+    )
+    sent = post({"text": "", "form": {"function": "daily", "answers": {"minutes": "40"}}})
+    assert sent.status_code == 200 and seen == [True]
+
+
 def test_the_agent_reads_the_functions_brief_and_answers(agent_chat):
     rt, post = agent_chat
     message = post(

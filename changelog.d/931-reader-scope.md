@@ -1,0 +1,1 @@
+- Share links, connected AI apps and the AI coach's public texts keep more strictly to what each may show.

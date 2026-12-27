@@ -277,7 +277,10 @@ def register(kit: PortalKit) -> None:
         if len(span) > _CALENDAR_MAX_DAYS:
             raise ValueError(f"Choose a range of up to {_CALENDAR_MAX_DAYS} days")
         heatmap_year = span.start.year if span.start.year == span.end.year else year or tdy.year
-        if metric == "load":
+        link = request.scope.get("vibesynergy_share")
+        if link is not None and not link.allows("GET", "/series"):
+            metric, values = "activity.duration", {}  # day values belong to Metrics
+        elif metric == "load":
             profile = training.hr_profile(engine, settings.athlete)
             values = {
                 d: round(v, 1) for d, v in training.daily_trimp(engine, span, profile).items()
@@ -285,7 +288,7 @@ def register(kit: PortalKit) -> None:
         else:
             catalog.check_metrics(engine, [metric])
             values = qs.daily_values(engine, [metric], span)[metric]
-        shared = bool(request.scope.get("vibesynergy_share"))
+        shared = link is not None
         events = [
             i
             for i in plan_q.plan(engine, span, tdy, include_calendar=False)["items"]
