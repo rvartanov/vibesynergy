@@ -322,7 +322,7 @@ def _athlete_name(value: Any) -> str:
 
 
 def _inbox_seen_at(value: Any) -> str:
-    """When Waiting for you was last opened (an ISO moment): what arrived later is new."""
+    """Up to when everything under Waiting for you was marked as read (an ISO moment)."""
     from datetime import datetime
 
     try:
@@ -330,6 +330,15 @@ def _inbox_seen_at(value: Any) -> str:
     except ValueError as exc:
         raise ValueError("inbox_seen_at: an ISO date and time") from exc
     return moment.isoformat()
+
+
+def _inbox_read(value: Any) -> list[str]:
+    """Notices read one by one since then (their keys)."""
+    if not isinstance(value, list) or len(value) > 300:
+        raise ValueError("inbox_read: a list of at most 300 keys")
+    if not all(isinstance(key, str) and 0 < len(key) <= 200 for key in value):
+        raise ValueError("inbox_read: keys are short texts")
+    return value
 
 
 def _plan_hours_kept(value: Any) -> dict[str, str]:
@@ -353,6 +362,7 @@ def _plan_hours_kept(value: Any) -> dict[str, str]:
 
 VALIDATORS = {
     "inbox_seen_at": _inbox_seen_at,
+    "inbox_read": _inbox_read,
     "plan_hours_kept": _plan_hours_kept,
     "athlete_name": _athlete_name,
     "nav": _nav,

@@ -17,6 +17,7 @@ import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { applyCompact, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { watchTables } from "./scroll_tables.js";
+import { alertKey, isUnread, listedAlerts } from "./screen_alerts.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 // One open collapsible per named group, on every page (#334): `<details name="…">`.
 oneOpenPerGroup(document);
@@ -378,7 +379,6 @@ async function render() {
   if (inboxLink) {
     if (name === "inbox") inboxLink.setAttribute("aria-current", "page");
     else inboxLink.removeAttribute("aria-current");
-    refreshInboxCount();
   }
   const gear = header.querySelector("a.gear");
   if (gear && settingsRoute(name, args)) gear.setAttribute("aria-current", "page");
@@ -478,11 +478,13 @@ async function render() {
 }
 
 // Alerts routed to the portal: a banner under the header with what's open and the events of
-// the last day. Each can be dismissed (remembered on this device).
+// the last day. Each can be dismissed (remembered on this device). A notice also goes away by
+// itself; it stays under the bell until it is read.
 const DISMISSED = "vibesynergy-dismissed-alerts";
 const DISMISS_MS = 24 * 3600 * 1000;
 // These stay until the problem is solved: no close button, and opening one does not hide it.
 const STAYS = new Set(["garmin_delivery"]);
+const SHOWN_SECONDS = 15; // how long a notice stays at the top while the page is in view
 
 function dismissedKeys() {
   try {
@@ -499,9 +501,13 @@ function dismissedKeys() {
   }
 }
 
-function rememberDismiss(key) {
+function dismiss(key) {
   // Tell the server too: an alert he dismissed and that ends later is not news (#224).
   post("alerts/dismiss", { key: key.split("#")[0] }).catch(() => {});
+  rememberDismiss(key);
+}
+
+function rememberDismiss(key) {
   try {
     const raw = JSON.parse(localStorage.getItem(DISMISSED) || "[]");
     const kept = raw.filter((entry) => (typeof entry === "string" ? entry : entry?.key) !== key);
@@ -533,19 +539,56 @@ function onAlertClick(event) {
   const item = target.closest(".header-sync-chip, .alert-item");
   const key = target.dataset.dismiss || item?.querySelector("[data-dismiss]")?.dataset.dismiss;
   if (!key) return;
-  rememberDismiss(key);
-  if (target.dataset.dismiss) alertBanner();
-  else setTimeout(alertBanner, 0); // let the link navigate first
+  dismiss(key);
+  if (target.dataset.dismiss) return void alertBanner(); // closed, not read: the bell keeps it
+  const read = item.dataset.alert ? post("inbox/seen", { key: item.dataset.alert }).catch(() => {}) : null;
+  setTimeout(() => Promise.resolve(read).then(alertBanner), 0); // let the link navigate first
 }
 
+// The notices at the top now, and for how many seconds each was in view. After a while they
+// all go, also the ones that did not fit: they are news once, and the bell has them.
+let passing = [];
+const shownFor = new Map();
+setInterval(() => {
+  const box = header.querySelector(".header-warn-notices");
+  if (!box || !passing.length || document.hidden || box.matches(":hover") || box.contains(document.activeElement)) return;
+  let over = false;
+  for (const { dataset } of box.querySelectorAll("[data-dismiss]")) {
+    const seconds = (shownFor.get(dataset.dismiss) || 0) + 1;
+    shownFor.set(dataset.dismiss, seconds);
+    if (seconds >= SHOWN_SECONDS) over = true;
+  }
+  if (!over) return;
+  passing.forEach((key) => {
+    shownFor.delete(key);
+    rememberDismiss(key);
+  });
+  alertBanner();
+}, 1000);
+
+// The number next to the bell: proposals that wait on you, and the notices you have not read
+// under Waiting for you.
+function drawBell(waiting) {
+  const link = header.querySelector("a.inbox-link:not(.search-link)");
+  const badge = link?.querySelector("[data-inbox-count]");
+  if (!badge) return;
+  badge.hidden = !waiting;
+  badge.textContent = waiting > 99 ? "99+" : String(waiting);
+  const text = waiting ? t("Waiting for you: {n}", { n: waiting }) : t("Waiting for you");
+  link.setAttribute("aria-label", text);
+  link.setAttribute("title", text);
+}
+
+let bannerAsked = 0;
 async function alertBanner() {
   if (sharedPages) return;
-  let data;
-  try {
-    data = (await get("alerts")).data;
-  } catch {
-    return;
-  }
+  const asked = ++bannerAsked;
+  const [alerts, inbox] = await Promise.all(["alerts", "inbox/count"].map((path) => get(path).catch(() => null)));
+  if (asked !== bannerAsked) return; // a newer answer is on its way
+  const marks = inbox?.data;
+  if (marks) drawBell(marks.count + marks.unread + listedAlerts(alerts?.data, marks).filter((a) => a.unread).length);
+  if (!alerts) return;
+  const { data } = alerts;
   const gone = dismissedKeys();
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   const items = [
@@ -556,8 +599,11 @@ async function alertBanner() {
   );
   const jobItems = items.filter((a) => a.kind === "job");
   // A changed daily advice is news worth a notice too, whatever its level (#90).
+  // What was read, here or on another device, does not come up again.
   const warnNotices = items.filter((a) => a.kind !== "job" && (a.level === "warn" || a.kind === "advice"))
+    .filter((a) => STAYS.has(a.kind) || isUnread({ key: alertKey(a), at: a.since || a.at }, marks))
     .sort((a, b) => STAYS.has(b.kind) - STAYS.has(a.kind));
+  passing = warnNotices.filter((a) => !STAYS.has(a.kind)).map(dismissKey);
   const bannerItems = items.filter((a) => a.kind !== "job" && a.level === "stop");
   let chips = header.querySelector(".header-sync-chips");
   if (!jobItems.length) chips?.remove();
@@ -596,7 +642,7 @@ async function alertBanner() {
       .map(
         // A daily advice (#147): one or two lines the server makes from the entry it points
         // to ("Advice for today updated at 13:48, after your workout: …"), then "View".
-        (a) => `<span class="header-sync-chip warn"${a.kind === "advice" ? ` data-advice-notice="${esc(a.state || "")}"` : ""}>
+        (a) => `<span class="header-sync-chip warn" data-alert="${esc(alertKey(a))}"${a.kind === "advice" ? ` data-advice-notice="${esc(a.state || "")}"` : ""}>
           ${a.kind === "advice" && a.link
             ? `<span>${esc(a.text)}</span> · <a href="${esc(a.link)}">${esc(t("View"))}</a>`
             : a.link ? `<a href="${esc(a.link)}">${esc(a.text)}</a>` : `<span>${esc(a.text)}</span>`}
@@ -780,25 +826,6 @@ mountPushOpen();
 bindBugReport(document.querySelector(".foot .bug-report"));
 window.vibesynergyStarted = true; // read by boot.js
 loadRefresh();
-// Header buttons' names, in the chosen language.
-// The number next to the bell: proposals that wait on you. Never blocks a page.
-async function refreshInboxCount() {
-  const link = header.querySelector("a.inbox-link:not(.search-link)");
-  const badge = link?.querySelector("[data-inbox-count]");
-  if (!badge) return;
-  try {
-    const { data } = await get("inbox/count");
-    const n = Number(data.count) || 0;
-    badge.hidden = n === 0;
-    badge.textContent = n > 99 ? "99+" : String(n);
-    const text = n ? t("Waiting for you: {n}", { n }) : t("Waiting for you");
-    link.setAttribute("aria-label", text);
-    link.setAttribute("title", text);
-  } catch {
-    badge.hidden = true;
-  }
-}
-
 // Quick add: say it first from any page (quick_add.js), with a measurement, the morning
 // check-in and the calendar types behind plain buttons. A shared view keeps the quick log alone.
 const quickDialog = document.querySelector(".quick-dialog");

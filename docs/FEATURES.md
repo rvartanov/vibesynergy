@@ -374,7 +374,11 @@ Details: [SOURCES.md](SOURCES.md).
 - **Waiting for you** (the bell): proposals only you decide on (**Your decision**), and **Notices** about what went wrong or needs attention,
   including the warnings that appeared at the top of the screen in the last day, also after
   you closed them there. Newest first; an item with a moment shows it (weekday, date and
-  24-hour time) and a quiet icon named "New" when it arrived after you last opened the page.
+  24-hour time) and a quiet icon named "New" until you read it: follow the notice, or use
+  **Mark all as read**. The number at the bell is what waits for your decision plus the unread
+  notices, on every device the same. A notice at the top of the screen goes away by itself
+  after a while in view, or when you close it; it stays unread under the bell. A stop warning
+  and a workout that is not on your Garmin stay at the top.
   Under the notices: **What changed in VibeSynergy**, per version (#140).
 
 ## Training

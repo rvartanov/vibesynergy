@@ -35,6 +35,7 @@ from vibesynergy.portal.api import (
     GearOwnRequest,
     GearServiceAdd,
     GearServiceDone,
+    InboxSeen,
     PlanChangeRequest,
     PlanDraftRequest,
     PlanRevisionComment,
@@ -442,11 +443,18 @@ def register(kit: PortalKit) -> None:
         return envelope(inbox.inbox(rt, today()))
 
     @router.post("/inbox/seen")
-    def inbox_seen_route() -> dict[str, Any]:
-        """The page was opened: what arrived until now is no longer new."""
+    def inbox_seen_route(request: InboxSeen):
+        """One notice was read (``key``), or all up to ``until`` with those in ``keys``."""
         from vibesynergy.query import inbox
 
-        return envelope({"seen_at": inbox.mark_seen(settings.data_dir)})
+        try:
+            if request.key:
+                inbox.mark_read(settings.data_dir, request.key)
+            else:
+                inbox.mark_seen(settings.data_dir, request.until, request.keys)
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope(inbox.marks(settings.data_dir))
 
     @router.post("/plan_review/{ref}/{action}")
     async def plan_review_act(ref: str, action: str, request: Request):
@@ -468,6 +476,7 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=404, content={"error": str(exc.args[0])})
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
+        inbox.forget(rt)
         return envelope({"item": inbox.plan_review_item(found)})
 
     @router.post("/plan_proposals/{proposal_id}/{decision}")
@@ -814,7 +823,13 @@ def register(kit: PortalKit) -> None:
     def inbox_count_route() -> dict[str, Any]:
         from vibesynergy.query import inbox
 
-        return envelope({"count": inbox.count(engine, today())})
+        return envelope(
+            {
+                "count": inbox.count(engine, today()),
+                "unread": inbox.unread(rt, today()),
+                **inbox.marks(settings.data_dir),
+            }
+        )
 
     @router.get("/gear")
     def gear_route() -> dict[str, Any]:
