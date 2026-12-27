@@ -962,6 +962,7 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-mic { min-width: var(--control); min-height: var(--control); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .chat-mic[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
 /* A live conversation (#1048): what is said, the time it lasts and how to end it. */
+[data-chat-live]:empty { display: none; } /* no gap while nobody talks */
 .chat-live { display: grid; gap: var(--space-2); padding: var(--space-2); margin-block-end: var(--space-2); border: 1px solid var(--action); border-radius: var(--radius); background: var(--surface); }
 .chat-live-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0; }
 .chat-live-words { max-height: 24vh; overflow-y: auto; overflow-wrap: anywhere; }
