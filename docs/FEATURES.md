@@ -1854,7 +1854,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   [INSTALL.md](../INSTALL.md)),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and
-  thinking level, a monthly limit with warnings for use on an API key. No model is chosen for you: until you
+  thinking level, a monthly limit with warnings for use on an API key, which you can switch off. No model is chosen for you: until you
   choose one for a task (the screen suggests one that fits the task's recommendation), the
   page says "Choose a model" and that task skips with one plain line; an install that
   already ran keeps the model it ran on.
@@ -2175,7 +2175,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   without one; a stored level the model does not take shows and runs as the nearest one it
   does. The cache report shows the model and thinking level per task. The app shows
   no amounts (#1068): on a signed-in account a run has no price of its own. The monthly limit
-  is a safety stop for use on an API key, folded in under Limits and provider.
+  is a safety stop for use on an API key, folded in under Limits and provider; a tick box there
+  switches it off, and then nothing pauses or warns until you switch it on again.
 - **Cache** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a

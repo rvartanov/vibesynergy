@@ -5,6 +5,7 @@ AI coach, the explicit Save of Limits and provider, and the old addresses. Axe c
 sideways scroll. The model is a scripted fake; every word and amount is synthetic."""
 
 import json
+import os
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
@@ -192,6 +193,30 @@ def test_limits_and_provider_save_with_the_save_button(settings_page):
     page.locator("[data-limits-save]").click()
     page.locator("[data-runner-status]", has_text="Saved.").first.wait_for()
     assert runner_settings.load(page.rt).monthly_cap_usd == 41
+
+
+def test_the_monthly_limit_switches_off_and_its_amount_saves_beside_it(settings_page):
+    page = settings_page
+    head(page, "limits").click()
+    page.locator("[data-api-limit] > summary").click()
+    page.locator("#coach-runner-cap").fill("150")
+    page.locator("[data-cap-save]").click()
+    page.locator("[data-runner-status]", has_text="Saved.").first.wait_for()
+    assert runner_settings.load(page.rt).monthly_cap_usd == 150
+    switch = page.get_by_role("switch", name="Monthly limit in dollars")
+    switch.uncheck()  # saves at once
+    page.locator("#coach-runner-cap:disabled").wait_for()
+    saved = runner_settings.load(page.rt)
+    assert saved.monthly_cap_on is False and saved.monthly_cap_usd == 150
+    assert switch.is_visible()  # the fold stays open
+    page.locator("[data-limits-save]").click()  # the rest still saves with the limit off
+    page.locator("[data-runner-status]", has_text="Saved.").first.wait_for()
+    assert runner_settings.load(page.rt).monthly_cap_on is False
+    if folder := os.environ.get("PART_SHOT"):
+        page.set_viewport_size({"width": 390, "height": 844})
+        switch.scroll_into_view_if_needed()
+        page.screenshot(path=f"{folder}/limit-off.png")
+    assert not page.errors, page.errors
 
 
 def test_no_part_of_the_settings_shows_an_amount(settings_page):
