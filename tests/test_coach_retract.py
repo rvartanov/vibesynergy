@@ -312,3 +312,28 @@ def test_migration_leaves_the_row_on_any_mismatch(tmp_path, over) -> None:
 
 def test_migration_on_a_database_without_the_row_does_nothing(tmp_path) -> None:
     assert _migrate(tmp_path, []) == []
+
+
+def test_the_retracted_ids_are_looked_up_once_per_query(runtime) -> None:
+    """Not once per entry: that reads the whole log again for each one."""
+    query = select(coach_decision_log.c.id).where(coach_retract.not_retracted())
+    sql = str(query.compile(runtime.engine, compile_kwargs={"literal_binds": True}))
+    with runtime.engine.connect() as conn:
+        plan = [r[3] for r in conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}")]
+    outer = plan[: next(i for i, step in enumerate(plan) if "retraction" in step)]
+    assert not [step for step in outer if step.startswith("CORRELATED")], plan
+
+
+def test_a_retraction_without_a_target_hides_nothing(runtime) -> None:
+    kept = _write(runtime, "note:a")
+    odd = _write(runtime, "note:b")
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            coach_decision_log.update()
+            .where(coach_decision_log.c.id == odd)
+            .values(entry_type=coach_retract.ENTRY_TYPE, meta={})
+        )
+        found = conn.execute(
+            select(coach_decision_log.c.id).where(coach_retract.not_retracted())
+        ).scalars()
+        assert set(found) == {kept, odd}

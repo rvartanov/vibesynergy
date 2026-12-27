@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.engine import Engine
 
 from vibesynergy.core import localisation
@@ -332,6 +332,11 @@ def _sessions(
                 activity.c.source == "garmin",
                 activity.c.local_date >= start,
                 activity.c.local_date < end,
+                # The database picks them: ``extra`` is large, and most of it is not strength.
+                or_(
+                    func.json_extract(activity.c.extra, "$.exercise_loads").is_not(None),
+                    func.json_extract(activity.c.extra, f"$.{SUMMARY}").is_not(None),
+                ),
             )
         ).all()
         rows = [
