@@ -111,8 +111,9 @@ def test_a_start_below_what_the_athlete_does_now_is_named(kb) -> None:  # noqa: 
     _weeks(kb, "running", [160, 165, 160, 160], extra=45)
     _weeks(kb, "cycling", [180, 180, 180, 180], extra=170)
     season = _draft(kb)
-    (note,) = _notes(season, "long_start")
-    assert note["sport"] == "run" and note["now"] == 160
+    # The strength sessions take their real time (#1111), so the long ride is named as well.
+    (note,) = [n for n in _notes(season, "long_start") if n["sport"] == "run"]
+    assert note["now"] == 160
     assert note["planned"] <= 120  # [limits.run.long] max, default
     assert "ongeveer 160 minuten" in note["text"] and "hoogstens 120 minuten" in note["text"]
 

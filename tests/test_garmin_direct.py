@@ -122,7 +122,7 @@ def test_with_the_mirror_failing_a_planned_run_still_reaches_garmin(runtime, mon
     result = garmin_strength.reconcile(runtime.engine, lambda: api, TODAY, ("run",))
     assert result["delivered"] == 2 and result["errors"] == 0
     uploads = sorted(c[1] for c in api.calls if c[0] == "upload")
-    assert uploads == ["⚡ Duurloop Z2 40'", "⚡ Kracht AA 40'"]
+    assert uploads == ["⚡ Duurloop Z2 40'", "⚡ Kracht AA 19'"]
     with runtime.engine.connect() as conn:
         keys = set(conn.execute(select(garmin_strength_delivery.c.session_id)).scalars())
     assert keys == {ident, strength}  # keyed by the plan session, not by a copy

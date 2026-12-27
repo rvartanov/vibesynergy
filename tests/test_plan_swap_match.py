@@ -20,10 +20,10 @@ TODAY = date(2026, 11, 4)
 PILATES = 'Les\n\n[garmin]\npilates "Pilatesles"\n\n- 60m'
 CORE = (
     "Core.\n\n[garmin]\n"
-    'PLANK/SIDE_PLANK sets=3 time=30s side=both rest=30s "Zijplank"\n\n- 20m free'
+    'PLANK/SIDE_PLANK sets=13 time=30s side=both rest=30s "Zijplank"\n\n- 20m free'
 )
 STRENGTH = (
-    'Kracht.\n\n[garmin]\nSQUAT/GOBLET_SQUAT sets=3 reps=10 rest=60s "Goblet squat"\n\n- 55m free'
+    'Kracht.\n\n[garmin]\nSQUAT/GOBLET_SQUAT sets=20 reps=30 rest=45s "Goblet squat"\n\n- 55m free'
 )
 
 

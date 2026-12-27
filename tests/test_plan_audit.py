@@ -699,7 +699,7 @@ KNOWN_FAILURES: list[Known] = [
         "fb210db747",
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
-    Known("pfitzinger", "week.complete", 5, "62c0d5c04a", "F3 pattern sessions dropped"),
+    Known("pfitzinger", "week.complete", 4, "b4c5925ae7", "F3 pattern sessions dropped"),
     Known("pfitzinger", "week.hours", 2, "fb210db747", "F3 week hours off the target"),
     Known(
         "pfitzinger",
@@ -783,7 +783,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("polarised", "week.complete", 9, "f9a7f7cada", "F3 pattern sessions dropped"),
-    Known("polarised", "workout.progression", 4, "89816e6f6b", "F13 no progression over the phase"),
+    Known("polarised", "workout.progression", 3, "1b2ea9062d", "F13 no progression over the phase"),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),
@@ -834,7 +834,7 @@ KNOWN_FAILURES: list[Known] = [
         "c1a328fcf1",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("pyramidal", "workout.progression", 3, "22b8347e1c", "F13 no progression over the phase"),
+    Known("pyramidal", "workout.progression", 4, "b006dcff24", "F13 no progression over the phase"),
     Known(
         "pyramidal",
         "workout.variety",
