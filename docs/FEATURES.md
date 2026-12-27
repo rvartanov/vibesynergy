@@ -351,7 +351,7 @@ Details: [SOURCES.md](SOURCES.md).
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
 - **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
-  button; below it are **Measurement** (weight, blood pressure, girths or skinfolds), **Morning check-in** and the
+  button; below it are **Measurement** (weight, blood pressure, girths or skinfolds), **Morning check-in** (each number with a face, from bad to good) and the
   four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
   sentence into a "Check and save" card through the same AI parser as Today's say-it box
   (`POST /diary/draft`, one coach run that counts toward the budget; `say_box.js`,

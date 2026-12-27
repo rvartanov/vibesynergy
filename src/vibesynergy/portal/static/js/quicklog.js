@@ -35,9 +35,15 @@ export function checkinLine(checkin) {
   return [t("Checked in"), ...answers].join(" · ");
 }
 
+// A face with each number, from bad to good. For soreness and stress a high number is the bad
+// side, so their faces run the other way.
+const FACES = ["😫", "🙁", "😐", "🙂", "😄"];
+const HIGH_IS_BAD = new Set(["soreness", "stress"]);
+export const faceOf = (field, n) => FACES[HIGH_IS_BAD.has(field) ? 5 - n : n - 1];
+
 function qlScaleHtml(field, checkin, label, low, high) {
   const dot = (n) =>
-    `<button type="button" class="ql-dot${checkin[field] === n ? " on" : ""}" data-field="${field}" data-value="${n}" aria-pressed="${checkin[field] === n}">${n}</button>`;
+    `<button type="button" class="ql-dot${checkin[field] === n ? " on" : ""}" data-field="${field}" data-value="${n}" aria-pressed="${checkin[field] === n}"><span class="ql-face" aria-hidden="true">${faceOf(field, n)}</span>${n}</button>`;
   const end = (n, text) => `<span class="ql-scale-end">${dot(n)}<span class="ql-end-label" aria-hidden="true">${esc(text)}</span></span>`;
   return `<span class="ql-scale" role="group" aria-label="${esc(label)}, 1 = ${esc(low)}, 5 = ${esc(high)}">${end(1, low)}${dot(2)}${dot(3)}${dot(4)}${end(5, high)}</span>`;
 }
