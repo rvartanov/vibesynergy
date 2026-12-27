@@ -193,3 +193,80 @@ def test_a_corrected_length_keeps_a_template_session_as_it_is(runtime, today) ->
         conn.execute(plan_session.update().where(plan_session.c.id == ident).values(**fitted))
     found = workout_rerender.changes(runtime.engine, day, today)
     assert [c for c in found["changes"] if c["session_id"] == ident] == []
+
+
+@pytest.mark.parametrize(
+    "template", ["core_runner", "core_swimmer", "core_anti_rotation", "core_hip_stability"]
+)
+def test_a_core_session_of_the_method_holds_the_minutes_it_plans(template: str) -> None:
+    """The method's own length (20 minutes) is what the exercises of the session take."""
+    planned = workout_method.seed_method().settings["core"]["minutes"]
+    done = workout_library.render(template, "en", workout_method.seed_method(), minutes=planned)
+    assert abs((exercise_time.minutes(done["text"]) or 0) - planned) <= 2
+
+
+def _promised(rt, today: date, in_days: int, minutes: int, says: int) -> str:
+    """A stored core session of ``minutes`` in content whose name and time say ``says``."""
+    method = workout_method.load(rt.engine)
+    made = workout_library.render("core_hip_stability", "nl", method, minutes=minutes)
+    stamp = workout_rerender.stamp(made, method, "nl")
+    ident = plan_model.set_session(
+        rt.engine, session_id=None, day=today + timedelta(days=in_days), name=made["name"],
+        sport="WeightTraining", reason="r", author="Claude", slot="core",
+        description=made["text"], template=stamp,
+    )["session_id"]  # fmt: skip
+    row = _row(rt, ident)
+    template = {**row["workout"]["template"], "params": {"minutes": says}}
+    with rt.engine.begin() as conn:
+        conn.execute(
+            plan_session.update()
+            .where(plan_session.c.id == ident)
+            .values(
+                name=f"Heupstabiliteit {says}'",
+                duration_s=says * 60,
+                workout={**row["workout"], "template": template},
+            )
+        )
+    return ident
+
+
+def test_a_session_that_plans_more_time_is_filled_and_not_shortened(runtime, today) -> None:
+    _plan(runtime, today)
+    short = _promised(runtime, today, 3, minutes=12, says=20)
+    meant = _promised(runtime, today, 4, minutes=12, says=12)
+    now = _promised(runtime, today, 0, minutes=12, says=20)
+    own = _write(runtime, today + timedelta(days=5))
+    before = {i: _row(runtime, i) for i in (meant, now, own)}
+    data_dir = runtime.settings.data_dir
+    assert exercise_time.most_sets(strength_fill.unfilled(_row(runtime, short))) == 2
+
+    assert strength_fill.fill_up(runtime.engine, today, data_dir) == [short]
+    row = _row(runtime, short)
+    assert exercise_time.most_sets(strength_fill.unfilled(row)) == 3
+    assert abs(row["duration_s"] - 20 * 60) <= 120
+    assert row["name"] == f"Heupstabiliteit {row['duration_s'] / 60:.0f}'"
+    # A session that is short on purpose, the one of today and a written one stay.
+    for ident, was in before.items():
+        assert strength_fill.unfilled(_row(runtime, ident)) == strength_fill.unfilled(was)
+    assert strength_fill.fill_up(runtime.engine, today, data_dir) == []
+
+
+def test_new_data_fills_a_session_before_its_time_follows(runtime, today) -> None:
+    _plan(runtime, today)
+    short = _promised(runtime, today, 3, minutes=12, says=20)
+    assert strength_fill.after_derive(runtime) == [short]
+    row = _row(runtime, short)
+    assert exercise_time.most_sets(strength_fill.unfilled(row)) == 3
+    assert abs(row["duration_s"] - 20 * 60) <= 120
+
+
+def test_a_learned_time_adds_no_sets(runtime, today) -> None:
+    """The time really taken may be longer than the estimate: that is no room to fill."""
+    _plan(runtime, today)
+    ident = _promised(runtime, today, 3, minutes=12, says=16)
+    block = exercise_time.block_of(_row(runtime, ident)["workout"]["garmin_block"])
+    assert block
+    with pytest.MonkeyPatch.context() as patch:
+        known = {exercise_time.signature(block): 16 * 60}
+        patch.setattr(exercise_time, "learned", lambda *_: known)
+        assert strength_fill.fill_up(runtime.engine, today, runtime.settings.data_dir) == []

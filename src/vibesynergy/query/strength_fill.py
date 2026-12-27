@@ -42,6 +42,7 @@ KEY = "filled"  # ``workout.filled``: the lines VibeSynergy filled in
 AUTHOR = "VibeSynergy"
 REASON = "Strength weights filled in from your last sessions: {sessions}"
 TIME_REASON = "Planned time set to what the exercises take: {sessions}"
+FILL_REASON = "Exercise sessions filled up to their planned time: {sessions}"
 # The sports whose exercises have sets to learn from.
 EXERCISE_SPORTS = ("strength_training", "mobility", "pilates", "yoga")
 
@@ -387,6 +388,85 @@ def refresh(engine: Engine, today: date, say: Callable[..., str] | None = None) 
     return ids
 
 
+def fill_up(
+    engine: Engine, today: date, data_dir: Any, say: Callable[..., str] | None = None
+) -> list[str] | None:
+    """The coming sessions that plan clearly more time than their exercises take are built
+    again from their template, so the exercises fill the time instead of the time shrinking to
+    them (#1111). One visible revision, which can be undone. A session someone wrote or changed
+    stays, and so does one that already states the time it takes. Returns the ids of the
+    sessions, or None while a revision runs."""
+    from vibesynergy.query import horizon, plan_changes, plan_model, plan_revision, workout_rerender
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_model.revision_in_progress(engine):
+        return None
+    if plan_id is None:
+        return []
+    first, last = _window(strength_load.Checker(engine), today)
+    known = exercise_time.learned(engine, today)
+    with engine.connect() as conn:
+        rows = {
+            row["id"]: dict(row)
+            for row in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == "planned",
+                    plan_session.c.date > first,
+                    plan_session.c.date <= last,
+                )
+            ).mappings()
+        }
+    short: dict[str, int] = {}
+    for ident, row in rows.items():
+        takes = exercise_time.fit(row, known).get("duration_s")
+        if takes and (row["duration_s"] or 0) - takes > exercise_time.OVER_S:
+            short[ident] = takes
+    if not short:
+        return []
+    found = []
+    for change in workout_rerender.changes(engine, first, today, last=last, data_dir=data_dir)[
+        "changes"
+    ]:
+        takes = short.get(change["session_id"])
+        if takes is None or change.get("remove") or not change.get("description"):
+            continue
+        if (exercise_time.minutes(change["description"]) or 0) * 60 > takes:
+            found.append(change)
+    if not found:
+        return []
+    reason = (say or str.format)(
+        FILL_REASON, sessions=", ".join(dict.fromkeys(c["name"] for c in found))
+    )
+    plan_revision.apply(
+        engine,
+        reason=reason,
+        author=AUTHOR,
+        cause={"kind": "settings", "text": reason},
+        today=today,
+        horizon_end=horizon.window(data_dir, today)[1],
+        sessions=[
+            {
+                "id": c["session_id"],
+                "date": date.fromisoformat(c["date"]),
+                "name": c["name"],
+                "sport": c["sport"],
+                "description": c["description"],
+                "template": c["template"],
+                "slot": rows[c["session_id"]].get("slot"),
+                **{
+                    k: v
+                    for k in ("layer", "origin")
+                    if (v := (rows[c["session_id"]].get("workout") or {}).get(k))
+                },
+            }
+            for c in found
+        ],
+        language=plan_changes.plan_language(data_dir),
+    )
+    return [c["session_id"] for c in found]
+
+
 _seen: weakref.WeakKeyDictionary[Engine, tuple[Any, ...]] = weakref.WeakKeyDictionary()
 _lock = threading.Lock()
 
@@ -423,10 +503,15 @@ def _after_derive(rt: Any) -> list[str]:
     with _lock:
         if _seen.get(rt.engine) == state:
             return []
-        changed = refresh(rt.engine, today, i18n.for_settings(rt.settings))
+        say = i18n.for_settings(rt.settings)
+        # First the exercises up to the planned time, then the time to the exercises.
+        filled = fill_up(rt.engine, today, rt.settings.data_dir, say)
+        changed = None if filled is None else refresh(rt.engine, today, say)
+        if filled and rt.jobs is not None:
+            plan_model.mirror_soon(rt.jobs)
         if changed is None:  # a revision started meanwhile: the next look does it
-            return []
+            return filled or []
         _seen[rt.engine] = state
     if changed and rt.jobs is not None:
         plan_model.mirror_soon(rt.jobs)
-    return changed
+    return list(dict.fromkeys([*(filled or []), *changed]))
