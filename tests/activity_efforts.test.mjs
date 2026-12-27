@@ -39,3 +39,10 @@ test("without anything to compare there is no column and no new best", () => {
   assert.equal(html, effortsHtml({ fastest_splits: splits, power_curve: curve }, "running"));
   assert.ok(!html.includes("effort-best"));
 });
+
+test("a trail or treadmill run has a pace too", () => {
+  for (const sport of ["trail", "treadmill"]) {
+    const html = effortsHtml({ fastest_splits: [{ distance_m: 1000, seconds: 300 }], power_curve: [] }, sport);
+    assert.match(html, /5:00<\/td><td class="num">5:00\/km/);
+  }
+});
