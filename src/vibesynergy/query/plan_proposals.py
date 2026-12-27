@@ -61,7 +61,8 @@ _DOUBT = re.compile(
     r"|when|once|however|maybe|perhaps|misschien|behalve"
     r"|except|twijfel|unsure)\b"
     r"|(?:^|[,.;:!\n]|\b(?:ja|yes|akkoord|goed|prima|ok|oke|oké|okay))\s*\bmaar\b"
-    r"|\b(?:ja|yes|ok|oke|oké|okay|prima|akkoord)\W+(?:\w+\W+){0,3}(?:later|morgen pas|pas morgen)\b"
+    r"|\b(?:ja|yes|ok|oke|oké|okay|prima|akkoord)\W+(?:\w+\W+){0,3}"
+    r"(?:later|morgen pas|pas morgen)\b"
     r"|(?:^\W*|\b(?:ja|yes|ok|oke|oké|okay|prima|akkoord)\W+)"
     r"(?:is|kan|mag|zou|can|may)\s+(?:dat|dit|het|that|this|it)\b",
     re.IGNORECASE,
