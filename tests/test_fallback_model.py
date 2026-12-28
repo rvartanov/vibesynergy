@@ -199,14 +199,20 @@ def test_a_single_call_and_the_notice(rt, models) -> None:
     for _ in range(2):
         state, found = one_call.ask(view, "diary", "Say it.", "Wat?", str, max_tokens=500)
         assert (state, found) == ("ok", "goed")
+    today = user_today(rt.settings.timezone)
+    twice = inbox.inbox(rt, today)["notices"]
+    assert not [n for n in twice if n["kind"] == "model_fallback"]  # now and then: no notice
+    models["anthropic"] = FakeModel(down("could not reach the API"))
+    models["openai"] = FakeModel(said("goed"))
+    assert one_call.ask(view, "diary", "Say it.", "Wat?", str, max_tokens=500)[1] == "goed"
     sent = models["openai"].requests[0]
     assert sent["max_tokens"] == 500 and "reasoning_effort" not in sent
     run = last_run(rt)
     assert run["harness"]["fallback"]["why"] == "unreachable"
     assert run["harness"]["segments"][0]["model"] == "gpt-6.2-sol"
-    notices = inbox.inbox(rt, user_today(rt.settings.timezone))["notices"]
+    notices = inbox.inbox(rt, today)["notices"]
     [line] = [n for n in notices if n["kind"] == "model_fallback"]
-    assert line["count"] == 2 and line["to"]["model"] == "gpt-6.2-sol"
+    assert line["count"] == 3 and line["to"]["model"] == "gpt-6.2-sol"
 
 
 def test_a_scheduled_run_finishes_on_the_fallback(rt, models) -> None:
@@ -296,13 +302,16 @@ def test_a_provider_that_is_busy_for_a_moment_is_asked_once_more(rt, models) -> 
         refused("", type="usage_limit_reached", resets_in_seconds=3600),
     ],
 )
-def test_a_used_up_limit_goes_to_the_fallback_at_once_with_its_code(rt, models, error) -> None:
+def test_a_used_up_limit_goes_to_the_fallback_at_once_with_its_code(
+    rt, models, error, monkeypatch
+) -> None:
     models["anthropic"], models["openai"] = FakeModel(error), FakeModel(said("Rustig aan."))
     [item] = [t for t in ask(rt)["tools"] if t.get("fallback")]
     over = item["fallback"]
     assert over["why"] == "limit" and over["code"] in LIMIT_CODES and "retried" not in over
     assert ("resets_at" in over) == (over["code"] == "usage_limit_reached")
     assert "secret words" not in json.dumps(last_run(rt)["harness"])
+    monkeypatch.setattr(inbox, "KEEPS_FAILING", 1)
     [notice] = [n for n in inbox._fallbacks(rt.engine)]
     assert notice["code"] == over["code"] and notice["paid"]
 

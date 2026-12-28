@@ -1,0 +1,1 @@
+- Fewer notices: only what you must know or decide. Changed coaching texts, changes you made or agreed to yourself, and a single hiccup of your AI coach or Garmin no longer ring the bell; health and broken connections come first (#1146).
