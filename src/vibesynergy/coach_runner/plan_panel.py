@@ -54,7 +54,7 @@ QUIET = timedelta(minutes=10)
 MAX_TOKENS = 8000  # room for an answer that is asked to be short
 SUMMARY_CHARS = 600
 MAX_DIFFER = 4
-OWN_CAUSES = frozenset({"plan_review"})  # a proposal after a review, or a corrected text
+OWN_CAUSE = "plan_review"  # a proposal after a review, or a corrected text
 
 JUDGE_NOTE = """You see the whole rest of the season, not only the coming weeks. For something
 about several weeks or the whole season, name the Monday of the week where it shows most."""
@@ -127,7 +127,7 @@ def _rebuilt(rt, now: datetime) -> int | None:
         row is None
         or row["reverted_at"] is not None
         or now - row["created_at"] > RECENT
-        or (row["cause"] or {}).get("kind") in OWN_CAUSES
+        or OWN_CAUSE in ((cause := row["cause"] or {}).get("kind"), *(cause.get("kinds") or ()))
         or _touched(row["changes"] or {}) <= replan.SMALL_CHANGE_WEEKS
         or (changed is not None and now - changed < QUIET)
         or replan.running(rt, now) is not None
@@ -537,6 +537,7 @@ def _busy(rt) -> bool:
 
 def state(rt, today: date) -> dict[str, Any]:
     """For the plan page: the last outcome, whether one runs and why one cannot start."""
+    from vibesynergy.coach_runner import replan
     from vibesynergy.query import plan_model
 
     cfg = runner_settings.load(rt)
@@ -552,6 +553,7 @@ def state(rt, today: date) -> dict[str, Any]:
         "blocked": why,
         "reason": REASONS[why] if why else None,
         "asks": len(judges(cfg)) + 1,
+        "proposes": replan.enabled(rt),
     }
 
 

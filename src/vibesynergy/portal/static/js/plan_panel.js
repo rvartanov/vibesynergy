@@ -35,14 +35,14 @@ function pointsHtml(title, points) {
   return points.length ? `<h3>${esc(t(title))}</h3><ul>${points.map(pointHtml).join("")}</ul>` : "";
 }
 
-function outcomeHtml(found) {
+function outcomeHtml(found, proposes) {
   if (!found) return "";
   const problems = found.points.filter((p) => p.level === "problem");
   const looks = found.points.filter((p) => p.level !== "problem");
   return `<p><strong>${esc(t(VERDICTS[found.verdict]))}</strong>${found.summary ? `<br>${esc(found.summary)}` : ""}</p>
     ${found.changed ? `<p class="sub">${esc(t("Your plan changed after this review."))}</p>` : ""}
     ${pointsHtml(N("What has to change"), problems)}
-    ${problems.length ? `<p class="sub">${esc(t("Your AI coach makes one proposal of this, under Waiting for you. Your plan changes only when you say yes."))}</p>` : ""}
+    ${problems.length ? `<p class="sub">${esc(t(proposes ? N("Your AI coach makes one proposal of this, under Waiting for you. Your plan changes only when you say yes.") : N("Your plan stays as it is. Discuss it with your AI coach in the chat, or switch on Plan revision to get a proposal.")))}</p>` : ""}
     ${pointsHtml(N("Worth a look"), looks)}
     ${found.differ.length ? `<h3>${esc(t("Where the judges disagree"))}</h3><ul>${found.differ.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
     <p class="sub">${esc(t("Reviewed {when} by: {judges}", { when: userDateTime(found.at), judges: judgeNames(found.judges) }))}${found.missing.length ? ` ${esc(t("Did not answer: {judges}", { judges: judgeNames(found.missing) }))}` : ""}</p>`;
@@ -58,7 +58,7 @@ export function panelHtml(panel, open) {
     <summary><h2>${esc(t("Internal review"))}</h2> ${summarySpan(panelLine(panel))}</summary>
     ${panel.outcome ? "" : about}
     <div role="status" data-panel-status>${panel.running ? `<p>${esc(t("The judges are looking. This takes a few minutes; you can leave this page."))}</p>` : panel.failed ? `<p>${esc(t("The last review did not succeed. You can try it again."))}</p>` : ""}</div>
-    ${outcomeHtml(panel.outcome)}
+    ${outcomeHtml(panel.outcome, panel.proposes)}
     <button class="btn" type="button" data-panel-start${blocked ? " disabled" : ""}${why ? ' aria-describedby="panel-why"' : ""}>${esc(t("Have it reviewed"))}</button>
     ${why ? `<p class="sub" id="panel-why">${esc(why)}${link}</p>` : `<p class="sub">${esc(t("One review is {n} AI calls and counts toward the monthly limit.", { n: panel.asks }))}</p>`}
     ${panel.outcome ? about : ""}

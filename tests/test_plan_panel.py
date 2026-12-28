@@ -142,6 +142,21 @@ def test_the_plan_itself_stays_and_a_problem_becomes_work_for_one_proposal(
     assert plan_model.view(rt.engine, DAY, DAY + timedelta(days=20)) == before
 
 
+def test_the_proposal_run_reads_the_finding_until_it_is_turned_down(rt, use, session):  # noqa: F811
+    use(
+        panel_goal=answer(finding(session_id=session)),
+        panel_safety=answer(),
+        panel_method=answer(),
+        plan_panel=chair([{"from": [1]}]),
+    )
+    ref = f"{go(rt).run_id}-0"
+    changes = {"plan_review": {"findings": [ref]}}
+    (item,) = replan.cause_of(rt, changes, today=DAY)["items"]
+    assert [f["session_id"] for f in item["findings"]] == [session]
+    review_q.ignore(rt.engine, DAY, ref, "plan_panel")
+    assert replan.cause_of(rt, changes, today=DAY)["items"] == []
+
+
 def test_the_chair_cannot_add_a_point_nor_lose_a_problem_in_silence():
     goal = {"level": "problem", "found": "a", "fix": "b", "by": ["panel_goal"]}
     safe = {"level": "problem", "found": "c", "fix": "d", "by": ["panel_safety"]}
