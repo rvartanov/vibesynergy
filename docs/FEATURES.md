@@ -374,7 +374,13 @@ Details: [SOURCES.md](SOURCES.md).
   activities, notes, coach messages, the knowledge base and gear.
 - **Waiting for you** (the bell): proposals only you decide on (**Your decision**), and **Notices** about what went wrong or needs attention,
   including the warnings that appeared at the top of the screen in the last day, also after
-  you closed them there. Newest first; an item with a moment shows it (weekday, date and
+  you closed them there. Your health, a connection that broke and another app that overwrites
+  your plan come first, then newest first. The bell is for what you must know or decide: what
+  you did or agreed to yourself is no notice (a plan change you agreed to in a chat stands
+  under **Agreed in the chat**, with Undo; a revision you asked for is with the plan's
+  revisions), a changed text of the knowledge base is listed with the methods and rules, a
+  coach task counts once it was skipped more than once, the fallback model once a provider
+  keeps failing, and a workout that is not on your Garmin from the day before. An item with a moment shows it (weekday, date and
   24-hour time) and a quiet icon named "New" until you read it: follow the notice, or use
   **Mark all as read**. The number at the bell is what waits for your decision plus the unread
   notices, on every device the same. A notice at the top of the screen goes away by itself
@@ -2436,12 +2442,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Knowledge base → Changes
-  lists each fix with an undo, and Notices has one line for them. A change that still waits
-  for you shows only the changed lines, with the full text one click away.
+  lists each fix with an undo; it is no notice. A change that still waits
+  for you stands there too and shows only the changed lines, with the full text one click away.
   A coaching text also changes without your approval when you asked for it, or when your own
   agent or primary AI coach names what the change rests on: a source in the knowledge base,
-  a pattern in your own data, or a setting you chose (never from an advisory AI coach). You
-  get a notice "Kennisbank aangepast: …" and a coach feed entry with the changed lines, the
+  a pattern in your own data, or a setting you chose (never from an advisory AI coach). The
+  coach feed gets an entry with the changed lines, the
   reason and its basis; Knowledge base → Changes lists the
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A

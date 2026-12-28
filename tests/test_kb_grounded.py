@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
 from test_coach_runner import DAY, FakeModel, done, enable, mail, rt, tool_use  # noqa: F401
 
-from vibesynergy import alerts, i18n
+from vibesynergy import alerts
 from vibesynergy.coach_runner import context, runner
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.mcp import roles
@@ -230,19 +230,16 @@ def test_undo_waits_when_the_text_changed_again_and_a_new_rule_is_turned_off(run
 # --- what the athlete sees --------------------------------------------------------------------
 
 
-def test_the_notice_says_what_why_and_on_what_basis(runtime) -> None:
+def test_a_changed_text_is_no_notice(runtime) -> None:
+    """It is part of the knowledge base, listed there with its undo; the bell stays quiet."""
     _article(runtime)
     since = knowledge.utc_now() - timedelta(seconds=1)
     _propose(
         runtime, basis={"kind": "own_data", "metric": "resting heart rate", "period": "6 weeks"}
     )
-    [found] = alerts._kb_changes(runtime, since)  # pyright: ignore[reportPrivateUsage]
-    assert found.kind == "kb_change" and found.link == "#/kb/article/evidence-recovery"
-    [change] = knowledge.kb_changes_since(runtime.engine, since)
-    text = alerts.kb_change_text(change, i18n.translator("nl"))
-    assert text.startswith("Kennisbank aangepast: Herstel na harde trainingen.")
-    assert "Gebaseerd op je eigen data: resting heart rate, 6 weeks." in text
-    assert text.endswith("Je kunt het herstellen of er commentaar op geven.")
+    assert "kb_change" not in alerts.KINDS
+    found = alerts.collect(runtime, knowledge.utc_now().date(), since)
+    assert not [a for a in found if "knowledge" in a.text.lower()]
 
 
 def test_the_portal_shows_undoes_and_comments_on_a_kb_change(runtime) -> None:

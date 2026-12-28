@@ -29,18 +29,6 @@ export function lintText(item) {
   return t(template, { ref: item.ref, names, expected: (item.expected || []).join(", ") });
 }
 
-const FIX_KINDS = {
-  retired_name: N("outdated names"),
-  unknown_tool: N("tool names"),
-  rule_range: N("rule ranges"),
-  fixed_threshold: N("thresholds now read live"),
-};
-
-/** "outdated names, rule ranges": what kind of fixes, in the server's order. */
-export function fixKinds(checks) {
-  return (checks || []).map((check) => t(FIX_KINDS[check] || check)).join(", ");
-}
-
 function logHref(item) {
   return `#/coach/log?kind=${encodeURIComponent(item.kind)}&amp;target=${encodeURIComponent(item.target)}`;
 }

@@ -9,14 +9,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
-from sqlalchemy import update
 
 from vibesynergy.coach_runner import plan_review, runner
 from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import knowledge, plan_model, plan_proposals
-from vibesynergy.store.schema import kb_proposal
+from vibesynergy.query import inbox, plan_model, plan_proposals
 
 pytestmark = pytest.mark.integration
 
@@ -25,27 +23,40 @@ NEW = datetime(2026, 11, 4, 18, 30, tzinfo=UTC)
 SEEN = "2026-11-03T00:00:00+00:00"
 
 
-def _propose(runtime, slug: str, at: datetime) -> None:
-    made = knowledge.propose_change(
-        runtime.engine,
-        kind="article",
-        target=slug,
-        rationale="A synthetic article",
-        author="client:coach",
-        changes={"title": slug.title(), "body_md": "# Synthetic", "topic": "synthetic"},
-    )
-    with runtime.engine.begin() as conn:
-        conn.execute(
-            update(kb_proposal).where(kb_proposal.c.id == made["id"]).values(created_at=at)
-        )
+def _threshold(metric: str, at: datetime) -> dict:
+    return {
+        "kind": "threshold_proposal",
+        "id": at.day,
+        "sport": "ride",
+        "metric": metric,
+        "value": 250.0,
+        "unit": "W",
+        "at": at.isoformat(),
+        "link": "#/zones",
+    }
 
 
-def test_arrival_time_and_unread_icon_at_phone_width(runtime):
+AGREED = {
+    "kind": "plan_chat_change",
+    "id": 7,
+    "by": "chat",
+    "author_name": "Chat app",
+    "confirmation": "Yes, do that",
+    "change": {"tool": "vibesynergy_plan_session_move", "name": "Core", "to": "2026-11-06"},
+    "why": "A made-up reason",
+    "status": "applied",
+    "undo_available": True,
+    "at": NEW.isoformat(),
+}
+
+
+def test_arrival_time_and_unread_icon_at_phone_width(runtime, monkeypatch):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
-    _propose(runtime, "evidence-older", OLD)
-    _propose(runtime, "evidence-newer", NEW)
+    waiting = [_threshold("older", OLD), _threshold("newer", NEW)]
+    monkeypatch.setattr(inbox, "_thresholds", lambda engine: [dict(w) for w in waiting])
+    monkeypatch.setattr(inbox, "_chat_changes", lambda engine, today: [dict(AGREED)])
     prefs.save(runtime.settings.data_dir, {"language": "nl", "inbox_seen_at": SEEN})
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
@@ -59,12 +70,20 @@ def test_arrival_time_and_unread_icon_at_phone_width(runtime):
         rows = page.locator("#inbox-decisions ~ .inbox-list li")
         assert rows.count() == 2
         # Newest first, with the day, the date and the 24-hour time (Amsterdam: UTC+1).
-        assert "evidence-newer" in rows.nth(0).inner_text()
+        assert "newer" in rows.nth(0).inner_text()
         assert rows.nth(0).locator("time").inner_text() == "wo 04-11-2026 19:30"
         assert rows.nth(1).locator("time").inner_text() == "ma 02-11-2026 09:15"
         # Only what arrived after the last visit is new, with an accessible name.
         assert rows.nth(0).get_by_role("img", name="Nieuw").count() == 1
         assert rows.nth(1).get_by_role("img", name="Nieuw").count() == 0
+        # What he agreed to in a chat is no notice, but folded with its undo.
+        assert page.locator("#inbox-notices ~ .inbox-list [data-chat-change]").count() == 0
+        page.locator("[data-agreed] summary").click()
+        agreed = page.locator("[data-agreed] [data-chat-change]")
+        assert agreed.get_by_role("button").count() == 1
+        assert agreed.get_by_role("img", name="Nieuw").count() == 0
+        if os.environ.get("VS_SHOTS"):
+            page.screenshot(path=f"{os.environ['VS_SHOTS']}/inbox.png", full_page=True)
         violations = run_axe(page)
         assert not violations, json.dumps(violations, indent=2)
         overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth")
