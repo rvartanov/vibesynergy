@@ -54,7 +54,9 @@ the portal is an action or stands in `NOT_HERE` with its reason; `tests/test_cha
 until a new one is. An action with `asks` leaves VibeSynergy, cannot be brought back, lets
 others see something or changes what the AI coach goes by: it runs only when the athlete's
 message is a typed yes and nothing else, to the one question of the answer before, for exactly
-the same call. The code checks that in what is stored, as for publishing.
+the same call. The code checks that in what is stored, as for publishing. Under the question the
+page shows the action with every value (`ask_card.js`), so the yes is to what is carried out and
+not to how the model put it.
 
 **Publishing** a done activity is public, so the model's word that the athlete agreed is not
 enough. The code checks what is stored (`coach_runner/chat_publish.py`): the answer before read

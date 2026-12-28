@@ -241,6 +241,29 @@ def test_less_than_a_yes_to_one_question_sends_nothing(rt, sent, asked, reply): 
     assert sent == []
 
 
+@pytest.mark.parametrize(
+    ("action", "params"),
+    [
+        ("article_add", {"section": "training", "title": "Mine", "body_md": "Do it."}),
+        ("earlier_version", {"kind": "rule", "target": "X-1", "version": 1}),
+        ("change_undo", {"subject": "kb_change", "change_id": 1}),
+    ],
+)
+def test_what_the_coach_goes_by_waits_for_a_yes_and_is_shown(rt, action, params):  # noqa: F811
+    assert chat_app.ACTIONS[action].asks == ()
+    call = {"action": action, "params": params}
+    _, answer = _send(rt, "Pas aan", _do(**call), said("Zal ik dit doen?"))
+    asked = next(t["ask"] for t in answer["tools"] if t.get("ask"))
+    assert asked["params"] == params and asked["label"] == chat_app.ACTIONS[action].label
+    assert not any(t.get("write") for t in answer["tools"])
+
+
+def test_a_yes_with_a_number_picks_something_else(rt, sent):  # noqa: F811
+    _send(rt, "Stuur de route", _do(**SEND), said("Zal ik deze route naar Garmin sturen?"))
+    _send(rt, "ok 2", _do(**SEND), said("Ik wacht."))
+    assert not sent
+
+
 def test_a_spoken_yes_is_not_enough(rt, sent):  # noqa: F811
     _send(rt, "Stuur de route", _do(**SEND), said("Zal ik deze route naar Garmin sturen?"))
     model, _ = _send(rt, "Ja", _do(**SEND), said("Typ je ja even."), page={"spoken": "live"})

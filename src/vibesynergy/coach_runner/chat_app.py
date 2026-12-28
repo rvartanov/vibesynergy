@@ -159,6 +159,7 @@ ACTIONS: dict[str, Action] = {
         "A change, undone",
         does="revert",
         link="#/coach/log",
+        asks=(),
     ),
     "draft_delete": Action(
         "/plan/drafts/{draft_id}/delete",
@@ -227,7 +228,7 @@ ACTIONS: dict[str, Action] = {
     ),
     "thresholds_send": Action(
         "/thresholds/push",
-        "set a sport's zones in Garmin (push: {garmin: true, intervals: false})",
+        "set a sport's zones in Garmin",
         "Zones, set in Garmin",
         fixed={"push": {"garmin": True, "intervals": False}},
         asks=("garmin",),
@@ -262,9 +263,10 @@ ACTIONS: dict[str, Action] = {
     ),
     "gear_service_remove": Action(
         "/gear/service/{service_id}/remove",
-        "remove an upkeep reminder",
+        "remove an upkeep reminder for good",
         "Gear upkeep",
         does="remove",
+        asks=(),
         **_GEAR,
     ),
     # Workouts and routes.
@@ -421,12 +423,18 @@ ACTIONS: dict[str, Action] = {
     ),
     # The knowledge base and the AI coach itself.
     "article_add": Action(
-        "/kb/custom", "add an article of his own", "Your own article", does="add", **_KB
+        "/kb/custom",
+        "add an article of his own",
+        "Your own article",
+        does="add",
+        asks=(),
+        **_KB,
     ),
     "article_change": Action(
         "/kb/custom/edit",
         "change, archive or bring back an article of his own",
         "Your own article",
+        asks=(),
         **_KB,
     ),
     "article_edit": Action(
@@ -465,6 +473,7 @@ ACTIONS: dict[str, Action] = {
         "bring an earlier version of a text in the coach log back (kind, target, version)",
         "An earlier version, back",
         does="revert",
+        asks=(),
         **_LOG,
     ),
     "coach_reply": Action(
@@ -676,11 +685,14 @@ def offer(name: str, action: Action, params: dict[str, Any]) -> dict[str, Any]:
     places = list(action.asks or ())
     if params.get("destination") in chat_publish.NAMES:
         places.append(params["destination"])
-    return {"action": name, "params": params, "places": places}
+    # ``label`` and ``params`` stand under the answer (ask_card.js): what he says yes to is not
+    # only what the AI coach says about it.
+    return {"action": name, "label": action.label, "params": params, "places": places}
 
 
 ASK = (
-    "Not done yet: this needs the athlete's own yes. Say in one sentence what happens and ask "
+    "Not done yet: this needs the athlete's own yes. The page shows him the action with these "
+    "params under your answer. Say in one sentence what happens and ask "
     "exactly one question in this answer{places}. Call this again with the same params only "
     "after his next message is a plain yes."
 )
