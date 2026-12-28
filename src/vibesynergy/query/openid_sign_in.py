@@ -362,6 +362,10 @@ def _due(engine: Engine, session_id: str) -> tuple[dict[str, Any], bool] | None:
     return dict(row), row["openid_until"] > now
 
 
+def _just_tried(session_id: str) -> bool:
+    return time.monotonic() - _no_answer.get(session_id, float("-inf")) < RETRY
+
+
 def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
     """Ask the service whether the session behind this cookie may go on, when its last answer
     is about to run out or did. One at a time: a renewal token works once."""
@@ -372,7 +376,7 @@ def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
     if found is None:
         return
     _, counts = found
-    if time.monotonic() - _no_answer.get(session_id, float("-inf")) < RETRY:
+    if _just_tried(session_id):
         return
     # A session that still counts does not wait for a renewal another request is doing.
     if not _renewing.acquire(blocking=not counts):
@@ -381,7 +385,8 @@ def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
         store = _store(settings)
         with store.lock(SESSIONS_DOC):  # also across processes
             again = _due(engine, session_id)
-            if again is not None:
+            # Whoever waited here does not ask a silent service once more, one after another.
+            if again is not None and not _just_tried(session_id):
                 _renew(engine, settings, store, again[0])
     finally:
         _renewing.release()

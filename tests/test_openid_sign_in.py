@@ -249,6 +249,33 @@ def test_a_session_goes_on_only_while_the_service_agrees(rt, portal, outside):
     assert not openid_sign_in._store(rt.settings).get(openid_sign_in.SESSIONS_DOC)
 
 
+def test_waiting_requests_ask_a_silent_service_once(rt, portal, outside, monkeypatch):
+    import threading
+    import time
+
+    connect(portal, outside)
+    sign_in(portal, outside)
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    asked = []
+
+    def silent(self, refresh):
+        asked.append(refresh)
+        time.sleep(0.3)
+        raise openid_client.ServiceError("unavailable", "answer")
+
+    monkeypatch.setattr(openid_client.Provider, "renew", silent)
+    token = portal.cookies["vs_session"]
+    calls = [
+        threading.Thread(target=openid_sign_in.renew_if_due, args=(rt.engine, rt.settings, token))
+        for _ in range(5)
+    ]
+    for c in calls:
+        c.start()
+    for c in calls:
+        c.join()
+    assert len(asked) == 1
+
+
 def test_a_renewal_for_somebody_else_ends_the_session(rt, portal, outside):
     connect(portal, outside)
     sign_in(portal, outside)
