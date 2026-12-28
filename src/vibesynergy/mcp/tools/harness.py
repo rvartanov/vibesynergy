@@ -114,7 +114,7 @@ def register(kit: ToolKit) -> None:
         try:
             shown = (
                 [chat_start.proposal_item(rt.engine, current_author() or "mcp", proposal)]
-                if proposal is not None
+                if proposal is not None and not chat_q.answered(rt.engine, idempotency_key)
                 else []
             )
             found = chat_q.agent_reply(

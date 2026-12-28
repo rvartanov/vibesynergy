@@ -10,9 +10,9 @@ import { planChangeText } from "./plan_change_text.js";
 import { summarySpan } from "./accordion.js";
 
 const LEVELS = [
-  ["plan", N("My whole plan"), N("Sessions, weeks and targets, within your hours. A change to later weeks is one change with one Undo.")],
-  ["days", N("Only the coming days"), N("Sessions in the days ahead, never more than the week's target. The rest waits for your yes.")],
   ["ask", N("Ask me first"), N("Every change to a session waits for your yes. It may only fill free slots.")],
+  ["days", N("Only the coming days"), N("Sessions in the days ahead, never more than the week's target. The rest waits for your yes.")],
+  ["plan", N("My whole plan"), N("Sessions, weeks and targets, within your hours. A change to later weeks is one change with one Undo.")],
 ];
 const YOURS = [
   N("Goals, races and events"),

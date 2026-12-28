@@ -1115,6 +1115,13 @@ def _replayed(conn: Any, key: str) -> Any:
     return row
 
 
+def answered(engine: Engine, key: str) -> bool:
+    """Whether an answer is stored under this key: sent again it comes back as it was, also
+    when the proposal it shows is decided by now."""
+    with engine.connect() as conn:
+        return _logged_run(conn, (key or "").strip()) is not None
+
+
 def _agent_reply(
     engine: Engine,
     message_id: int,
