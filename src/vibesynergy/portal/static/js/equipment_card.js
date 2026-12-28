@@ -7,22 +7,29 @@ import { awayText, equipmentName, savedText } from "./equipment.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
 
-/** What a change with a period takes the place of: overlapping periods, and "off for good". */
-export function replaced({ off, away }, { items = [], from, to }) {
+const overlap = (a, b) => a.from <= b.to && a.to >= b.from;
+
+/** What goes with a change: for a period the overlapping ones and "off for good"; for
+ * "available again" the absences it ends (`ends`; an older form without it: all of its items). */
+export function replaced({ off, away }, { items = [], from, to, available, ends }) {
+  if (available) {
+    const over = (p) => !ends || ends.some((end) => end.item === p.item && overlap(p, end));
+    return { off: off.filter((x) => items.includes(x)), away: away.filter((p) => items.includes(p.item) && over(p)) };
+  }
   if (!from) return { off: [], away: [] };
   return {
     off: off.filter((x) => items.includes(x)),
-    away: away.filter((p) => items.includes(p.item) && p.from <= to && p.to >= from && !(p.from === from && p.to === to)),
+    away: away.filter((p) => items.includes(p.item) && overlap(p, { from, to }) && !(p.from === from && p.to === to)),
   };
 }
 
 /** The stored choice with one change in it (`equipment_plan.with_change` does the same). */
 export function applyChange({ off, away }, change) {
   const { items = [], from, to } = change;
-  if (change.available) return { off: off.filter((x) => !items.includes(x)), away: away.filter((p) => !items.includes(p.item)) };
-  if (!from) return { off: [...off, ...items.filter((x) => !off.includes(x))], away };
+  if (!change.available && !from) return { off: [...off, ...items.filter((x) => !off.includes(x))], away };
   const gone = replaced({ off, away }, change);
   const left = away.filter((p) => !gone.away.includes(p));
+  if (change.available) return { off: off.filter((x) => !items.includes(x)), away: left };
   const known = (item) => left.some((p) => p.item === item && p.from === from && p.to === to);
   return {
     off: off.filter((x) => !items.includes(x)),
@@ -44,10 +51,34 @@ export function supersedes(later, earlier) {
   return later.from <= earlier.to && later.to >= earlier.from;
 }
 
+/** What of a form still stands next to the later ones: all of it, only the length of the pool
+ * (a later form took over the rest, not that), or nothing (null). */
+export function standing(change, later) {
+  const over = later.filter((x) => supersedes(x, change));
+  if (!over.length) return change;
+  return change.pool_m === undefined || over.some((x) => x.pool_m !== undefined) ? null : { items: [], pool_m: change.pool_m };
+}
+
+/** Whether what goes with this change is still what the form showed. */
+export function sameEffect(shown, now, change) {
+  const said = (data) => {
+    const gone = replaced(data, change);
+    return JSON.stringify([[...gone.off].sort(), gone.away.map((p) => `${p.item} ${p.from} ${p.to}`).sort()]);
+  };
+  return said(shown) === said(now);
+}
+
 let count = 0;
 
 function replacedText(data, change) {
   const gone = replaced(data, change);
+  if (change.available) {
+    const stays = data.away.filter((p) => change.items.includes(p.item) && !gone.away.includes(p)).map(awayText);
+    return [
+      gone.away.length ? t("Ends: {what}.", { what: gone.away.map(awayText).join("; ") }) : "",
+      stays.length ? t("Stays as it is: {what}.", { what: stays.join("; ") }) : "",
+    ].filter(Boolean).join(" ");
+  }
   const was = [...gone.away.map(awayText), ...gone.off.map((x) => t("{item}: until you tick it again", { item: equipmentName(x) }))];
   return was.length ? t("Takes the place of {what}.", { what: was.join("; ") }) : "";
 }
@@ -63,7 +94,7 @@ function cardHtml(change, id, data) {
         <label for="${id}-from">${esc(t("From"))}</label><input class="btn" type="date" id="${id}-from" value="${esc(change.from)}" data-from>
         <label for="${id}-to">${esc(t("Until and including"))}</label><input class="btn" type="date" id="${id}-to" value="${esc(change.to)}" data-to aria-describedby="${id}-error"></div>
         <p class="sub" role="alert" id="${id}-error" data-error></p>
-        <p class="sub" role="status" data-replaced>${esc(replacedText(data, change))}</p>` : names && !change.available ? `<p class="sub">${esc(t("Until you tick it again."))}</p>` : ""}
+        <p class="sub" role="status" data-replaced>${esc(replacedText(data, change))}</p>` : names ? `<p class="sub">${esc(change.available ? replacedText(data, change) : t("Until you tick it again."))}</p>` : ""}
       <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button> <a class="btn" href="#/gear?open=available">${esc(t("Show all"))}</a></p>
     </form>
     <p class="sub fn-card-status" role="status" tabindex="-1" data-status></p>`;
@@ -99,6 +130,12 @@ function draw(node, form, data, ui, message = "") {
     status.textContent = t("Saving…");
     try {
       const { data: now } = await get("gear-available");
+      if (!sameEffect(data, now, asked)) {
+        // Changed elsewhere since the form was drawn: show what goes now, and save nothing yet.
+        draw(node, { ...form, change: asked }, now, ui, t("What you can use was changed in the meantime. Nothing is saved yet: check it and save again."));
+        node.querySelector("[data-status]").focus();
+        return;
+      }
       const { data: done } = await post("gear-available", {
         ...applyChange(now, asked),
         seen_off: now.off,
@@ -148,22 +185,25 @@ function closed(node, form, data, ui, text, revision = null) {
   status.focus();
 }
 
-/** Draws the forms in a chat log; an older one about the same says where the newer is. */
+/** Draws the forms in a chat log; an older one about the same says where the newer is, and
+ * keeps the length of the pool when the newer has none. */
 export async function hydrateEquipment(log, { onDone = () => {} } = {}) {
   const slots = [...log.querySelectorAll("[data-chat-equipment]")];
   const forms = slots.map((slot) => JSON.parse(slot.dataset.chatEquipment));
   let data = null;
   for (const [n, slot] of slots.entries()) {
-    const form = forms[n];
-    if (forms.slice(n + 1).some((later) => supersedes(later.change, form.change))) {
+    const change = standing(forms[n].change, forms.slice(n + 1).map((later) => later.change));
+    if (!change) {
       if (slot.dataset.drawn !== "older") {
         slot.dataset.drawn = "older";
         slot.innerHTML = `<p class="sub">${esc(t("A newer form is shown further down."))}</p>`;
       }
       continue;
     }
-    if (slot.dataset.drawn) continue;
-    slot.dataset.drawn = "1";
+    const form = { ...forms[n], change };
+    const drawn = change === forms[n].change ? "whole" : "pool";
+    if (slot.dataset.drawn === drawn) continue;
+    slot.dataset.drawn = drawn;
     const node = document.createElement("section");
     node.className = "fn-card";
     const ui = { id: `chat-equipment-${++count}`, onDone };

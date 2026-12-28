@@ -1122,6 +1122,23 @@ def test_a_change_told_in_the_chat_is_checked_and_shown_before_it_is_stored(rt) 
     ]
 
 
+def test_available_again_ends_the_absence_of_now_and_not_a_later_one(rt) -> None:
+    now, holiday = _pool(-1, 5)[0], _pool(30, 37)[0]
+    equipment_plan.save(rt, [], [now, holiday], TODAY)
+    again = {"items": ["pool"], "available": True}
+    again["ends"] = equipment_plan.ends(rt.settings.data_dir, again, TODAY)
+    assert again["ends"] == [now]
+    new = equipment_plan.with_change(_choice(rt), again)
+    assert new["away"] == [holiday]
+    equipment_plan.save(rt, new["off"], new["away"], TODAY)
+    assert equipment_plan.holds(rt.settings.data_dir, again)
+    # There today: then it is about the one to come.
+    assert equipment_plan.ends(rt.settings.data_dir, again, TODAY) == [holiday]
+    # Off for good: that ends, the holiday stays.
+    equipment_plan.save(rt, ["pool"], [holiday], TODAY)
+    assert equipment_plan.ends(rt.settings.data_dir, again, TODAY) == []
+
+
 @pytest.mark.parametrize(
     "ask",
     [

@@ -108,6 +108,18 @@ def test_the_form_in_the_chat(runtime, monkeypatch, width):
             assert away() == []
             card.get_by_label("Van").fill(first.isoformat())
             until.fill(shorter.isoformat())
+            # A longer absence stored elsewhere since: shown first, and nothing saved.
+            longer = [{"item": "pool", "from": ask["from"], "to": ask["to"]}]
+            equipment_plan.save(runtime, [], longer, DAY)
+            card.get_by_role("button", name="Opslaan").tap()
+            card.get_by_text("intussen veranderd").wait_for()
+            assert "Komt in de plaats van" in card.locator("[data-replaced]").inner_text()
+            assert until.input_value() == shorter.isoformat()
+            assert away() == longer
+            assert run_axe(page) == []
+            equipment_plan.save(runtime, [], [], DAY)
+            card.get_by_role("button", name="Opslaan").tap()
+            card.get_by_text("intussen veranderd").wait_for()
             card.get_by_role("button", name="Opslaan").tap()
             undo = card.get_by_role("button", name="Ongedaan maken")
             undo.wait_for()

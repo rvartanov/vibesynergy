@@ -116,14 +116,14 @@ def asked(engine: Engine, args: dict[str, Any], today: date) -> dict[str, Any]:
 def with_change(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """``choice`` with a change of ``asked`` in it (the form's ``applyChange`` does the same).
     A new period takes the place of what it overlaps for the same item (``replaced``), so an
-    absence can also become shorter."""
+    absence can also become shorter. "Available again" ends what ``ends`` names."""
     items = change["items"]
     off, away = list(choice.get("off") or []), list(choice.get("away") or [])
+    gone = replaced(choice, change)
     if change.get("available"):
         off = [x for x in off if x not in items]
-        away = [p for p in away if p["item"] not in items]
+        away = [p for p in away if p not in gone["away"]]
     elif "from" in change:
-        gone = replaced(choice, change)
         off = [x for x in off if x not in items]
         away = [p for p in away if p not in gone["away"]]
         new = [{"item": x, "from": change["from"], "to": change["to"]} for x in items]
@@ -135,8 +135,18 @@ def with_change(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any
 
 
 def replaced(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
-    """What a change with a period takes the place of: the overlapping periods of its items,
-    and those that are switched off for good."""
+    """What goes with a change: for one with a period the overlapping periods of its items and
+    those that are switched off for good; for "available again" the absences it ends
+    (``ends``; a form from before those were kept: all of its items)."""
+    if change.get("available"):
+        ends = change.get("ends")
+        away = [
+            p
+            for p in choice.get("away") or []
+            if p["item"] in change["items"]
+            and (ends is None or any(_overlap(p, end) for end in ends))
+        ]
+        return {"away": away, "off": [x for x in choice.get("off") or [] if x in change["items"]]}
     items = change["items"] if "from" in change else []
     away = [
         p
@@ -147,6 +157,23 @@ def replaced(choice: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
         and (p["from"], p["to"]) != (change["from"], change["to"])
     ]
     return {"away": away, "off": [x for x in choice.get("off") or [] if x in items]}
+
+
+def _overlap(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return a["item"] == b["item"] and a["from"] <= b["to"] and a["to"] >= b["from"]
+
+
+def ends(data_dir: Any, change: dict[str, Any], today: date) -> list[dict[str, Any]]:
+    """The absences that "available again" ends, per item: the one of today. A later, separate
+    one stays; only an item that is there today loses the ones to come, as nothing else can be
+    meant."""
+    choice, day = _choice(data_dir), today.isoformat()
+    out: list[dict[str, Any]] = []
+    for item in change["items"]:
+        open_ = [p for p in choice.get("away") or [] if p["item"] == item and p["to"] >= day]
+        now = [p for p in open_ if p["from"] <= day]
+        out += now if now or item in (choice.get("off") or []) else open_
+    return out
 
 
 def stored_replaced(data_dir: Any, change: dict[str, Any]) -> dict[str, Any]:
