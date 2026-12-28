@@ -42,7 +42,7 @@ export const urgentFirst = (items) => {
 /** What you agreed to in a chat is no news; its undo stays in reach (#319). */
 function agreedHtml(items) {
   if (!items?.length) return "";
-  return `<details data-agreed><summary>${esc(t("Agreed in the chat"))} ${summarySpan(String(items.length))}</summary><ul class="inbox-list">${items.map(chatChangeHtml).join("")}</ul></details>`;
+  return `<details name="inbox-agreed" data-agreed><summary>${esc(t("Agreed in the chat"))} ${summarySpan(String(items.length))}</summary><ul class="inbox-list">${items.map(chatChangeHtml).join("")}</ul></details>`;
 }
 
 /** A quiet icon with a name for what you have not read yet, and the moment it arrived (#511).
