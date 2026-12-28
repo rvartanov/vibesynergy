@@ -728,7 +728,9 @@ def note(found: dict[str, Any]) -> str:
     call = {"action": found["action"], "params": found["params"]}
     tool = TOOL
     if found["action"] in HELD:
-        tool, call = found["action"], found["params"]
+        # Its name and date are what the page shows; the tool takes a reason instead.
+        call = {k: v for k, v in found["params"].items() if k not in SHOWN}
+        tool, call = found["action"], {**call, "reason": "the athlete's own yes in the chat"}
     return f"[Klaar om uit te voeren met {tool}, alleen na zijn ja: {json.dumps(call)}]"
 
 
@@ -751,6 +753,7 @@ def _agreed(rt: Any, session_id: int, user: dict[str, Any], wanted: dict[str, An
 RACE_DELETE = "vibesynergy_race_delete"
 RACE_REVERT = "vibesynergy_race_revert"
 HELD = (RACE_DELETE, RACE_REVERT)
+SHOWN = ("name", "date")  # beside the call's own arguments, so he knows which one it is
 
 
 def _race_gone(rt: Any, name: str, args: dict[str, Any]) -> dict[str, Any] | None:

@@ -279,3 +279,13 @@ def test_a_yes_from_a_page_that_ran_behind_does_nothing(rt, sent):  # noqa: F811
     _send(rt, "Stuur de route", _do(**SEND), said("Deze route gaat naar je horloge."))
     _send(rt, "Ja", _do(**SEND), said("Ik wacht."), page=behind)
     assert sent == []
+
+
+def test_the_call_a_yes_leads_to_takes_only_its_own_arguments():
+    """A race's name and date stand on the page; the tool takes a reason instead of them."""
+    asked = {
+        "action": chat_app.RACE_DELETE,
+        "params": {"race_id": "race-a", "scope": "one", "name": "Example", "date": "2030-05-04"},
+    }
+    call = json.loads(chat_app.note(asked).split(": ", 1)[1].removesuffix("]"))
+    assert call.pop("reason") and call == {"race_id": "race-a", "scope": "one"}
