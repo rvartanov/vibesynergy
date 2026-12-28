@@ -142,8 +142,8 @@ def note(found: dict[str, Any]) -> str:
 
 def plain_yes(text: Any, places: list[str]) -> bool:
     """Whether a message is a yes and nothing else, and names no other place."""
-    if "?" in str(text or ""):
-        return False
+    if "?" in str(text or "") or re.search(r"\d", str(text or "")):
+        return False  # "ok 2" picks something
     words = [w.casefold() for w in _WORD.findall(str(text or ""))]
     if not set(words) & _YES or set(words) - _YES - _FILLER:
         return False
