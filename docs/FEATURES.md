@@ -762,6 +762,9 @@ Details: [SOURCES.md](SOURCES.md).
   come from your phone's calendar. API: the race API (`/api/races`), and
   `GET /api/workout-library` for the ready workouts.
   A made workout shows its steps in the sheet; **Edit the workout** opens its name and steps (intervals.icu text) with its own **Save workout**, which rewrites the linked session in place, so the watch and the plan follow. Two events of one sport on one day each have their own workout.
+  An item with a workout has the switch **Counts toward your weekly hours**: off, the training
+  comes on top of the hours you chose, so your own sessions keep their room. The plan follows
+  the next time it is built.
 - **Races** (Plan → Races, `#/planning/events`, #424 phase b; it was Events): your races
   only, each a card with its priority, date, place or distance and goal time; done races
   under **Earlier**, closed. **+ Race** and a tap on a card open the item sheet with Race

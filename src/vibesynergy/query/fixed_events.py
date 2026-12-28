@@ -247,10 +247,31 @@ def _time(start_time: str | None) -> str:
 
 
 def _moment_kind(row: dict[str, Any]) -> str:
-    if row.get("event_kind") == "coaching_session":
+    if (row.get("event_kind") or row.get("kind")) == "coaching_session":
         return "coaching"
     sport = (row.get("session") or {}).get("sport") or row.get("sport")
     return MOMENT_KIND.get(str(sport or ""), "strength" if sport == "strength" else "workout")
+
+
+def counts(row: dict[str, Any], series: dict[str, Any] | None = None) -> bool | None:
+    """Whether the workout of an event counts toward the week's hours: the athlete's choice
+    on the event, else on its ``series``, else what the converted fixed moment said, else
+    what its kind does. None for an event without a workout."""
+    from vibesynergy.query import plan_builder
+
+    key = "counts_toward_hours"
+    sources = [r for r in (row, series) if r]
+    for source in sources:
+        chosen = (source.get("session") or {}).get(key)
+        if chosen is not None:
+            return bool(chosen)
+    for source in sources:
+        saved = (source.get("links") or {}).get(LINK)
+        if isinstance(saved, dict) and saved.get(key) is not None:
+            return bool(saved[key])
+    if not row.get("session"):
+        return None
+    return bool(plan_builder.FIXED_KINDS[_moment_kind(row)]["counts"])
 
 
 def moments(
@@ -267,15 +288,23 @@ def moments(
     kinds = event_kinds.load(engine)
     # The converted moment of each event (a date of a series has its series' moment).
     with engine.connect() as conn:
-        saved_of = {
-            str(ident): (links or {}).get(LINK)
-            for ident, links in conn.execute(
-                select(calendar_item.c.id, calendar_item.c.links).where(
-                    calendar_item.c.deleted_at.is_(None)
-                )
-            )
-            if isinstance((links or {}).get(LINK), dict)
+        stored = {
+            str(r["id"]): dict(r)
+            for r in conn.execute(
+                select(
+                    calendar_item.c.id,
+                    calendar_item.c.kind,
+                    calendar_item.c.sport,
+                    calendar_item.c.session,
+                    calendar_item.c.links,
+                ).where(calendar_item.c.deleted_at.is_(None))
+            ).mappings()
         }
+    saved_of = {
+        ident: r["links"][LINK]
+        for ident, r in stored.items()
+        if isinstance((r["links"] or {}).get(LINK), dict)
+    }
     out: list[dict[str, Any]] = []
     for r in races.event_rows(engine, since, until, today):
         effect = r.get("effect") or {}
@@ -288,7 +317,7 @@ def moments(
         minutes = (session or {}).get("duration_min") or r["extra"].get("duration_min")
         if saved is not None:
             kind = saved.get("kind") or _moment_kind(r)
-            base = {k: saved.get(k) for k in ("load", "time", "counts_toward_hours")}
+            base = {k: saved.get(k) for k in ("load", "time")}
             base["in_race_week"] = saved.get("in_race_week", False)
             frequency = "optional" if saved.get("frequency") == "optional" else "weekly"
         else:
@@ -299,6 +328,9 @@ def moments(
                 "in_race_week": True,
             }
             frequency = "weekly"
+        own, series = stored.get(str(r["source_id"])), stored.get(str(r.get("series_id")))
+        found = own or series
+        base["counts_toward_hours"] = counts(found, series) if found else None
         row = {
             "day": day.weekday(),
             "kind": kind,
