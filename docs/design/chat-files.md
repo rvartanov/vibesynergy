@@ -33,8 +33,10 @@ before sending loses nothing.
 - A photo as a new JPEG without the camera's metadata, at most about 1,568 pixels on the long
   side. By the patch rule of the provider's documentation (28 by 28 pixels) that is about 2,400
   tokens, or one cent on a model of $4 per million input tokens.
-- A PDF or CSV as its words. A PDF without words as pictures of its pages, at most 20, larger
-  than a photo because of small print: at most two cents a page.
+- A PDF or CSV as its words. A PDF without words, or with a scanned page between its words, as
+  pictures of its pages, at most 20, larger than a photo because of small print: at most two
+  cents a page. A longer one, or a model that reads no pictures, gets the words with a line for
+  each page that is only a picture, so the AI coach knows what it did not see.
 - With the message it was sent with, once. Later messages only name the file; the AI coach looks
   again with a tool when a question needs it, so a long conversation does not pay for the same
   photo each time.
@@ -58,7 +60,8 @@ older backup keeps the name and words of a file that was removed later.
   about such a report is treated as one that read the stored results: left out of later turns,
   the summary and what other AI apps read, no test in a note, memory or the plan, and the
   report is not in view while public text is written. A file is known as such by its name and
-  words, by what the athlete wrote with it and by an answer about it, and stays so. What is
+  words, by what the athlete wrote with it and by an answer about it, and stays so, also when that
+  conversation is deleted and the file still stands in another. What is
   also in a drink or gel, such as sodium, counts only with a value or a verdict. Nobody can
   check what a picture shows, so one that none of these call lab results can be in view, also
   for a public text; the check on that text still refuses the name of a test.

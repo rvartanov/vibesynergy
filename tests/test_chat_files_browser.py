@@ -8,6 +8,7 @@ A throwaway portal with made-up pictures and text; nothing leaves the test.
 
 from __future__ import annotations
 
+import base64
 import io
 
 import pytest
@@ -249,3 +250,47 @@ def test_a_file_being_taken_out_does_not_go_along(runtime, monkeypatch) -> None:
         for route in held:
             route.continue_()
         browser.close()
+
+
+def _pdf() -> str:
+    """A made-up PDF: words on the first page, only a picture on the second, nothing on the
+    third."""
+    words = b"BT /F1 12 Tf 40 700 Td (Week one has three easy runs) Tj ET"
+    scan = b"q 400 0 0 400 40 200 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q"
+    font = b"<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 3/Kids[3 0 R 5 0 R 7 0 R]>>"]
+    for number, drawn in ((4, words), (6, scan), (8, b"")):
+        parts.append(
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Resources%s/Contents %d 0 R>>"
+            % (font, number)
+        )
+        parts.append(b"<</Length %d>>stream\n%s\nendstream" % (len(drawn), drawn))
+    out, places = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        places.append(len(out))
+        out += b"%d 0 obj%s endobj\n" % (number, part)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(parts) + 1)
+    out += b"".join(b"%010d 00000 n \n" % place for place in places)
+    out += b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(parts) + 1, start)
+    return base64.b64encode(out).decode()
+
+
+def test_a_scanned_page_between_pages_with_words_is_seen(runtime) -> None:
+    require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=require_browser(), headless=True)
+        page = browser.new_page()
+        page.goto(f"{base}/#/dashboard")
+        found = page.evaluate(
+            """async (text) => {
+              const { pdfWords } = await import("./static/js/lab_pdf.js");
+              const pages = await pdfWords(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
+              return pages.map((page) => [page.length > 0, Boolean(page.scan)]);
+            }""",
+            _pdf(),
+        )
+        browser.close()
+    assert found == [[True, False], [False, True], [False, False]]
