@@ -107,7 +107,7 @@ def test_the_chat_previews_first_and_saves_after_a_typed_yes(rt) -> None:  # noq
         "Doe op kracht B voortaan de eenbenige deadlift",
         tool_use(chat_app.TOOL, look),
         tool_use(chat_app.TOOL, save, 2),
-        said("Dit verandert 3 trainingen. Zal ik deze afspraak opslaan?"),
+        said("Dit verandert 3 trainingen."),
     )
     assert json.loads(_told(model))["data"]["changed"] == 3
     assert _with_single(rt) == 0
