@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { allowedSports, allowedTypes, fitChoices, choicesFit, methodsMayChange, offeredMethods } = await import(
+const { allowedSports, allowedTypes, fitChoices, choicesFit, forAnotherRace, methodsMayChange, offeredMethods } = await import(
   "../src/vibesynergy/portal/static/js/plan_choices.js"
 );
 
@@ -103,4 +103,12 @@ test("custom kilometres that fall in another band change the methods on offer (#
   assert.equal(methodsMayChange(at(8), at(12), bands), false);
   assert.equal(methodsMayChange(at(8), at(21), bands), true);
   assert.equal(methodsMayChange({ sport: "run", distance: "10k" }, at(8), bands), true);
+});
+
+test("the kilometres of a custom distance stay with the race they were given for", () => {
+  const old = { goal: { race: "race-a" }, sport: "run", distance: "custom", custom: { run_km: 15 } };
+  assert.deepEqual(forAnotherRace(old, { ...old, goal: { race: "race-b" } }).custom, {});
+  assert.deepEqual(forAnotherRace(old, { ...old, goal: { new: { name: "New run" } } }).custom, {});
+  assert.deepEqual(forAnotherRace(old, { ...old, hours_max: 8 }).custom, { run_km: 15 });
+  assert.deepEqual(forAnotherRace(old, { ...old, goal: { none: true } }).custom, { run_km: 15 });
 });

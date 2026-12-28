@@ -35,7 +35,7 @@ import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, judgedDistance, methodsMayChange, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, fitChoices, fits, forAnotherRace, judgedDistance, methodsMayChange, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -687,7 +687,8 @@ function collect(form, sports, current) {
   for (const key of ["swim_km", "bike_km", "run_km"]) {
     if (f(key)?.value) custom[key] = fromInput("distance", f(key).value, current?.settings?.custom?.[key] * 1000) / 1000;
   }
-  if (Object.keys(custom).length) out.custom = custom;
+  // Also when its fields are empty: else what was stored would stay.
+  if (Object.keys(custom).length || out.distance === "custom") out.custom = custom;
   return out;
 }
 
@@ -828,8 +829,8 @@ export async function mountBuilder(host, stale) {
     host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, open: sections });
     const form = host.querySelector("[data-builder]");
     form.addEventListener("change", (event) => {
-      const settings = collect(form, shown.choices.sports, shown);
       const name = event.target?.name;
+      const settings = forAnotherRace(shown.settings, collect(form, shown.choices.sports, shown));
       // A new method brings its defaults and its own options (#253).
       if (name === "method" && settings.method !== shown.settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       // A later choice that no longer fits an earlier one changes with it, said in one line

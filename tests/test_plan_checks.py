@@ -11,6 +11,7 @@ import json
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -916,6 +917,33 @@ def test_a_race_week_that_kept_all_its_hours_is_found_in_a_stored_plan(kb) -> No
         after = plan_checks.plan_findings(_read(rt, case))
     found = [f["where"]["week"] for f in after["findings"] if f["id"] == "week.race_load"]
     assert found == [week["n"]]
+
+
+def test_a_race_in_an_ordinary_last_week_counts_in_its_hours(kb) -> None:
+    """Only a race week is the race's own; a plan without a race can end on any week."""
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import plan_week
+
+    case = replace(
+        CASES["races"], races=(plan_audit.Race("Late run", "run", 10.0, "C", CASES["races"].weeks),)
+    )
+    chosen = {**case.settings(), "goal": {"none": True}}
+    with applied(kb, case) as (rt, _season):
+        plan_id = plan_model.current_plan_id(rt.engine)
+
+        def last_week() -> dict[str, Any]:
+            read = plan_checks.stored(
+                rt.engine, rt.settings.data_dir, plan_id=plan_id, chosen=chosen
+            )
+            return read.season["weeks"][-1]
+
+        assert last_week()["kind"] == "race" and last_week()["races"]
+        assert last_week()["race_load"] == []
+        with rt.engine.begin() as conn:
+            n = last_week()["n"]
+            conn.execute(update(plan_week).where(plan_week.c.n == n).values(kind="load"))
+        assert [r["priority"] for r in last_week()["race_load"]] == ["C"]
 
 
 def test_a_stored_week_without_hours_has_no_target_in_its_hours_fields(kb) -> None:

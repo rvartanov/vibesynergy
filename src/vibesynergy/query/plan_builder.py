@@ -551,8 +551,13 @@ def unused(chosen: dict[str, Any] | None) -> list[str]:
 
 def merge_settings(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """A change over the stored settings (top-level keys, and what ``equipment`` holds); a key
-    set to None goes."""
+    set to None goes. The kilometres of a custom distance belong to the race they were given
+    for: another main race without its own leaves none, so the builder asks for them."""
     out = {**stored, **change}
+    was = (stored.get("goal") or {}).get("race")
+    goal = change.get("goal") or {}
+    if was and "custom" not in change and (goal.get("new") or goal.get("race") not in (None, was)):
+        out.pop("custom", None)
     if stored.get("equipment") and change.get("equipment"):
         out["equipment"] = equipment.merge(stored["equipment"], change["equipment"])
     out = {k: v for k, v in out.items() if v is not None}
@@ -1613,7 +1618,10 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
 
     chosen = chosen_settings(data_dir)
     method = workout_method.load(engine)
-    current = {**defaults(engine, today), **chosen}
+    plain = defaults(engine, today)
+    if "distance" in chosen or chosen.get("goal", plain["goal"]) != plain["goal"]:
+        plain.pop("custom", None)  # the kilometres of the plan's own race, not of this choice
+    current = {**plain, **chosen}
     # Fixed moments are events since #424: every event with a workout, per date
     # (``fixed_events.moments``). The fixed moments stored before are only read to convert
     # them (``fixed_events.convert``).
@@ -2177,11 +2185,16 @@ def strength_days(
     give is filled from the others in that order. ``blocked``: weekdays strength does not
     go on (around a hard fixed moment, the method's days before an A race)."""
     order = place  # the athlete's strength_place is retired (#339): not read
-    if not order:
-        if days:
-            return days[:count]
-        order = default
     training = [d for d in range(7) if d not in rest_days(current) and d not in blocked]
+    picked: list[int] = []
+    fixed = [] if order else days[:count]
+    if not order:
+        picked = [d for d in fixed if d in training]
+        if fixed and len(picked) == len(fixed):
+            return fixed
+        # A fixed day he does not train: another one, as far from the day that stays.
+        count = len(fixed) or count
+        order = default
     by_role: dict[str, list[int]] = {"hard_day": [], "after_easy": [], "rest_day": []}
     busy = set()
     for day, sport, _template, _share, role in specs:
@@ -2193,11 +2206,12 @@ def strength_days(
         elif role in ("easy", "recovery", "steady"):
             by_role["after_easy"].append(day)
     by_role["rest_day"] = [d for d in training if d not in busy]
-    picked: list[int] = []
     for kind in [*order, *(k for k in STRENGTH_PLACEMENTS if k not in order)]:
         for day in sorted(set(by_role[kind])):
             if day in training and all(abs(day - p) >= 2 for p in picked) and len(picked) < count:
                 picked.append(day)
+    if fixed and len(picked) < len(fixed):
+        return fixed  # no such day: the week's own rules move or name it
     return sorted(picked)
 
 
@@ -3210,14 +3224,15 @@ def _sim_test_days(kb: dict[str, Any]) -> int | None:
     return None if days is None else int(days)
 
 
-def _strength_stop(plan: Any) -> int | None:
-    """The method's days before an A race without strength
-    (``[addons.strength] stop_days_before_A``, #290 F9), or None."""
+def strength_stop(plan: Any, rule: dict[str, Any] | None) -> int | None:
+    """The days before an A race without strength (STR-1): the method's
+    (``[addons.strength] stop_days_before_A``, #290 F9), else the season method's (``rule``,
+    ``_strength_rule``), or None."""
     addon = ((plan.data.get("addons") or {}).get("strength") or {}) if plan is not None else {}
     found = addon.get("stop_days_before_A") if isinstance(addon, dict) else None
     if isinstance(found, (int, float)) and not isinstance(found, bool):
         return int(found)
-    return None
+    return (rule or {}).get("stop")
 
 
 def _template_load(template: str, method: Any) -> str | None:
@@ -6426,9 +6441,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     floor_seen = 0
     floor_short: set[str] = set()
     a_races = {race} | {r["date"] for r in upcoming if r.get("priority") == "A"}
-    stop = _strength_stop(plan)
-    if stop is None and plan is None and (values.get("strength") or {}).get("stop") is not None:
-        stop = values["strength"]["stop"]
+    stop = strength_stop(plan, values.get("strength"))
     # The days after a B or C race without a test or a key or hard session (#290 F32), and
     # the race rules the KB lacks (named once).
     race_lacking: set[str] = set()

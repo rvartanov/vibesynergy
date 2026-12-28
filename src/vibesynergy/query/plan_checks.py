@@ -568,9 +568,13 @@ def stored(
     )
     season_plan = ctx.plan(case) if has_settings else None
     strength_rule = plan_builder._strength_rule(kb)
-    # The race that closes the season, as the builder reads it: the goal, else one in its last week.
+    # The race that closes the season, as the builder reads it: the last one, in a race week. An
+    # ordinary last week (a plan without a race) has none: a race there counts like any other.
+    ends = rows.get(last - timedelta(days=6)) or {}
     closing = [r["date"] for r in races if r["date"] > last - timedelta(days=7)]
-    last_race = goal_day or max(closing, default=None)
+    if ends.get("kind") not in (None, "", "race"):
+        closing = []
+    last_race = max(closing, default=goal_day)
     if season_plan is None:
         missing.add("method")
     elif season_plan.week_kinds:

@@ -1060,9 +1060,9 @@ def _strength_weeks(case, season, plan, kb):
 def _strength_dose(ctx, case, season, plan, kb) -> list[Failure]:
     """A load week outside the stop window has as many strength sessions as the method gives
     its phase (STR-1: two heavy ones in base, one in build and peak, #737)."""
-    stop = (plan.data.get("addons", {}).get("strength", {}) if plan is not None else {}).get(
-        "stop_days_before_A"
-    )
+    from vibesynergy.query import plan_builder
+
+    stop = plan_builder.strength_stop(plan, plan_builder._strength_rule(kb))
     aces = [d for d, p in _races(season, case) if p == "A"]
     out = []
     for w, mine, templates in _strength_weeks(case, season, plan, kb):
@@ -1099,10 +1099,10 @@ def _strength_named(season: dict[str, Any], week: str) -> bool:
 
 
 def _strength_stop(ctx, case, season, plan, kb) -> list[Failure]:
-    stop = (plan.data.get("addons", {}).get("strength", {}) if plan is not None else {}).get(
-        "stop_days_before_A"
-    )
-    if not isinstance(stop, int):
+    from vibesynergy.query import plan_builder
+
+    stop = plan_builder.strength_stop(plan, plan_builder._strength_rule(kb))
+    if stop is None:
         return []
     aces = [d for d, p in _races(season, case) if p == "A"]
     return [
@@ -1124,9 +1124,11 @@ def _strength_after_key(ctx, case, season, plan, kb) -> list[Failure]:
     can be two days apart are on a key session's day (STR-2, #737). A key session on the
     day before, of or after a hard fixed moment is not such a day: the builder keeps
     strength off those days (#249, #810)."""
+    from vibesynergy.query import plan_builder
+
     if plan is None or plan.strength_placement()[:1] != ["hard_day"]:
         return []
-    stop = plan.data.get("addons", {}).get("strength", {}).get("stop_days_before_A")
+    stop = plan_builder.strength_stop(plan, plan_builder._strength_rule(kb))
     aces = [d for d, p in _races(season, case) if p == "A"]
     out = []
     for w, mine, _templates in _strength_weeks(case, season, plan, kb):

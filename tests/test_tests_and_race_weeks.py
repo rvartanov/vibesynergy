@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, timedelta
 from itertools import pairwise
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -201,7 +202,7 @@ def test_no_strength_in_the_method_s_last_days_before_the_a_race(kb) -> None:  #
     current = plan_builder.chosen_settings(kb.settings.data_dir)
     method = workout_method.load(kb.engine)
     plan, _ = plan_methods.season_plan(kb.engine, current, method)
-    assert plan is not None and plan_builder._strength_stop(plan) == 10  # pyright: ignore[reportPrivateUsage]
+    assert plan is not None and plan_builder.strength_stop(plan, None) == 10
     week = {"method_phase": "base", "phase": "base", "kind": "load", "week_kind": None}
     minutes = {"swim": 120.0, "ride": 300.0, "run": 180.0}
 
@@ -404,3 +405,24 @@ def test_strength_does_not_follow_a_key_session_into_the_days_before_a_b_race(
     monkeypatch.setattr(plan_builder, "_strength_on_key_days", spy)
     _draft(kb)
     assert closed and all({4, 5, 6} <= days for days in closed)
+
+
+@pytest.mark.parametrize("rest", [(), (1,), (4,), (1, 4), (1, 3), (1, 3, 6)])
+def test_a_method_with_fixed_strength_days_follows_the_days_he_trains(rest) -> None:
+    """A fixed day he does not train gives another one, two days or more from the other."""
+    week = [(0, "run", "run_easy", 0.2, "easy"), (2, "run", "run_threshold", 0.2, "key1"),
+            (3, "run", "run_easy", 0.2, "easy"), (5, "run", "run_long", 0.4, "long")]  # fmt: skip
+    current = {"training_days": [d for d in range(7) if d not in rest]}
+    found = plan_builder.strength_days(2, week, current, [], [1, 3], ["hard_day", "after_easy"])
+    assert len(found) == 2 and not set(found) & set(rest)
+    assert found[1] - found[0] >= 2
+    if not set(rest) & {1, 3}:
+        assert found == [1, 3]  # the method's own days
+
+
+def test_a_method_without_its_own_stop_takes_the_season_method_s() -> None:
+    plan = SimpleNamespace(data={"addons": {"strength": {"mode": "allows"}}})
+    assert plan_builder.strength_stop(plan, {"stop": 10}) == 10
+    assert plan_builder.strength_stop(plan, None) is None
+    plan.data["addons"]["strength"]["stop_days_before_A"] = 7
+    assert plan_builder.strength_stop(plan, {"stop": 10}) == 7
