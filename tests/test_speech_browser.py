@@ -541,7 +541,10 @@ def test_a_live_question_survives_late_words_a_double_hand_over_and_a_lost_strea
     # Closing the chat ends the conversation, also when the service says nothing back.
     page.locator("[data-chat-close]").click()
     page.wait_for_function("() => window.calls[0].closed")
-    page.wait_for_timeout(300)
+    for _ in range(50):  # the request to hang up is still on its way
+        if started[-1] == ("hang up", "live_1"):
+            break
+        page.wait_for_timeout(100)
     assert started[-1] == ("hang up", "live_1")
     assert not page.errors, page.errors
 
