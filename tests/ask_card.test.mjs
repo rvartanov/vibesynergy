@@ -14,3 +14,7 @@ test("every value stands on its own line with its path", () => {
   ]);
   assert.deepEqual(askLines(undefined), []);
 });
+
+test("a day stands there as the page writes a day", () => {
+  assert.deepEqual(askLines({ name: "Example", date: "2030-05-04" }), ["name: Example", "date: 04-05-2030"]);
+});

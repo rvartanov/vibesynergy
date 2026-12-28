@@ -1443,6 +1443,15 @@ def revert(engine: Engine, audit_id: int, *, reason: str, author: str) -> dict[s
     }
 
 
+def added(engine: Engine, audit_id: int) -> dict[str, Any] | None:
+    """The race or event that undoing this change would take away: the change added it."""
+    with engine.connect() as conn:
+        detail = _audit(conn, audit_id)["detail"] or {}
+    if detail.get("before") is not None or detail.get("with"):
+        return None  # it gets its earlier values or comes back
+    return detail.get("after")
+
+
 def _audit(conn: Any, audit_id: int) -> Any:
     found = (
         conn.execute(

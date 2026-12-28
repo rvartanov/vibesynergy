@@ -155,9 +155,15 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/activity-publication-preview")
     def activity_publication_preview(
-        id: str, destination: Literal["strava", "garmin"], lang: str = "en"
+        id: str, destination: Literal["strava", "garmin"], lang: str = "en", along: bool = False
     ) -> dict[str, Any]:
-        return envelope(publication.preview(rt, id, destination, language=lang))
+        """``along``: with his own name and text that the text sync sends in the same go."""
+        data = publication.preview(rt, id, destination, language=lang)
+        if along:
+            from vibesynergy.query import text_sync
+
+            data = {**data, "along": text_sync.going_along(rt, id)}
+        return envelope(data)
 
     @router.post("/activity-publication")
     def activity_publication(request: PublicationRequest) -> dict[str, Any]:

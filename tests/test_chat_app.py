@@ -8,7 +8,7 @@ import json
 
 import pytest
 from sqlalchemy import select
-from test_chat import FakeModel, enable, last_answer, rt, said, tool_use  # noqa: F401
+from test_chat import FakeModel, enable, last_answer, rt, said, seen, tool_use  # noqa: F401
 from test_chat_functions import portal
 from test_i18n import dutch
 
@@ -27,6 +27,7 @@ def _do(n: int = 1, **args):
 def _send(rt, text: str, *script, **more):  # noqa: F811
     enable(rt)
     model = FakeModel(*script)
+    more.setdefault("page", seen(rt))
     chat.send(rt, text, client=model, background=False, **more)
     return model, last_answer(rt)
 
@@ -211,14 +212,15 @@ def sent(monkeypatch):
 
 def test_sending_waits_for_a_plain_yes_to_exactly_that(rt, sent):  # noqa: F811
     model, answer = _send(
-        rt, "Stuur de route", _do(**SEND), said("Zal ik deze route naar Garmin sturen?")
+        rt, "Stuur de route", _do(**SEND), said("Deze route gaat naar je horloge.")
     )
     assert sent == [] and answer["tools"][0]["ask"]["action"] == "session_route_send"
     assert "Not done yet" in _told(model)
+    assert answer["text"].endswith("Zal ik dit zo uitvoeren, op Garmin?")
     assert not chat_changes.group(answer["tools"])["entries"]
     # Another call than the one he was asked about waits again.
     other = {**SEND, "params": {"session_id": "plan:2030-01-02:run"}}
-    _send(rt, "Ja", _do(**other), said("Zal ik de andere route naar Garmin sturen?"))
+    _send(rt, "Ja", _do(**other), said("Dan deze route."))
     assert sent == []
     model, _ = _send(rt, "Ja, doe maar", _do(**other), said("Verstuurd."))
     assert sent == ["plan:2030-01-02:run"]
@@ -229,8 +231,8 @@ def test_sending_waits_for_a_plain_yes_to_exactly_that(rt, sent):  # noqa: F811
 @pytest.mark.parametrize(
     ("asked", "reply"),
     [
-        ("Zal ik deze route naar Garmin sturen?", "Ja, maar pas morgen"),
-        ("Zal ik deze route naar Garmin sturen?", "Hoe ver is het?"),
+        ("Deze route gaat naar je horloge.", "Ja, maar pas morgen"),
+        ("Deze route gaat naar je horloge.", "Hoe ver is het?"),
         ("Zal ik hem versturen?", "Ja"),
         ("Zal ik hem naar Garmin sturen? Of eerst korter maken?", "Ja"),
     ],
@@ -252,19 +254,38 @@ def test_less_than_a_yes_to_one_question_sends_nothing(rt, sent, asked, reply): 
 def test_what_the_coach_goes_by_waits_for_a_yes_and_is_shown(rt, action, params):  # noqa: F811
     assert chat_app.ACTIONS[action].asks == ()
     call = {"action": action, "params": params}
-    _, answer = _send(rt, "Pas aan", _do(**call), said("Zal ik dit doen?"))
+    _, answer = _send(rt, "Pas aan", _do(**call), said("Dit verandert er."))
     asked = next(t["ask"] for t in answer["tools"] if t.get("ask"))
     assert asked["params"] == params and asked["label"] == chat_app.ACTIONS[action].label
     assert not any(t.get("write") for t in answer["tools"])
 
 
 def test_a_yes_with_a_number_picks_something_else(rt, sent):  # noqa: F811
-    _send(rt, "Stuur de route", _do(**SEND), said("Zal ik deze route naar Garmin sturen?"))
+    _send(rt, "Stuur de route", _do(**SEND), said("Deze route gaat naar je horloge."))
     _send(rt, "ok 2", _do(**SEND), said("Ik wacht."))
     assert not sent
 
 
 def test_a_spoken_yes_is_not_enough(rt, sent):  # noqa: F811
-    _send(rt, "Stuur de route", _do(**SEND), said("Zal ik deze route naar Garmin sturen?"))
-    model, _ = _send(rt, "Ja", _do(**SEND), said("Typ je ja even."), page={"spoken": "live"})
+    _send(rt, "Stuur de route", _do(**SEND), said("Deze route gaat naar je horloge."))
+    page = {**seen(rt), "spoken": "live"}
+    model, _ = _send(rt, "Ja", _do(**SEND), said("Typ je ja even."), page=page)
     assert sent == [] and "spoken" in _told(model)
+
+
+def test_a_yes_from_a_page_that_ran_behind_does_nothing(rt, sent):  # noqa: F811
+    _send(rt, "Stuur de route", _do(**SEND), said("Deze route gaat naar je horloge."))
+    behind = seen(rt)
+    _send(rt, "Stuur de route", _do(**SEND), said("Deze route gaat naar je horloge."))
+    _send(rt, "Ja", _do(**SEND), said("Ik wacht."), page=behind)
+    assert sent == []
+
+
+def test_the_call_a_yes_leads_to_takes_only_its_own_arguments():
+    """A race's name and date stand on the page; the tool takes a reason instead of them."""
+    asked = {
+        "action": chat_app.RACE_DELETE,
+        "params": {"race_id": "race-a", "scope": "one", "name": "Example", "date": "2030-05-04"},
+    }
+    call = json.loads(chat_app.note(asked).split(": ", 1)[1].removesuffix("]"))
+    assert call.pop("reason") and call == {"race_id": "race-a", "scope": "one"}

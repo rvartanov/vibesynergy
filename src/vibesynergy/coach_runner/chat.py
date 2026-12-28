@@ -2512,6 +2512,11 @@ def turn(
                     refused = kept_out(name, given)
                     text, is_error = (refused, True) if refused else local(name, given, item)
                     item["ok"] = not is_error
+                elif (held := chat_app.hold(rt, session["id"], user, name, given)) is not None:
+                    item = {"tool": name, "ok": held["ask"] is not None}
+                    text, is_error = held["text"], held["ask"] is None
+                    if held["ask"]:
+                        item["ask"] = held["ask"]
                 else:
                     try:
                         old = chat_changes.before(rt.engine, name, given)
@@ -2530,11 +2535,15 @@ def turn(
                     item = tool_item(name, text, is_error, given, rt.engine, old)
                     # The texts function has a preview too, but does not publish.
                     can = not is_error and chat_publish.PUBLISH in function_tools(live["fn"])
-                    if name == chat_publish.PREVIEW and (
-                        found := chat_publish.offer(rt, given, _data(text)) if can else None
-                    ):
-                        item["publish"] = found
-                        text += f"\n{chat_publish.ask(found)}"
+                    if name == chat_publish.PREVIEW and can:
+                        try:
+                            found = chat_publish.offer(rt, given, _data(text))
+                        except Exception:  # a place that does not answer now
+                            log.exception("chat: what goes along with a publication")
+                            found, text = None, f"{text}\n{chat_publish.NOT_NOW}"
+                        if found:
+                            item["publish"] = found
+                            text += f"\n{chat_publish.ask(found)}"
                     live["labs"] = live["labs"] or (name == LAB_RESULTS and not is_error)
                     if not is_error and name == MEDIA_SHOW:
                         blocks, said = show_picture(
@@ -2654,6 +2663,10 @@ def turn(
             tools.append(
                 chat_q.labs_item([*chat_files.pictures_of(rt.engine, live["files"]), *live["made"]])
             )
+    said_now = "\n\n".join(parts)
+    parts = [chat_publish.settle(rt, said_now, tools, done=status == chat_q.DONE)]
+    if parts[0] != said_now:  # the app's own question under it, also for who follows or listens
+        lane.publish("delta", {"text": parts[0][len(said_now) :]})
     view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",

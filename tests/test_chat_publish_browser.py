@@ -29,7 +29,7 @@ def test_the_exact_text_shows_under_the_question(runtime, monkeypatch, width):
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     where = {"id": "garmin:1", "destination": "garmin"}
     publication.preview(runtime, *where.values())  # fills the plugin cache
-    model = FakeModel(tool_use(chat_publish.PREVIEW, where), said("Zal ik dit op Garmin zetten?"))
+    model = FakeModel(tool_use(chat_publish.PREVIEW, where), said("Dit is de tekst."))
     send(runtime, model, "Zet mijn training op Garmin")
     text = publication.preview(runtime, *where.values())["description"]
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:

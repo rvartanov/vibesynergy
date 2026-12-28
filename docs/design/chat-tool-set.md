@@ -53,15 +53,16 @@ fixed tool set stays small. The routes run on the AI's view of the data. Every w
 the portal is an action or stands in `NOT_HERE` with its reason; `tests/test_chat_app.py` fails
 until a new one is. An action with `asks` leaves VibeSynergy, cannot be brought back, lets
 others see something or changes what the AI coach goes by: it runs only when the athlete's
-message is a typed yes and nothing else, to the one question of the answer before, for exactly
+message is a typed yes and nothing else, to the question the app put under the answer before, for exactly
 the same call. The code checks that in what is stored, as for publishing. Under the question the
 page shows the action with every value (`ask_card.js`), so the yes is to what is carried out and
 not to how the model put it.
 
 **Publishing** a done activity is public, so the model's word that the athlete agreed is not
 enough. The code checks what is stored (`coach_runner/chat_publish.py`): the answer before read
-the preview and asked one question that names every place the text goes to, his message is a yes
-and nothing else, and the call is for exactly that preview. A text that changed since is refused.
+the preview and the app put its own question under it, naming every place the text goes to; his
+message is a yes and nothing else, sent from a page that showed that answer; and the call is for
+exactly that preview, to the same places and with the same own texts of the text sync. A text that changed since is refused.
 Under the question the page shows the exact text (`publish_card.js`), read from the server and
 not retold by the model, so what he says yes to is what he saw.
 
