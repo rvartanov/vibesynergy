@@ -90,6 +90,12 @@ Details and reasons: "Product and UX decisions" in [CONTRIBUTING.md](CONTRIBUTIN
 - Two layers: data (mostly deterministic code) and coaching (AI-driven). Code in coaching is a
   tool or a check for the AI, never the source of coaching output. Safety is knowledge the
   AI weighs, not a hard rule that blocks; code signals and informs, it does not police.
+  The training plan is the exception: code assembles it from a template with knowledge base
+  values, so it works without an AI; the AI chooses between checked options and explains.
+- A plan the app builds is whole or it is not stored. Complaints, illness and poor recovery
+  only lead to a proposal (at most one open); a limit the athlete enters applies at once.
+- Every method works by pace, heart rate or power, with effort by feel as the fallback; no
+  main calculation depends on one brand's data.
 - Wherever a request goes to the AI, allow free text next to a few preset choices; the answer
   can be replied to. No token or length ceilings of our own that cut a result short.
 - Everything offered rests on evidence (knowledge base, with sources); the user may deviate

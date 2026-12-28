@@ -1,0 +1,131 @@
+# Plan templates
+
+Status: steps 0 to 2 of the building order are approved. Nothing here changes a plan until a
+template has been shown to the maintainer.
+
+## Purpose
+
+Every sensible pair of method and goal has a **template**: a complete season, calculated and
+checked before anyone uses it. Code fits it to the athlete, so a plan works without an AI. An
+AI coach is an extra layer: it chooses between options that are already checked, and explains.
+
+- A **goal profile** says what a race asks: longest session, taper, race work, fuelling, bricks.
+- A **method profile** says how the method trains: phases, rhythm, split, sessions, limits.
+- The **assembler** joins them, per size (hours a week), into a season.
+- The **card** sums the season up per week: hours, easy share, hard days, longest session,
+  growth. A template whose card breaks a rule is not used.
+
+All coaching values are data in the knowledge base. Code holds the structure only.
+
+## Definitions
+
+| Term | Meaning |
+|---|---|
+| Effort | How hard a step is, apart from how it is measured: recovery, easy, steady, race pace, tempo, threshold, hard, fast |
+| Measure | What the athlete steers on: pace, heart rate, power or feel |
+| Work | Every minute above easy effort, without the recoveries between |
+| Easy share | 1 minus work divided by all endurance minutes of the week |
+| Hard day | At least 15 minutes at or above threshold, or at least 20 minutes at a race pace above easy. A swim counts from 20 minutes at threshold |
+| Long day | A run of 2 hours or more, a ride of 3.5 hours or more. No hard day, but it asks the same room around it |
+| Long day with race pace | Both, and it replaces a key session |
+| Room between | Counted in hours, also over the week boundary |
+| Key session | The session that carries the week's stimulus. It records which stimulus, so a check can find it back in the steps |
+| Load, recovery, peak, taper, race week | The kinds a week can have; growth compares load weeks only |
+| Longest recent | The longest session of the sport in the last 30 days that was really done |
+| Whole plan | Every week holds its obligatory sessions and whole groups, and the season holds what the goal asks |
+
+Order of importance, most first: long session or brick, first key session, minimum frequency per
+sport, second key session, first strength session, ordinary easy session, second strength
+session, mobility and core, extra easy session. A method may differ. A test moves, and only goes
+when there is no place for it.
+
+## Every method by pace, heart rate or power
+
+A template states the effort. The measure is filled in when the workout is made, so another
+measure gives the same plan.
+
+1. The athlete chooses per sport: automatic, pace, heart rate or power, and may use one measure
+   for easy running and another for intervals.
+2. Automatic follows the method's own order (`basis`) and takes the first measure the athlete
+   has both the equipment and a threshold for.
+3. Without any of these the step goes by feel. A plan is never refused for want of a meter.
+4. Heart rate lags. In short repeats feel leads and heart rate is an upper limit at most.
+5. A session counts the same load, and makes the same hard day, in each measure.
+
+| Sport | Pace | Heart rate | Power |
+|---|---|---|---|
+| Run | yes, on flat ground | yes | yes, with a threshold measured by the same meter |
+| Ride | no: wind and slope make speed useless as a target | yes | yes |
+| Swim | yes, from CSS | only on request: unreliable in water | does not exist |
+
+Methods that are tied to one measure now: Coggan gets a heart rate and feel form; MAF keeps its
+heart rate ceiling and takes the pace or power of the last MAF test as the same ceiling; Daniels
+and Hansons get heart rate and run power next to pace; the Norwegian method works on all three
+without a lactate meter.
+
+## Which method for which goal
+
+● recommended, ○ possible with an explanation, *part* the method fills its own sport inside
+another method's triathlon season, – shown grey with the reason.
+
+| Method | 5 km | 10 km | Half | Marathon | Ultra | Sprint tri | Olympic tri | Half tri | Full tri | Ride | Swim |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Pyramidal | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● gran fondo | – |
+| Friel | ○ | ○ | ● | ○ | ○ | ● | ● | ● | ● | ● gran fondo | – |
+| 80/20 | ● | ● | ● | ● | – | ● | ● | ● | ○ | – | – |
+| Polarised | ● | ● | ○ | ○ | – | ● | ● | ○ | – | ● short races | – |
+| Daniels | ● | ● | ● | ● | – | part | part | part | – | – | – |
+| Pfitzinger | – | – | ● | ● | – | – | – | – | – | – | – |
+| Hansons | – | – | ● | ● | – | – | – | – | – | – | – |
+| Lydiard | ○ | ● | ● | ● | ○ | part | part | part | – | – | – |
+| MAF | – | – | ○ | ○ | ● | – | – | ○ | ○ | – | – |
+| Norwegian | ○ | ● | ● | ○ | – | – | ○ | ○ | – | – | – |
+| Coggan | – | – | – | – | – | part | part | part | part | ● all | – |
+| CSS | – | – | – | – | – | part | part | part | part | – | ● all |
+| Block | – | – | – | – | – | – | – | – | – | ● | – |
+| Reverse | – | – | – | ○ | ○ | – | – | ○ | ○ | – | – |
+| Stay fit | no race, or a short one for fun | | | | | | | | | | |
+
+### What changes against the current offer
+
+| Pair offered now | Becomes | Why |
+|---|---|---|
+| Daniels, Lydiard, Coggan or CSS for a whole triathlon | part | A method for one sport cannot carry a season of three |
+| Block for running or triathlon | – | The research is almost all in cyclists; a week full of hard running is not defensible |
+| Polarised for a full triathlon | – | Race pace lies between the method's easy and hard |
+| Pyramidal, Friel, 80/20, polarised for a swim race | – | CSS is made for it |
+| 80/20, MAF or Norwegian for a ride race | – | Coggan, pyramidal or Friel fit the ride goals |
+| MAF for an Olympic triathlon | – | The race is far above the method's ceiling |
+| Super sprint | the sprint profile, shorter | Same demands |
+| Trail | the running profile of its duration, with climbing | Terrain is an addition, not another goal |
+| Gravel, mountain bike | the ride profile of its duration | Same |
+| A distance of the athlete's own | the nearest profile by expected duration | No profile per kilometre |
+
+A plan that runs now stays as it is. Until a pair has a template the current builder serves it,
+so nothing disappears before its replacement is there.
+
+## Check and store: one route
+
+1. Make the whole new plan as a candidate.
+2. Lay limits, the athlete's own changes and preferences over it.
+3. Check the whole result, not only what changed.
+4. Look whether the stored plan changed meanwhile.
+5. Store plan, decision and setting in one transaction, or nothing.
+6. Only then calendar, watch and texts.
+
+The check asks: whole weeks and groups, the stimulus really in the steps, the method's own
+split, growth and room, the athlete's days and limits, nothing changed outside the change, and
+the goal (on course, tight, or not reachable like this). It guards what the app makes. What the
+athlete does by hand is stored, with its cost named once.
+
+## Building order
+
+| Step | What | Done when |
+|---|---|---|
+| 0 | Product rules, definitions, list of pairs | No rules that contradict each other |
+| 1 | Check on the whole result, one route to store | The faults the reviews found are caught |
+| 2 | Assembler and card, with the half marathon, pyramidal, middle size, in every measure | Green card, seen by the maintainer |
+| 3 | Entry, growth, preferences, limits, goal time | A beginner and an experienced athlete both get a good plan |
+| 4 | Beginner 10 km, full triathlon | Same technique for simple and complex |
+| 5 | Replayed seasons, then live for new plans | Every trial green and the maintainer's yes |
+| 6 and on | Adapting, the AI's choice, the other methods, the old week calculation out | Per step |

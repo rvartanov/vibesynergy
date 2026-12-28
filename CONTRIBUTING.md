@@ -163,7 +163,8 @@ Decisions the maintainer has made once; they apply to every screen and flow.
   keyboard closes) and a focused field is never re-rendered. Choice buttons may save at once.
   Leaving the browser and coming back does not reload the page or lose what was open or typed.
 - **Changes by the system or an AI.** Requested or well-grounded changes apply at once and
-  visibly: a log entry, undo and room for a comment. The maintainer's own edits with
+  visibly: a log entry, undo and room for a comment. For the training plan "The athlete
+  decides about the plan" below says which changes are a proposal instead. The maintainer's own edits with
   consequences get a preview with apply, save as draft and cancel. The app is built for a
   person who grants access on purpose: trust the access given, add no approval queues, proposal
   gates or "are you sure" layers; exactly one confirmation for a destructive or irreversible
@@ -201,12 +202,27 @@ Decisions the maintainer has made once; they apply to every screen and flow.
   placement, advice, coaching text) is AI-driven. Deterministic code in coaching is a tool for
   the AI (calculations, lookups, rendering, checks) and never the source of coaching output on
   its own. Do not keep growing heuristics for a judgement the AI does better.
+  **Exception: the training plan.** A plan works without an AI: code assembles it from a
+  template, and every coaching value in that template comes from the knowledge base. The AI is
+  an extra layer that chooses between options the code has already checked, and explains.
 - **The AI is helpful, not a policeman.** Safety is knowledge (knowledge base rules with their
   reasons and evidence) that the AI weighs with the person and the context: it adapts, trains
   around a complaint, explains why and says when to see a professional. A complaint never puts
   the app in a block or panic mode. Code may compute signals and check; it informs and does not
   decide or forbid. The outer edge stays: the user may deviate unless it is dangerous or
   extreme, and then the app says why.
+- **A plan is whole or it is not stored.** The check before storing guards the app's own work,
+  not the athlete: a plan the app builds holds what its goal asks, with no lost sessions or
+  half groups, else the plan there is stays and the app says what is missing. An athlete's own
+  edit is stored and its cost is named once.
+- **The athlete decides about the plan.** A complaint, illness, poor recovery or poor sleep
+  never changes the plan by itself: the app proposes, with the reason. A limit the athlete
+  enters applies at once. More or harder training is always an offer. At most one proposal is
+  open at a time, it lapses without an answer, and a no is not asked again without a new cause.
+- **Every method by pace, heart rate or power.** A plan states the effort; the athlete's choice
+  and equipment decide the measure it is shown in. Changing the measure never changes the plan.
+  Effort by feel is always there, so a missing meter never blocks a plan. Nothing in a main
+  calculation depends on one brand's data.
 - **One session, same flow everywhere.** VibeSynergy is a large data source open to one
   permanent AI session through tools. A request comes with the user's preset choices; the
   session gets fixed context (athlete, method, rules, layers) and dynamic context for the
@@ -214,7 +230,8 @@ Decisions the maintainer has made once; they apply to every screen and flow.
   and the rules, and goes round again until it is met; the result is shown (preview, apply or
   draft, log, undo). The built-in coach and an external AI app over MCP are the same thing: an
   AI session on the same tools. Do not design coaching as fixed per-job pipelines where code
-  decides the steps.
+  decides the steps. Building, checking and storing a plan is one fixed route on purpose: every
+  way to change a plan uses it.
 - **Free text, quiet forms.** Wherever a request goes to the AI the user can add free text as
   context next to a few preset choices (fewer tick boxes and menus), and can reply to the
   result in text. Request fields on pages are subtle; the chat is one and the same everywhere
