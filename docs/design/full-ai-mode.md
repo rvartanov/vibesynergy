@@ -1,8 +1,8 @@
 # Full AI mode (#844)
 
 Status: approved design; every step of section 11 is built. The mode is off until the athlete
-switches it on. The choice of how much the AI coach may change on its own is
-made: the whole plan (section 4, C).
+switches it on. How much the AI coach may change on its own is his choice; it asks first until
+he chooses more (section 4, B).
 
 ## 1. Purpose
 
@@ -73,10 +73,10 @@ chat to a question about one open proposal. An approval covers that proposal and
 
 ## 4. What it may change by itself
 
-| | A. Coming days | B. Ask first | C. Whole plan (chosen) |
+| | A. Coming days | B. Ask first (default) | C. Whole plan |
 |---|---|---|---|
 | Move, swap, ease, shorten or skip a session inside the plan horizon (9 days by default) | at once | waits | at once |
-| Fill a free slot in a week that has its note | at once | at once, as today | at once |
+| Fill a free slot in a week that has its note | at once | at once, within the week's target, his hours, rest days and limits | at once |
 | A harder or longer session, within the week's target | at once | waits | at once |
 | Raise a weekly target | waits | waits | at once, within the athlete's hours |
 | Weeks beyond the horizon: notes, targets, phases | waits | waits | at once, as one revision |
@@ -85,7 +85,8 @@ chat to a question about one open proposal. An approval covers that proposal and
 In all three, "at once" means visible: a chat message says what changed and why, with Undo and
 room for a reply. A rebuild by the replan task keeps its own switch and rule (#229).
 
-**C is the default when the mode is switched on.** The athlete can choose A or B in the settings.
+**B, asking first, is the default when the mode is switched on.** The athlete can choose A or C
+in the settings.
 Because season changes are harder to notice than a moved session, C adds:
 
 - A change beyond the horizon is one revision, however many weeks it touches, with one Undo.
@@ -185,7 +186,7 @@ No new home or tab. Text in Dutch and English, checked at 375 and 320 pixels.
 ## 10. Data and enforcement
 
 - **Settings:** `full_ai = {on, holder, level, messages_per_day}` in the runner settings document;
-  no migration. `level` is `ask`, `days` or `plan` (B, A, C), `plan` by default. Only the portal can write it; no MCP
+  no migration. `level` is `ask`, `days` or `plan` (B, A, C), `ask` by default. Only the portal can write it; no MCP
   tool can. Every change is audited.
 - **Rights:** one new check in `query/plan_proposals.gate`, next to the standing approval for free
   slots. It passes only when the mode is on, the caller is the holder with the primary role, and

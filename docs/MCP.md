@@ -1941,6 +1941,8 @@ events once (their own details in `links.fixed_moment`). A plan tool: the athlet
 coach with `requested_by_athlete=true` and `request_ref` (his words, or `comment:<id>`);
 otherwise it is a proposal. A written change rebuilds the season from the first affected
 week at once (a revision whose reason and notice quote the request) and queues the replan.
+- In full AI mode (#844) `request_ref` = `chat:<id>` names the athlete's short yes to your question
+  that showed this same open proposal; it is carried out then. So too for races and events.
 - Params: `reason`, the settings above, `requested_by_athlete`, `request_ref`,
   `approval_id`.
 - Returns: `settings`, `changed`, `written`, `revision`, `revision_counts`, `flags`,

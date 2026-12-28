@@ -65,18 +65,19 @@ def _ownership(rt: Any, plan_id: str, changes: dict[str, list], stored: Any) -> 
     """Whether it touches a session, week or target the athlete set, edited or approved."""
     weeks, targets, sessions = stored
     own, mine = rules.athletes_versions(rt.engine, plan_id)
+    his_sessions, numbers = rules.put_back(rt.engine, plan_id)
     week_version = {w["n"]: w["version"] for w in weeks}
     target_version = {(t["week"], t["sport"]): t["version"] for t in targets}
     row = {s["id"]: s for s in sessions}
     held = {t["week"] for t in targets if t["version"] in own}
     for item in changes["weeks"]:
-        if week_version.get(item["week"]) in own:
+        if week_version.get(item["week"]) in own or item["week"] in numbers:
             return True
         # Beside its note a week is its targets, so those he set hold it too.
         was, now = item["before"] or {}, item["after"] or {}
         if item["week"] in held and any(was.get(k) != now.get(k) for k in {*was, *now} - {"note"}):
             return True
-    his_weeks = {w["monday"] for w in weeks if w["version"] in own}
+    his_weeks = {w["monday"] for w in weeks if w["version"] in own or w["n"] in numbers}
     for item in changes["sessions"]:
         for state in (item["before"], item["after"]):
             if state is not None and rules.monday_of(_day(state["date"])) in his_weeks:
@@ -85,8 +86,11 @@ def _ownership(rt: Any, plan_id: str, changes: dict[str, list], stored: Any) -> 
         key = (item["week"], item["sport"])
         if week_version.get(item["week"]) in own or target_version.get(key) in own:
             return True
+        if item["week"] in numbers:
+            return True
     return any(
-        item["id"] in row and rules.athletes_session(rt, row[item["id"]], own, mine)
+        item["id"] in his_sessions
+        or (item["id"] in row and rules.athletes_session(rt, row[item["id"]], own, mine))
         for item in changes["sessions"]
     )
 
@@ -168,6 +172,13 @@ def _volume(rt: Any, changes: dict[str, list], stored: Any) -> tuple[list[str], 
         why = rules.over_ceiling(old, sums, rules.ceiling(goal, hours))
         if why:
             out.append(why)
+    for monday in {monday for monday, _family in after}:
+        in_week = [
+            [s for s in rows if rules.monday_of(_day(s["date"])) == monday]
+            for rows in (planned, sessions_after)
+        ]
+        if rules.over_hours(rt, *in_week):
+            out.append("hours")
     return out, more
 
 
@@ -219,6 +230,13 @@ def blockers(
         if floor:
             out.append(floor)
     volume, more = _volume(rt, changes, stored)
+    # As for one session: after its own diary entry only an easier one applies by itself.
+    more = more or any(
+        i["after"]
+        and i["after"]["status"] == "planned"
+        and not rules.easier(i["before"], i["after"])
+        for i in changes["sessions"]
+    )
     out += volume
     subjects = rules.revision_subjects(changes)
     with rt.engine.connect() as conn:

@@ -26,7 +26,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, or_, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
@@ -1046,6 +1046,84 @@ def _row(row: Any) -> dict[str, Any]:
     return data
 
 
+def resolved(
+    engine: Engine, tool: str, arguments: dict[str, Any], *, skipped: bool = False
+) -> dict[str, Any]:
+    """The call without empty values, and a new session that lands on a stored one (same day
+    and slot) named as that session: shown, judged and undone as the change it really is.
+    ``skipped``: also one that was skipped, which a new session puts back."""
+    from vibesynergy.query import plan_model
+
+    out = {k: v for k, v in arguments.items() if v is not None}
+    if tool != "vibesynergy_plan_session_set" or out.get("session_id"):
+        return out
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None:
+        return out
+    ident, status = plan_model.place(
+        engine, plan_id, _day(out.get("date")), out.get("slot"), out.get("sport")
+    )
+    if status == "planned" or (skipped and status is not None):
+        out["session_id"] = ident
+    return out
+
+
+SESSION_CALLS = frozenset(
+    {
+        "vibesynergy_plan_session_set",
+        "vibesynergy_plan_session_move",
+        "vibesynergy_plan_session_skip",
+    }
+)
+WEEK_CALLS = frozenset({"vibesynergy_plan_week_set", "vibesynergy_plan_target_set"})
+
+
+def _seen(engine: Engine, tool: str, arguments: dict[str, Any]) -> list[Any] | None:
+    """What a proposal about one session or week would replace, as it is now: a yes later is
+    a yes to that. By content, not by version, so a weight that is filled in again does not
+    count. A week's note is left out: the AI coach writes it again after every change of its
+    week. ``None``: nothing to compare."""
+    from vibesynergy.query import plan_model, strength_fill
+    from vibesynergy.store.schema import plan_session, plan_target, plan_week
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None or tool not in SESSION_CALLS | WEEK_CALLS:
+        return None
+    with engine.connect() as conn:
+        if tool in SESSION_CALLS:
+            if not arguments.get("session_id"):
+                return None
+            row = (
+                conn.execute(
+                    select(plan_session).where(plan_session.c.id == str(arguments["session_id"]))
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return []
+            text = strength_fill.unfilled(dict(row))
+            return [row["date"].isoformat(), row["name"], row["sport"], row["status"], text]
+        week = int(arguments.get("week") or 0)
+        if tool == "vibesynergy_plan_target_set":
+            sports = {str(arguments.get("sport") or "").strip().lower()}
+        else:
+            sports = {str(s).strip().lower() for s in arguments.get("targets") or {}}
+        season = [k for k in WEEK_SEASON_FIELDS if k in arguments]
+        w, t = plan_week.c, plan_target.c
+        row = (
+            conn.execute(select(plan_week).where(w.plan_id == plan_id, w.n == week))
+            .mappings()
+            .first()
+        )
+        targets = conn.execute(
+            select(t.sport, t.time_s, t.distance_m, t.load)
+            .where(t.plan_id == plan_id, t.week == week, t.sport.in_(sports))
+            .order_by(t.sport)
+        ).all()
+        return [[row[k] if row else None for k in season], [list(found) for found in targets]]
+
+
 def propose(
     engine: Engine,
     *,
@@ -1062,8 +1140,11 @@ def propose(
         raise ValueError(f"{tool} is not a plan tool")
     if not (reason or "").strip():
         raise ValueError("a reason is required")
-    arguments = {k: v for k, v in arguments.items() if v is not None}
+    arguments = resolved(engine, tool, arguments)
     summary = describe(engine, tool, arguments)
+    seen = _seen(engine, tool, arguments)
+    if seen is not None:
+        summary = {**summary, "seen": seen}
     with engine.begin() as conn:
         for row in conn.execute(
             select(plan_proposal).where(
@@ -1073,7 +1154,13 @@ def propose(
             )
         ).mappings():
             if row["arguments"] == arguments:
-                return _row(row)
+                if row["summary"].get("seen") != seen:  # asked again, about the plan of now
+                    conn.execute(
+                        update(plan_proposal)
+                        .where(plan_proposal.c.id == row["id"], plan_proposal.c.status == OPEN)
+                        .values(summary=summary)
+                    )
+                return _row({**row, "summary": summary})
         ident = conn.execute(
             plan_proposal.insert()
             .values(
@@ -1114,7 +1201,7 @@ def is_horizon_fill(
     beyond the horizon is season planning, never a fill (#229). Changing, moving or skipping
     a session, a week note and a target are never a fill."""
     from vibesynergy.query import plan_model
-    from vibesynergy.store.schema import plan_session, plan_week
+    from vibesynergy.store.schema import plan_week
 
     if tool != "vibesynergy_plan_session_set" or arguments.get("session_id"):
         return False
@@ -1129,17 +1216,16 @@ def is_horizon_fill(
         return False
     if not horizon[0] <= day <= horizon[1]:
         return False
-    slot = arguments.get("slot") or (arguments.get("sport") or "session").lower()
-    ident = f"{plan_id}:{day.isoformat()}:{slot}"  # the id plan_model.set_session gives it
+    if resolved(engine, tool, arguments, skipped=True).get("session_id"):
+        return False
     monday = day - timedelta(days=day.weekday())
     with engine.connect() as conn:
-        taken = conn.execute(select(plan_session.c.id).where(plan_session.c.id == ident)).first()
         note = conn.execute(
             select(plan_week.c.note).where(
                 plan_week.c.plan_id == plan_id, plan_week.c.monday == monday
             )
         ).scalar()
-    return taken is None and bool((note or "").strip())
+    return bool((note or "").strip())
 
 
 def gate(
@@ -1265,33 +1351,82 @@ def _decide(conn: Any, proposal_id: int, status: str, result: dict[str, Any] | N
     )
 
 
+CLAIM_LAPSES = timedelta(minutes=15)
+
+
+def _claim(engine: Engine, proposal_id: int) -> dict[str, Any]:
+    """The open proposal, taken for one decision: approving and rejecting at the same moment
+    cannot both go ahead. ``decided_at`` on an open row is the claim; one that a stopped
+    process left behind lapses."""
+    found = get(engine, proposal_id)
+    if found is None:
+        raise ValueError("No proposal with that id.")
+    now, c = utc_now(), plan_proposal.c
+    with engine.begin() as conn:
+        taken = conn.execute(
+            update(plan_proposal)
+            .where(c.id == proposal_id, c.status == OPEN)
+            .where(or_(c.decided_at.is_(None), c.decided_at < now - CLAIM_LAPSES))
+            .values(decided_at=now)
+        ).rowcount
+    if taken != 1:
+        raise ValueError("This proposal is already handled.")
+    return found
+
+
 def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
     """The athlete's yes: carry the proposal out, in the proposer's name, and mark it
     approved. When it can no longer be carried out (the session is gone, the plan changed)
     it stays open and the error says why."""
+    found = _claim(rt.engine, proposal_id)
+    try:
+        return _approve(rt, found)
+    except BaseException:
+        c = plan_proposal.c
+        with rt.engine.begin() as conn:
+            conn.execute(
+                update(plan_proposal)
+                .where(c.id == proposal_id, c.status == OPEN)
+                .values(decided_at=None)
+            )
+        raise
+
+
+def _approve(rt: Any, found: dict[str, Any]) -> dict[str, Any]:
     from vibesynergy.query import plan_model
 
-    engine = rt.engine
-    found = get(engine, proposal_id)
-    if found is None:
-        raise ValueError("No proposal with that id.")
-    if found["status"] != OPEN:
-        raise ValueError("This proposal is already handled.")
+    engine, proposal_id = rt.engine, found["id"]
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     from vibesynergy.query import plan_changes
 
+    tool, arguments = found["tool"], found["arguments"]
+    plan_id = plan_model.current_plan_id(engine)
+    # The version the checks below read: a change by someone else after it is never lost.
+    version = plan_model.version_now(engine, plan_id)
+    # A new session for a free slot where one came since, or a session or week that is no
+    # longer what he was asked about: approving it now would replace that.
+    seen = (found["summary"] or {}).get("seen")
+    if resolved(engine, tool, arguments) != arguments or (
+        seen is not None and seen != _seen(engine, tool, arguments)
+    ):
+        raise ValueError("The plan changed after this proposal was made.")
+    guarded = plan_id is not None and tool in SESSION_CALLS | WEEK_CALLS
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
     approved = i18n.translator(language)("approved by the athlete, proposal {id}", id=proposal_id)
     reason = f"{found['reason']} ({approved})"
-    out = execute(
-        engine,
-        found["tool"],
-        found["arguments"],
-        author=found["author"],
-        reason=reason,
-        data_dir=data_dir,
-        rt=rt,
-    )
+    try:
+        with plan_model.checked_at(version) if guarded else contextlib.nullcontext():
+            out = execute(
+                engine,
+                tool,
+                arguments,
+                author=found["author"],
+                reason=reason,
+                data_dir=data_dir,
+                rt=rt,
+            )
+    except plan_model.PlanMoved as exc:
+        raise ValueError("The plan changed just now. Look at it and try again.") from exc
     with engine.begin() as conn:
         _decide(conn, proposal_id, APPROVED, {"version": out.get("version")})
     jobs = getattr(rt, "jobs", None)
@@ -1301,11 +1436,7 @@ def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
 
 
 def reject(engine: Engine, proposal_id: int) -> dict[str, Any]:
-    found = get(engine, proposal_id)
-    if found is None:
-        raise ValueError("No proposal with that id.")
-    if found["status"] != OPEN:
-        raise ValueError("This proposal is already handled.")
+    found = _claim(engine, proposal_id)
     with engine.begin() as conn:
         _decide(conn, proposal_id, REJECTED, None)
     if found["tool"] == ADJUST_TOOL:
