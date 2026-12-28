@@ -2406,6 +2406,7 @@ def _sessions(
     fill: bool = False,
     ladder: tuple[int, dict[str, Any]] = (0, {}),
     no_strength: frozenset[int] = frozenset(),
+    long_free: int | None = None,
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, the
     brick, a swim without a share) count against the week's hours; the endurance sessions
@@ -2461,7 +2462,7 @@ def _sessions(
         )
     if isinstance(grow, _WeekLong):
         specs = [grow.scaled(spec) for spec in specs]
-    specs = _test_days(specs, current, avoid, partial(_no_test, start, method))
+    specs = _test_days(specs, current, avoid, partial(_no_test, start, method), long_free)
     if info is not None:
         info["specs"] = specs
 
@@ -2817,6 +2818,7 @@ def _test_days(
     current: dict[str, Any],
     avoid: set[int] | frozenset[int] = frozenset(),
     no_test: Callable[[str], set[int]] = lambda _template: set(),
+    long_free: int | None = None,
 ) -> list[Spec]:
     """A test on a day without another session of its sport (#268), without a long session
     of any sport (#290 F17), after a day without a key session (an easy day, #290 F10) and
@@ -2824,7 +2826,10 @@ def _test_days(
     The nearest such day that is not a rest day, later on a tie (a test closes its week);
     when there is none the conditions give way from the last (easy day before, long
     session, ``avoid``); it stays when no day is free of its sport. A test is never moved
-    to a day it cannot be done (``no_test`` of its template, #256)."""
+    to a day it cannot be done (``no_test`` of its template, #256). ``long_free`` (a load
+    week, ``[tests] long_free_days``): first a day that is not right before a long ride or
+    run, not hard already and not the week's only light day. When every such day follows a
+    hard one, the easy day before the test goes first: the thresholds rest on the test."""
     rest = set(rest_days(current))
     out = list(specs)
     for i, (day, sport, template, share, role) in enumerate(out):
@@ -2835,7 +2840,10 @@ def _test_days(
         longs = {d for d, _s, _t, _w, r in others if r in ("long", "brick")}
         hard = {d for d, _s, _t, _w, r in others if r in KEY_ROLES or r == "test"}
         after_hard = {d + 1 for d in hard}
-        tiers = (avoid | longs | after_hard, avoid | longs, set(avoid), set())
+        tiers = [avoid | longs | after_hard, avoid | longs, set(avoid), set()]
+        if long_free is not None:
+            fresh = avoid | longs | after_hard | hard | _only_light_day(others)
+            tiers = [fresh | _near_long(others, long_free), fresh, *tiers]
         for banned in tiers:
             free = [d for d in range(7) if d not in taken | rest | banned | no_test(template)]
             if free:
@@ -3104,15 +3112,21 @@ def _near_long(specs: list[Spec], days: int | None) -> set[int]:
     return {d - k for d in longs for k in range(days + 1)}
 
 
+def _only_light_day(specs: list[Spec]) -> set[int]:
+    """The week's day without a ride or run, a test of them included, when there is just one:
+    it gives the week its rest (``[rest] max_streak_days``)."""
+    held = {d for d, sport, *_r in specs if sport.split(":")[0] in ("run", "ride")}
+    light = set(range(7)) - held
+    return light if len(light) == 1 else set()
+
+
 def _test_day_rank(specs: list[Spec], day: int) -> int:
-    """How well a load week's day takes a test, best first: an ordinary day; the only day
-    without a ride or run, which gives the week its rest (``[rest] max_streak_days``); a day
-    that is hard already."""
-    held = {d: [(s, r) for x, s, _t, _w, r in specs if x == d] for d in range(7)}
-    if any(role == "test" or str(role).startswith("key") for _sport, role in held[day]):
+    """How well a load week's day takes a test, best first: an ordinary day; the week's only
+    light day; a day that is hard already."""
+    roles = [str(role) for d, _s, _t, _w, role in specs if d == day]
+    if any(role == "test" or role.startswith("key") for role in roles):
         return 2
-    light = [d for d, there in held.items() if not any(s in ("run", "ride") for s, _r in there)]
-    return 1 if light == [day] else 0
+    return 1 if day in _only_light_day(specs) else 0
 
 
 def _method_specs(
@@ -6186,6 +6200,7 @@ def _build_week(
     fill: bool = False,
     ladder: tuple[int, dict[str, Any]] = (0, {}),
     no_strength: frozenset[int] = frozenset(),
+    long_free: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
     preferences (``arrange``, #270) and the fixed moments (the strength days are the
@@ -6211,6 +6226,7 @@ def _build_week(
         fill,
         ladder,
         no_strength,
+        long_free,
     )
     if block:
         found = sorted(
@@ -6730,7 +6746,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         )
         rules = kb.get("progression")
         ladder = (weeks_left, rules if isinstance(rules, dict) else {})
-        more = (arrange, grow, avoid, room, fill, ladder, test_rules.no_strength)
+        long_free = test_rules.long_free if w["kind"] == "load" else None
+        more = (arrange, grow, avoid, room, fill, ladder, test_rules.no_strength, long_free)
         sessions, effect = _build_week(*args, *lay, None, *more)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).

@@ -136,3 +136,35 @@ def test_a_test_leaves_the_only_light_day_of_the_week_alone():
     assert rank(week, 3) < rank(week, 0) < rank(week, 1)
     two = [spec for spec in week if spec[0] != 4]
     assert rank(two, 0) == rank(two, 3) == 0
+
+
+def test_a_day_with_only_another_test_is_no_light_day():
+    """The ride test on Monday leaves Wednesday the only day without a ride or run."""
+    week = [(d, "run", "r", None, "easy") for d in (1, 3, 4, 5, 6)]
+    week.append((0, "ride:test", "b", None, "test"))
+    assert plan_builder._test_day_rank(week, 2) == 1
+
+
+def test_the_later_move_of_a_test_keeps_it_off_the_day_before_a_long_ride():
+    """Thursday follows a hard day and Friday is right before the long ride: the test goes to
+    Tuesday. With a hard Tuesday too, a fresh test goes before a fresh long ride."""
+    week = [
+        (0, "swim", "s", None, "easy"),
+        (1, "run", "r", None, "easy"),
+        (2, "ride", "b", None, "key1"),
+        (3, "ride", "t", None, "test"),
+        (3, "run", "r", None, "easy"),
+        (4, "run", "r", None, "easy"),
+        (5, "ride", "b", None, "long"),
+        (6, "run", "r", None, "long"),
+    ]
+    day = {
+        rule: next(
+            s[0] for s in plan_builder._test_days(week, {}, long_free=rule) if s[4] == "test"
+        )
+        for rule in (None, 1)
+    }
+    assert day == {None: 4, 1: 1}
+    week[1] = (1, "run", "r", None, "key1")
+    moved = plan_builder._test_days(week, {}, long_free=1)
+    assert next(s[0] for s in moved if s[4] == "test") == 4
