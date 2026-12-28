@@ -170,7 +170,7 @@ def test_warm_up_runs_behind_the_login_gate(web, monkeypatch) -> None:
     assert [type(app) for app in called] == [portal_app.RequestMemo]
 
 
-def test_the_archive_is_counted_once_per_request(runtime, statements) -> None:
+def test_the_sync_status_is_read_once_per_request(runtime, statements) -> None:
     """The same answers as without the memo, whole, per source and per dataset."""
     now = datetime(2026, 3, 10, tzinfo=UTC)
     with runtime.engine.begin() as conn:
@@ -197,4 +197,5 @@ def test_the_archive_is_counted_once_per_request(runtime, statements) -> None:
     with request_memo.scope():
         assert ask() == plain
     # A few datasets asked before anything else are a small question of their own.
-    assert len([s for s in statements if "FROM raw_item" in s]) == 2
+    assert len([s for s in statements if "FROM dataset_state" in s]) == 2
+    assert not [s for s in statements if "FROM raw_item" in s]  # counted before (#931)

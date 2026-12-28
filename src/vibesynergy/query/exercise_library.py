@@ -18,6 +18,8 @@ picture set (``exercise_pictures``, #300 part 2).
 
 from __future__ import annotations
 
+import copy
+import functools
 import re
 import tomllib
 import unicodedata
@@ -156,8 +158,14 @@ def check_entry(entry_id: str, entry: Any) -> list[str]:
 
 def parse(body_md: str | None) -> tuple[dict[str, dict[str, Any]], list[str]]:
     """The entries of one article's ``toml`` block and what is wrong with it. An entry with
-    a problem is left out; the others stay."""
-    found = _BLOCK.search(body_md or "")
+    a problem is left out; the others stay. Reading a text is kept; each call gets its own
+    copy."""
+    return copy.deepcopy(_parsed(body_md or ""))
+
+
+@functools.lru_cache(maxsize=16)
+def _parsed(body_md: str) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    found = _BLOCK.search(body_md)
     if found is None:
         return {}, ["the article has no ```toml block"]
     try:

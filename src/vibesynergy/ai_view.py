@@ -181,6 +181,12 @@ def full_engine(source: Any) -> Any:
     return getattr(source, _FULL, source) if isinstance(source, Engine) else source
 
 
+def sees_raw(source: Engine, origin: str) -> bool:
+    """Whether a reader with this engine sees the archived items of ``origin``: the view of
+    ``raw_item`` above, for counts that were made over the full engine."""
+    return full_engine(source) is source or origin != HIDDEN
+
+
 def copies(source: Any, groups: list[str]) -> dict[str, list[str]]:
     """Every copy (``source:source_id``) of these workouts, the hidden ones too: what the
     athlete entered in VibeSynergy (effort, gear) can be stored under any of them. ``source``

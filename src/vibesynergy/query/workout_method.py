@@ -20,11 +20,12 @@ warning on the article).
 
 from __future__ import annotations
 
+import copy
 import itertools
 import re
 import tomllib
 from dataclasses import dataclass, field
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -463,8 +464,14 @@ def _exercises_ok(value: Any) -> bool:
 
 
 def parse(body_md: str | None) -> tuple[dict[str, Any] | None, list[str]]:
-    """The block's tables, or ``None`` with what is wrong (no block, not TOML)."""
-    found = _BLOCK.search(body_md or "")
+    """The block's tables, or ``None`` with what is wrong (no block, not TOML). Reading a
+    text is kept, as several checks of one page ask for it; each call gets its own copy."""
+    return copy.deepcopy(_parsed(body_md or ""))
+
+
+@lru_cache(maxsize=16)
+def _parsed(body_md: str) -> tuple[dict[str, Any] | None, list[str]]:
+    found = _BLOCK.search(body_md)
     if found is None:
         return None, ["the article has no ```toml block"]
     try:

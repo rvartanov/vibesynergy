@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -15,14 +16,16 @@ from zoneinfo import ZoneInfo
 import pyarrow.compute as pc
 from sqlalchemy import Engine, and_, case, desc, func, select, tuple_
 
+from vibesynergy import ai_view
 from vibesynergy.core.config import RETIRED_SOURCES
 from vibesynergy.core.timeutil import Window
 from vibesynergy.derive.unify import DEFAULT_BEST_SOURCE, source_order, with_backup
 from vibesynergy.i18n import ENGLISH, Translator
-from vibesynergy.query import evidence, journal, sleep_quality
+from vibesynergy.query import evidence, journal, sleep_quality, snapshot
 from vibesynergy.query import series as qs
 from vibesynergy.query.catalog import KNOWN
 from vibesynergy.query.units import family, pace_unit, presentation
+from vibesynergy.store import raw_counts
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import (
     activity,
@@ -806,48 +809,61 @@ def sync_status(
     return _sync_status(engine, source, datasets=datasets)
 
 
+def _archive_counts(engine: Engine) -> raw_counts.Counts:
+    """The current items per dataset, without the datasets this reader may not see. The counts
+    are of now, also inside a snapshot that began a moment ago."""
+
+    def count(datasets: Iterable[tuple[str, str]] | None) -> raw_counts.Counts:
+        query = (
+            select(
+                raw_item.c.source,
+                raw_item.c.dataset,
+                func.count().label("current_items"),
+                func.count(raw_item.c.normalise_error).label("errors"),
+                func.sum(case((raw_item.c.normalised_at.is_(None), 1), else_=0)).label("pending"),
+                func.max(raw_item.c.normalised_at).label("last_attempt_at"),
+                func.max(raw_item.c.last_seen_at).label("last_received_at"),
+            )
+            .where(raw_item.c.is_current.is_(True), raw_item.c.source.not_in(RETIRED_SOURCES))
+            .group_by(raw_item.c.source, raw_item.c.dataset)
+        )
+        if datasets is not None:
+            query = query.where(tuple_(raw_item.c.source, raw_item.c.dataset).in_(list(datasets)))
+        return {(d["source"], d["dataset"]): d for d in _rows(whole, query)}
+
+    own = engine if isinstance(engine, Engine) else engine.conn.engine
+    whole = ai_view.full_engine(own)
+    found = raw_counts.current(whole, count)
+    return {key: row for key, row in found.items() if ai_view.sees_raw(own, key[0])}
+
+
 def _sync_status(
     engine: Engine,
     source: str | None = None,
     *,
     datasets: set[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
-    # One archive GROUP BY per connection: later calls reuse it, including a dataset slice.
-    bound = getattr(engine, "conn", None)
-    cache = bound.info.setdefault("vibesynergy_sync_status", {}) if bound is not None else None
-    if cache is not None and source is None and datasets is None and "all" in cache:
-        return cache["all"]
-    if cache is not None and source is None and datasets is not None and "all" in cache:
-        return _slice_sync_status(cache["all"], datasets)
+    # Once per snapshot: later calls reuse it, including a dataset slice.
+    cache = snapshot.read_cache(engine)
+    if cache is not None and source is None and "sync_status" in cache:
+        full = cache["sync_status"]
+        return full if datasets is None else _slice_sync_status(full, datasets)
     # A retired source's leftover state (its last failure) is not a problem to report.
     query = (
         select(dataset_state)
         .where(dataset_state.c.source.not_in(RETIRED_SOURCES))
         .order_by(dataset_state.c.source, dataset_state.c.dataset)
     )
-    archive_query = (
-        select(
-            raw_item.c.source,
-            raw_item.c.dataset,
-            func.count().label("current_items"),
-            func.count(raw_item.c.normalise_error).label("errors"),
-            func.sum(case((raw_item.c.normalised_at.is_(None), 1), else_=0)).label("pending"),
-            func.max(raw_item.c.normalised_at).label("last_attempt_at"),
-            func.max(raw_item.c.last_seen_at).label("last_received_at"),
-        )
-        .where(raw_item.c.is_current.is_(True), raw_item.c.source.not_in(RETIRED_SOURCES))
-        .group_by(raw_item.c.source, raw_item.c.dataset)
-    )
     if source:
         query = query.where(dataset_state.c.source == source)
-        archive_query = archive_query.where(raw_item.c.source == source)
     if datasets is not None:
         query = query.where(tuple_(dataset_state.c.source, dataset_state.c.dataset).in_(datasets))
-        archive_query = archive_query.where(
-            tuple_(raw_item.c.source, raw_item.c.dataset).in_(datasets)
-        )
     dataset_rows = {(d["source"], d["dataset"]): d for d in _rows(engine, query)}
-    archived = {(d["source"], d["dataset"]): d for d in _rows(engine, archive_query)}
+    archived = {
+        key: row
+        for key, row in _archive_counts(engine).items()
+        if source in (None, key[0]) and (datasets is None or key in datasets)
+    }
     for key in dataset_rows.keys() | archived.keys():
         d = dataset_rows.setdefault(
             key,
@@ -899,7 +915,7 @@ def _sync_status(
         },
     }
     if cache is not None and source is None and datasets is None:
-        cache["all"] = result
+        cache["sync_status"] = result
     return result
 
 

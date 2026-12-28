@@ -47,7 +47,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import today_in, utc_now
-from vibesynergy.query import evidence
+from vibesynergy.query import evidence, snapshot
 from vibesynergy.query.ownership import (
     CreateIntent,
     ExternalObjectRef,
@@ -1108,8 +1108,7 @@ def run(rt) -> dict[str, Any]:
 
 def summary(engine) -> dict[str, Any]:
     """Ownership and revisions for query/API/MCP. No titles, bodies, hrefs or ETags."""
-    bound = getattr(engine, "conn", None)
-    cache = bound.info.setdefault("vibesynergy_read_cache", {}) if bound is not None else None
+    cache = snapshot.read_cache(engine)
     if cache is not None and "calendar_mirror_summary" in cache:
         return cache["calendar_mirror_summary"]
     built = _summary(engine)
