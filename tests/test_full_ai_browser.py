@@ -86,7 +86,7 @@ def test_the_card_switches_the_mode_and_its_limits(runtime, open_page, language,
         more = card.locator("[data-full-ai-more]")
         assert more.get_attribute("open") is None
         more.locator("summary").click()
-        assert card.locator('[name="full_ai_level"][value="plan"]').is_checked()
+        assert card.locator('[name="full_ai_level"][value="ask"]').is_checked()
         card.locator('[name="full_ai_level"][value="days"]').check()
         status.get_by_text(saved, exact=True).wait_for()
         assert more.get_attribute("open") is not None  # stays as he left it

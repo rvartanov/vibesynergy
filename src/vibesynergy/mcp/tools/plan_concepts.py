@@ -433,18 +433,20 @@ def register(kit: ToolKit) -> None:
         horizon (#844) when its level and the checks allow it; else it stays a concept."""
         from vibesynergy.coach_runner import replan
         from vibesynergy.coach_runner import settings as runner_settings
-        from vibesynergy.query import full_ai_season
+        from vibesynergy.query import full_ai_changes, full_ai_season
 
         out: dict[str, Any] = {}
         if replan.running(rt) is not None:
             why = ["revision"]
         else:
             with runner_settings.store(rt).lock("full_ai_change"):
+                # Asked again now: he may have switched it off while this waited its turn.
+                level = (full_ai_changes.holds(rt) or {}).get("level", "")
                 seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
                 shown = plan_concepts.version(_call(plan_concepts.get, engine, concept_id))
                 why = full_ai_season.blockers(
                     rt,
-                    mode["level"],
+                    level,
                     concept_id,
                     today=today(),
                     horizon=(today(), _horizon_end()),
