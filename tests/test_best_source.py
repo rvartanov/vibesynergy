@@ -155,7 +155,9 @@ def test_explain_names_the_saved_order(runtime) -> None:
     best_source.save(runtime.settings.data_dir, "body.weight", exact["body.weight"])
     best_source.rebuild(runtime.engine, runtime.settings)
     result = views.explain(runtime.engine, "body.weight", DAY, None, exact)
-    assert result["best_source_rule"] == {"prefix": "body.weight", "order": ["garmin", "withings"]}
+    # With the Garmin backup in its place, as the value is chosen.
+    order = ["garmin", "garmin_personal", "withings"]
+    assert result["best_source_rule"] == {"prefix": "body.weight", "order": order}
     assert result["shown"]["source"] == "garmin"
 
 
