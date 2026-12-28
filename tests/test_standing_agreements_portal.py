@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 from browser_helpers import AXE_TAGS, axe_script, portal_server, require_browser
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from test_chat import rt, said, tool_use  # noqa: F401
 from test_chat_app import _send, _told
-from test_chat_functions import portal
 from test_strength_baseline_browser import AXE, PHONE, WIDTH
 
 from vibesynergy.coach_runner import chat_app
@@ -29,6 +29,7 @@ from vibesynergy.query import (
 )
 from vibesynergy.store.schema import plan_session
 
+WRITE = {"x-vibesynergy": "portal"}
 RDL = "DEADLIFT/ROMANIAN_DEADLIFT"
 SINGLE = "DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL"
 CHANGE = {"set": {"replace": RDL, "with": SINGLE, "workouts": ["strength_mt_b"]}}
@@ -81,7 +82,7 @@ def _with_single(runtime: Any) -> int:
 
 def test_the_routes_preview_save_and_undo(runtime) -> None:
     _plan(runtime)
-    client = portal(runtime)
+    client = TestClient(create_portal_app(runtime), base_url="http://localhost", headers=WRITE)
     page = client.get("/api/plan/agreements").json()["data"]
     assert page["swaps"] == [] and page["vary"] == {}
     assert any(RDL in w["exercises"] for w in page["workouts"])
@@ -149,6 +150,7 @@ def test_the_list_on_a_phone(runtime) -> None:
         look("2-form")
         card.locator("[data-sa-form] [type=submit]").click()
         expect(card.locator("#sa-preview-title")).to_have_text("This changes 3 trainings")
+        expect(card.locator("[data-sa-form]")).to_be_hidden()
         look("3-preview")
         card.locator("[data-sa-back]").click()
         expect(card.locator("[name=now]")).to_have_value(SINGLE)
