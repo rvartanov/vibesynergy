@@ -1,0 +1,7 @@
+{
+ "the days around a race simulation, where no test belongs": "de dagen rond een racesimulatie, waar geen test bij hoort",
+ "The test {test} on {day} comes right before the long session {long}; that long session needs fresh legs.": "De test {test} op {day} valt vlak voor de lange training {long}; die lange training vraagt frisse benen.",
+ "The test on {day} ({sport_label}) is on the day of a race simulation.": "De test op {day} ({sport_label}) valt op de dag van een racesimulatie.",
+ "The test on {day} ({sport_label}) is {n} days before a race simulation; the knowledge base keeps {gap} days before one free of tests.": "De test op {day} ({sport_label}) valt {n} dagen voor een racesimulatie; de kennisbank houdt {gap} dagen ervoor vrij van testen.",
+ "The test on {day} ({sport_label}) is {n} days after a race simulation; the knowledge base keeps {gap} days after one free of tests.": "De test op {day} ({sport_label}) valt {n} dagen na een racesimulatie; de kennisbank houdt {gap} dagen erna vrij van testen."
+}

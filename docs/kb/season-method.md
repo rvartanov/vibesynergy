@@ -143,10 +143,12 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   zoveel testen in een herstelweek, de sport die het langst wachtte eerst), `retest_weeks` (een
   sport waarvan de sleutelsessies in % van haar drempel staan, krijgt na zoveel weken zonder test
   een hertest, in een laad- of herstelweek van de fasen van haar test) en `retest_late_weeks`
-  (zoveel weken uitstel accepteert de controle `test.retest_due`).
+  (zoveel weken uitstel accepteert de controle `test.retest_due`). `long_free_days`: in een
+  laadweek zoveel dagen voor een lange rit of lange duurloop geen test, als er een andere dag is.
 - `[race_sim]` (#290): wat volgt op een wedstrijdsimulatie, een multisporttraining die de
   atleet of de AI-coach inplant. De lange trainingen tot `within_days` dagen erna houden
-  `long_share` van hun minuten; `test_free_days`: zoveel dagen erna geen test. Zonder deze regel blijven ze zoals ze zijn en noemt het
+  `long_share` van hun minuten; `test_free_days`: zoveel dagen erna geen test;
+  `test_free_before`: zoveel dagen ervoor geen test (de test wacht op een latere week). Zonder deze regel blijven ze zoals ze zijn en noemt het
   schema de ontbrekende regel. `test_fresh_weeks` in `[recent]` is ook de minste afstand in
   weken tussen twee testen van een sport (#290).
 - `[triggers.<id>]`: signalen die een herziening van het schema aanleveren (#259), naast races en
@@ -360,6 +362,9 @@ race_buffer_days = 7
 per_recovery_week = 1
 retest_weeks = 12
 retest_late_weeks = 2
+# Interpretatie van VS, te controleren: in een laadweek geen test op de dag voor een lange rit
+# of lange duurloop, zodat die training met frisse benen begint. Geen bron met een getal.
+long_free_days = 1
 
 [progression]
 # #789. Interpretatie van VS, te controleren. Hoe een sleuteltraining opbouwt over de
@@ -679,6 +684,9 @@ within_days = 1
 # #784. Interpretatie: na een wedstrijdsimulatie (een zware dag) 3 dagen geen test; geen bron met een
 # getal, gekozen in lijn met de 3 hersteldagen na een B-race van 75 tot 150 minuten.
 test_free_days = 3
+# Interpretatie van VS, te controleren: ook 3 dagen ervoor geen test, zodat de simulatie laat
+# zien wat je fris kunt; geen bron met een getal, even lang als erna.
+test_free_before = 3
 
 [triggers.partial_week]
 action = "tune"

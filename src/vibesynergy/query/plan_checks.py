@@ -82,8 +82,10 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "week.complete": ("method", "method_phase", "week_kind"),
     "week.no_double": ("method", "method_phase", "week_kind"),
     "session.limits": ("method", "method_phase", "week_kind"),
-    "long.reaches_distance": ("method", "method_phase", "week_kind"),
-    "long.reaches_max": ("method", "method_phase", "week_kind"),
+    # The longest session of the season: its limits per standard phase are enough, and a week
+    # that may be one of several of the method's phases has the roles those agree on.
+    "long.reaches_distance": ("method", "week_kind"),
+    "long.reaches_max": ("method", "week_kind"),
     "brick.grows": ("method", "method_phase", "week_kind"),
     "long.step": ("method", "method_phase", "week_kind"),
     "long.grow_start": ("method", "method_phase", "week_kind"),
@@ -95,6 +97,8 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "test.spacing": ("method", "method_phase"),
     "test.phases": ("method", "method_phase"),
     "test.near_race": (),
+    "test.before_long": (),
+    "test.near_simulation": (),
     "test.per_week": (),
     "test.retest_due": ("method", "method_phase"),
     "race.easy_days": (),
@@ -150,6 +154,8 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
         "test.spacing",
         "test.phases",
         "test.near_race",
+        "test.before_long",
+        "test.near_simulation",
         "test.per_week",
         "test.retest_due",
         "race.easy_days",
@@ -296,18 +302,51 @@ def _season_races(engine: Any, chosen: dict[str, Any], start: date, end: date, k
     return out, goal_day
 
 
+def _method_phases(plan: Any, phase: str | None) -> list[str]:
+    """The method's own phases a stored week can be: those that map to the stored phase (or
+    are it)."""
+    if plan is None or not phase:
+        return []
+    found = [p["id"] for p in plan.phases if p.get("maps_to") == phase or p["id"] == phase]
+    return list(dict.fromkeys(found))
+
+
 def _method_phase(plan: Any, phase: str | None) -> str | None:
     """The method's own phase of a stored week: the only method phase that maps to the
     stored phase (or is it). None when there are several or none."""
     if plan is None or not phase:
         return None
-    found = [p["id"] for p in plan.phases if p.get("maps_to") == phase or p["id"] == phase]
-    found = list(dict.fromkeys(found))
+    found = _method_phases(plan, phase)
     if len(found) == 1:
         return found[0]
     if not found and phase in ("recovery", "taper", "race"):
         return phase
     return None
+
+
+def _agreed_roles(
+    plan: Any,
+    week: dict[str, Any],
+    sport_choice: str,
+    method: Any = None,
+    strength: dict[str, Any] | None = None,
+) -> None:
+    """``_week_roles``, also for a week that can be one of several of the method's phases
+    (base 1, 2 or 3 stored as base): a session gets the role that every one of them gives it,
+    and none where they differ."""
+    phases = _method_phases(plan, week.get("phase"))
+    if week.get("method_phase") or len(phases) < 2:
+        _week_roles(plan, week, sport_choice, method, strength)
+        return
+    start = [s.get("role") for s in week["sessions"]]
+    found: list[list[str | None]] = []
+    for phase in phases:
+        for s, role in zip(week["sessions"], start, strict=True):
+            s["role"] = role
+        _week_roles(plan, {**week, "method_phase": phase}, sport_choice, method, strength)
+        found.append([s.get("role") for s in week["sessions"]])
+    for s, roles in zip(week["sessions"], zip(*found, strict=True), strict=True):
+        s["role"] = roles[0] if len(set(roles)) == 1 else None
 
 
 def _week_roles(
@@ -643,7 +682,7 @@ def stored(
                     workout_rerender,
                 )
             )
-        _week_roles(season_plan, week, case.sport, workout, strength_rule)
+        _agreed_roles(season_plan, week, case.sport, workout, strength_rule)
         for x in week["sessions"]:
             if (
                 not x.get("fixed")
@@ -1259,6 +1298,29 @@ TEXTS: dict[str, list[tuple[str, str]]] = {
             "{gap} days around a race free of tests.",
         )
     ],
+    "test.before_long": [
+        (
+            r"^(?P<test>.+) (?P<n>\d+) days before (?P<long>.+), KB (?P<gap>\d+)$",
+            "The test {test} on {day} comes right before the long session {long}; that long "
+            "session needs fresh legs.",
+        )
+    ],
+    "test.near_simulation": [
+        (
+            r"^(?P<sport>\w+) test 0 days before a race simulation, KB (?P<gap>\d+)$",
+            "The test on {day} ({sport_label}) is on the day of a race simulation.",
+        ),
+        (
+            r"^(?P<sport>\w+) test (?P<n>\d+) days before a race simulation, KB (?P<gap>\d+)$",
+            "The test on {day} ({sport_label}) is {n} days before a race simulation; the "
+            "knowledge base keeps {gap} days before one free of tests.",
+        ),
+        (
+            r"^(?P<sport>\w+) test (?P<n>\d+) days after a race simulation, KB (?P<gap>\d+)$",
+            "The test on {day} ({sport_label}) is {n} days after a race simulation; the "
+            "knowledge base keeps {gap} days after one free of tests.",
+        ),
+    ],
     "test.per_week": [
         (
             r"^(?P<n>\d+) tests, KB (?P<most>\d+)$",
@@ -1602,6 +1664,8 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "test.spacing": ("season", ("recent", "test_fresh_weeks")),
     "test.phases": ("method", ("tests",)),
     "test.near_race": ("season", ("tests", "race_buffer_days")),
+    "test.before_long": ("season", ("tests", "long_free_days")),
+    "test.near_simulation": ("season", ("race_sim",)),
     "test.per_week": ("season", ("tests", "per_recovery_week")),
     "test.retest_due": ("season", ("tests", "retest_weeks")),
     "race.easy_days": ("season", ("races",)),
@@ -1779,6 +1843,8 @@ DAY_LEVEL = frozenset(
         "test.spacing",
         "test.phases",
         "test.near_race",
+        "test.before_long",
+        "test.near_simulation",
         "race.easy_days",
         "race.long_session",
         "race.recovery",
