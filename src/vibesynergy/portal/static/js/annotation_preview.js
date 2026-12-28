@@ -2,6 +2,7 @@ import { get, post } from "./api.js";
 import { shortText, summarySpan } from "./accordion.js";
 import { esc } from "./format.js";
 import { N, language, t } from "./i18n.js";
+import { alongParts } from "./publish_card.js";
 
 const PLUGIN_NAME = {
   insight: N("Personal insight"),
@@ -93,7 +94,7 @@ export function annotationPreview(el, id, stale, destinations = []) {
     button.setAttribute("aria-disabled", "true");
     output.textContent = t("Loading…");
     try {
-      const {data} = await get("activity-publication-preview", {id, destination, lang: language()});
+      const {data} = await get("activity-publication-preview", {id, destination, lang: language(), along: true, gear: true});
       if (stale() || !el.isConnected) return;
       if (data.state !== "ready" && data.state !== "undo_pending") {
         output.innerHTML = blockedHtml(data);
@@ -101,12 +102,15 @@ export function annotationPreview(el, id, stale, destinations = []) {
       }
       output.innerHTML = `<p>${data.state === "undo_pending" ? t("Finish removing the VibeSynergy section.") : data.already_published ? t("Already published.") : t("Ready to publish. Review the complete text below.")}</p>
         <pre class="publication-description" tabindex="0" aria-label="${esc(t("Full description to publish"))}">${esc(data.description)}</pre>
+        <div data-along></div>
         <details name="annotation-preview"><summary>${t("Optional sections")} ${summarySpan(t("{n} sections", { n: Object.keys(data.plugins || {}).length }))}</summary><ul>
           ${Object.entries(data.plugins || {}).map(([name, state]) => `<li>${esc(t(PLUGIN_NAME[name] || name))}: ${esc(t(PLUGIN_STATUS[state.status] || state.status))}${state.reused ? ` — ${t("Previous checked text kept")}` : ""}</li>`).join("")}
         </ul></details>
         ${data.undo_description !== null && data.undo_description !== undefined ? `<details name="annotation-preview"><summary>${t("Text after removal")} ${summarySpan(shortText(data.undo_description))}</summary><pre class="publication-description" tabindex="0" aria-label="${esc(t("Text after removal"))}">${esc(data.undo_description)}</pre></details><button class="btn" type="button" data-remove>${t(data.state === "undo_pending" ? "Finish removal" : "Remove VibeSynergy section")}</button>` : ""}
         ${data.state === "ready" && !data.already_published ? `<button class="btn primary" type="button" data-publish>${t("Publish description")}</button>` : ""}
         <p role="status" data-publish-status></p>`;
+      // With the sync of name, texts and gear on, publishing sends these too.
+      if (data.state === "ready" && !data.already_published) output.querySelector("[data-along]").append(...alongParts(data.along));
       output.querySelector("[data-remove]")?.addEventListener("click", async (click) => {
         const removeButton = click.currentTarget;
         if (removeButton.getAttribute("aria-disabled") === "true") return;

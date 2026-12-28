@@ -2583,7 +2583,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   gear and other gear without a slot there stays in VibeSynergy and is not put in the public
   text. VibeSynergy never writes over a gear change it has not read; gear Strava refuses
   (for example a bike on a run) is not pushed again until you pick other gear; the workout
-  page says so, and the texts keep syncing.
+  page says so, and the texts keep syncing. The preview on the workout page (*Preview full
+  description*) shows the name, the text and the gear that go along when you publish.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing.
 - **The address share links use** (#231, Settings → System → Addresses): the public address
