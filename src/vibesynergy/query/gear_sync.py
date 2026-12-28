@@ -213,6 +213,84 @@ def _write(
 # --- the gear part of one text-sync check ------------------------------------------------
 
 
+def _remote(found: dict, live: dict, details: dict, managed: set[str]) -> dict[str, Any]:
+    """The platforms' gear now; Strava's is in the read of the activity."""
+    remote: dict[str, Any] = {}
+    if "strava" in found:
+        remote["strava"] = str(details["strava"].get("gear_id") or "none")
+    if "garmin" in found:
+        remote["garmin"] = _read(live["garmin"], "garmin", found["garmin"], managed)
+    return remote
+
+
+def _changes(
+    engine, group: str, remote: dict, mine: dict, vs_refs: list[str], stored: dict, now: datetime
+) -> tuple[list[tuple[datetime, int, str, Any]], list[str]]:
+    """What changed since the last check, as ``(time, rank, where, gear)``, and the platforms
+    without a last-written gear yet."""
+    candidates: list[tuple[datetime, int, str, Any]] = []
+    first = []
+    for platform, value in remote.items():
+        last = mine.get(platform)
+        if last is None:
+            first.append(platform)
+            continue
+        if value == last:
+            continue  # no outside change (VibeSynergy's own write reads back as this)
+        copy = stored.get(platform)
+        at = min(copy[1], now) if copy and copy[0] == value else now
+        candidates.append((at, _RANK[platform], platform, value))
+    if candidates and mine.get("base") is not None and vs_refs != mine["base"]:
+        when = text_sync._aware(workout_gear.last_vs_change(engine, group)) or _EPOCH
+        candidates.append((when, _RANK["vs"], "vs", vs_refs))
+    return candidates, first
+
+
+def going_along(
+    rt,
+    group: str,
+    found: dict[str, str],
+    live: dict[str, Any],
+    details: dict[str, dict],
+    synced: dict[str, Any],
+    now: datetime,
+) -> dict[str, list[str]]:
+    """What ``sync`` would write now, without writing or storing anything: per platform that
+    changes, the names of the gear it gets (empty: its gear is taken off)."""
+    engine = rt.engine
+    garmin = gear_map.garmin_of(engine)
+    managed = set(garmin.values())
+    remote = _remote(found, live, details, managed)
+    mine = synced.get(FIELD) or {}
+    state = workout_gear.current(engine, group)
+    items = {
+        i["ref"]: i for i in gear_map.catalog(engine, rt.raw, user_today(rt.settings.timezone))
+    }
+    candidates, first = _changes(
+        engine, group, remote, mine, workout_gear.refs_of(state), _stored(rt, found, managed), now
+    )
+    source = max(candidates, key=lambda c: (c[0], c[1]))[2] if candidates else None
+    if not candidates and state["how"] is None and not workout_gear.refs_of(state):
+        given = (p for p in PLATFORMS if p in first and remote.get(p) not in (None, "none", []))
+        source = next(given, None)
+    if source in PLATFORMS:
+        family = workout_gear._family(workout_gear._rows(engine).get(group, {}).get("sport"))
+        new = _from_platform(source, remote[source], state, items, garmin, family)
+        state = {**state, "extras": new["extras"]}
+        if new["main"] == workout_gear.NO_GEAR:
+            state |= {"main": None, "how": "own"}
+        elif new["main"]:
+            state |= {"main": new["main"], "how": "own"}
+    out = {}
+    for platform, goal in want(state, garmin).items():
+        refused = (mine.get("refused") or {}).get(platform, {}).get("goal") == goal
+        if platform not in found or goal is None or remote[platform] == goal or refused:
+            continue
+        refs = _refs_for(platform, goal, garmin)
+        out[platform] = [items.get(r, {}).get("name") or r for r in refs]
+    return out
+
+
 def sync(
     rt,
     group: str,
@@ -227,11 +305,7 @@ def sync(
     engine = rt.engine
     garmin = gear_map.garmin_of(engine)
     managed = set(garmin.values())
-    remote: dict[str, Any] = {}
-    if "strava" in found:
-        remote["strava"] = str(details["strava"].get("gear_id") or "none")
-    if "garmin" in found:
-        remote["garmin"] = _read(live["garmin"], "garmin", found["garmin"], managed)
+    remote = _remote(found, live, details, managed)
     mine = dict(synced.get(FIELD) or {})
     state = workout_gear.current(engine, group)
     vs_refs = workout_gear.refs_of(state)
@@ -243,21 +317,7 @@ def sync(
     family = workout_gear._family(workout_gear._rows(engine).get(group, {}).get("sport"))
     result: dict[str, Any] = {}
 
-    candidates: list[tuple[datetime, int, str, Any]] = []
-    first = []
-    for platform in found:
-        last = mine.get(platform)
-        if last is None:
-            first.append(platform)
-            continue
-        if remote[platform] == last:
-            continue  # no outside change (VibeSynergy's own write reads back as this)
-        copy = stored.get(platform)
-        at = min(copy[1], now) if copy and copy[0] == remote[platform] else now
-        candidates.append((at, _RANK[platform], platform, remote[platform]))
-    if candidates and base is not None and vs_refs != base:
-        when = text_sync._aware(workout_gear.last_vs_change(engine, group)) or _EPOCH
-        candidates.append((when, _RANK["vs"], "vs", vs_refs))
+    candidates, first = _changes(engine, group, remote, mine, vs_refs, stored, now)
     if candidates:
         winner = max(candidates, key=lambda c: (c[0], c[1]))
         if winner[2] != "vs":

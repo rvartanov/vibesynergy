@@ -411,3 +411,94 @@ def test_garmin_gear_calls_name_the_activity_for_a_missing_copy(runtime, monkeyp
         ("add_gear_to_activity", ("u-a", "7"), "7"),
         ("remove_gear_from_activity", ("u-b", "7"), "7"),
     ]
+
+
+# --- what goes along, shown before publishing ----------------------------------------------
+
+
+def _along(rt):
+    return (text_sync.going_along(rt, GROUP, gear=True) or {}).get("gear")
+
+
+def _case(rt, strava, garmin, case):
+    if case == "changed here":
+        _set(rt, "strava:g2")
+    elif case == "none here":
+        _set(rt, "none")
+    elif case == "changed on Strava":
+        strava.gear = "g2"
+    elif case == "changed on Garmin":
+        garmin.gear = {"u-goat", "u-other"}
+    elif case == "refused before":
+        _set(rt, "strava:g2")
+        strava.refuse = StravaError(400, "synthetic")
+        _check(rt)
+
+
+def _check(rt):
+    return text_sync.sync_one(rt, GROUP, now=_later(60))
+
+
+@pytest.mark.parametrize(
+    ("case", "places"),
+    [
+        ("the same", set()),
+        ("changed here", {"strava", "garmin"}),
+        ("none here", {"strava", "garmin"}),
+        ("changed on Strava", {"garmin"}),
+        ("changed on Garmin", {"strava"}),
+        ("refused before", set()),
+    ],
+)
+def test_the_preview_names_exactly_what_the_sync_then_writes(runtime, synced, case, places):
+    strava, garmin = synced
+    _case(runtime, strava, garmin, case)
+    strava.gear_writes.clear()
+    garmin.gear_writes.clear()
+    row, gear = dict(_row(runtime)), _gear(runtime)
+    along = _along(runtime) or {}
+    assert set(along) == places
+    assert not strava.gear_writes and not garmin.gear_writes  # shown, nothing written
+    assert dict(_row(runtime)) == row and _gear(runtime) == gear
+    names = {i["ref"]: i["name"] for i in gear_map.catalog(runtime.engine, runtime.raw, DAY)}
+    _check(runtime)
+    assert {p for p, f in (("strava", strava), ("garmin", garmin)) if f.gear_writes} == places
+    for shown in along.values():
+        assert shown == [names[r] for r in _gear(runtime)]
+
+
+def test_the_first_publication_shows_the_gear_it_takes_over(runtime, monkeypatch):
+    _snapshots(runtime)
+    gear_map.accept_suggestions(runtime.engine, runtime.raw, DAY)
+    a = garmin_activity()
+    put(runtime, "garmin", replace(a, extra={**a.extra, "gear_ids": ["u-goat"]}))
+    put(runtime, "strava", replace(a, source_id="2", fit_id=None))
+    strava = GearFake("strava", "2", "Test", "", None)
+    garmin = GearFake("garmin", "1", "Test", "", {"u-goat"})
+    monkeypatch.setattr(
+        publication, "provider", lambda _rt, dest: strava if dest == "strava" else garmin
+    )
+    assert _along(runtime) is None  # the sync is off: nothing goes along
+    _setting(runtime)
+    along = _along(runtime)
+    assert list(along) == ["strava"] and len(along["strava"]) == 1
+    _publish(runtime)
+    assert strava.gear_writes == ["g2"] and not garmin.gear_writes
+
+
+def test_the_page_gets_the_gear_and_a_place_that_fails_does_not_stop_it(runtime, synced):
+    client = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    where = {"id": GROUP, "destination": "strava"}
+    _set(runtime, "strava:g2")
+
+    def read(**more):
+        return client.get("/api/activity-publication-preview", params={**where, **more})
+
+    first = read()
+    assert first.status_code == 200, first.text
+    assert "along" not in first.json()["data"]
+    assert read(along=True).json()["data"]["along"] is None  # the chat's: the texts only
+    assert set(read(along=True, gear=True).json()["data"]["along"]["gear"]) == {"strava", "garmin"}
+    synced[1].limited = True
+    found = read(along=True, gear=True)
+    assert found.status_code == 200 and found.json()["data"]["along"] == {"unknown": True}
