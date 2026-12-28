@@ -55,7 +55,7 @@ def test_the_ai_coach_inside_vibesynergy_must_be_on(runtime):
     enable(runtime)
     spec = save(runtime, on=True)
     assert spec["active"] and spec["holder"] == roles.RUNNER_CLIENT
-    assert spec["level"] == "plan" and spec["messages_per_day"] == 2
+    assert spec["level"] == "ask" and spec["messages_per_day"] == 2
 
 
 def test_both_can_be_switched_on_in_one_save(runtime):

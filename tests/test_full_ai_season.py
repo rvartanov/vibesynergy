@@ -17,6 +17,7 @@ from vibesynergy.mcp import roles
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     daily_coach,
+    full_ai_changes,
     full_ai_season,
     horizon,
     plan_checks,
@@ -341,3 +342,12 @@ def test_a_revision_it_did_not_make_by_itself_is_not_told_as_its_own(rt, season)
         assert conn.execute(select(plan_target.c.week)).scalars().all()
     with pytest.raises(chat_start.chat.ChatError):
         chat_start.change_items(rt.engine, f"client:{AGENT}", None, 1)
+
+
+def test_after_its_own_diary_entry_a_harder_session_stays_a_concept(rt, season, monkeypatch):
+    monkeypatch.setattr(full_ai_changes, "wrote_diary", lambda conn: True)
+    hard = "Main set\n- 60m 105-115%"
+    changed = one(season, session_id=ids(rt)[-2])
+    kept(rt, concept(rt, season, sessions=[{**changed, "description": hard}]), "diary")
+    easier = one(season, 40, session_id=ids(rt)[-2])
+    assert submit(rt, concept(rt, season, sessions=[easier]))["status"] == "applied"

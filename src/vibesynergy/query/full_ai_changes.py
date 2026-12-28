@@ -95,6 +95,7 @@ SLACK_S = 300  # a week's sessions are rounded to 5 minutes, so its target is me
 HELD = {
     "level": "the athlete chose that you ask first for this kind of change",
     "athlete": "the athlete set, edited or approved this himself",
+    "mode": "the athlete switched full AI mode off or gave it to another AI coach just now",
     "moved": "the plan changed while you were writing: read it again first",
     "undone": "the athlete undid a change like this before: only make it when he asks",
     "rejected": "the athlete turned this proposal down before",
@@ -346,7 +347,7 @@ def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -
     if asked is None or asked.role != chat.ASSISTANT or len(waiting) != 1:
         return None
     [only] = waiting
-    given = {k: v for k, v in arguments.items() if v is not None}
+    given = plan_proposals.resolved(rt.engine, tool, arguments)
     if only.tool != tool or only.arguments != given:
         return None
     if {item["proposal"] for item in asked.tools or [] if item.get("proposal")} != {only.id}:
@@ -354,6 +355,8 @@ def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -
     oldest = utc_now() - timedelta(hours=plan_proposals.APPROVAL_HOURS)
     if not oldest <= only.created_at <= asked.created_at:
         return None
+    if asked.updated_at > said.created_at:
+        return None  # an answer put in the place of a failed one: it came after his words
     author = identity.current_connection().author
     used = plan_concepts.use_request(rt.engine, ref, author=author, concept_id=0)
     return only.id if used else None
@@ -363,36 +366,23 @@ def chat_yes(rt: Any, tool: str, arguments: dict[str, Any], confirmation: Any) -
 
 
 def prepare(rt: Any, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """The call as it will be checked, stored and undone: without empty values, and a new
-    session that lands on a stored one (same day and slot) named as that session, so it is
-    judged, and undone, as the change it really is."""
-    out = {k: v for k, v in arguments.items() if v is not None}
-    if tool != "vibesynergy_plan_session_set" or out.get("session_id"):
-        return out
-    from vibesynergy.query import plan_model
-
-    plan_id = plan_model.current_plan_id(rt.engine)
-    if plan_id is None:
-        return out
-    ident, _ = _new_row(rt, plan_id, out)
-    with rt.engine.connect() as conn:
-        if chat_approval._session(conn, ident):  # pyright: ignore[reportPrivateUsage]
-            out["session_id"] = ident
-    return out
+    """The call as it will be checked, stored and undone (``plan_proposals.resolved``)."""
+    return plan_proposals.resolved(rt.engine, tool, arguments, skipped=True)
 
 
 def _new_row(rt: Any, plan_id: str, a: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     from vibesynergy.query import plan_model
 
+    sport, slot = plan_model.kept(rt.engine, a.get("session_id"), a.get("sport"), a.get("slot"))
     return plan_model.session_row(
         rt.engine,
         plan_id=plan_id,
         session_id=a.get("session_id"),
         day=date.fromisoformat(str(a.get("date"))),
         name=a.get("name") or "",
-        sport=a.get("sport") or plan_model.stored_sport(rt.engine, a.get("session_id")),
+        sport=sport,
         description=a.get("description") or "",
-        slot=a.get("slot"),
+        slot=slot,
         template=a.get("template"),
     )
 
@@ -445,6 +435,21 @@ def athletes_versions(engine: Any, plan_id: str) -> tuple[set[int], set[int]]:
         if str(r.author).startswith("client:") and "revision" not in (r.summary or {})
     }
     return out - mine, mine
+
+
+def put_back(engine: Any, plan_id: str) -> tuple[set[str], set[int]]:
+    """``(session ids, week numbers)`` he edited himself and that the undo of a revision put
+    back as he had them: the newest version is that undo's, the contents are still his."""
+    from vibesynergy.query import plan_builder
+
+    sessions, weeks, undone = plan_builder.own_edits(engine, plan_id)
+    if not undone:
+        return set(), set()
+    s, w = plan_session.c, plan_week.c
+    with engine.connect() as conn:
+        ids = conn.scalars(select(s.id).where(s.plan_id == plan_id, s.version.in_(undone)))
+        numbers = conn.scalars(select(w.n).where(w.plan_id == plan_id, w.version.in_(undone)))
+        return set(ids) & sessions, set(numbers) & weeks
 
 
 def athletes_session(rt: Any, row: dict[str, Any], own: set[int], mine: set[int]) -> bool:
@@ -529,15 +534,41 @@ def rejected(conn: Any, tool: str, subjects: list[str]) -> bool:
     return False
 
 
-def _easier(before: dict[str, Any] | None, after: dict[str, Any]) -> bool:
-    """The planned session made no longer and not hard: always the careful side."""
+# Not the athlete's thresholds: only to hold two sessions of one sport against each other.
+YARDSTICK: dict[str, Any] = {
+    "ftp": 200.0,
+    "css": 120.0,
+    "threshold_pace": 300.0,
+    "lthr": {"run": 165.0},
+    "max_hr": {"run": 185.0},
+    "rest_hr": 55.0,
+}
+
+
+def _intensity(row: dict[str, Any]) -> float | None:
+    """How hard its steps are: their load per hour, against the same made-up thresholds for
+    every session, so two of them can be compared. None without steps that say it."""
+    from vibesynergy.query import own_load, planned_load
+
+    seconds = float(row.get("duration_s") or 0)
+    steps = (row.get("workout") or {}).get("steps") or []
+    found = planned_load.planned_load(steps, family_of(row), own_load.Inputs(**YARDSTICK))
+    return found[0] / seconds * 3600 if found and seconds else None
+
+
+def easier(before: dict[str, Any] | None, after: dict[str, Any]) -> bool:
+    """The planned session made no longer, no harder and not hard: always the careful side."""
     from vibesynergy.query import plan_model, safety_floor
 
     if before is None or before["status"] != "planned" or not after.get("duration_s"):
         return False
     words = f"{after.get('name') or ''} {plan_model.session_text(after)}"
+    was, now = _intensity(before), _intensity(after)
+    # A shorter session keeps its warm-up, so a little more or less per hour says nothing.
+    harder = now is not None and was is not None and now > was * 1.1
     return (
         float(after["duration_s"]) <= float(before["duration_s"] or 0)
+        and not harder
         and safety_floor.title_band(words) != "hard"
     )
 
@@ -646,6 +677,42 @@ def _over_target(
         return {k: sum(float(r[k] or 0) for r in items) for k in ("duration_s", "distance_m")}
 
     return over_ceiling(total(same), total([*rest, after]), most)
+
+
+def over_hours(rt: Any, before: list[dict[str, Any]], after: list[dict[str, Any]]) -> bool:
+    """Whether a week's planned sessions together grow past the hours the athlete has. The
+    targets alone do not tell: one can go down while its sessions stay."""
+    from vibesynergy.query import plan_builder, plan_week_hours
+
+    chosen = plan_builder.chosen_settings(rt.settings.data_dir)
+    most = chosen.get("hours_max")
+    if not isinstance(most, (int, float)) or isinstance(most, bool):
+        return False  # nothing to hold the whole to: each sport has its own target
+    covers = plan_week_hours.covers_of(chosen)
+
+    def total(rows: list[dict[str, Any]]) -> float:
+        return sum(
+            float(r["duration_s"] or 0)
+            for r in rows
+            if r["status"] == "planned"
+            and plan_week_hours.counts({"sport": family_of(r)}, (), covers)
+        )
+
+    then = total(after)
+    return then > total(before) and then > float(most) * 3600 + SLACK_S
+
+
+def _over_hours(
+    rt: Any, conn: Any, plan_id: str, before: dict[str, Any] | None, after: dict[str, Any]
+) -> bool:
+    monday = monday_of(after["date"])
+    c = plan_session.c
+    query = select(plan_session).where(
+        c.plan_id == plan_id, c.date.between(monday, monday + timedelta(days=6))
+    )
+    rows = [dict(r) for r in conn.execute(query).mappings()]
+    rest = [r for r in rows if before is None or r["id"] != before["id"]]
+    return over_hours(rt, rows, [*rest, {**after, "status": "planned"}])
 
 
 def ceiling(target: dict[str, Any], hours: Any) -> dict[str, float | None]:
@@ -779,9 +846,11 @@ def blockers(
 
     if tool not in (*SESSION_TOOLS, WEEK, TARGET):
         return ["tool"]
-    if level not in (DAYS, PLAN):
-        return ["level"]
     a = arguments
+    if level not in (DAYS, PLAN) and not (
+        level == ASK and plan_proposals.is_horizon_fill(rt.engine, tool, a, horizon)
+    ):
+        return ["level"]  # asking first, only a free slot is filled, past the same checks
     # The checks every change that applies by itself has: the days, a finished session, a
     # running revision and the safety floor.
     base = chat_approval.blockers(
@@ -798,6 +867,7 @@ def blockers(
     if plan_id is None:
         return out
     own, mine = athletes_versions(rt.engine, plan_id)
+    his_sessions, his_weeks = put_back(rt.engine, plan_id)
     before = after = None
     with rt.engine.connect() as conn:
         if tool in (WEEK, TARGET):
@@ -811,6 +881,8 @@ def blockers(
                 )
             ).scalar()
             touched = {version}
+            if number in his_weeks:
+                out.append("athlete")
             if not only_note:
                 touched |= {t["version"] for t in _targets(conn, plan_id, number).values()}
                 out += _week_blockers(rt, conn, plan_id, tool, a)
@@ -852,8 +924,14 @@ def blockers(
                 )
                 if over and not (light and over == "no_target"):
                     out.append(over)
-                if not _easier(planned, after) and wrote_diary(conn):
+                if _over_hours(rt, conn, plan_id, planned, after):
+                    out.append("hours")
+                if not easier(planned, after) and wrote_diary(conn):
                     out.append("diary")
+            if (before and before["id"] in his_sessions) or any(
+                _week(conn, plan_id, monday_of(day)).get("n") in his_weeks for day in days
+            ):
+                out.append("athlete")
         # A complaint is a line in his diary, no reason to change what is planned (a session in
         # an empty slot still may, within a limit he set).
         if (before is not None or (tool in WEEK_TOOLS and set(a) - {"week", "note"})) and (

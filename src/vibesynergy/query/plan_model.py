@@ -743,6 +743,7 @@ def set_session(
     plan_id = _required_plan(engine, plan_id)
     if not (reason or "").strip():
         raise ValueError("a reason is required")
+    sport, slot = kept(engine, session_id, sport, slot)
     ident, row = session_row(
         engine,
         plan_id=plan_id,
@@ -814,6 +815,29 @@ def stored_sport(engine: Engine, session_id: str | None) -> str | None:
         ).scalar()
 
 
+def kept(
+    engine: Engine, session_id: str | None, sport: str | None, slot: str | None
+) -> tuple[str | None, str | None]:
+    """The sport and slot of a write to a stored session: what it leaves out stays as it is.
+    With another sport the old slot no longer says what the session is."""
+    if not session_id or (sport and slot):
+        return sport, slot
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(plan_session.c.sport, plan_session.c.slot).where(plan_session.c.id == session_id)
+        ).first()
+    if row is None:
+        return sport, slot
+    sport = sport or row.sport
+    same = sport_types.normalise(sport) == sport_types.normalise(row.sport)
+    return sport, slot or (row.slot if same else None)
+
+
+def session_ident(plan_id: str, day: date, slot: str | None, sport: str | None) -> str:
+    """The id a new session gets: one per day and slot, else per day and sport."""
+    return f"{plan_id}:{day.isoformat()}:{slot or (sport or 'session').lower()}"
+
+
 def session_row(
     engine: Engine,
     *,
@@ -852,7 +876,7 @@ def session_row(
     garmin_strength.refuse_off_watch(sport or stored_sport(engine, session_id), description)
     # A reference to another session with nameless steps: nothing on the watch (#192).
     self_contained.refuse(description)
-    ident = session_id or f"{plan_id}:{day.isoformat()}:{slot or (sport or 'session').lower()}"
+    ident = session_id or session_ident(plan_id, day, slot, sport)
     seconds, metres = workout_model.planned_totals(parsed.steps, swim=family(sport) == "swim")
     row: dict[str, Any] = {
         "date": day,

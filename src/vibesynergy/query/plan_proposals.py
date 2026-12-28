@@ -26,7 +26,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, or_, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
@@ -1040,6 +1040,30 @@ def _row(row: Any) -> dict[str, Any]:
     return data
 
 
+def resolved(
+    engine: Engine, tool: str, arguments: dict[str, Any], *, skipped: bool = False
+) -> dict[str, Any]:
+    """The call without empty values, and a new session that lands on a stored one (same day
+    and slot) named as that session: shown, judged and undone as the change it really is.
+    ``skipped``: also one that was skipped, which a new session puts back."""
+    from vibesynergy.query import plan_model, sport_types
+    from vibesynergy.store.schema import plan_session
+
+    out = {k: v for k, v in arguments.items() if v is not None}
+    if tool != "vibesynergy_plan_session_set" or out.get("session_id"):
+        return out
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None:
+        return out
+    sport = sport_types.normalise(out.get("sport"))
+    ident = plan_model.session_ident(plan_id, _day(out.get("date")), out.get("slot"), sport)
+    with engine.connect() as conn:
+        status = conn.scalar(select(plan_session.c.status).where(plan_session.c.id == ident))
+    if status == "planned" or (skipped and status is not None):
+        out["session_id"] = ident
+    return out
+
+
 def propose(
     engine: Engine,
     *,
@@ -1056,7 +1080,7 @@ def propose(
         raise ValueError(f"{tool} is not a plan tool")
     if not (reason or "").strip():
         raise ValueError("a reason is required")
-    arguments = {k: v for k, v in arguments.items() if v is not None}
+    arguments = resolved(engine, tool, arguments)
     summary = describe(engine, tool, arguments)
     with engine.begin() as conn:
         for row in conn.execute(
@@ -1108,7 +1132,7 @@ def is_horizon_fill(
     beyond the horizon is season planning, never a fill (#229). Changing, moving or skipping
     a session, a week note and a target are never a fill."""
     from vibesynergy.query import plan_model
-    from vibesynergy.store.schema import plan_session, plan_week
+    from vibesynergy.store.schema import plan_week
 
     if tool != "vibesynergy_plan_session_set" or arguments.get("session_id"):
         return False
@@ -1123,17 +1147,16 @@ def is_horizon_fill(
         return False
     if not horizon[0] <= day <= horizon[1]:
         return False
-    slot = arguments.get("slot") or (arguments.get("sport") or "session").lower()
-    ident = f"{plan_id}:{day.isoformat()}:{slot}"  # the id plan_model.set_session gives it
+    if resolved(engine, tool, arguments, skipped=True).get("session_id"):
+        return False
     monday = day - timedelta(days=day.weekday())
     with engine.connect() as conn:
-        taken = conn.execute(select(plan_session.c.id).where(plan_session.c.id == ident)).first()
         note = conn.execute(
             select(plan_week.c.note).where(
                 plan_week.c.plan_id == plan_id, plan_week.c.monday == monday
             )
         ).scalar()
-    return taken is None and bool((note or "").strip())
+    return bool((note or "").strip())
 
 
 def gate(
@@ -1259,21 +1282,57 @@ def _decide(conn: Any, proposal_id: int, status: str, result: dict[str, Any] | N
     )
 
 
+CLAIM_LAPSES = timedelta(minutes=15)
+
+
+def _claim(engine: Engine, proposal_id: int) -> dict[str, Any]:
+    """The open proposal, taken for one decision: approving and rejecting at the same moment
+    cannot both go ahead. ``decided_at`` on an open row is the claim; one that a stopped
+    process left behind lapses."""
+    found = get(engine, proposal_id)
+    if found is None:
+        raise ValueError("No proposal with that id.")
+    now, c = utc_now(), plan_proposal.c
+    with engine.begin() as conn:
+        taken = conn.execute(
+            update(plan_proposal)
+            .where(c.id == proposal_id, c.status == OPEN)
+            .where(or_(c.decided_at.is_(None), c.decided_at < now - CLAIM_LAPSES))
+            .values(decided_at=now)
+        ).rowcount
+    if taken != 1:
+        raise ValueError("This proposal is already handled.")
+    return found
+
+
 def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
     """The athlete's yes: carry the proposal out, in the proposer's name, and mark it
     approved. When it can no longer be carried out (the session is gone, the plan changed)
     it stays open and the error says why."""
+    found = _claim(rt.engine, proposal_id)
+    try:
+        return _approve(rt, found)
+    except BaseException:
+        c = plan_proposal.c
+        with rt.engine.begin() as conn:
+            conn.execute(
+                update(plan_proposal)
+                .where(c.id == proposal_id, c.status == OPEN)
+                .values(decided_at=None)
+            )
+        raise
+
+
+def _approve(rt: Any, found: dict[str, Any]) -> dict[str, Any]:
     from vibesynergy.query import plan_model
 
-    engine = rt.engine
-    found = get(engine, proposal_id)
-    if found is None:
-        raise ValueError("No proposal with that id.")
-    if found["status"] != OPEN:
-        raise ValueError("This proposal is already handled.")
+    engine, proposal_id = rt.engine, found["id"]
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     from vibesynergy.query import plan_changes
 
+    if resolved(engine, found["tool"], found["arguments"]) != found["arguments"]:
+        # It was a new session for a free slot; approving it now would replace what came there.
+        raise ValueError("The plan changed after this proposal was made.")
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
     approved = i18n.translator(language)("approved by the athlete, proposal {id}", id=proposal_id)
     reason = f"{found['reason']} ({approved})"
@@ -1295,11 +1354,7 @@ def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
 
 
 def reject(engine: Engine, proposal_id: int) -> dict[str, Any]:
-    found = get(engine, proposal_id)
-    if found is None:
-        raise ValueError("No proposal with that id.")
-    if found["status"] != OPEN:
-        raise ValueError("This proposal is already handled.")
+    found = _claim(engine, proposal_id)
     with engine.begin() as conn:
         _decide(conn, proposal_id, REJECTED, None)
     if found["tool"] == ADJUST_TOOL:

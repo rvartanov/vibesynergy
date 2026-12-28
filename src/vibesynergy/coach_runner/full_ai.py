@@ -38,7 +38,7 @@ LEVELS = (ASK, DAYS, PLAN)
 DEFAULT: dict[str, Any] = {
     "on": False,
     "holder": None,
-    "level": PLAN,
+    "level": ASK,
     "messages_per_day": 2,
     "since": None,
 }
