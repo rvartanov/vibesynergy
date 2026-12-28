@@ -685,15 +685,15 @@ def register(kit: ToolKit) -> None:
         the event's workout counts toward the athlete's weekly hours or comes on top (races
         show what holds now); the plan follows at its next rebuild. A repeat with
         some parts (until, interval) changes only those parts of the rule; a single event starts
-        to repeat only when repeat names its days (byday). For one date of a repeating event (its id series@date)
-        scope is required: one (only this date), following (this date and later: the
-        series ends the day before and a new one starts with the change) or all (the
-        series; to move every date change repeat's days). Same checks, dedupe and approval
-        as vibesynergy_race_add; the intervals.icu copy follows within minutes. A new sport
-        with a workout of another sport is refused (sport_mismatch): pass the new session
-        with it, or {} to remove the workout; a sport other than multisport drops the legs. A change
-        made in intervals.icu or Garmin never changes it. A reason is required;
-        vibesynergy_race_revert undoes it."""
+        to repeat only when repeat names its days (byday). For one date of a repeating event (its
+        id series@date) scope is required: one (only this date), following (this date and later:
+        the series ends the day before and a new one starts with the change) or all (the series; to
+        move every date change repeat's days). Same checks, dedupe and approval as
+        vibesynergy_race_add; the intervals.icu copy follows within minutes. A new sport with a
+        workout of another sport is refused (sport_mismatch): pass the new session with it, or {}
+        to remove the workout; a sport other than multisport drops the legs. A change made in
+        intervals.icu or Garmin never changes it. A reason is required; vibesynergy_race_revert
+        undoes it."""
         return _write(
             "vibesynergy_race_update",
             {
