@@ -217,3 +217,35 @@ def test_a_file_the_ai_coach_made_stands_under_its_answer(runtime, monkeypatch, 
         )
         assert not errors, errors
         browser.close()
+
+
+def test_a_file_being_taken_out_does_not_go_along(runtime, monkeypatch) -> None:
+    """Take it out and send at once: the message goes without it, however slow the server is."""
+    require_browser()
+    from playwright.sync_api import expect, sync_playwright
+
+    enable(runtime)
+    fake = FakeModel(said("Good."))
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=require_browser(), headless=True)
+        page = browser.new_context(viewport=PHONE).new_page()
+        _open(page, base)
+        page.locator(".chat-plus").click()
+        with page.expect_file_chooser() as chooser:
+            page.locator(".chat-plus-choice").last.click()
+        plan = {"name": "week.csv", "mimeType": "text/csv", "buffer": b"day;time\nMon;18:00\n"}
+        chooser.value.set_files([plan])
+        expect(page.locator(".chat-waiting-file .chat-file-name")).to_have_count(1)
+        held = []
+        page.route("**/chat/waiting-files/*", lambda route: held.append(route))
+        page.locator(".chat-file-off").click()
+        page.locator("[data-chat-input], .chat-form textarea").first.fill("Hello")
+        with page.expect_request(
+            lambda r: r.method == "POST" and r.url.split("?")[0].endswith("chat/messages")
+        ) as sent:
+            page.locator("[data-chat-send]").click()
+        assert held and "files" not in sent.value.post_data_json
+        for route in held:
+            route.continue_()
+        browser.close()

@@ -6,11 +6,12 @@ from __future__ import annotations
 import io
 import os
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.portal.app import create_portal_app
@@ -243,3 +244,30 @@ def test_names_are_one_line_without_a_folder() -> None:
     long = att.clean_name("a" * 300 + ".pdf")
     assert long is not None and len(long) == att.NAME_CHARS and long.endswith("….pdf")
     assert att.clean_name("  ") is None
+
+
+def test_housekeeping_drops_a_file_that_stands_in_no_conversation(rt, web) -> None:
+    lost, mine = (post(web, b, "a.txt").json()["data"]["file"]["id"] for b in (b"een", b"twee"))
+    with rt.engine.begin() as conn:
+        conn.execute(delete(chat_file_use).where(chat_file_use.c.file_id == lost))
+        conn.execute(update(chat_file).values(created_at=datetime(2020, 1, 1, tzinfo=UTC)))
+    root = att.folder(rt.settings.data_dir)
+    for path in root.iterdir():
+        os.utime(path, (0, 0))
+    att.tidy(rt.engine, root)
+    assert not (root / f"{lost}.file").exists() and (root / f"{mine}.file").exists()
+    with rt.engine.connect() as conn:
+        assert set(conn.scalars(select(chat_file.c.id))) == {mine}
+
+
+def test_the_stored_end_of_an_answer_shows_its_files(rt, web) -> None:
+    main = chat_q.main_session(rt.engine)["id"]
+    user = chat_q.start_message(rt.engine, main, "Maak een lijst")
+    day = user["created_at"].date()
+    key = chat_q.reply_key(user["id"])
+    out = chat_q.agent_reply(rt.engine, user["id"], "Klaar", key=key, author="a", day=day)
+    ident = out["message"]["id"]
+    made = att.compose("lijst.txt", text="een")
+    att.make(rt.engine, att.folder(rt.settings.data_dir), main, ident, made, labs=False)
+    told = web.get(f"/api/chat/messages/{ident}/stream").text
+    assert "lijst.txt" in told

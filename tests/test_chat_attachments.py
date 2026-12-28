@@ -11,6 +11,7 @@ import json
 import anyio
 import pytest
 from PIL import Image
+from sqlalchemy import select, update
 from test_chat import enable, said, send, tool_use
 from test_chat_tools import results, run_it
 from test_coach_roles import OWN_AGENT
@@ -23,6 +24,7 @@ from vibesynergy.mcp.identity import reset_connection, set_connection
 from vibesynergy.mcp.server import build_server
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import chat_files, publication_insight
+from vibesynergy.store.schema import audit_log, chat_message
 
 TOOL = chat_attachments.TOOL
 
@@ -343,6 +345,9 @@ def test_a_file_is_known_by_an_answer_about_it(rt):
         ("Je ferritine is prima", True),
         ("HbA1c 38", True),
         ("Dit is mijn bloeduitslag", True),
+        ("Glucose (mmol/L),5.4", True),
+        ("Natrium;mmol/L;139", True),
+        ("Sodium (mg/l) 500 in de sportdrank", False),
     ],
 )
 def test_sports_food_is_no_lab_result_and_a_value_is(rt, text, labs):
@@ -507,6 +512,13 @@ def test_a_stored_answer_keeps_its_file_whatever_happens_after(rt, monkeypatch):
         ("=1+1", True),
         (" =1+1", True),
         ("+1+\ncmd|' /C calc'!A0", True),
+        ("+1+1", True),
+        ("-1+2", True),
+        ("-A1*2", True),
+        ("+$B$3", True),
+        ("+5", False),
+        ("-2,5", False),
+        ("+31 6 1234", False),
         ('-HYPERLINK("https://example.test")', True),
         ("@SUM(A1)", True),
         ("-5", False),
@@ -519,3 +531,138 @@ def test_a_stored_answer_keeps_its_file_whatever_happens_after(rt, monkeypatch):
 )
 def test_a_cell_that_would_run_stays_text(cell, runs):
     assert chat_files._cell(cell, ",") == (f"'{cell}" if runs else cell)
+
+
+def _shared(rt, words="Dit is mijn bloeduitslag", asks="Bewaar je hem?") -> tuple[str, int]:
+    """A photo sent in an extra conversation about lab results, and without such words in the
+    main one. Its id and the extra conversation's."""
+    extra = chat_q.new_session(rt.engine, "Extra")["id"]
+    photo = _add(rt, _jpeg(), "a.jpg")
+    main = chat_q.main_session(rt.engine)["id"]
+    chat_q.start_message(rt.engine, main, asks, files=[photo])
+    chat_files.put_in(rt.engine, extra, photo)
+    chat_q.start_message(rt.engine, extra, words, files=[photo])
+    return photo, extra
+
+
+def test_a_file_stays_lab_results_when_the_conversation_that_said_so_goes(rt):
+    photo, extra = _shared(rt)
+    assert chat_files.about_labs(rt.engine, chat_files.get(rt.engine, photo))
+    chat_q.delete_session(rt.engine, extra)
+    assert chat_files.about_labs(rt.engine, chat_files.get(rt.engine, photo))
+    # The message that carries the mark is no answer about lab results itself.
+    assert chat_q.history(rt.engine)["messages"][-1]["text"] == "Bewaar je hem?"
+
+
+def test_a_conversation_without_lab_results_leaves_no_mark(rt):
+    photo, extra = _shared(rt, words="Mooie route")
+    chat_q.delete_session(rt.engine, extra)
+    assert not chat_files.about_labs(rt.engine, chat_files.get(rt.engine, photo))
+    assert not chat_q.history(rt.engine)["messages"][-1]["tools"]
+
+
+def test_a_photo_is_marked_beside_the_stored_results(rt):
+    """Both read in one answer: the photo keeps its own mark."""
+    photo = _add(rt, _jpeg(), "a.jpg")
+    model = FakeModel(run_it("lab_results", {}), said("Je ferritine is 41."))
+    send(rt, model, "Vergelijk dit met wat je hebt", files=[photo])
+    assert chat_files.about_labs(rt.engine, chat_files.get(rt.engine, photo))
+
+
+def _agent_says(rt, user, text) -> dict:
+    return chat_q.agent_reply(
+        rt.engine,
+        user["id"],
+        text,
+        key=chat_q.reply_key(user["id"]),
+        author="client:agent-a",
+        day=user["created_at"].date(),
+    )
+
+
+def test_a_neutral_answer_about_a_lab_report_is_marked(rt):
+    session = chat_q.main_session(rt.engine)["id"]
+    ident = _add(rt, LAB, "ferritin_result.txt")
+    user = chat_q.start_message(rt.engine, session, "Kijk", files=[ident])
+    out = _agent_says(rt, user, "Die is iets lager dan de vorige keer.")
+    # What the app gets back is what it may read later on; so is a second try.
+    assert out["message"]["text"] == chat_q.LAB_HIDDEN
+    assert _agent_says(rt, user, "Nog eens")["message"]["text"] == chat_q.LAB_HIDDEN
+
+
+def test_an_app_reads_no_question_that_names_a_result(rt):
+    session = chat_q.main_session(rt.engine)["id"]
+    user = chat_q.start_message(rt.engine, session, "Kijk", files=[_add(rt, _jpeg())])
+    _agent_says(rt, user, "Je ferritine is 41.")
+    form = {"questions": [{"question": "Ferritine 41, wil je dat bespreken?"}]}
+    with rt.engine.begin() as conn:
+        row = conn.execute(
+            select(chat_message.c.id, chat_message.c.tools).order_by(chat_message.c.id.desc())
+        ).first()
+        tools = [*row.tools, {"tool": "ask_form", "ok": True, "form": form}]
+        conn.execute(update(chat_message).where(chat_message.c.id == row.id).values(tools=tools))
+    assert "41" not in json.dumps(chat_q.history(rt.engine)["messages"][-1])
+
+
+def test_a_refused_call_keeps_no_result_for_a_restart():
+    for text in ("Ferritine 41", "Uitslag:\nferritine\n41"):
+        kept = restart.call_record("vibesynergy_add_note", {"text": text}, "Not saved", True)
+        assert "41" not in json.dumps(kept)
+    kept = restart.call_record("vibesynergy_add_note", {"text": "41"}, "no", True, hidden=True)
+    assert "41" not in json.dumps(kept)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"changes": {"ferritin": 41}},
+        {"rows": [["Ferritine", 41]]},
+        {"items": [{"name": "Ferritine", "value": 41}]},
+    ],
+)
+def test_a_result_in_a_key_or_a_number_is_seen(rt, arguments):
+    assert chat.lab_refusal(rt, "vibesynergy_add_note", arguments, certain=False)
+    assert not chat.lab_refusal(rt, "vibesynergy_add_note", {"text": "Rustig"}, certain=False)
+
+
+def test_a_file_from_an_app_does_not_stand_in_the_log(rt):
+    session = chat_q.main_session(rt.engine)["id"]
+    user = chat_q.start_message(rt.engine, session, "Maak een lijst")
+    roles.set_role(rt.engine, OWN_AGENT, roles.OWN)
+    tokens = set_connection(OWN_AGENT, scopes={"read", "coach.write"})
+    given = {
+        "text": "Staat klaar.",
+        "in_reply_to": user["id"],
+        "idempotency_key": chat_q.reply_key(user["id"]),
+        "files": [{"name": "voorbeeld.txt", "text": "inhoud-a"}],
+    }
+    try:
+        anyio.run(build_server(rt).call_tool, "vibesynergy_chat_reply", given)
+    finally:
+        reset_connection(tokens)
+    with rt.engine.connect() as conn:
+        log = json.dumps([r for r in conn.scalars(select(audit_log.c.detail))], default=str)
+    assert "vibesynergy_chat_reply" in log or "in_reply_to" in log
+    assert "inhoud-a" not in log and "voorbeeld.txt" not in log
+
+
+def test_a_refused_public_text_does_not_name_the_file(rt):
+    ident = _add(rt, LAB, "ferritin_result.txt")
+    session = chat_q.main_session(rt.engine)["id"]
+    chat_q.set_function(rt.engine, session, "texts", by=chat_q.BY_ATHLETE)
+    model = FakeModel(said("Dat laat ik liggen."))
+    send(rt, model, "Schrijf een tekst", files=[ident])
+    assert "ferritin" not in json.dumps(model.requests[0]["messages"]).lower()
+
+
+def test_photos_are_offered_for_the_model_that_answers(rt, monkeypatch):
+    seen = []
+    monkeypatch.setattr(catalog, "reads_images", lambda _rt, _p, model: seen.append(model) or True)
+    monkeypatch.setattr(
+        runner_settings, "choice", lambda _cfg, task: {"provider": "x", "model": task}
+    )
+    extra = chat_q.new_session(rt.engine, "Schema")["id"]
+    chat_q.set_function(rt.engine, extra, "plan", by=chat_q.BY_ATHLETE)
+    chat.reads_pictures(rt, chat_q.main_session(rt.engine)["id"])
+    chat.reads_pictures(rt, extra)
+    assert seen == [chat.TASK, chat.PLAN_TASK]

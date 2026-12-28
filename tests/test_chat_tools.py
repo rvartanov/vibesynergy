@@ -14,6 +14,8 @@ from test_coach_runner import FakeModel, tool_use
 
 from vibesynergy.coach_runner import chat, chat_tools, functions
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.store.schema import audit_log
 
 PROMPTS = Path(__file__).resolve().parents[1] / "docs" / "coach-prompts"
 MAX_CORE_CHARS = 51_500  # the tools of an ordinary message; it was 124,000 before #913
@@ -444,3 +446,64 @@ def test_a_listed_tool_named_after_the_chat_is_found_by_its_short_name():
     assert {n for n in listed if n.startswith("chat_")} == chat_tools.CHAT_NAMED
     assert chat_tools.full_name("chat_file") == "vibesynergy_chat_file"
     assert chat_tools.full_name(chat.FUNCTION_START) == chat.FUNCTION_START
+
+
+def test_a_change_that_waits_for_a_running_revision_is_not_done_yet():
+    from vibesynergy.query import chat_changes
+
+    data = {"written": False, "queued_behind_revision": True}
+    for tool in ("plan_session_move", "workout_rerender"):
+        text = json.dumps({"data": {**data, "dry_run": False}})
+        item = chat.tool_item(f"vibesynergy_{tool}", text, False, {"dry_run": False})
+        assert item["queued"] and "waiting" not in item
+        found = chat_changes.group([item])
+        assert not found["entries"] and [w["queued"] for w in found["waiting"]] == [True]
+
+
+def test_a_rerender_that_every_day_refused_changed_nothing():
+    data = {"dry_run": False, "written": False, "count": 0, "results": [{"refused": "no"}]}
+    item = chat.tool_item(
+        "vibesynergy_workout_rerender", json.dumps({"data": data}), False, {"dry_run": False}
+    )
+    assert "write" not in item and "waiting" not in item
+
+
+def test_the_words_replaced_are_the_ones_that_stood_there(rt, monkeypatch):  # noqa: F811
+    """He changes his note while the AI coach works: what it then replaces is his new text."""
+    from vibesynergy.query import chat_changes, journal
+
+    enable(rt)
+    note = journal.add_note(rt.engine, start=date(2030, 3, 4), text="First")
+    before = chat_changes.before
+
+    def then_he_writes(engine, name, args):
+        found = before(engine, name, args)
+        if name == "vibesynergy_edit_note":
+            journal.edit_note(engine, note["id"], text="His own")
+        return found
+
+    monkeypatch.setattr(chat_changes, "before", then_he_writes)
+    item, _ = do(rt, "edit_note", {"id": note["id"], "text": "New"})
+    assert item["what"]["fields"] == [{"field": "text", "from": "His own", "to": "New"}]
+
+
+def test_one_date_of_a_repeating_event_taken_out_shows_that_date(rt):  # noqa: F811
+    from vibesynergy.query import chat_changes
+
+    series = {"name": "Example club run", "date": "2030-03-04", "kind": "event"}
+    with rt.engine.begin() as conn:
+        ident = conn.execute(
+            audit_log.insert().values(
+                at=utc_now(),
+                actor="user",
+                action="race.delete",
+                detail={"before": series, "after": {**series, "skipped": ["2030-03-18"]}},
+            )
+        ).inserted_primary_key[0]
+    what = chat_changes._race(
+        rt.engine,
+        "vibesynergy_race_delete",
+        {"race_id": "race-a"},
+        {"audit_id": ident, "race": {**series, "id": "race-a", "date": "2030-03-18"}},
+    )
+    assert (what["action"], what["date"]) == ("remove", "2030-03-18")
