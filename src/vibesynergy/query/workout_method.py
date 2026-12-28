@@ -71,6 +71,7 @@ STRUCTURES = (
     "swim_continuous",
     "strides",
     "two_part",
+    "long_blocks",
 )
 SPORTS = ("run", "ride", "swim")
 LANGS = ("nl", "en")
@@ -163,6 +164,8 @@ VARIATION = "variation"
 # single value the range starts; ``note``: the workout's words for it. From the article as a
 # whole, else the seed's.
 RIDE_POWER = "ride_power"
+# Not a table of the article: what each effort is in the measure a plan template is made for.
+EFFORT = "effort"
 # The [run_flat] table (#256): hill sessions for an athlete without a hill. ``equipment``: the
 # items to tick off; ``templates``: the ones that need them; ``name``, ``cue``, ``work`` and
 # ``recovery``: their words on the flat (steps, targets and rest stay); ``note``: the workout's
@@ -1603,9 +1606,15 @@ class Values:
             step["distance_m"] = int(entry["metres"])
         else:
             step["duration_s"] = round(self.minutes(name) * 60)
-        target = self.target(name, bounds)
+        # A step of a plan template names its effort; the table says what that is in the
+        # athlete's measure (``plan_templates``).
+        effort = (self.settings.get(EFFORT) or {}).get(entry.get(EFFORT) or "")
+        if effort is not None:
+            step[EFFORT] = entry[EFFORT]
+            entry = {**entry, "rpe": effort["rpe"]} if effort.get("rpe") else entry
+        target = effort.get("target") if effort is not None else self.target(name, bounds)
         if target:
-            step["target"] = target
+            step["target"] = dict(target)
         if entry.get("cadence"):
             step["cadence"] = list(entry["cadence"])
         text = cue if cue is not None else word(entry.get("cue"), self.lang)

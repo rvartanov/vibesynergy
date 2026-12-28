@@ -1,7 +1,7 @@
 # Plan templates
 
-Status: steps 0 to 2 of the building order are approved. Nothing here changes a plan until a
-template has been shown to the maintainer.
+Status: steps 0 to 2 of the building order are approved. `query/plan_templates.py` makes the first
+template. Nothing here changes a plan until the maintainer has seen it.
 
 ## Purpose
 
@@ -50,7 +50,9 @@ measure gives the same plan.
    has both the equipment and a threshold for.
 3. Without any of these the step goes by feel. A plan is never refused for want of a meter.
 4. Heart rate lags. In short repeats feel leads and heart rate is an upper limit at most.
-5. A session counts the same load, and makes the same hard day, in each measure.
+5. A session counts the same load, and makes the same hard day, in each measure. The load comes
+   from the effort: worked out from the targets, the same easy run differs by a third between
+   pace and heart rate.
 
 | Sport | Pace | Heart rate | Power |
 |---|---|---|---|
