@@ -375,6 +375,7 @@ def register(kit: ToolKit) -> None:
             audit=audit,
             request_ref=request_ref,
             language=plan_changes.plan_language(rt.settings.data_dir),
+            data_dir=rt.settings.data_dir,
         )
         if watch is not None and out.get("revision"):
             watch.finish(out["revision"], large=True)  # a week's note that no longer fits (#788)
@@ -470,6 +471,7 @@ def register(kit: ToolKit) -> None:
                                     "detail": {"concept": int(concept_id)},
                                 },
                                 language=plan_changes.plan_language(rt.settings.data_dir),
+                                data_dir=rt.settings.data_dir,
                             )
                     except plan_model.PlanMoved:
                         why = ["moved"]

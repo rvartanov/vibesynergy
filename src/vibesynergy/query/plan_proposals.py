@@ -503,6 +503,12 @@ def _execute(
             given["agreements"] = standing_agreements.changed(
                 engine, stored.get("agreements") or {}, arguments["agreement"], utc_now().date()
             )
+        plan_changes.refuse_half(
+            engine,
+            data_dir,
+            utc_now().date(),
+            [{"subject": plan_changes.SETTINGS, "settings": given}],
+        )
         saved = plan_changes.save_settings(data_dir, given, engine=engine, today=utc_now().date())
         if set(saved["changed"]) <= {"equipment", "agreements"} and saved["changed"] and rt:
             # The season stays, so no replan carries it out (#256): the sessions follow now.
