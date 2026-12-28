@@ -131,8 +131,30 @@ def keep(
     kept: list[dict[str, Any]] = []
     gone: list[dict[str, Any]] = []
 
+    still: set[date] = set()
+    for monday, week in new_weeks.items():
+        found = mine.get(("weeks", monday.isoformat(), ""))
+        old = weeks.get(monday)
+        if found is None or old is None or {k: old[k] for k in SEASON_FIELDS} != found["now"]:
+            continue
+        was = found["was"]
+        entry = {"week": old["n"], "monday": monday.isoformat(), "why": "coach"}
+        entry["reason"] = found["reason"]
+        if (
+            was["phase"] == week["phase"]
+            and was["kind"] == week["kind"]
+            and abs(_hours(was["hours"]) - _hours(week["hours"])) <= HOURS_ROOM
+        ):
+            still.add(monday)
+            kept.append(entry)
+        else:
+            gone.append(entry)
+
     def settled(monday: date) -> bool:
-        """The week keeps its phase and kind, so the coach's reason still fits it."""
+        """The week keeps its phase and kind (the coach's own, when the coach's week stays), so
+        the coach's reason still fits it."""
+        if monday in still:
+            return True
         new, old = new_weeks.get(monday), weeks.get(monday)
         return new is None or old is None or all(new[k] == old[k] for k in ("phase", "kind"))
 
@@ -162,24 +184,6 @@ def keep(
         entry["reason"] = found["reason"]
         if _same_place(found["was"], built) and settled(day - timedelta(days=day.weekday())):
             stay.add(ident)
-            kept.append(entry)
-        else:
-            gone.append(entry)
-    still: set[date] = set()
-    for monday, week in new_weeks.items():
-        found = mine.get(("weeks", monday.isoformat(), ""))
-        old = weeks.get(monday)
-        if found is None or old is None or {k: old[k] for k in SEASON_FIELDS} != found["now"]:
-            continue
-        was = found["was"]
-        entry = {"week": old["n"], "monday": monday.isoformat(), "why": "coach"}
-        entry["reason"] = found["reason"]
-        if (
-            was["phase"] == week["phase"]
-            and was["kind"] == week["kind"]
-            and abs(_hours(was["hours"]) - _hours(week["hours"])) <= HOURS_ROOM
-        ):
-            still.add(monday)
             kept.append(entry)
         else:
             gone.append(entry)

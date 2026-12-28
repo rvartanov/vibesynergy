@@ -13,6 +13,7 @@
 // Extra sessions (#382 step 3c): the same window, made once per session in a page of its own
 // (mountChat); the overlay is always the main session. One component, so a change to the
 // chat is made here once.
+import { askCards } from "./ask_card.js";
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
@@ -46,6 +47,7 @@ const DOING = [
   [/^chat_workout_save$/, N("Saving the workout")],
   [/^chat_texts_propose$/, N("Writing the text")],
   [/^chat_equipment_form$/, N("Looking at your plan")],
+  [/^chat_app_do$/, N("Doing this in the app")],
   [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
   [/^vibesynergy_chat_file$/, N("Looking at your file")],
@@ -272,6 +274,7 @@ function messageNode(message, files) {
     slot.dataset.chatPublish = JSON.stringify(offer);
     node.append(slot);
   }
+  if (message.role !== "user") node.append(...askCards(message.tools));
   // The provider failed and the fallback model answered (#1062).
   for (const item of message.tools || []) {
     if (!item.fallback) continue;

@@ -1933,9 +1933,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   replan, removing a race or fetching new data. It publishes a done activity on
   Strava or Garmin only after the chat showed you the exact text and you said yes, each time again. It
   looks at your lab results, photos and videos when your question asks for it; those then go
-  to the AI service you chose, except photos that came from Strava. Not from the chat: taking
-  a published text away, changing lab results or photos, bug reports, database queries,
-  starting a coach report and deleting a note. The plus next to Send adds a photo, a picture
+  to the AI service you chose, except photos that came from Strava. What you can do in the app
+  you can ask for here: gear and its upkeep, start points, a threshold, a lab result, a photo's
+  caption, a proposal that waits, your settings, undoing a change. It goes through the same
+  checks and undo as the button on the page. What leaves VibeSynergy (a route to Garmin, taking a
+  public text away), cannot be brought back, lets others see something or changes what the AI
+  coach goes by waits for your typed yes. Yours alone: keys, passwords and connections, who has
+  access, what the AI may cost, bug reports, database queries, starting a coach report and
+  deleting a note. The plus next to Send adds a photo, a picture
   from the camera or a file (PDF, CSV or text, #1014): it stands above the message field until
   you send it, also on your other devices, and goes to the AI service you chose only then,
   without the place where a photo was taken. The **Files** tab shows the photos and files of
