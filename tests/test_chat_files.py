@@ -271,3 +271,19 @@ def test_the_stored_end_of_an_answer_shows_its_files(rt, web) -> None:
     att.make(rt.engine, att.folder(rt.settings.data_dir), main, ident, made, labs=False)
     told = web.get(f"/api/chat/messages/{ident}/stream").text
     assert "lijst.txt" in told
+
+
+def test_an_upgrade_that_stopped_half_way_still_gets_its_indexes(tmp_path) -> None:
+    """SQLite keeps a table when the process ends right after making it."""
+    from vibesynergy.store import db
+
+    engine = db.create_db_engine(tmp_path / "half.db")
+    db.upgrade(engine)
+    with engine.begin() as conn:
+        for index in ("ix_chat_file_use_file_id", "uq_chat_file_use_waiting"):
+            conn.exec_driver_sql(f"DROP INDEX {index}")
+        conn.exec_driver_sql("UPDATE alembic_version SET version_num = '0117'")
+    db.upgrade(engine)
+    with engine.connect() as conn:
+        found = {r[1] for r in conn.exec_driver_sql("PRAGMA index_list(chat_file_use)")}
+    assert {"ix_chat_file_use_file_id", "uq_chat_file_use_waiting"} <= found
