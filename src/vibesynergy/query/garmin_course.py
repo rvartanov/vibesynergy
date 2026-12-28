@@ -137,7 +137,9 @@ def _why_not(session: dict[str, Any] | None, route: dict[str, Any] | None) -> st
     return "sport" if family and family != outdoor_family(session["sport"]) else None
 
 
-def _mark_away(engine: Engine, session_id: str, away: bool) -> None:
+def _mark_away(engine: Engine, session_id: str, away: bool, job_id: int | None = None) -> bool:
+    """Set or clear the row; False when the athlete cancelled this job: then nothing is set.
+    Read in the same write as the row, so that ``take_off`` (cancel, then clear) always wins."""
     ident = f"{AWAY}:{session_id}"
     row = {
         "course_id": ident,
@@ -150,8 +152,10 @@ def _mark_away(engine: Engine, session_id: str, away: bool) -> None:
     }
     with engine.begin() as conn:
         conn.execute(delete(garmin_course).where(garmin_course.c.course_id == ident))
-        if away:
+        status = conn.execute(select(job.c.status).where(job.c.id == job_id)).scalar()
+        if away and status != "cancelled":
             conn.execute(insert(garmin_course).values(**row))
+    return status != "cancelled"
 
 
 def _forget(engine: Engine, course_id: str) -> None:
@@ -509,7 +513,8 @@ def _bring_in_line(rt, session_id: str, job_id: int | None) -> None:
         _off(rt, session_id, tap=False)
     elif _why_not(session, route):
         # Remembered first: a course that Garmin holds on to is tried again.
-        _mark_away(rt.engine, session_id, route is not None)
+        if not _mark_away(rt.engine, session_id, route is not None, job_id):
+            return
         if _ours(rt.engine, session_id):
             _off(rt, session_id, tap=False)
     elif session["own"] or not by_itself(rt):  # not without a tap: only clear an earlier course

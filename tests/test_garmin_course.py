@@ -553,3 +553,14 @@ def test_taken_off_while_skipped_it_stays_off(runtime, garmin) -> None:
     garmin_course.take_off(runtime, "ride")
     _set(runtime, status="planned")
     assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_taken_off_while_the_skip_is_being_followed_it_stays_off(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    _set(runtime, status="skipped")
+    claimed = runtime.jobs.claim("test", kinds=(garmin_course.JOB,))
+    garmin_course.take_off(runtime, "ride")  # while the worker holds the job
+    garmin_course.run(runtime, "ride", claimed.id)
+    _set(runtime, status="planned")
+    assert _work(runtime) == [] and garmin.ours() == []
