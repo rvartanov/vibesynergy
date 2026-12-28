@@ -50,13 +50,12 @@ plan builder), but using it with an AI coach is recommended.
   evaluation. A choice of yours, such as a new race, revises the season at
   once, with one undo and room for your comment. After a complaint, missed training or poor
   recovery your plan stays as it is: the AI coach proposes and you decide. Chat with it from any page: what you ask it to change is done at once,
-  with an undo. With full AI mode (off by default) it also starts the conversation and adjusts
-  your plan by itself, except while a complaint is open: then it proposes. It can never make illness or serious pain milder than the fixed safety rules.
+  with an undo. It can never make illness or serious pain milder than the fixed safety rules.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles in the Knowledge base (More menu): shipped ones are read-only, you add notes
   and custom articles of your own. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 171 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 170 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.
