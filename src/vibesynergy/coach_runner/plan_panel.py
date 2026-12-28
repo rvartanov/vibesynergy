@@ -94,46 +94,64 @@ def why_not(rt, cfg) -> str | None:
 
 
 def _touched(changes: dict[str, Any]) -> int:
-    """How many weeks a revision changed."""
-    from vibesynergy.query import plan_checks
+    """How many weeks a revision changed in training: a session, the hours, the phase, the
+    kind or a target. A week whose note alone was rewritten does not count."""
 
-    days = plan_checks._revision_days({"changes": changes})  # pyright: ignore[reportPrivateUsage]
-    return len({plan_checks._monday(d) for d in days})  # pyright: ignore[reportPrivateUsage]
+    def monday(day: Any) -> str:
+        found = date.fromisoformat(str(day)[:10])
+        return (found - timedelta(days=found.weekday())).isoformat()
+
+    weeks: set[str] = set()
+    for item in [*(changes.get("weeks") or []), *(changes.get("targets") or [])]:
+        states = [
+            {k: v for k, v in (item.get(side) or {}).items() if k != "note"}
+            for side in ("before", "after")
+        ]
+        if item.get("monday") and states[0] != states[1]:
+            weeks.add(monday(item["monday"]))
+    for item in changes.get("sessions") or []:
+        for state in (item.get("before"), item.get("after")):
+            if state and state.get("date"):
+                weeks.add(monday(state["date"]))
+    return len(weeks)
 
 
 def _rebuilt(rt, now: datetime) -> int | None:
-    """The newest revision, when it is a new or largely changed plan that has come to rest."""
+    """The newest revision that made or largely changed the plan and that no review has seen
+    yet, once the plan has come to rest. A small change after it does not hide it."""
     from vibesynergy.coach_runner import replan
     from vibesynergy.query import plan_model
 
     plan_id = plan_model.current_plan_id(rt.engine)
-    if plan_id is None:
+    if plan_id is None or replan.running(rt, now) is not None:
         return None
+    seen = plan_panel_q.last_started(rt.engine, plan_id)
     with rt.engine.connect() as conn:
-        row = (
+        rows = (
             conn.execute(
                 select(plan_revision)
                 .where(plan_revision.c.plan_id == plan_id)
+                .where(plan_revision.c.created_at >= now - RECENT)
                 .order_by(plan_revision.c.id.desc())
-                .limit(1)
             )
             .mappings()
-            .first()
+            .all()
         )
         changed = conn.scalar(
             select(func.max(plan_version.c.created_at)).where(plan_version.c.plan_id == plan_id)
         )
-    if (
-        row is None
-        or row["reverted_at"] is not None
-        or now - row["created_at"] > RECENT
-        or OWN_CAUSE in ((cause := row["cause"] or {}).get("kind"), *(cause.get("kinds") or ()))
-        or _touched(row["changes"] or {}) <= replan.SMALL_CHANGE_WEEKS
-        or (changed is not None and now - changed < QUIET)
-        or replan.running(rt, now) is not None
-    ):
+    if changed is not None and now - changed < QUIET:
         return None
-    return int(row["id"])
+    for row in rows:
+        cause = row["cause"] or {}
+        if row["reverted_at"] is not None or OWN_CAUSE in (
+            cause.get("kind"),
+            *(cause.get("kinds") or ()),
+        ):
+            continue
+        if _touched(row["changes"] or {}) > replan.SMALL_CHANGE_WEEKS:
+            return None if seen is not None and seen >= row["created_at"] else int(row["id"])
+    return None
 
 
 def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
@@ -147,6 +165,8 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     key = f"revision-{revision}"
     existing = runner.get_run(rt, TASK, key)
     if existing is not None and not runner.may_retry(rt, existing):
+        return None
+    if _busy(rt):  # one the athlete asked for is on its way
         return None
     return {
         "job": TASK,
@@ -221,8 +241,7 @@ def material(rt, day: date) -> dict[str, Any]:
         "found_by_checks": _checked(rt),
         "ignored_by_athlete": [
             {k: f.get(k) for k in ("session_id", "monday", "found", "comment")}
-            for f in plan_review_q.open_findings(rt.engine, day, TASK)
-            if f.get("ignored")
+            for f in plan_review_q.ignored(rt.engine, day, TASK)
         ],
         "method": _method(rt, chosen),
         "rules": [{k: r[k] for k in ("id", "text")} for r in knowledge.rules(rt.engine)["rules"]],
@@ -324,21 +343,25 @@ def merge(text: str, findings: list[dict[str, Any]]) -> dict[str, Any]:
         rests = [n for n in dict.fromkeys(rests) if n not in used]
         if not rests:
             continue
-        on = [findings[n - 1] for n in rests]
-        # The place of the heaviest finding; the chair's own words when they can be shown.
-        lead = next((f for f in on if f["level"] == plan_review_q.PROBLEM), on[0])
-        found, fix = _usable(item.get("found")), _usable(item.get("fix"))
-        level = item.get("level")
-        out.append(
-            {
-                **lead,
-                "level": level if level in plan_review_q.LEVELS else lead["level"],
-                "found": found[: plan_review.TEXT_CHARS] or lead["found"],
-                "fix": fix[: plan_review.TEXT_CHARS] or lead["fix"],
-                "by": list(dict.fromkeys(b for f in on for b in f["by"])),
-            }
-        )
         used.update(rests)
+        # A point has one place: findings about another session or week stay points of their
+        # own, in the judge's words, so each can be followed and solved.
+        places: dict[Any, list[dict[str, Any]]] = {}
+        for n in rests:
+            f = findings[n - 1]
+            places.setdefault((f.get("session_id"), f.get("monday")), []).append(f)
+        words = {k: _usable(item.get(k))[: plan_review.TEXT_CHARS] for k in ("found", "fix")}
+        for on in places.values():
+            # What one judge calls a problem stays one: there is no vote.
+            lead = next((f for f in on if f["level"] == plan_review_q.PROBLEM), on[0])
+            out.append(
+                {
+                    **lead,
+                    **{k: v for k, v in words.items() if v},
+                    "by": list(dict.fromkeys(b for f in on for b in f["by"])),
+                }
+            )
+            words = {}
     reasons = {
         n: why
         for d in dropped
@@ -362,8 +385,16 @@ def merge(text: str, findings: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _hand(rt, run_id: int, points: list[dict[str, Any]], day: date) -> None:
-    """The problems become work for the AI coach: one proposal, which the athlete decides on."""
+def proposes(rt, cfg) -> bool:
+    """Whether the replan task runs, which makes a proposal of what has to change."""
+    from vibesynergy.coach_runner import replan
+
+    return replan.enabled(rt) and (cfg.tasks.get(replan.TASK) or {}).get("on") is not False
+
+
+def _hand(rt, cfg, run_id: int, points: list[dict[str, Any]], day: date) -> None:
+    """The problems become work for the AI coach: one proposal, which the athlete decides on.
+    It follows by the usual rules for what is only weighed (the evening moment)."""
     from vibesynergy.coach_runner import replan
 
     refs = [
@@ -372,9 +403,8 @@ def _hand(rt, run_id: int, points: list[dict[str, Any]], day: date) -> None:
         if p["level"] == plan_review_q.PROBLEM
         and not (p["session_id"] and p["date"] <= day.isoformat())
     ]
-    if refs and replan.enabled(rt):
+    if refs and proposes(rt, cfg):
         replan.queue_review(rt, refs)
-        replan.queue_now(rt)
 
 
 @ai_view.only
@@ -447,6 +477,8 @@ def run(
         runner._save(rt, row["id"], harness=harness)
         return fail("; ".join(f"{j}: {answers[j][1]}" for j in harness["missing"]))
     names = {s["session_id"]: s for s in given["sessions"]}
+    # What the athlete turned down stays away, and is kept for the review after this one.
+    kept = plan_review_q.ignored(rt.engine, for_date, TASK)
     findings = [
         {
             **f,
@@ -457,6 +489,7 @@ def run(
         }
         for j in heard
         for f in answers[j][0] or []
+        if not any(plan_review_q.same(f, one) for one in kept)
     ]
     listed = {
         "races": given["races"],
@@ -475,12 +508,28 @@ def run(
         body = prompts.job_body(rt.settings, PROMPTS[TASK], rt.engine)
         return f"{body}\n\n{CHAIR_FORM.format(language=_language(rt))}"
 
+    fresh = 0  # the findings of this run; what was turned down earlier follows them
+    if runner.over_budget(rt, cfg):
+        # The judges reached the limit. Their answers are kept: once there is room again, the
+        # same run goes on with the chair (``runner.may_retry``, ``_call``).
+        runner._save(
+            rt,
+            row["id"],
+            status="budget",
+            stop_reason="monthly_cap",
+            harness=harness,
+            finished_at=utc_now(),
+        )
+        runner.check_budget(rt, cfg)
+        return runner.RunResult(status="budget", run_id=row["id"], stop="monthly_cap")
     text, error, values = one_call.call(
         rt, model, pick, chair, lambda: json.dumps(listed, ensure_ascii=False), MAX_TOKENS
     )
     if not error:
         try:
             harness.update(merge(text, findings))
+            fresh = len(harness["findings"])
+            harness["findings"] += kept
         except ValueError as exc:
             error = str(exc)
         except Exception as exc:  # the call is paid for: the run keeps its cost
@@ -497,7 +546,7 @@ def run(
     )
     if not error:
         try:
-            _hand(rt, row["id"], harness["findings"], for_date)
+            _hand(rt, cfg, row["id"], harness["findings"][:fresh], for_date)
         except Exception:  # the review itself is done
             log.exception("internal review: handing the findings to the AI coach failed")
     runner.check_budget(rt, cfg)
@@ -537,7 +586,6 @@ def _busy(rt) -> bool:
 
 def state(rt, today: date) -> dict[str, Any]:
     """For the plan page: the last outcome, whether one runs and why one cannot start."""
-    from vibesynergy.coach_runner import replan
     from vibesynergy.query import plan_model
 
     cfg = runner_settings.load(rt)
@@ -553,8 +601,21 @@ def state(rt, today: date) -> dict[str, Any]:
         "blocked": why,
         "reason": REASONS[why] if why else None,
         "asks": len(judges(cfg)) + 1,
-        "proposes": replan.enabled(rt),
+        "proposes": proposes(rt, cfg),
     }
+
+
+def _resumable(rt) -> str | None:
+    """The key of the last review when it stopped halfway on this same plan and rules: asked
+    again, it goes on with the judges that already answered instead of paying them twice."""
+    row = plan_panel_q.newest(rt.engine)
+    if row is None or not (
+        row["status"] == "budget"
+        or (row["status"] == "failed" and row["attempts"] < runner.MAX_ATTEMPTS)
+    ):
+        return None
+    now = plan_review.basis(rt)
+    return row["run_key"] if now and all(row["harness"].get(k) == now[k] for k in now) else None
 
 
 def request(rt, now: datetime | None = None) -> dict[str, Any]:
@@ -567,7 +628,7 @@ def request(rt, now: datetime | None = None) -> dict[str, Any]:
     why = found["blocked"] or ("busy" if found["running"] else None)
     if why:
         raise PanelError(REASONS[why])
-    key = f"asked-{now.strftime('%Y%m%dT%H%M%S')}"
+    key = _resumable(rt) or f"asked-{now.strftime('%Y%m%dT%H%M%S')}"
     schedule.enqueue_item(
         rt, {"job": TASK, "run_key": key, "for_date": day.isoformat(), "trigger": "manual"}
     )

@@ -374,8 +374,11 @@ layers (#60, #61, #62):
    - **Chair:** one more call that merges the findings. It cannot add one; a problem it leaves
      out without a reason comes back; there is no vote. Where judges contradict each other, that
      stands in the outcome.
-   - **Once:** one review per revision, after ten quiet minutes. A revision that came from a
-     review is not reviewed again.
+   - **Once:** one review per revision, after ten quiet minutes, and none when the athlete already
+     asked for one. A revision that came from a review is not reviewed again.
+   - **Stopped halfway:** when the chair fails or the monthly limit is reached, the review goes
+     on with the answers the judges already gave.
+   - **Turned down:** a point the athlete turned down stays away in later reviews.
    - **Where it goes:** the outcome stands on Build a plan (`query/plan_panel.py`); its problems
      take the same way as those of the plan review, to one proposal the athlete decides on.
 3. **Weekly harness audit** (#61, `query/harness_audit.py`): how the AI coach's own tasks did

@@ -8,7 +8,7 @@ once its session or week changed, exactly like a finding of that review.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Engine, select
@@ -44,6 +44,14 @@ def newest(engine: Engine) -> dict[str, Any] | None:
     return {**row, "harness": row["harness"] or {}} if row else None
 
 
+def last_started(engine: Engine, plan_id: str) -> datetime | None:
+    """When the newest finished review of this plan started."""
+    run = plan_review.last_run(engine, TASK)
+    if run is None or run["harness"].get("plan_id") != plan_id:
+        return None
+    return run["started_at"]
+
+
 def outcome(engine: Engine, today: date) -> dict[str, Any] | None:
     """The last finished review for the page: when, on which plan, the summary, every point
     with whether it still holds, what the judges kept disagreeing on and who did not answer.
@@ -58,7 +66,8 @@ def outcome(engine: Engine, today: date) -> dict[str, Any] | None:
     now = (plan_model.summary(engine, plan_id, counts=False) or {}) if plan_id else {}
     open_ = {f["ref"]: f for f in plan_review.open_findings(engine, today, TASK)}
     points = []
-    for n, item in enumerate(harness.get("findings") or []):
+    findings = [f for f in harness.get("findings") or [] if f.get("by")]
+    for n, item in enumerate(findings):
         ref = item.get("ref") or f"{run['id']}-{n}"
         held = open_.get(ref)
         points.append(
@@ -73,10 +82,11 @@ def outcome(engine: Engine, today: date) -> dict[str, Any] | None:
         )
     return {
         "at": run["finished_at"].isoformat(),
-        "verdict": verdict(harness.get("findings") or []),
+        "verdict": verdict(findings),
         "summary": harness.get("summary") or "",
         "points": points,
         "differ": harness.get("differ") or [],
+        "dropped": harness.get("dropped") or [],
         "judges": harness.get("judges") or [],
         "missing": harness.get("missing") or [],
         "changed": harness.get("plan_id") != plan_id

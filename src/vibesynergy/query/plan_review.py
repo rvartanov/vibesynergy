@@ -149,11 +149,13 @@ def shown(engine: Engine) -> list[dict[str, Any]]:
     ]
 
 
-def ignored(engine: Engine, today: date) -> list[dict[str, Any]]:
+def ignored(engine: Engine, today: date, task: str = TASK) -> list[dict[str, Any]]:
     """What the athlete ignored and still holds, as the next run keeps it."""
     keep = (*FORM, "week_mark", "ignored", "comment", "ref", "at", "handed")
     return [
-        {k: f[k] for k in keep if k in f} for f in open_findings(engine, today) if f.get("ignored")
+        {k: f[k] for k in keep if k in f}
+        for f in open_findings(engine, today, task)
+        if f.get("ignored")
     ]
 
 

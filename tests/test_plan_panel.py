@@ -22,7 +22,7 @@ from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import plan_model, plan_revision
 from vibesynergy.query import plan_panel as panel_q
 from vibesynergy.query import plan_review as review_q
-from vibesynergy.store.schema import coach_run
+from vibesynergy.store.schema import coach_run, job
 
 MONDAY = (DAY - timedelta(days=1)).isoformat()
 ROLES = {
@@ -130,7 +130,7 @@ def test_the_plan_itself_stays_and_a_problem_becomes_work_for_one_proposal(
     handed: list[list[str]] = []
     monkeypatch.setattr(replan, "enabled", lambda rt: True)
     monkeypatch.setattr(replan, "queue_review", lambda rt, refs: handed.append(refs))
-    monkeypatch.setattr(replan, "queue_now", lambda rt: None)
+    monkeypatch.setattr(replan, "queue_now", lambda rt: pytest.fail("it waits like the others"))
     use(
         panel_goal=answer(finding(monday=MONDAY)),
         panel_safety=answer(),
@@ -180,6 +180,17 @@ def test_two_judges_with_the_same_point_become_one_with_both_names():
     ]
     (point,) = plan_panel.merge('{"points": [{"from": [1, 2]}]}', both)["findings"]
     assert point["by"] == ["panel_goal", "panel_method"] and point["level"] == "problem"
+
+
+def test_a_problem_stays_a_problem_and_each_place_stays_a_point():
+    one = {"level": "problem", "found": "a", "fix": "b", "by": ["panel_goal"], "monday": "x"}
+    two = {"level": "problem", "found": "c", "fix": "d", "by": ["panel_safety"], "monday": "y"}
+    said = {"points": [{"from": [1, 2], "level": "look", "found": "Samen.", "fix": "Zo."}]}
+    found = plan_panel.merge(json.dumps(said), [one, two])["findings"]
+    assert [(p["level"], p["monday"], p["found"]) for p in found] == [
+        ("problem", "x", "Samen."),
+        ("problem", "y", "c"),
+    ]
 
 
 @pytest.mark.parametrize("text", ["", "geen json", '{"points": 3}', "[]"])
@@ -268,6 +279,47 @@ def test_only_a_rebuilt_plan_is_reviewed_once(rt, session, weeks, cause, wanted)
         assert plan_panel.due(rt, cfg, now + timedelta(days=2)) is None
 
 
+def test_a_small_change_after_a_rebuild_does_not_hide_it(rt, session):  # noqa: F811
+    from vibesynergy.core.timeutil import utc_now
+
+    revision = _revise(rt, 8)
+    _revise(rt, 1, "group")
+    found = plan_panel.due(rt, runner_settings.load(rt), utc_now() + timedelta(minutes=11))
+    assert found is not None and found["run_key"] == f"revision-{revision}"
+
+
+def test_a_plan_reviewed_on_request_is_not_reviewed_again(rt, use, session):  # noqa: F811
+    from vibesynergy.core.timeutil import utc_now
+
+    _revise(rt, 8)
+    use(
+        panel_goal=answer(),
+        panel_safety=answer(),
+        panel_method=answer(),
+        plan_panel=chair(summary="Goed zoals het is."),
+    )
+    assert go(rt, "asked-1").status == "done"
+    later = utc_now() + timedelta(minutes=11)
+    assert plan_panel.due(rt, runner_settings.load(rt), later) is None
+
+
+def test_only_training_counts_as_a_changed_week():
+    def week(n: int, **after: Any) -> dict[str, Any]:
+        day = (DAY + timedelta(days=7 * n)).isoformat()
+        return {"monday": day, "before": {"note": "a", "kind": "load"}, "after": after}
+
+    notes = [week(n, note="b", kind="load") for n in range(6)]
+    assert plan_panel._touched({"weeks": notes}) == 0
+    assert plan_panel._touched({"weeks": [*notes, week(1, note="b", kind="recovery")]}) == 1
+
+
+def test_the_page_promises_no_proposal_while_the_plan_revision_is_off(rt, monkeypatch):
+    monkeypatch.setattr(replan, "enabled", lambda rt: True)
+    assert plan_panel.state(rt, DAY)["proposes"]
+    runner_settings.save(rt, {"tasks": {"replan": {"on": False}}})
+    assert not plan_panel.state(rt, DAY)["proposes"]
+
+
 def test_the_button_queues_one_review_and_says_why_it_cannot(rt, session):  # noqa: F811
     client = TestClient(create_portal_app(rt), base_url="http://localhost")
     head = {"x-vibesynergy": "portal"}
@@ -294,6 +346,51 @@ def test_a_point_you_turn_down_stays_away(rt, use, session):  # noqa: F811
     review_q.ignore(rt.engine, DAY, point["ref"], "plan_panel")
     found = panel_q.outcome(rt.engine, DAY)
     assert found is not None and not found["points"][0]["open"]
+    # The same finding again, twice: it stays turned down and is no point any more.
+    for key in ("revision-2", "revision-3"):
+        use(
+            panel_goal=answer(finding(session_id=session)),
+            panel_safety=answer(),
+            panel_method=answer(),
+            plan_panel=chair(summary="Goed zoals het is."),
+        )
+        assert go(rt, key).status == "done"
+        found = panel_q.outcome(rt.engine, DAY)
+        assert found is not None and found["points"] == [] and found["verdict"] == "good"
+        assert all(f.get("ignored") for f in review_q.open_findings(rt.engine, DAY, "plan_panel"))
+
+
+def test_asked_again_after_a_failed_chair_the_judges_are_not_paid_twice(rt, use, session):  # noqa: F811
+    judges = {
+        "panel_goal": answer(finding(session_id=session)),
+        "panel_safety": answer(),
+        "panel_method": answer(),
+    }
+    fake = use(**judges, plan_panel=answer(text="geen antwoord"))
+    assert go(rt).status == "failed"
+    plan_panel.request(rt)
+    with rt.engine.connect() as conn:
+        (payload,) = conn.execute(select(job.c.payload)).scalars()
+    assert payload["run_key"] == "revision-1"
+    fake.answers["plan_panel"] = chair([{"from": [1]}])
+    assert go(rt).status == "done"
+    assert [len(fake.requests[j]) for j in panel_q.JUDGES] == [1, 1, 1]
+
+
+def test_at_the_monthly_limit_the_chair_waits_and_goes_on_later(rt, use, session, monkeypatch):  # noqa: F811
+    fake = use(
+        panel_goal=answer(finding(session_id=session)),
+        panel_safety=answer(),
+        panel_method=answer(),
+        plan_panel=chair([{"from": [1]}]),
+    )
+    judged = lambda: len(fake.requests) == 3  # noqa: E731
+    monkeypatch.setattr(runner, "over_budget", lambda *a, **k: judged() and not raised)
+    raised: list[bool] = []
+    assert go(rt).status == "budget" and "plan_panel" not in fake.requests
+    raised.append(True)
+    assert go(rt).status == "done"
+    assert [len(r) for r in fake.requests.values()] == [1, 1, 1, 1]
 
 
 def test_the_review_on_a_phone(rt, use, session):  # noqa: F811

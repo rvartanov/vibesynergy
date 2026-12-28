@@ -42,9 +42,10 @@ function outcomeHtml(found, proposes) {
   return `<p><strong>${esc(t(VERDICTS[found.verdict]))}</strong>${found.summary ? `<br>${esc(found.summary)}` : ""}</p>
     ${found.changed ? `<p class="sub">${esc(t("Your plan changed after this review."))}</p>` : ""}
     ${pointsHtml(N("What has to change"), problems)}
-    ${problems.length ? `<p class="sub">${esc(t(proposes ? N("Your AI coach makes one proposal of this, under Waiting for you. Your plan changes only when you say yes.") : N("Your plan stays as it is. Discuss it with your AI coach in the chat, or switch on Plan revision to get a proposal.")))}</p>` : ""}
+    ${problems.length ? `<p class="sub">${esc(t(proposes ? N("Your AI coach makes one proposal of this, usually in the evening, under Waiting for you. Your plan changes only when you say yes.") : N("Your plan stays as it is. Discuss it with your AI coach in the chat, or switch on Plan revision to get a proposal.")))}</p>` : ""}
     ${pointsHtml(N("Worth a look"), looks)}
     ${found.differ.length ? `<h3>${esc(t("Where the judges disagree"))}</h3><ul>${found.differ.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+    ${found.dropped.length ? `<h3>${esc(t("Left out by the chair"))}</h3><ul>${found.dropped.map((d) => `<li>${esc(d.found)}<br><span class="sub">${esc(judgeNames(d.by))} · ${esc(t("Why left out: {why}", { why: d.why }))}</span></li>`).join("")}</ul>` : ""}
     <p class="sub">${esc(t("Reviewed {when} by: {judges}", { when: userDateTime(found.at), judges: judgeNames(found.judges) }))}${found.missing.length ? ` ${esc(t("Did not answer: {judges}", { judges: judgeNames(found.missing) }))}` : ""}</p>`;
 }
 
