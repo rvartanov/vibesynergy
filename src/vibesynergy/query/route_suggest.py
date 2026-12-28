@@ -47,6 +47,13 @@ def outdoor_family(sport: str | None) -> str | None:
     return family if family in _PROFILES else None
 
 
+def made_for(found: dict[str, Any]) -> str | None:
+    """``run`` or ``ride``: what a route (``routes.summary``) was made for, from the routing
+    profile it keeps; None when it does not say."""
+    profile = (found["params"] or {}).get("profile")
+    return next((f for f, by in _PROFILES.items() if profile in by.values()), None)
+
+
 def _session(engine: Engine, session_id: str) -> dict[str, Any]:
     found = routes.holder(engine, session_id)
     if found is None and session_id.startswith(routes.OWN):

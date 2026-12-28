@@ -154,7 +154,9 @@ def register(kit: ToolKit) -> None:
         athlete's own Garmin by itself as a private course, unless they switched that off or took
         it off; one without a workout only on their tap. garmin.sent: "this" (it is
         there), "earlier" (Garmin has an earlier route of this session) or null; garmin.pending:
-        it is on its way. When it is not there, the athlete taps Send to Garmin at the route.
+        it is on its way; garmin.why: it does not go because the session is "skipped" or the route
+        was made for another "sport". Else, when it is not there, the athlete taps Send to Garmin
+        at the route.
         After a sync the watch has it: choose there first the course, then the workout, and
         then press start."""
         found = routes.current(engine, session_id)
