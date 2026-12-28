@@ -1405,6 +1405,13 @@ Details: [SOURCES.md](SOURCES.md).
   that is out of date it corrects itself (with undo in the plan's history); when a training
   should change you get one proposal to carry out or turn down. Turned down, it stays away.
   After many changes on one day it looks once more.
+- **Internal review of a plan:** after your season plan was built or changed a lot, or when you
+  choose "Have it reviewed" under Plan → Build a plan, two or three AI models look at the whole
+  plan apart from each other: does it reach your goal, is it responsible, does it follow your
+  method and wishes. A chair brings that together. You read what they found, who said it and
+  where they disagree; what has to change comes as one proposal, and your plan changes only when
+  you say yes. Choose the models under Settings → AI coach → Tasks → Internal review; without a
+  model for the chair and two judges it does not run. Each review is three or four AI calls.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A

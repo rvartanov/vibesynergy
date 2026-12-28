@@ -155,6 +155,50 @@ read_marker = "prompt=\"plan-review\""
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-panel-goal"
+file = "coach-prompts/panel-goal.md"
+single_language = "Routine prompt for the AI coach, written in Dutch; the language of the output comes from the athlete's language setting (coach context)."
+title = "Opdracht interne toetsing: haalt dit het doel"
+topic = "coach-prompts"
+used_for = "Gebruikt door de taak 'plan_panel' (coach_runner/plan_panel.py): dit is de opdracht voor een van de beoordelaars van een nieuw of herbouwd schema."
+read_by = ["coach_runner/plan_panel.py"]
+read_marker = "panel-chair"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-panel-safety"
+file = "coach-prompts/panel-safety.md"
+single_language = "Routine prompt for the AI coach, written in Dutch; the language of the output comes from the athlete's language setting (coach context)."
+title = "Opdracht interne toetsing: is het verantwoord"
+topic = "coach-prompts"
+used_for = "Gebruikt door de taak 'plan_panel' (coach_runner/plan_panel.py): dit is de opdracht voor een van de beoordelaars van een nieuw of herbouwd schema."
+read_by = ["coach_runner/plan_panel.py"]
+read_marker = "panel-chair"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-panel-method"
+file = "coach-prompts/panel-method.md"
+single_language = "Routine prompt for the AI coach, written in Dutch; the language of the output comes from the athlete's language setting (coach context)."
+title = "Opdracht interne toetsing: methode en wensen"
+topic = "coach-prompts"
+used_for = "Gebruikt door de taak 'plan_panel' (coach_runner/plan_panel.py): dit is de opdracht voor een van de beoordelaars van een nieuw of herbouwd schema."
+read_by = ["coach_runner/plan_panel.py"]
+read_marker = "panel-chair"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-panel-chair"
+file = "coach-prompts/panel-chair.md"
+single_language = "Routine prompt for the AI coach, written in Dutch; the language of the output comes from the athlete's language setting (coach context)."
+title = "Opdracht interne toetsing: de voorzitter"
+topic = "coach-prompts"
+used_for = "Gebruikt door de taak 'plan_panel' (coach_runner/plan_panel.py): dit is de opdracht voor de voorzitter, die de bevindingen van de beoordelaars samenvoegt."
+read_by = ["coach_runner/plan_panel.py"]
+read_marker = "panel-chair"
+grade = "C"
+
+[[article]]
 slug = "coach-prompt-replan"
 file = "coach-prompts/replan.md"
 single_language = "Routine prompt for the AI coach, written in Dutch; the language of the output comes from the athlete's language setting (coach context)."

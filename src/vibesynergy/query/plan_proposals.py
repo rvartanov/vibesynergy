@@ -1435,11 +1435,12 @@ def reject(engine: Engine, proposal_id: int) -> dict[str, Any]:
         _decide(conn, proposal_id, REJECTED, None)
     if found["tool"] == ADJUST_TOOL:
         from vibesynergy.core.timeutil import user_today
-        from vibesynergy.query import plan_review
+        from vibesynergy.query import plan_panel, plan_review
 
         # He wants it as it is: the next review leaves these findings alone.
         for item in (found["arguments"].get("cause") or {}).get("items") or []:
             for finding in item.get("findings") or []:
-                with contextlib.suppress(LookupError):  # it no longer holds
-                    plan_review.ignore(engine, user_today(), finding["ref"])
+                for task in (plan_review.TASK, plan_panel.TASK):
+                    with contextlib.suppress(LookupError):  # not of this review, or gone
+                        plan_review.ignore(engine, user_today(), finding["ref"], task)
     return get(engine, proposal_id) or found

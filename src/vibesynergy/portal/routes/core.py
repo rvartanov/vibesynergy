@@ -600,6 +600,24 @@ def register(kit: PortalKit) -> None:
 
         return envelope({"progress": replan.progress(rt)})
 
+    @router.get("/plan/panel")
+    def plan_panel_route():
+        """The internal review of the season plan: its last outcome, whether one runs, and
+        why one cannot be started now."""
+        from vibesynergy.coach_runner import plan_panel
+
+        return envelope({"panel": plan_panel.state(rt, today())})
+
+    @router.post("/plan/panel")
+    def plan_panel_start():
+        """Laat toetsen: queue a review of the plan as it is. Nothing in the plan changes."""
+        from vibesynergy.coach_runner import plan_panel
+
+        try:
+            return envelope({"panel": plan_panel.request(rt)})
+        except plan_panel.PanelError as exc:
+            return JSONResponse(status_code=409, content={"error": str(exc)})
+
     @router.get("/plan/drafts")
     def plan_drafts_route():
         """The open drafts: builder settings and race or event edits that change nothing

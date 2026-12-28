@@ -53,7 +53,7 @@ const DAYS = [
   [N("Sun"), N("Sunday")],
 ];
 // The providers' names, as in the maintainer's AI list (07-12-2026); the order comes from the server.
-const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Chat: helper model"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply"), plan_review: N("Plan review") };
+const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Chat: helper model"), chat_summary: N("Chat summary"), advice_gate: N("Advice check"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply"), plan_review: N("Plan review"), plan_panel: N("Chair of the review"), panel_goal: N("Judge: does it reach the goal"), panel_safety: N("Judge: is it responsible"), panel_method: N("Judge: method and your wishes") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
   test: N("Starts when a planned test (run test, FTP, CSS) is done and synced. New thresholds come as a proposal you approve."),
@@ -61,6 +61,7 @@ const EVENT_TEXT = {
   checkin: N("Starts a few minutes after you save your check-in after the morning advice, and makes a new version of today's advice. A check-in saved before it is read by the morning advice. Counts toward the updates per day."),
   reply: N("Starts when you reply to a report. It writes one short answer in the same thread, without a new version of the advice. Your reply also makes a new version of the advice, which carries out an approval or a change. Each answer counts toward the monthly limit."),
   plan_review: N("Runs after the morning advice when your plan or the rules changed, or after a week. What it finds goes to your AI coach: a text that is out of date is corrected, and for a change of your training you get one proposal to decide on."),
+  plan_panel: N("Runs once after your plan was built or changed a lot, and when you ask for it under Build a plan. The outcome stands there. What has to change comes as one proposal to decide on."),
   chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };
@@ -78,6 +79,10 @@ const PURPOSE = {
   thresholds: N("Checks whether your measured values still fit your thresholds."),
   replan: N("Revises your season plan when what it rests on changes."),
   plan_review: N("Looks at the coming two weeks of your plan with fresh eyes and says what does not fit."),
+  plan_panel: N("Brings what the judges found together in one conclusion."),
+  panel_goal: N("Looks whether your plan brings you to your goal."),
+  panel_safety: N("Looks whether the load builds up in a responsible way."),
+  panel_method: N("Looks whether your plan follows the method and what you chose."),
   chat: N("Answers you in the chat."),
   plan_chat: N("Builds or reshapes your plan when you ask for it in the chat."),
   chat_summary: N("Keeps a long conversation short."),
@@ -88,8 +93,11 @@ const PURPOSE = {
   catch_up: N("Makes a report that did not run at all, once, late."),
 };
 // The Tasks page in groups, each task once; a task the server does not know is left out.
-const GROUP_NAMES = { chat: N("Chat"), daily: N("Daily advice"), plan: N("Training plan"), reviews: N("Reviews and races"), background: N("Background") };
+const GROUP_NAMES = { chat: N("Chat"), daily: N("Daily advice"), plan: N("Training plan"), panel: N("Internal review"), reviews: N("Reviews and races"), background: N("Background") };
 const ROLE_NAMES = { main: N("Main model"), helper: N("Helper model") };
+// The internal review has judges and a chair instead of a main and a helper model.
+const PANEL_ROLES = { main: N("Judges"), helper: N("Chair") };
+const roleName = (role) => (role.group === "panel" ? PANEL_ROLES : ROLE_NAMES)[role.role];
 
 // Tasks that run as code, without a model: a switch and what they do.
 const CODE_TASK_TEXT = {
@@ -124,6 +132,9 @@ const CONTEXT_NAMES = {
 const KIND_PHRASE = { light: N("a light model"), medium: N("a medium model"), heavy: N("a heavy model") };
 // The chat's own lines, with a one-line hint each.
 const CHAT_TASK_HINTS = {
+  panel_goal: N("Looks at the whole season on its own and does not see what the others say."),
+  panel_safety: N("Looks at the whole season on its own and does not see what the others say."),
+  panel_method: N("Looks at the whole season on its own and does not see what the others say."),
   plan_chat: N("The chat calls this model in when a question needs hard weighing or deep analysis, and it finishes that answer. Making or reshaping your plan starts on it. Choose a fast model for the chat and a strong one here."),
   chat_summary: N("Keeps a long conversation short by summarising the older messages. If this model cannot run, the chat's own model does it."),
   advice_gate: N("Before new data makes a new version of the advice, a light model reads the advice and the new data and answers whether it changes the advice. Only then the advice runs again. A note, pain, your check-in and a reply always make a new version. A change in the sleep check alone does not. Without a model chosen here, every change makes a new version, as before."),
@@ -584,12 +595,13 @@ function groupHtml(data, group, ids, cards) {
   const roles = modelRoles(data).filter((role) => role.group === group);
   const own = roles.some((role) => ownTasks(data, role).length);
   const picks = roles.map((role) => `<div class="coach-group-role">
-      <h3 class="settings-subhead">${esc(t(ROLE_NAMES[role.role]))}</h3>
+      <h3 class="settings-subhead">${esc(t(roleName(role)))}</h3>
       <p class="sub">${esc(t("For: {tasks}.", { tasks: role.tasks.map(taskName).join(", ") }))}${group === "chat" && role.role === "helper" ? ` ${esc(t("The main model also calls it in when a question needs more thought."))}` : ""}</p>
       ${pickerHtml(data, { task: role.tasks[0], id: `coach-group-${group}-${role.role}`, role: role.key, choice: roleChoice(data, role) })}
     </div>`).join("");
   return `<details class="settings-field coach-task" name="coach-groups" data-group-card="${esc(group)}">
     <summary><strong>${esc(t(GROUP_NAMES[group] || group))}</strong> <span class="sub"><span data-group-line>${esc(groupLine(data, roles))}</span></span></summary>
+    ${group === "panel" ? `<p class="sub">${esc(t("Two or three judges look at a new or rebuilt plan, each with its own question, and the chair brings it together. They see more when they come from different providers: choose an own model at a judge below. Runs once the chair and at least two judges have a model."))}</p>` : ""}
     <div class="coach-group-roles">${picks}</div>
     <div class="settings-save" data-autosave-skip>
       <button class="btn" type="button" data-group-advice>${esc(t("Back to the recommendation"))}</button>
