@@ -931,17 +931,8 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-frame { display: flex; flex-direction: column; height: 100%; padding: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px)); box-sizing: border-box; gap: var(--space-2); }
 .chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chat-head h2 { margin: 0; }
-.chat-mode { margin-right: auto; }
-.chat-actions .chat-mode { margin-right: 0; }
-.chat-mode:empty { display: none; }
-/* Full AI mode (#844): the quiet icon in the chat, and its card in Settings → AI coach. */
-.full-ai-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; vertical-align: middle; color: var(--secondary); }
-.full-ai-mark.is-away { color: var(--warning); }
-.full-ai > .check, .full-ai-level .check, [data-body="speech"] > .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
-.full-ai > .check input, .full-ai-level .check input, [data-body="speech"] > .check input { flex: none; width: auto; margin: 0; }
-.full-ai > .check { font-weight: 600; }
-.full-ai-level > .sub { margin: 0 0 var(--space-2); }
-.full-ai-yours { margin: var(--space-1) 0 var(--space-3); padding-left: var(--space-4); }
+[data-body="speech"] > .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
+[data-body="speech"] > .check input { flex: none; width: auto; margin: 0; }
 .chat-talk { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-1); border-radius: var(--radius); }
 .chat-log:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

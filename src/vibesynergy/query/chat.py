@@ -367,7 +367,7 @@ def labs_item(file_ids: Iterable[str]) -> dict[str, Any]:
 
 
 def _agent_labs(
-    engine: Engine, message_id: int | None, text: str, made: Iterable[str] = ()
+    engine: Engine, message_id: int, text: str, made: Iterable[str] = ()
 ) -> list[dict[str, Any]]:
     """The mark on what an AI agent wrote in the main session, when it is about lab results and
     photos or files were sent there: what the agent looked at is not known here. ``message_id``:
@@ -375,7 +375,7 @@ def _agent_labs(
     made = list(made)
     if not (made or chat_files.sent_rows(engine)):
         return []
-    files = chat_files.of_messages(engine, [message_id] if message_id else [])
+    files = chat_files.of_messages(engine, [message_id])
     asked = [f for rows in files.values() for f in rows]
     # A neutral answer to a message with a lab report is about that report too.
     known = any(chat_files.about_labs(engine, f) for f in asked)
@@ -899,7 +899,8 @@ AGENT = "mcp agent"  # the owner of a run an AI agent over MCP logged (coach_run
 # stopped, or one still running, is not waiting for an agent.
 UNANSWERED = (FAILED, BUDGET)
 NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn; a restart goes on with it
-NOTE_STARTED = "started"  # the AI coach wrote this by itself (#844): no answer to a message
+# Stored earlier only: the AI coach wrote this by itself (#844), so it answers no message.
+NOTE_STARTED = "started"
 
 
 def reply_key(message_id: int) -> str:
@@ -1046,6 +1047,25 @@ def _logged_run(conn: Any, key: str) -> int | None:
     return conn.execute(
         select(coach_run.c.id).where(coach_run.c.job == "chat", coach_run.c.run_key == key)
     ).scalar()
+
+
+def proposal_item(engine: Engine, author: str, proposal: int) -> dict[str, Any]:
+    """The author's open proposal that an answer asks about: the answer shows it as waiting."""
+    from vibesynergy.query import plan_proposals
+
+    row = plan_proposals.get(engine, int(proposal))
+    if row is None or row["author"] != author or row["status"] != plan_proposals.OPEN:
+        raise ChatError(f"{proposal} is not an open proposal of yours.", "proposal")
+    found = chat_changes.describe(engine, row["tool"], row["arguments"], {})
+    return {
+        "tool": row["tool"],
+        "ok": True,
+        "write": True,
+        "waiting": True,
+        "proposal": row["id"],
+        "link": plan_proposals.proposal_link(row["id"]),
+        **({"what": found} if found else {}),
+    }
 
 
 def agent_reply(
@@ -1236,166 +1256,6 @@ def _agent_reply(
             .one()
         )
     return row, False
-
-
-def started_key(key: str) -> str:
-    """The run key of a message the AI coach started; never the key of an answer or summary."""
-    return f"start-{key}"
-
-
-def coach_started(
-    engine: Engine,
-    text: Any,
-    *,
-    key: str,
-    about: str,
-    author: str,
-    day: Any,
-    limit: int,
-    urgent: bool = False,
-    tools: list[dict[str, Any]] | None = None,
-    shown: list[dict[str, Any]] | None = None,
-    now: Any = None,
-) -> dict[str, Any]:
-    """A message the AI coach starts by itself in the main session (#844), with a run row at
-    no cost. ``day`` is the athlete's local date; at most ``limit`` a day. ``urgent`` (already
-    checked by the caller) lets one message a day past the limit. The same ``key`` returns the
-    stored message (``replayed``). Refused (``ChatError``) over the limit, and while an earlier
-    message ``about`` the same thing has no reaction yet; with ``tools`` (its own plan changes,
-    which the athlete must see) it is stored all the same, ``quiet``; ``shown`` (the proposal it
-    asks about) is kept with it and gives no such room; ``Busy``
-    while an answer is being written. The caller holds a lock, so the count and the
-    insert belong together."""
-    value = str(text or "").strip()
-    if not value:
-        raise ChatError("Write a message first.")
-    if len(value) > MAX_CHARS:
-        raise ChatError("Keep a message within 4,000 characters.")
-    key = (key or "").strip()
-    if not key:
-        raise ChatError("An idempotency key is required.", "key")
-    session = main_session(engine)
-    assert session is not None
-    now = now or utc_now()
-    shown = [*(shown or []), *_agent_labs(engine, None, value)]
-    started = chat_message.c.note == NOTE_STARTED
-    with engine.begin() as conn:
-        found = _replayed(conn, started_key(key))
-        if found is not None:
-            return {
-                "message": message_view(found),
-                "replayed": True,
-                "urgent": False,
-                "quiet": True,
-            }
-        here = chat_message.c.session_id == session["id"]
-        if conn.execute(
-            select(chat_message.c.id).where(here, chat_message.c.status == RUNNING)
-        ).first():
-            raise Busy("The AI coach is still answering a message in this conversation.")
-        mine = conn.execute(
-            select(chat_message.c.seq, coach_run.c.for_date, coach_run.c.harness)
-            .join(coach_run, coach_run.c.id == chat_message.c.run_id)
-            .where(here, started)
-        ).all()
-        last_user = conn.execute(
-            select(func.max(chat_message.c.seq)).where(here, chat_message.c.role == USER)
-        ).scalar()
-        repeated = any(r.harness.get("about") == about and r.seq > (last_user or 0) for r in mine)
-        if repeated and not tools:
-            raise ChatError(
-                "You already wrote about this and the athlete has not reacted yet. Do not "
-                "repeat it; go on with the easier option.",
-                "waiting",
-            )
-        today = [r for r in mine if r.for_date == day]
-        urgent = urgent and not any(r.harness.get("urgent") for r in today)
-        over = not urgent and sum(not r.harness.get("urgent") for r in today) >= limit
-        if over and not tools:
-            raise ChatError(
-                f"The maximum of {limit} messages you start yourself is reached for today. "
-                "Keep it for the next regular moment.",
-                "limit",
-            )
-        run = _agent_run(
-            started_key(key), day, now, {"author": author, "about": about, "urgent": urgent}
-        )
-        inserted = conn.execute(coach_run.insert().values(**run)).inserted_primary_key
-        last = conn.execute(select(func.max(chat_message.c.seq)).where(here)).scalar()
-        row = (
-            conn.execute(
-                chat_message.insert()
-                .values(
-                    session_id=session["id"],
-                    seq=int(last or 0) + 1,
-                    role=ASSISTANT,
-                    text=value,
-                    tools=[*(tools or []), *shown],
-                    cost_usd=0.0,
-                    status=DONE,
-                    note=NOTE_STARTED,
-                    run_id=inserted[0] if inserted else None,
-                    created_at=now,
-                    updated_at=now,
-                )
-                .returning(chat_message)
-            )
-            .mappings()
-            .one()
-        )
-        conn.execute(
-            update(chat_session).where(chat_session.c.id == session["id"]).values(last_used_at=now)
-        )
-        conn.execute(
-            audit_log.insert().values(
-                at=now,
-                actor="mcp",
-                action="chat.start",
-                author=author,
-                target=f"chat_session:{session['id']}",
-                detail={"session_id": session["id"], "chars": len(value), "urgent": urgent},
-            )
-        )
-    return {
-        "message": message_view(row),
-        "replayed": False,
-        "urgent": urgent,
-        "quiet": repeated or over,
-    }
-
-
-def started(engine: Engine, key: str) -> bool:
-    """Whether a message the AI coach started has this idempotency key already."""
-    with engine.connect() as conn:
-        return _replayed(conn, started_key((key or "").strip())) is not None
-
-
-def told_links(engine: Engine) -> set[str]:
-    """The pages with an Undo that a message the AI coach started pointed at."""
-    with engine.connect() as conn:
-        rows = conn.execute(
-            select(chat_message.c.tools).where(chat_message.c.note == NOTE_STARTED)
-        ).scalars()
-        return {
-            str(item["undo"]["link"])
-            for tools in rows
-            for item in tools or []
-            if (item.get("undo") or {}).get("link")
-        }
-
-
-def told_changes(engine: Engine) -> set[int]:
-    """The plan changes that a message the AI coach started told about."""
-    with engine.connect() as conn:
-        rows = conn.execute(
-            select(chat_message.c.tools).where(chat_message.c.note == NOTE_STARTED)
-        ).scalars()
-        return {
-            int(item["undo"]["plan_chat_change"])
-            for tools in rows
-            for item in tools or []
-            if (item.get("undo") or {}).get("plan_chat_change")
-        }
 
 
 def agent_summary(

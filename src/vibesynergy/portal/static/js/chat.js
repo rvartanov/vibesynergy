@@ -25,7 +25,6 @@ import { hydrateTexts } from "./texts_card.js";
 import { chatTabs, fileField, fileList, messageFiles, openFile, problemText, removedLine } from "./chat_files.js";
 import { chatFiles } from "./chat_files_api.js";
 import { renderIntro } from "./chat_intro.js";
-import { fullAiMark } from "./full_ai_mark.js";
 import { N, t } from "./i18n.js";
 import { isStructured, richTextHtml } from "./rich_text.js";
 import { SHARED, currentAthlete } from "./session_state.js";
@@ -149,7 +148,7 @@ function el(tag, className, text) {
 // page are both in the document. The overlay has its own head with Close.
 function frameHtml(ids, { head }) {
   return `<div class="chat-frame">
-    ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><span class="chat-mode" data-chat-mode></span><button class="btn" type="button" data-chat-close></button></div>` : ""}
+    ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><button class="btn" type="button" data-chat-close></button></div>` : ""}
     <div data-chat-tabs></div>
     <div class="chat-log" id="${ids}-files" data-chat-files tabindex="0" hidden></div>
     <div class="chat-talk" id="${ids}-talk">
@@ -163,7 +162,6 @@ function frameHtml(ids, { head }) {
       <div class="chat-actions">
         <div data-chat-plus></div>
         <div data-chat-mic hidden></div>
-        ${head ? "" : `<span class="chat-mode" data-chat-mode></span>`}
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
@@ -427,9 +425,6 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   function drawState(data) {
     const box = q("[data-chat-state]");
     const form = q("[data-chat-form]");
-    // Full AI mode (#844): a quiet icon in the head, or next to + without a head.
-    const mark = data.full_ai && data.full_ai !== "off" ? fullAiMark(data.full_ai) : null;
-    q("[data-chat-mode]").replaceChildren(...(mark ? [mark] : []));
     if (!data.state) {
       // The athlete's own AI agent answers here (#643): a quiet note, the form stays open.
       const line = el("p", "sub", data.agent ? t("Your own AI agent answers here.") : "");
@@ -527,13 +522,6 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     }
   }
 
-  // A push about one message (#844) opens the chat at its first line; an older message that
-  // is not on the newest page leaves the chat at the end, as always.
-  function showMessage(id) {
-    const node = answerNode(id);
-    if (node) log.scrollTop += node.getBoundingClientRect().top - log.getBoundingClientRect().top;
-  }
-
   // The agent writes its answer outside this page, so an open chat looks for it. "Seen" shows
   // under your last message once the agent has it.
   let newsTimer = null;
@@ -579,7 +567,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     watchNews();
   }
 
-  async function load({ at = null } = {}) {
+  async function load() {
     log.replaceChildren(el("p", "sub", t("Loading…")));
     closeStream();
     try {
@@ -589,7 +577,6 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       drawState(data);
       drawMessages(data.messages);
       toBottom();
-      if (at) showMessage(at);
       if (data.running) follow(data.running);
       setBusy(Boolean(data.running));
       const last = data.messages.at(-1);
@@ -936,11 +923,9 @@ function build() {
     },
   });
   node.querySelector("[data-chat-close]").addEventListener("click", () => node.close());
-  for (const part of ["[data-chat-state]", "[data-chat-mode]"]) {
-    node.querySelector(part).addEventListener("click", (event) => {
-      if (event.target.closest?.("a")) node.close();
-    });
-  }
+  node.querySelector("[data-chat-state]").addEventListener("click", (event) => {
+    if (event.target.closest?.("a")) node.close();
+  });
   node.addEventListener("close", () => {
     markOpen(false);
     main.leave();

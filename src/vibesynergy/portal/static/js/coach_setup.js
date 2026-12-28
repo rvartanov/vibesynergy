@@ -1,5 +1,5 @@
 // Settings → AI coach (#463): one page for the coach's settings, defaults out of sight.
-// Full AI mode (#844, full_ai.js) on top, a sentence box ("Set up my coach"), then five closed rows with a one-line summary
+// A sentence box ("Set up my coach"), then five closed rows with a one-line summary
 // each: Your AI coach (profile, style, detail, language), Tasks, Limits and provider, Speech, Advanced
 // (the cache and the coach prompts).
 //
@@ -16,7 +16,6 @@ import { ApiError, get, post } from "./api.js";
 import { profileCard, HUMOUR, STRICTNESS } from "./coach_profile.js";
 import { coachRunnerRedraw, coachRunnerSettings, limitsSummary, taskName, tasksSummary } from "./coach_runner_settings.js";
 import { esc, number } from "./format.js";
-import { fullAiCard } from "./full_ai.js";
 import { N, t } from "./i18n.js";
 import { speechCard, speechSummary } from "./speech_settings.js";
 
@@ -87,7 +86,7 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
     profiles: profiles.data.profiles,
   };
   const first = ROWS.some(([id]) => id === open) ? open : "";
-  el.innerHTML = `<section class="card full-ai" aria-labelledby="full-ai-title" data-full-ai></section>${setupHtml(state.runner.ai_state)}<div class="coach-rows">${ROWS.map((row) => rowHtml(row, first)).join("")}</div>`;
+  el.innerHTML = `${setupHtml(state.runner.ai_state)}<div class="coach-rows">${ROWS.map((row) => rowHtml(row, first)).join("")}</div>`;
   const body = (id) => el.querySelector(`[data-body="${id}"]`);
   const summary = (id, text) => {
     const span = el.querySelector(`details[data-row="${id}"] > summary [data-summary]`);
@@ -103,9 +102,6 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
   };
   updateSummaries();
 
-  const fullAi = el.querySelector("[data-full-ai]");
-  const redrawFullAi = fullAiCard(fullAi, state.runner);
-
   // The parts of the runner share one answer; a part that saved tells the others.
   const advanced = body("advanced");
   advanced.innerHTML = `<div data-body="advanced-runner"></div><section aria-labelledby="coach-prompts-title"><h3 id="coach-prompts-title" class="settings-subhead">${esc(t("Coach prompts"))}</h3>
@@ -114,7 +110,6 @@ export async function coachSettingsPage(el, stale, { open = "" } = {}) {
   el.addEventListener("runner-data", (event) => {
     state.runner = event.detail.data;
     updateSummaries();
-    if (event.detail.part !== "full-ai" && !fullAi.contains(document.activeElement)) redrawFullAi(state.runner);
     for (const [part, host] of Object.entries(runnerParts)) {
       // A part you are working in is not drawn again under you.
       if (part !== event.detail.part && !host.contains(document.activeElement)) coachRunnerRedraw(host, stale, part, state.runner);

@@ -158,15 +158,15 @@ def _plan_conflicts(rt: Any) -> list[dict[str, Any]]:
 
 def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
     """Plan changes an AI app applied: the ones the athlete agreed to in the chat (#319) and
-    the ones of the AI coach itself in full AI mode (#844), with what, which app, his words,
-    and Undo while it can be undone."""
+    the ones stored earlier that the AI coach made by itself in full AI mode (#844), with
+    what, which app, his words, and Undo while it can be undone."""
     from vibesynergy.query import chat_approval
 
     return [
         {
             "kind": "plan_chat_change",
             "id": c["id"],
-            "by": c["kind"],  # chat: agreed in a chat; full_ai: by the AI coach itself (#844)
+            "by": c["kind"],  # chat: agreed in a chat; full_ai: stored earlier (#844)
             "author_name": c["author_name"],
             "change": c["summary"],
             "confirmation": c["confirmation"],

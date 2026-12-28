@@ -318,7 +318,6 @@ _ITSELF = "the chat is the AI coach's own voice: it answers and summarises by it
 NOT_IN_CHAT: dict[str, str] = {
     # The chat does the same in its own way: nothing is lost.
     "vibesynergy_chat_reply": _ITSELF,
-    "vibesynergy_chat_start": _ITSELF,
     "vibesynergy_chat_summary_write": _ITSELF,
     "vibesynergy_show": "the chat shows the same parts with its own chat_show",
     "vibesynergy_show_data": "for the frame in another AI app only, never for a model",

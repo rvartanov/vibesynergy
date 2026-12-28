@@ -1432,7 +1432,6 @@ def submit(
     audit: dict[str, Any] | None = None,
     request_ref: str | None = None,
     expected: str | None = None,
-    full_ai: bool = False,
     language: str = "nl",
     data_dir: Any = None,
 ) -> dict[str, Any]:
@@ -1450,9 +1449,7 @@ def submit(
     is really applied. ``request_ref`` (an athlete's message that carries this submit,
     ``request_usable``) is recorded as used there as well, once. ``expected``: the
     ``version`` the caller showed; when the concept holds another one in that transaction
-    nothing changes (``ConceptChanged``). ``full_ai``: the AI coach applies it by itself in full
-    AI mode (#844); the caller checked that it touches nothing of the athlete's
-    (``full_ai_season``), and the entry's cause says so instead of naming a request."""
+    nothing changes (``ConceptChanged``)."""
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
@@ -1460,9 +1457,7 @@ def submit(
     diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     _refuse_half(engine, data_dir, found, diff["changes"], today)
     held_keys = (
-        set()
-        if own or full_ai
-        else {_key(e) for e in ownership(engine, found["plan_id"], diff["changes"])}
+        set() if own else {_key(e) for e in ownership(engine, found["plan_id"], diff["changes"])}
     )
     held: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     for kind in ("weeks", "targets", "sessions"):
@@ -1565,9 +1560,7 @@ def submit(
         engine,
         reason=reason,
         author=author,
-        cause={"kind": "build", "concept": found["id"], "full_ai": True}
-        if full_ai
-        else _cause(engine, found),
+        cause=_cause(engine, found),
         today=today,
         horizon_end=horizon_end,
         weeks=weeks,
