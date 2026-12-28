@@ -3542,6 +3542,7 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
             author="athlete",
             horizon_end=horizon,
             until=until,
+            judge=False,
         )
 
     with with_races(engine, case), plan_builder.pending(case.settings()):
@@ -3651,6 +3652,7 @@ def _local_setting(engine: Any, data_dir: Any, case: Any, horizon: date) -> list
             author="athlete",
             cause=cause,
             horizon_end=horizon,
+            judge=False,
         )
     items = (changed.get("changes") or {}).get("sessions") or []
     other = [i["id"] for i in items if _slot_of(i["id"]) != "mobility"]

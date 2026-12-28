@@ -290,6 +290,34 @@ function startPointHtml(data) {
   return `<h3>${esc(t("Starting point"))}</h3><p class="plan-preview-start">${esc(text)}</p>`;
 }
 
+// A plan that does not hold what the goal asks is not stored (query/plan_goal.py): what
+// falls short, and what helps.
+const LONGEST = {
+  run: N("Longest run: {reached}, your goal asks {asked}"),
+  ride: N("Longest ride: {reached}, your goal asks {asked}"),
+  swim: N("Longest swim: {reached}, your goal asks {asked}"),
+};
+
+function gapText(g) {
+  if (g.what === "brick") return t("Long ride with a run after it: {reached}, your goal asks {asked}", { reached: g.reached, asked: g.asked });
+  const line = LONGEST[g.sport];
+  return line ? t(line, { reached: hoursMinutes(g.reached * 60), asked: hoursMinutes(g.asked * 60) }) : "";
+}
+
+/** Why the change is not carried out, with what helps; "" when nothing stands in the way. */
+export function blockedHtml(blocked) {
+  if (!blocked) return "";
+  const head = blocked.whole
+    ? t("With this your plan does not reach your goal")
+    : t("With this your plan gets further from your goal");
+  const helps = [t("more hours a week")];
+  if (blocked.moments?.length) helps.push(t("a fixed training that does not count toward your hours ({names})", { names: blocked.moments.join(", ") }));
+  helps.push(t("another goal"));
+  return `<div class="notice warning plan-preview-blocked"><h3>${esc(head)}</h3>
+    <ul>${blocked.gaps.map(gapText).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p>${esc(t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
+}
+
 function summaryText(data) {
   if (!data.plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: t(data.error) });
@@ -304,6 +332,7 @@ function summaryText(data) {
 }
 
 function bodyHtml(data) {
+  if (data.blocked) return blockedHtml(data.blocked);
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
@@ -328,6 +357,7 @@ function dialog() {
 
 /** The error a change call gave, in words for the page (a race error keeps its code). */
 export function changeProblem(error) {
+  if (error?.code === "not_whole") return t("Your current plan stays as it is: with this change it would not fit your goal.");
   if (error?.code === "duplicate") {
     return t("{name} on {date} is already in your races and events. Change that one instead.", {
       name: error.values?.name || "",
@@ -363,7 +393,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply>${esc(t("Carry out"))}</button>
+      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(t("Carry out"))}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
       <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
     </p>`;
@@ -403,6 +433,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
         current = next;
         shown = fresh;
         el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
+        el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked);
         const draft = el.querySelector("[data-preview-draft]");
         if (draft) draft.hidden = current.length !== 1;
         status(t("The preview now includes your choice."));
@@ -420,6 +451,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       if (!reply?.data?.changed) return false;
       shown = reply.data.preview;
       el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
+      el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked);
       status(t("The plan changed since you looked. This is what would change now; carry it out again if that is fine."));
       el.querySelector("#plan-preview-title").focus();
       return true;

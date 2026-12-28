@@ -908,6 +908,17 @@ Details: [SOURCES.md](SOURCES.md).
   written and the dialog shows what would change now, to confirm again.
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
+- **A plan is whole or it is not stored** (#1145): the knowledge base says how long the
+  longest run, ride and swim are before the taper for a distance it builds up (`reach` of the
+  session limits) and how many long rides with a run after them it asks. The builder first
+  tries to reach that inside the hours and limits: when the longest session of a sport stays
+  short, it builds again with that length asked of the longest week, and the sport's other
+  sessions give the minutes. A new plan, another goal or a rebuild of the season that still
+  falls short is not stored: the current plan stays, and the preview names what falls short
+  and what helps (more hours, a fixed training that does not count, another goal), with
+  Doorvoeren greyed. A smaller change goes in as long as the plan gets no further from the
+  goal than it is. A limit always applies, and a paused sport asks nothing. Code:
+  `query/plan_goal.py`.
 - **A revision in progress** (#267): while a revision runs, a status line next to
   "Gegevens van … · Vernieuwen" in the header (the polite live region), on the plan pages and in
   the plan builder says where it is: "Schema wordt herzien… (stap 1 van 3: de planbouwer

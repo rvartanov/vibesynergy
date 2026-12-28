@@ -92,7 +92,7 @@ def preview(
     engine, nothing written. ``to_day`` (#807): a local replan; later sessions stay as stored
     and what the build would change there is named. ``error`` says why there is nothing to
     show (no plan, no race)."""
-    from vibesynergy.query import horizon, plan_builder, plan_changes, plan_model
+    from vibesynergy.query import horizon, plan_builder, plan_changes, plan_goal, plan_model
 
     first = first_day(today, from_day)
     until = last_day(first, to_day)
@@ -100,6 +100,7 @@ def preview(
     out: dict[str, Any] = {
         "plan": plan_model.current_plan_id(engine) is not None,
         "error": None,
+        "blocked": None,  # what falls short of the goal: such a plan is not stored
         "from_day": first.isoformat(),
         "to_day": until.isoformat() if until else None,
         "horizon_end": horizon_end.isoformat(),
@@ -128,9 +129,12 @@ def preview(
             dry_run=True,
             release_agreed=release_agreed,
             until=until,
+            whole=until is None,
         )
-    except ValueError as exc:  # no race chosen: nothing to build
+    except ValueError as exc:  # no race chosen: nothing to build; or no whole plan
         out["error"] = str(exc)
+        if isinstance(exc, plan_goal.NotWhole):
+            out["blocked"] = exc.public()
         return out
     season = done.get("season") or {}
     out["start_point"] = season.get("start_point")
@@ -180,6 +184,7 @@ def apply(
         horizon_end=horizon.window(data_dir, today)[1],
         release_agreed=release_agreed,
         until=until,
+        whole=until is None,
     )
     out: dict[str, Any] = {
         "written": True,

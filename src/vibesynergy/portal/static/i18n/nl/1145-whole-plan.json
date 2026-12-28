@@ -1,0 +1,13 @@
+{
+ "Longest run: {reached}, your goal asks {asked}": "Langste loop: {reached}, je doel vraagt {asked}",
+ "Longest ride: {reached}, your goal asks {asked}": "Langste rit: {reached}, je doel vraagt {asked}",
+ "Longest swim: {reached}, your goal asks {asked}": "Langste zwemtraining: {reached}, je doel vraagt {asked}",
+ "Long ride with a run after it: {reached}, your goal asks {asked}": "Lange rit met een loop erna: {reached}, je doel vraagt er {asked}",
+ "With this your plan does not reach your goal": "Zo past je schema niet bij je doel",
+ "With this your plan gets further from your goal": "Hiermee raakt je schema verder van je doel",
+ "more hours a week": "meer uren per week",
+ "a fixed training that does not count toward your hours ({names})": "een vaste training niet laten meetellen in je uren ({names})",
+ "another goal": "een ander doel",
+ "Your current plan stays as it is. What helps: {helps}.": "Je huidige schema blijft zoals het is. Wat helpt: {helps}.",
+ "Your current plan stays as it is: with this change it would not fit your goal.": "Je huidige schema blijft zoals het is: met deze wijziging past het niet bij je doel."
+}

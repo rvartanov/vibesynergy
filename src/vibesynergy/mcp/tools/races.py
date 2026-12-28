@@ -420,6 +420,15 @@ def register(kit: ToolKit) -> None:
         hi = checked.get("hours_max", stored.get("hours_max"))
         if lo is not None and hi is not None and float(lo) > float(hi):
             raise ToolError("hours_min is more than hours_max")
+        try:
+            plan_changes.refuse_half(
+                engine,
+                rt.settings.data_dir,
+                today(),
+                [{"subject": plan_changes.SETTINGS, "settings": checked}],
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         request = _request(requested_by_athlete, request_ref)
         author = current_author() or "mcp"
         arguments = {"settings": checked}
