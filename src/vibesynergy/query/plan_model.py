@@ -1386,6 +1386,14 @@ def checked_at(version: int) -> Iterator[None]:
         _checked_at.reset(token)
 
 
+def same_version(conn: Any, plan_id: str, read_at: int | None) -> None:
+    """Raise ``PlanMoved`` when the plan changed since ``read_at`` (None: nothing read)."""
+    if read_at is None:
+        return
+    if conn.scalar(select(plan.c.current_version).where(plan.c.id == plan_id)) != read_at:
+        raise PlanMoved("the plan changed in the meantime: nothing was changed")
+
+
 def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[str, Any]) -> int:
     """A new plan version for one change; returns its number."""
     if not (reason or "").strip():

@@ -1,0 +1,1 @@
+- A plan change is checked as a whole before it is stored, whoever makes it: a combined workout never loses one of its parts, blocks a session promises are really in its steps, and a change is never written over a plan that moved meanwhile. An undo puts a combined workout back whole or leaves it alone.

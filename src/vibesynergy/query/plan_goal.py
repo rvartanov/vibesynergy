@@ -177,6 +177,7 @@ def _reached(
     wanted: dict[str, float],
     pair: dict[str, Any] | None,
     race: str,
+    no_pool: bool = False,
 ) -> list[dict[str, Any]]:
     """``gaps`` of a stored plan. A stored session has no role: the longest session of the
     sport before the taper stands for the long one, a fixed moment never does."""
@@ -209,8 +210,8 @@ def _reached(
     out: list[dict[str, Any]] = []
     for sport, want in sorted(wanted.items()):
         got = best.get(sport, 0)
-        if sport == "swim" and not got:
-            continue  # no pool: the swims are left out, the athlete's own choice
+        if sport == "swim" and no_pool:
+            continue  # the swims are left out for want of a pool, the athlete's own choice
         if got < want - ROUND_MIN:
             out.append({"what": LONG, "sport": sport, "reached": got, "asked": round(want)})
     if pair is not None:
@@ -272,12 +273,13 @@ def refuse(
         return
     weeks, sessions = _rows(engine, plan_id, None)
     race = str(season["race_date"])
-    found = _reached(*_rows(engine, plan_id, changes), wanted, pair, race)
+    no_pool = any(w.get("left_out") for w in season.get("weeks") or [])
+    found = _reached(*_rows(engine, plan_id, changes), wanted, pair, race, no_pool)
     if not found:
         return
     whole = whole or not sessions
     if not whole:
-        found = further(found, _reached(weeks, sessions, wanted, pair, race))
+        found = further(found, _reached(weeks, sessions, wanted, pair, race, no_pool))
     if not found:
         return
     names = {

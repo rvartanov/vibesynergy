@@ -31,7 +31,15 @@ from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import change_entry, plan_lint, plan_model, season_method, strength_fill
+from vibesynergy.query import (
+    change_entry,
+    multisport,
+    plan_guard,
+    plan_lint,
+    plan_model,
+    season_method,
+    strength_fill,
+)
 from vibesynergy.store.schema import (
     plan,
     plan_link,
@@ -828,6 +836,9 @@ def apply(
     takes the target out). ``sessions``: ``{"id"?, "date", "name", "sport", "description",
     "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out
     (``_prepare_sessions`` for ``left_out`` and ``put_back``).
+    The changes are checked first (``plan_guard``, a ``ValueError``), and they are not written
+    over a plan that changed since they were worked out (``plan_model.PlanMoved``).
+
     ``cause``: ``{"kind": "race" | "event" | "injury" | "disruption" | "settings" |
     "build" | …, "text"?, …}``. ``notes``: chosen settings that did not fit, each
     ``{"setting", "text"}``. Without any change nothing is written (``revision`` None)."""
@@ -839,6 +850,7 @@ def apply(
     if not (reason or "").strip():
         raise ValueError("a reason is required")
     cause = dict(cause or {})
+    read_at = None if new_plan is not None else plan_model.version_now(engine, plan_id)
     changes = _diff(
         engine,
         plan_id,
@@ -866,6 +878,8 @@ def apply(
         return out
     now = utc_now()
     with engine.begin() as conn:
+        plan_model.same_version(conn, plan_id, read_at)
+        plan_guard.refuse(conn, plan_id, changes, cause)
         if new_plan is not None:
             plan_model.insert_plan(
                 conn,
@@ -1076,6 +1090,28 @@ def _kept_reason(
     return None
 
 
+def _group_days(item: dict[str, Any]) -> set[tuple[str, str]]:
+    """The combined workouts (day, group) a changed session is or was a part of."""
+    return {
+        (state["date"], part[0])
+        for state in (item["before"], item["after"])
+        if state and (part := multisport.slot_part(state["slot"])) is not None
+    }
+
+
+def _held_groups(
+    conn: Any, plan_id: str, items: list[dict[str, Any]], today: date
+) -> set[tuple[str, str]]:
+    """The combined workouts with a part that an undo has to leave as it is: the other parts
+    stay too, so an undo never leaves half of one."""
+    return {
+        group
+        for item in items
+        if _group_days(item) and _kept_reason(conn, plan_id, "sessions", item, today)
+        for group in _group_days(item)
+    }
+
+
 def undo_check(conn: Any, revision: Any, today: date) -> dict[str, Any]:
     """Whether any part of this revision can still be undone."""
     if revision["status"] != APPLIED:
@@ -1119,9 +1155,12 @@ def revert(
     restored: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     kept: list[dict[str, Any]] = []
     with engine.begin() as conn:
+        held = _held_groups(conn, plan_id, changes["sessions"], today)
         for kind in ("weeks", "targets", "sessions"):
             for item in changes[kind]:
                 kept_reason = _kept_reason(conn, plan_id, kind, item, today)
+                if kept_reason is None and kind == "sessions" and _group_days(item) & held:
+                    kept_reason = "part of a combined workout that changed since"
                 if kept_reason:
                     kept.append({"kind": kind, **_label(kind, item), "why": kept_reason})
                     continue
@@ -1451,6 +1490,7 @@ def amend(
         raise ValueError(f"plan revision {revision_id} is {row['status']}: not changed")
     revision = dict(row)
     plan_id = revision["plan_id"]
+    read_at = plan_model.version_now(engine, plan_id)
     changes = _diff(
         engine,
         plan_id,
@@ -1491,6 +1531,8 @@ def amend(
         cause = {**(cause or {}), "agreements": kit}
     now = utc_now()
     with engine.begin() as conn:
+        plan_model.same_version(conn, plan_id, read_at)
+        plan_guard.refuse(conn, plan_id, changes, cause)
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
             conn,
             plan_id,
