@@ -6,7 +6,9 @@ window before the A race), ``count_min`` and ``count_max``, ``ride_min`` and ``r
 (minutes), ``run_min`` and ``run_max``, ``days_before_race`` (the last pair is at least that
 many days before the race) and ``ride_templates`` (the ride templates with race-pace blocks
 and no cool-down, BRICK-4). :func:`count` counts only pairs that meet every part and names
-the constraint that most often blocks a missing one.
+the constraint that most often blocks a missing one. A ride and a run the athlete or the AI
+coach wrote as parts of one multisport (a race simulation) have no template: together they are
+a pair on their minutes and day.
 """
 
 from __future__ import annotations
@@ -54,6 +56,13 @@ def _follows(run: dict[str, Any], ride: dict[str, Any]) -> bool:
     return len(times) < 2
 
 
+def _own_part(session: dict[str, Any]) -> bool:
+    """A part of a planned multisport in someone's own words: no template says what it is."""
+    from vibesynergy.query import multisport
+
+    return not session.get("template") and multisport.slot_part(session.get("slot")) is not None
+
+
 def _problem(
     day: date, rides: list[dict[str, Any]], run: dict[str, Any] | None, r: Any, race: date
 ):
@@ -71,7 +80,7 @@ def _problem(
         return "ride_short"
     if best["minutes"] > r["ride_max"]:
         return "ride_long"
-    if best.get("template") not in r["ride_templates"]:
+    if best.get("template") not in r["ride_templates"] and not _own_part(best):
         return "ride_template"
     if run["minutes"] < r["run_min"]:
         return "run_short"
@@ -95,7 +104,7 @@ def count(season: dict[str, Any], r: dict[str, Any]) -> tuple[int, str | None]:
             if s.get("sport") == "ride":
                 slot["ride"].append(s)
             elif s.get("sport") == "run" and (
-                s.get("role") == "brick" or s.get("template") == "run_brick"
+                s.get("role") == "brick" or s.get("template") == "run_brick" or _own_part(s)
             ):
                 slot["run"].append(s)
     valid = 0

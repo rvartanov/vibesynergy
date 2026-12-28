@@ -913,7 +913,8 @@ Details: [SOURCES.md](SOURCES.md).
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
 - **A plan is whole or it is not stored** (#1145): the knowledge base says how long the
   longest run, ride and swim are before the taper for a distance it builds up (`reach` of the
-  session limits) and how many long rides with a run after them it asks. The builder first
+  session limits) and how many long rides with a run after them it asks (a race simulation of your own, planned as
+  one multisport, counts when its ride and run are long enough). The builder first
   tries to reach that inside the hours and limits: when the longest session of a sport stays
   short, it builds again with that length asked of the longest week, and the sport's other
   sessions give the minutes. A new plan, another goal or a rebuild of the season that still

@@ -119,6 +119,17 @@ def test_the_rule_is_read_from_the_method() -> None:
     assert brick_pairs.rule({}, "full") is None
 
 
+def test_a_simulation_in_your_own_words_is_a_pair() -> None:
+    def sim(ride: int) -> list[dict]:
+        own = [("ride", ride, "ms2-ride"), ("run", 45, "ms3-run")]
+        return [{"date": "2027-05-22", "sport": s, "minutes": m, "slot": x} for s, m, x in own]
+
+    assert brick_pairs.count(_season(sim(240)), RULE) == (1, None)
+    assert brick_pairs.count(_season(sim(150)), RULE) == (0, "ride_short")
+    loose = [{**s, "slot": s["sport"]} for s in sim(240)]
+    assert brick_pairs.count(_season(loose), RULE)[0] == 0
+
+
 def test_only_valid_pairs_count() -> None:
     good = [_day("2027-05-08", 270, 40), _day("2027-05-22", 300, 35)]
     assert brick_pairs.count(_season(*good), RULE) == (2, None)

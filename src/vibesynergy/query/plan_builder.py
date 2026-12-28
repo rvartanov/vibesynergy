@@ -8282,6 +8282,7 @@ def apply(
             season,
             tried["changes"],
             today=today,
+            since=first,
             whole=until is None and (whole or plan_goal.goal_changed(cause)),
         )
     if into_revision is not None and not dry_run:

@@ -94,6 +94,35 @@ def test_a_replan_that_would_be_half_is_not_stored(runtime):
     assert _revisions(rt) == before
 
 
+def test_a_moment_that_ended_is_no_way_out(runtime, monkeypatch):
+    """What helps names only the moments from the first day the change touches."""
+    from datetime import date
+
+    from vibesynergy.query import fixed_events, limits
+
+    asked = {}
+
+    def moments(engine, since, until, today=None):
+        asked["since"] = since
+        return []
+
+    monkeypatch.setattr(fixed_events, "moments", moments)
+    monkeypatch.setattr(limits, "active_rows", lambda engine: [])
+    monkeypatch.setattr(plan_goal, "_rows", lambda *args: ([], []))
+    season = {"goal": {"asks": {"run": 150.0}, "pair": None}, "race_date": "2027-06-20"}
+    with pytest.raises(plan_goal.NotWhole):
+        plan_goal.refuse(
+            runtime.engine,
+            "p",
+            season,
+            {},
+            today=date(2027, 1, 4),
+            since=date(2027, 2, 1),
+            whole=True,
+        )
+    assert asked["since"] == date(2027, 2, 1)
+
+
 def test_a_limit_always_applies(runtime):
     rt = runtime
     _season(rt)
