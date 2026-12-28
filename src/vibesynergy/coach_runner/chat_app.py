@@ -561,6 +561,7 @@ NOT_HERE: dict[str, str] = {
     "/open-parts": _PAGE,
     "/plan/changes": _TOOL + "vibesynergy_plan_settings_set",
     "/plan/drafts": _TOOL + "a concept in the chat",
+    "/plan/panel": _MONEY,
     "/plan/preview": _TOOL + "vibesynergy_plan_replan_preview",
     "/plan/revisions/*": _TOOL + "vibesynergy_plan_revision_revert and _comment",
     "/plan/session/move": _TOOL + "vibesynergy_plan_session_move",
