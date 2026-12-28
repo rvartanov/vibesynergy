@@ -467,6 +467,7 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
     """Pages under an answer, with one of them behind the chat: nothing shares an id, the
     title and the address stay, a change is saved, and what is typed comes back (#1049)."""
     chrome = require_browser()
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 
     freeze(monkeypatch)
@@ -567,8 +568,15 @@ def test_pages_stand_in_the_chat_as_they_are(runtime, monkeypatch, width, scheme
             gear.get_by_text("Opgeslagen.").wait_for()
             # Cancel in one answer leaves what was typed in the other.
             layout_settled(page, width)  # the saved gear above it redraws: a tap could miss
-            lab.locator("[data-lab-cancel]").tap()
-            lab.locator("[data-lab-cancel]").wait_for(state="hidden")
+            cancel = lab.locator("[data-lab-cancel]")
+            for _ in range(3):  # a part above it can still redraw between the look and the tap
+                cancel.tap()
+                try:
+                    cancel.wait_for(state="hidden", timeout=3000)
+                    break
+                except PlaywrightTimeout:
+                    layout_settled(page, width)
+            assert cancel.is_hidden()
             drafts = page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
             assert "4,2" in drafts
             assert "8,5" not in drafts
