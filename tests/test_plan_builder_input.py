@@ -170,3 +170,26 @@ def test_every_refusal_is_in_dutch_too() -> None:
             case()
         shown = str(nl(caught.value.text, **caught.value.values))
         assert shown != str(caught.value), caught.value.text
+
+
+def test_another_main_race_does_not_take_the_old_kilometres() -> None:
+    stored = {"goal": {"race": "race-a"}, "distance": "custom", "custom": {"run_km": 15.0}}
+    merge = plan_builder.merge_settings
+    assert "custom" not in merge(stored, {"goal": {"race": "race-b"}})
+    assert "custom" not in merge(stored, {"goal": {"new": {"name": "Made-up run"}}})
+    assert merge(stored, {"goal": {"race": "race-a"}, "hours_max": 8.0})["custom"]["run_km"] == 15
+    own = merge(stored, {"goal": {"race": "race-b"}, "custom": {"run_km": 17.0}})
+    assert own["custom"] == {"run_km": 17.0}
+
+
+def test_the_form_gives_another_race_its_own_kilometres() -> None:
+    from vibesynergy.query import chat_results
+
+    stored = {
+        "goal": {"race": "race-a"}, "sport": "run", "distance": "custom",
+        "custom": {"run_km": 15.0},
+    }  # fmt: skip
+    for km in (15.0, 17.0):
+        race = {"id": "race-b", "sport": "run", "title": "Made-up run", "distance_km": km}
+        change = chat_results.settings_change({"goal": "race-b"}, stored, {"race-b": race})
+        assert plan_builder.merge_settings(stored, change)["custom"] == {"run_km": km}

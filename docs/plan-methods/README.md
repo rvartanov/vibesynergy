@@ -544,7 +544,7 @@ Next to the shape above:
 - One endurance session of a sport a day: a second one moved there joins the first; the long
   one keeps the other's minutes up to the KB's maximum and the other goes, named (#290 F23).
 - `[addons.bricks]` has `day` and `phases` (standard phases); the brick fills the `brick` role.
-- `[addons.strength]`: `phases` (phase id or standard phase → templates), `per_week`, `place` (where: `hard_day` after the key session on its day, `after_easy`, `rest_day`; a list is an order of preference), `days` (fixed weekdays, used when there is no `place`) and `stop_days_before_A`. Without any of them the season method's `[strength]` decides.
+- `[addons.strength]`: `phases` (phase id or standard phase → templates), `per_week`, `place` (where: `hard_day` after the key session on its day, `after_easy`, `rest_day`; a list is an order of preference), `days` (fixed weekdays, used when there is no `place`) and `stop_days_before_A`. Without any of them the season method's `[strength]` decides. A fixed day the athlete does not train becomes another training day, at least two days from the other strength session.
 - `[zones.<sport>]`: `targets` and `fallback` map a method's word (`T`, `marathon`, `maf`) to a
   relative target (`{ lthr_pct = [95, 100] }`, `{ pace_pct = [..] }`, `{ hr_zone = [1, 2] }`);
   a step with `daniels_pace`, `race_pace` or `hr_cap` and no target of its own gets it.

@@ -11,6 +11,7 @@ import json
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -932,7 +933,9 @@ def test_a_race_in_an_ordinary_last_week_counts_in_its_hours(kb) -> None:
         plan_id = plan_model.current_plan_id(rt.engine)
 
         def last_week() -> dict[str, Any]:
-            read = plan_checks.stored(rt.engine, rt.settings.data_dir, plan_id, chosen=chosen)
+            read = plan_checks.stored(
+                rt.engine, rt.settings.data_dir, plan_id=plan_id, chosen=chosen
+            )
             return read.season["weeks"][-1]
 
         assert last_week()["kind"] == "race" and last_week()["races"]

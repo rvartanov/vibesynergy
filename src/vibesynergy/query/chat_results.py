@@ -397,7 +397,15 @@ def settings_change(
         race = (races or {}).get(str(goal))
         if race is not None:
             follows = plan_builder.race_settings(race)
-            change.update({k: v for k, v in follows.items() if stored.get(k) != v})
+            another = (stored.get("goal") or {}).get("race") != str(goal)
+            # Another race's own kilometres always go along: the stored ones were the old race's.
+            change.update(
+                {
+                    k: v
+                    for k, v in follows.items()
+                    if stored.get(k) != v or (another and k == "custom")
+                }
+            )
             sport = follows.get("sport")
             own = stored.get("distance")
             # The race has no usable distance and his distance is of another sport: a

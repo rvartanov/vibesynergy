@@ -551,8 +551,13 @@ def unused(chosen: dict[str, Any] | None) -> list[str]:
 
 def merge_settings(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
     """A change over the stored settings (top-level keys, and what ``equipment`` holds); a key
-    set to None goes."""
+    set to None goes. The kilometres of a custom distance belong to the race they were given
+    for: another main race without its own leaves none, so the builder asks for them."""
     out = {**stored, **change}
+    was = (stored.get("goal") or {}).get("race")
+    goal = change.get("goal") or {}
+    if was and "custom" not in change and (goal.get("new") or goal.get("race") not in (None, was)):
+        out.pop("custom", None)
     if stored.get("equipment") and change.get("equipment"):
         out["equipment"] = equipment.merge(stored["equipment"], change["equipment"])
     out = {k: v for k, v in out.items() if v is not None}
@@ -1613,7 +1618,10 @@ def settings(engine: Any, data_dir: Any, today: date, lang: str = "nl") -> dict[
 
     chosen = chosen_settings(data_dir)
     method = workout_method.load(engine)
-    current = {**defaults(engine, today), **chosen}
+    plain = defaults(engine, today)
+    if "distance" in chosen or chosen.get("goal", plain["goal"]) != plain["goal"]:
+        plain.pop("custom", None)  # the kilometres of the plan's own race, not of this choice
+    current = {**plain, **chosen}
     # Fixed moments are events since #424: every event with a workout, per date
     # (``fixed_events.moments``). The fixed moments stored before are only read to convert
     # them (``fixed_events.convert``).

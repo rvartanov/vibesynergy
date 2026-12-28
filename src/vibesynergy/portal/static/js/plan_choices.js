@@ -48,6 +48,13 @@ export function judgedDistance(s, bands) {
   return (km && table.bands.find((b) => km <= b.upto_km)?.distance) || s.distance;
 }
 
+/** The settings after another main race was chosen: the kilometres of a custom distance were
+ * the other race's, so their fields start empty. */
+export function forAnotherRace(before, after) {
+  const same = after.goal?.none || (after.goal?.race || null) === (before.goal?.race || null);
+  return same || after.distance !== "custom" ? after : { ...after, custom: {} };
+}
+
 /** Whether a change of the settings changes the methods on offer: another distance, or a
  * custom one whose kilometres now fall in another band. */
 export function methodsMayChange(before, after, bands) {
