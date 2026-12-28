@@ -358,7 +358,14 @@ def lint(engine: Engine, start: date, end: date, plan_id: str | None = None) -> 
 
 
 def upcoming(engine: Engine, today: date, days: int = DAYS) -> list[dict]:
-    return lint(engine, today, today + timedelta(days=days))
+    """The findings of the coming days; the start page and the brief share them."""
+    from vibesynergy.query import request_memo
+
+    found = request_memo.once(
+        ("plan_lint.upcoming", engine, today, days),
+        lambda: lint(engine, today, today + timedelta(days=days)),
+    )
+    return [dict(item) for item in found]
 
 
 def _keywords(name: str | None) -> tuple[str, ...]:

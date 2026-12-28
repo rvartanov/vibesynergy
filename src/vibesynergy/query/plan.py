@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, or_, select
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import coaching, multisport, plan_match, plan_title, sport_family
+from vibesynergy.query import coaching, multisport, plan_match, plan_title, snapshot, sport_family
 from vibesynergy.query.safety_floor import title_band
 from vibesynergy.query.views import sync_status
 from vibesynergy.store.schema import (
@@ -370,8 +370,7 @@ def plan(
 ) -> dict[str, Any]:
     with engine.connect() as conn:
         # One read reused for every day inside a bulk assessment snapshot.
-        bound = getattr(engine, "conn", None)
-        cache = bound.info.setdefault("vibesynergy_read_cache", {}) if bound is not None else None
+        cache = snapshot.read_cache(engine)
         if cache is not None and "training_plans" in cache:
             plans = cache["training_plans"]
         else:

@@ -28,6 +28,7 @@ from sqlalchemy import Engine, and_, func, select
 from vibesynergy import ai_view
 from vibesynergy.core.timeutil import Window
 from vibesynergy.query import series as qs
+from vibesynergy.query import snapshot
 from vibesynergy.query.plan import family as plan_family
 from vibesynergy.store.db import write_if_free
 from vibesynergy.store.parquet import ParquetStore
@@ -86,8 +87,10 @@ def hr_profile(engine: Engine, athlete: dict[str, Any] | None = None) -> dict[st
             from vibesynergy.query import request_memo
 
             # Reads the workouts of a year, and one page asks for it several times.
+            # One snapshot is one moment, whichever reader looks at it.
+            seen = getattr(engine, "conn", engine)
             max_hr, max_from = request_memo.once(
-                ("training.max_hr", id(engine)), lambda: _max_hr_without_zones(engine)
+                ("training.max_hr", seen), lambda: _max_hr_without_zones(engine)
             )
     rest_hr, rest_from = athlete.get("resting_hr"), "config"
     if rest_hr is None:
@@ -321,7 +324,11 @@ def threshold_timeline(engine: Engine, athlete: dict[str, Any] | None = None) ->
     from vibesynergy.query import request_memo
 
     return request_memo.once(
-        ("training.timeline", id(engine), repr(sorted((athlete or {}).items(), key=str))),
+        (
+            "training.timeline",
+            getattr(engine, "conn", engine),
+            repr(sorted((athlete or {}).items(), key=str)),
+        ),
         lambda: ThresholdTimeline(engine, athlete),
     )
 
@@ -417,7 +424,25 @@ def _loads_with_kind(
     include_coaching: bool = True,
 ) -> list[tuple[dict[str, Any], bool]]:
     """``activity_loads`` before twins are dropped, each with whether it is a training you
-    give (coaching): one pass gives both the load with and without coaching (#203)."""
+    give (coaching): one pass gives both the load with and without coaching (#203). The views
+    of one snapshot ask for the same months again and again: that is worked out once (#931)."""
+    kept = snapshot.read_cache(engine)
+    if kept is None:
+        return _read_loads(engine, window, athlete, parquet, sport, include_coaching)
+    key = ("loads", str(window), repr(athlete), parquet is not None, sport, include_coaching)
+    if key not in kept:
+        kept[key] = _read_loads(engine, window, athlete, parquet, sport, include_coaching)
+    return [(dict(item), coaching) for item, coaching in kept[key]]
+
+
+def _read_loads(
+    engine: Engine,
+    window: Window,
+    athlete: dict[str, Any] | None,
+    parquet: ParquetStore | None,
+    sport: str | None,
+    include_coaching: bool,
+) -> list[tuple[dict[str, Any], bool]]:
     from sqlalchemy.dialects.sqlite import insert
 
     from vibesynergy.core.timeutil import utc_now

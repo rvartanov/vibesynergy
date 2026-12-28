@@ -384,12 +384,7 @@ def test_stored_workout_stays_visible_while_sync_changes(runtime) -> None:
     visible = read()
     assert visible["completed"]["activities"][0]["name"] == "Synthetic workout"
     assert visible["delivery"]["activity_sync"] == "running"
-    with runtime.engine.begin() as conn:
-        conn.execute(
-            raw_item.update()
-            .where(raw_item.c.id == "raw-synthetic-activity")
-            .values(normalised_at=now)
-        )
+    runtime.raw.mark_normalised("raw-synthetic-activity")
     assert read()["delivery"]["activity_sync"] == "idle"
     with runtime.engine.begin() as conn:
         conn.execute(
