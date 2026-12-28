@@ -4,7 +4,7 @@ import test from "node:test";
 globalThis.navigator ??= { language: "en" };
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
-const { fixKinds, lintCard, lintText } = await import("../src/vibesynergy/portal/static/js/kb_lint.js");
+const { lintCard, lintText } = await import("../src/vibesynergy/portal/static/js/kb_lint.js");
 
 // The live knowledge base on 20-11-2026 (#120).
 const RANGE = { check: "rule_range", kind: "article", ref: "ai-coach-loop", article: "ai-coach-loop", names: ["ICU-1..4"], expected: ["ICU-1..6"] };
@@ -47,5 +47,4 @@ test("the card lists the fixes made without asking, each with an undo", () => {
   assert.doesNotMatch(html, /notice warning/);
   assert.doesNotMatch(lintCard([], [{ ...FIXED, state: "undone" }]), /data-editorial-undo/);
   assert.doesNotMatch(lintCard([], [FIXED], { canUndo: false }), /data-editorial-undo/);
-  assert.equal(fixKinds(["retired_name", "rule_range"]), "outdated names, rule ranges");
 });

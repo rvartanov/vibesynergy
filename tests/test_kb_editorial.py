@@ -9,10 +9,9 @@ afterwards with an undo.
 from __future__ import annotations
 
 import json
-from datetime import timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.mcp import roles
@@ -280,16 +279,9 @@ def test_methods_and_rules_and_the_notices_show_the_fixes(runtime) -> None:
     assert item["state"] == "current" and item["article"] == "ai-coach-loop"
     assert {f["check"] for f in item["fixes"]} == {"retired_name", "rule_range"}
     assert data["warnings"] == []
-    notices = inbox._editorial(runtime.engine)
-    assert notices == [
-        {
-            "kind": "kb_editorial",
-            "count": 1,
-            "checks": ["retired_name", "rule_range"],
-            "at": item["at"],
-            "link": "#/kb/changes",
-        }
-    ]
+    # A fixed text needs nothing from the athlete: no notice (it is listed here).
+    listed = inbox.inbox(runtime, knowledge.utc_now().date())
+    assert "#/kb/changes" not in [n["link"] for n in listed["notices"]]
     # One click undoes it, through the change log's revert.
     reply = client.post(
         "/api/coach-log/revert",
@@ -298,13 +290,9 @@ def test_methods_and_rules_and_the_notices_show_the_fixes(runtime) -> None:
     )
     assert reply.status_code == 200, reply.text
     assert client.get("/api/knowledge/methods").json()["data"]["editorial"][0]["state"] == "undone"
-    # The notice is for the last week only.
-    with runtime.engine.begin() as conn:
-        conn.execute(update(kb_proposal).values(decided_at=knowledge.utc_now() - timedelta(days=8)))
-    assert inbox._editorial(runtime.engine) == []
 
 
-def test_waiting_proposals_on_methods_and_in_the_inbox_carry_a_diff(runtime) -> None:
+def test_waiting_proposals_on_methods_carry_a_diff(runtime) -> None:
     _loop(runtime)
     _propose(runtime, LOOP.replace("met Sam", "met Sam en de AI-coach"), author=ADVISORY)
     client = TestClient(create_portal_app(runtime), base_url="http://localhost")
@@ -314,8 +302,7 @@ def test_waiting_proposals_on_methods_and_in_the_inbox_carry_a_diff(runtime) -> 
         ("del", "Daarna de dag plannen met Sam."),
         ("add", "Daarna de dag plannen met Sam en de AI-coach."),
     ]
-    [decision] = inbox.inbox(runtime, knowledge.utc_now().date())["decisions"]
-    assert decision["diff"] == waiting["diff"]
+    assert inbox.inbox(runtime, knowledge.utc_now().date())["decisions"] == []
 
 
 def test_the_mcp_tool_says_why_an_editorial_request_waits(runtime) -> None:

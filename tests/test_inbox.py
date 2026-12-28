@@ -42,16 +42,23 @@ def test_proposals_count_and_a_missed_run_is_a_notice(runtime) -> None:
         changes={"title": "Synthetic", "body_md": "# Synthetic", "topic": "synthetic"},
     )
     out = inbox.inbox(runtime, date.today())
-    assert inbox.count(runtime.engine) == 1 and out["count"] == 1
-    (item,) = out["decisions"]
-    assert item["kind"] == "kb_proposal" and item["link"] == "#/kb/changes"
-    assert item["why"] == "A new synthetic article" and item["what"] == "article"
+    # A text of the knowledge base is no decision for the bell: it waits with the methods.
+    assert inbox.count(runtime.engine) == 0 and out["decisions"] == []
 
 
 def test_portal_serves_the_inbox_and_the_count(runtime) -> None:
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     data = api.get("/api/inbox").json()["data"]
-    assert set(data) == {"decisions", "notices", "count", "releases", "seen_at", "read", "now"}
+    assert set(data) == {
+        "decisions",
+        "notices",
+        "count",
+        "releases",
+        "seen_at",
+        "read",
+        "now",
+        "agreed",
+    }
     bell = api.get("/api/inbox/count").json()["data"]
     assert bell == {"count": 0, "unread": len(data["notices"]), "seen_at": None, "read": []}
 
@@ -110,3 +117,41 @@ def test_a_bad_seen_moment_is_refused() -> None:
 
     with pytest.raises(ValueError, match="inbox_seen_at"):
         prefs.save(Path("/nonexistent-never-written"), {"inbox_seen_at": "yesterday"})
+
+
+def test_a_coach_task_is_a_notice_once_it_keeps_missing(runtime, monkeypatch) -> None:
+    from vibesynergy.query import coach_tasks
+
+    def tasks(*days):
+        return lambda rt: [{"title": "Morning advice", "missing": list(days)}]
+
+    def seen():
+        found = inbox._notices(runtime, date(2026, 11, 9))
+        return [n for n in found if n["kind"] == "coach_missed"]
+
+    monkeypatch.setattr(coach_tasks, "status_for", tasks("2026-11-08"))
+    assert seen() == []
+    monkeypatch.setattr(coach_tasks, "status_for", tasks("2026-11-07", "2026-11-08"))
+    (line,) = seen()
+    assert line["count"] == 2 and line["date"] == "2026-11-08"
+
+
+def test_a_workout_not_on_garmin_is_a_notice_the_day_before(runtime, monkeypatch) -> None:
+    from vibesynergy.query import horizon
+
+    wrong = [{"title": "Core", "date": f"2026-11-{d}", "cause": "not_sent"} for d in (10, 11)]
+    monkeypatch.setattr(horizon, "status", lambda *a, **k: {"missing": wrong})
+    found = inbox._notices(runtime, date(2026, 11, 9))
+    assert [n["date"] for n in found if n["kind"] == "horizon_missing"] == ["2026-11-10"]
+
+
+def test_your_own_revision_is_no_notice() -> None:
+    from vibesynergy import alerts
+
+    def own(author, **cause):
+        return alerts._his_own({"author": author, "cause": cause})
+
+    assert own("athlete") and own("portal")
+    assert own("coach", request="Make Tuesday easier")
+    assert not own("coach", kind="trigger")
+    assert not own("portal", full_ai=True, request="x")

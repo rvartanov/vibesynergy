@@ -2023,7 +2023,7 @@ revision was applied, which a settings change does not reach (the `hours_cap` fl
 The athlete's own single-session edits and hand-made sessions stay. Preview it first
 (`released`). With `release_agreed`, `requested_by_athlete` and `request_ref` (his words, or
 `comment:<id>`) the primary AI coach writes at once, as for a builder setting he asked for:
-one revision with undo and his request in the notice. Without them the same call needs
+one revision with undo and his request in its reason. Without them the same call needs
 `approval_id`, or is stored as a proposal (`written: false`) that the athlete accepts under
 Waiting for you, which reads "the weeks you agreed to included". The athlete's own agent
 writes at once. A chat agreement (`athlete_confirmed`) never applies it (`held_because: tool`).

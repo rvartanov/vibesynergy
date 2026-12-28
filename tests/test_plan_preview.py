@@ -412,7 +412,7 @@ def _mcp(rt, client_id: str, tool: str, **arguments: Any) -> dict[str, Any]:
     return anyio.run(go)
 
 
-def test_the_ai_coach_changes_mobility_at_once_with_a_notice(rt) -> None:
+def test_the_ai_coach_changes_mobility_at_once_on_request(rt) -> None:
     from vibesynergy.mcp import roles
 
     _season(rt)
@@ -436,9 +436,9 @@ def test_the_ai_coach_changes_mobility_at_once_with_a_notice(rt) -> None:
     assert "Zet mobiliteit aan" in revision["reason"]
     assert revision["cause"]["request"] == "Zet mobiliteit aan"
     assert revision["author"] == "client:oa-coach"
-    # The notice goes out at once (not the runner's own revision, which waits for contact).
+    # He asked for it: with the plan's revisions, and no notice.
     texts = [a.text for a in alerts._plan_revisions(rt, since)]  # pyright: ignore[reportPrivateUsage]
-    assert any("Zet mobiliteit aan" in t for t in texts)
+    assert not any("Zet mobiliteit aan" in t for t in texts)
     assert data["queued"]["queued"] is True
     # How often is the method's now (#339): a new value is refused, an echo is ignored.
     from mcp.server.mcpserver.exceptions import ToolError
