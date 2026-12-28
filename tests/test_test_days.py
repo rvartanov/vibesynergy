@@ -119,3 +119,20 @@ def test_the_longest_session_is_checked_with_several_phases_on_one_stored_phase(
     longs = [s for w in stored.season["weeks"] for s in w["sessions"] if s.get("role") == "long"]
     assert longs
     assert all(drafted[(s["date"], s["name"])] == "long" for s in longs)
+
+
+def test_a_test_leaves_the_only_light_day_of_the_week_alone():
+    """The week's one day without a ride or run is its rest; with two, one can hold a test."""
+    week = [
+        (0, "swim", "s", None, "easy"),
+        (1, "run", "r", None, "key1"),
+        (2, "ride", "b", None, "key1"),
+        (3, "run", "r", None, "easy"),
+        (4, "run", "r", None, "easy"),
+        (5, "ride", "b", None, "long"),
+        (6, "run", "r", None, "long"),
+    ]
+    rank = plan_builder._test_day_rank
+    assert rank(week, 3) < rank(week, 0) < rank(week, 1)
+    two = [spec for spec in week if spec[0] != 4]
+    assert rank(two, 0) == rank(two, 3) == 0

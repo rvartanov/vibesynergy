@@ -3104,6 +3104,17 @@ def _near_long(specs: list[Spec], days: int | None) -> set[int]:
     return {d - k for d in longs for k in range(days + 1)}
 
 
+def _test_day_rank(specs: list[Spec], day: int) -> int:
+    """How well a load week's day takes a test, best first: an ordinary day; the only day
+    without a ride or run, which gives the week its rest (``[rest] max_streak_days``); a day
+    that is hard already."""
+    held = {d: [(s, r) for x, s, _t, _w, r in specs if x == d] for d in range(7)}
+    if any(role == "test" or str(role).startswith("key") for _sport, role in held[day]):
+        return 2
+    light = [d for d, there in held.items() if not any(s in ("run", "ride") for s, _r in there)]
+    return 1 if light == [day] else 0
+
+
 def _method_specs(
     week: dict[str, Any],
     minutes: dict[str, float],
@@ -3199,9 +3210,11 @@ def _method_specs(
             # In a load week the test takes a day without a session of its sport.
             taken = {d for d, s, *_r in specs if s == sport}
             free = [d for d in [*range(day, 7), *range(day)] if d not in taken]
-            # Not on the day of a long ride or run nor right before one, when there is another.
+            # Not on the day of a long ride or run nor right before one, when there is another;
+            # then rather an ordinary day than the week's only light day or a key day.
             close = _near_long(specs, tests.long_free if tests is not None else None)
-            clear = [d for d in free if d not in close]
+            clear = [d for d in free if d not in close] if close else []
+            clear.sort(key=lambda d: _test_day_rank(specs, d))
             day = next(iter(clear or free), day)
         specs.append((day, f"{sport}:test", test["template"], None, "test"))
     if tests is not None:

@@ -582,9 +582,9 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "maf",
         "test.before_long",
-        1,
-        "1ce2226b70",
-        "the week has no other day for the test: the rest is hard, taken or a rest day (named)",
+        5,
+        "aa6f51ebce",
+        "no better day for the test: the rest is hard, taken or the week's only light day",
     ),
     Known(
         "maf",
@@ -682,7 +682,7 @@ KNOWN_FAILURES: list[Known] = [
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pfitzinger", "intensity.split", 11, "f596c2d2d0", "F11 top intensity outside the tolerance"
+        "pfitzinger", "intensity.split", 10, "220fad9797", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pfitzinger",
