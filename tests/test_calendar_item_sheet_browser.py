@@ -475,3 +475,48 @@ def test_linked_workout_opens_and_is_edited_from_the_event(runtime):
 
 def _linked(runtime, ident: str) -> str:
     return _rows(runtime)[ident]["workout_id"]
+
+
+def test_the_hours_switch_saves_and_shows_what_was_chosen(runtime):
+    """Also for an item from RunSynergy: how it counts is the athlete's own choice."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    day = _today(runtime) + timedelta(days=3)
+    workout = {"sport": "run", "duration_min": 60}
+    more = {"sport": "run", "session": workout}
+    ident = _add(
+        runtime, kind="coaching_session", name="Groep", date=day, start_time="19:00", **more
+    )
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(calendar_item)
+            .where(calendar_item.c.id == ident)
+            .values(links={"runsynergy": {"key": "rs:1234567", "role": "trainer", "seen": {}}})
+        )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        for on in (True, False):
+            page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+            page.reload()
+            row = page.locator(f".wv-day[data-day='{day.isoformat()}'] > details")
+            row.wait_for(state="attached")
+            page.wait_for_load_state("networkidle")
+            row.evaluate("(d) => { d.open = true; }")
+            row.locator(f".wv-items [data-item-open='{ident}']").first.click()
+            sheet = page.locator(SHEET)
+            sheet.wait_for()
+            switch = sheet.get_by_role("switch", name="Telt mee in je weekuren")
+            assert switch.is_checked() is on
+            _shot(page, f"hours-{on}", "input[name=counts_hours]")
+            _clean(page)
+            if on:
+                switch.click()
+                sheet.get_by_role("button", name="Opslaan", exact=True).click()
+                _saved(page, "Opgeslagen: Groep")
+                stored = _rows(runtime)[ident]["session"]
+                assert stored == {**workout, "counts_toward_hours": False}
+        assert not errors, errors
+        browser.close()
