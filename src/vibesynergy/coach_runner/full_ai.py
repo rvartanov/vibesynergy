@@ -39,6 +39,7 @@ DEFAULT: dict[str, Any] = {
     "on": False,
     "holder": None,
     "level": ASK,
+    "level_chosen": False,  # his own choice, not the default that a save wrote along
     "messages_per_day": 2,
     "since": None,
 }
@@ -57,7 +58,9 @@ def normalise(saved: Any) -> dict[str, Any]:
     out = dict(DEFAULT)
     if isinstance(saved.get("holder"), str) and saved["holder"]:
         out["holder"] = saved["holder"]
-    if saved.get("level") in LEVELS:
+    out["level_chosen"] = saved.get("level_chosen") is True
+    if saved.get("level") in LEVELS and (out["level_chosen"] or saved.get("on") is True):
+        # Off, and never chosen: asking first applies when he switches it on.
         out["level"] = saved["level"]
     if _count(saved.get("messages_per_day")):
         out["messages_per_day"] = saved["messages_per_day"]
@@ -126,6 +129,8 @@ def check(rt, value: Any, current: dict[str, Any], *, runner_on: bool) -> dict[s
     if not isinstance(value, dict) or set(value) - {"on", "holder", "level", "messages_per_day"}:
         raise ValueError("Unknown setting.")
     out = {**current, **value}
+    if "level" in value:
+        out["level_chosen"] = True
     if not isinstance(out["on"], bool):
         raise ValueError("Choose on or off.")
     if out["level"] not in LEVELS:

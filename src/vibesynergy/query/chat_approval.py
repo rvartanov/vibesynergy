@@ -578,11 +578,10 @@ def inverse(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, A
                 "session_id": before["id"],
                 "date": before["date"].isoformat(),
                 "name": before["name"],
-                "sport": before["sport"],
+                "sport": before["sport"] or "",  # empty: cleared again (``plan_model.kept``)
+                "slot": before["slot"] or "",
                 "description": strength_fill.unfilled(before),
             }
-            if before["slot"]:
-                args["slot"] = before["slot"]
             made = (before.get("workout") or {}).get("template")
             if made:
                 args["template"] = made
@@ -844,7 +843,9 @@ def replay(engine: Engine, author: str, key: str, tool: str, arguments: dict[str
     found = _existing(engine, author, key)
     if found is None:
         return None
-    if found["tool"] != tool or found["arguments"] != arguments:
+    # An "add" that landed on a stored session is kept with its id (``plan_proposals.resolved``).
+    sent = {"session_id": found["arguments"].get("session_id"), **arguments}
+    if found["tool"] != tool or {"session_id": None, **found["arguments"]} != sent:
         raise ChatError(
             f"Refused: idempotency_key {key!r} was already used for another change "
             f"(change {found['id']}). One agreement covers one change: ask the athlete about "

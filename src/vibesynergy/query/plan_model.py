@@ -744,6 +744,7 @@ def set_session(
     if not (reason or "").strip():
         raise ValueError("a reason is required")
     sport, slot = kept(engine, session_id, sport, slot)
+    session_id = session_id or place(engine, plan_id, day, slot, sport)[0]
     ident, row = session_row(
         engine,
         plan_id=plan_id,
@@ -818,24 +819,48 @@ def stored_sport(engine: Engine, session_id: str | None) -> str | None:
 def kept(
     engine: Engine, session_id: str | None, sport: str | None, slot: str | None
 ) -> tuple[str | None, str | None]:
-    """The sport and slot of a write to a stored session: what it leaves out stays as it is.
-    With another sport the old slot no longer says what the session is."""
-    if not session_id or (sport and slot):
-        return sport, slot
+    """The sport and slot of a write to a stored session: what it leaves out (``None``) stays
+    as it is, and an empty text clears it (an undo). With another sport the old slot no longer
+    says what the session is."""
+    if not session_id or (sport is not None and slot is not None):
+        return sport or None, slot or None
     with engine.connect() as conn:
         row = conn.execute(
             select(plan_session.c.sport, plan_session.c.slot).where(plan_session.c.id == session_id)
         ).first()
     if row is None:
-        return sport, slot
-    sport = sport or row.sport
-    same = sport_types.normalise(sport) == sport_types.normalise(row.sport)
-    return sport, slot or (row.slot if same else None)
+        return sport or None, slot or None
+    # An import keeps a sport it does not know as it came: compared, never refused here.
+    same = sport is None or sport_types.lenient(sport) == sport_types.lenient(row.sport)
+    if sport is None:
+        sport = sport_types.known(row.sport)
+    if slot is None and same:
+        slot = row.slot
+    return sport or None, slot or None
 
 
 def session_ident(plan_id: str, day: date, slot: str | None, sport: str | None) -> str:
     """The id a new session gets: one per day and slot, else per day and sport."""
     return f"{plan_id}:{day.isoformat()}:{slot or (sport or 'session').lower()}"
+
+
+def place(
+    engine: Engine, plan_id: str, day: date, slot: str | None, sport: str | None
+) -> tuple[str, str | None]:
+    """The id for a new session on ``day``, and the status of the one stored there with it
+    (``None``: free). An id keeps the day it was made for, so one that was moved to another
+    day still has the id of this one: the new session gets the next, and that one stays."""
+    base = ident = session_ident(plan_id, day, slot, sport_types.normalise(sport))
+    number = 1
+    with engine.connect() as conn:
+        while True:
+            row = conn.execute(
+                select(plan_session.c.date, plan_session.c.status).where(plan_session.c.id == ident)
+            ).first()
+            if row is None or row.date == day:
+                return ident, row.status if row else None
+            number += 1
+            ident = f"{base}-{number}"
 
 
 def session_row(

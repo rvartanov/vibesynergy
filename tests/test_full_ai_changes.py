@@ -1024,7 +1024,8 @@ def test_asking_first_is_the_default(runtime):
     from vibesynergy.coach_runner import full_ai
 
     assert full_ai.normalise(None)["level"] == "ask"
-    assert full_ai.normalise({"level": "plan"})["level"] == "plan"  # his choice stays
+    chosen = {"level": "plan", "level_chosen": True}
+    assert full_ai.normalise(chosen)["level"] == "plan"  # his choice stays
 
 
 def _add(rt, day, minutes=30, **extra):
@@ -1242,3 +1243,110 @@ def test_an_answer_sent_again_after_the_proposal_was_decided(rt, plan):
     assert not _data(_call(rt, AGENT, SCOPES, tool, **given))["replayed"]
     plan_proposals.reject(rt.engine, waits["proposal_id"])
     assert _data(_call(rt, AGENT, SCOPES, tool, **given))["replayed"]
+
+
+def _own(rt, ident, day, minutes):
+    """The athlete's own edit of a stored session."""
+    plan_model.set_session(
+        rt.engine,
+        session_id=ident,
+        day=day,
+        name="Duurrit Z2",
+        sport="Ride",
+        description=ride(minutes),
+        reason="own",
+        author="user",
+    )
+
+
+def test_a_yes_never_puts_an_older_proposal_over_his_own_edit(rt, plan):
+    save(rt, level="ask")
+    monday = _monday(rt)
+    asked = _data(set_ride(rt, plan[0], monday, 50))["proposal"]["id"]
+    _own(rt, plan[0], monday + timedelta(days=4), 40)
+    with pytest.raises(ValueError, match="changed after this proposal"):
+        plan_proposals.approve(rt, asked)
+    assert row(rt, plan[0])["duration_s"] == 40 * 60
+    # Asked again about the plan of now, the same proposal can be approved.
+    assert _data(set_ride(rt, plan[0], monday, 50))["proposal"]["id"] == asked
+    assert plan_proposals.approve(rt, asked)["status"] == "approved"
+    assert row(rt, plan[0])["duration_s"] == 50 * 60
+
+
+def test_a_yes_to_a_target_he_changed_since_changes_nothing(rt, plan):
+    save(rt, level="ask")
+    asked = _data(call(rt, TARGET, week=2, sport="Ride", time_s=7200))["proposal"]["id"]
+    plan_model.set_target(rt.engine, week=2, sport="ride", time_s=8000, reason="own", author="user")
+    with pytest.raises(ValueError, match="changed after this proposal"):
+        plan_proposals.approve(rt, asked)
+
+
+def test_a_session_that_comes_during_the_approval_stays(rt, plan, monkeypatch):
+    save(rt, level="ask")
+    day = _monday(rt) + timedelta(days=20)  # beyond the horizon: it waits
+    asked = _data(set_ride(rt, None, day, 30))["proposal"]["id"]
+    check = plan_proposals.resolved
+
+    def slow(*args, **kwargs):
+        out = check(*args, **kwargs)
+        _session(rt, day, 90, author="user")
+        return out
+
+    with monkeypatch.context() as patched:
+        patched.setattr(plan_proposals, "resolved", slow)
+        with pytest.raises(ValueError, match="changed just now"):
+            plan_proposals.approve(rt, asked)
+    ident, status = plan_model.place(
+        rt.engine, plan_model.current_plan_id(rt.engine), day, None, "Ride"
+    )
+    assert status == "planned" and row(rt, ident)["duration_s"] == 90 * 60
+
+
+def test_undo_makes_an_empty_slot_empty_again(rt, plan):
+    done = _data(set_ride(rt, plan[0], _monday(rt), 50, slot="ms1-ride"))
+    assert row(rt, plan[0])["slot"] == "ms1-ride"
+    chat_approval.undo(rt, done["change_id"])
+    assert row(rt, plan[0])["slot"] is None and row(rt, plan[0])["duration_s"] == 3600
+
+
+def test_an_imported_session_with_an_unknown_sport_can_be_changed(rt, plan):
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(plan_session).where(plan_session.c.id == plan[0]).values(sport="Gliding")
+        )
+    _own(rt, plan[0], _monday(rt), 40)
+    assert row(rt, plan[0])["sport"] == "Ride"
+
+
+def test_a_new_session_leaves_the_one_that_moved_away(rt, plan):
+    monday, thursday = _monday(rt), _monday(rt) + timedelta(days=3)
+    assert _data(call(rt, MOVE, session_id=plan[0], date=thursday.isoformat()))["written"]
+    made = plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=monday,
+        name="Duurrit Z2",
+        sport="Ride",
+        description=ride(30),
+        reason="new",
+        author="user",
+    )["session_id"]
+    assert made != plan[0] and row(rt, made)["date"] == monday
+    assert row(rt, plan[0])["date"] == thursday and row(rt, plan[0])["duration_s"] == 3600
+    # The same day and sport again is that new session.
+    assert (
+        plan_proposals.resolved(rt.engine, SET, {"date": monday.isoformat(), "sport": "Ride"})[
+            "session_id"
+        ]
+        == made
+    )
+
+
+def test_asking_first_a_retry_of_a_filled_slot_is_no_new_proposal(rt, plan):
+    save(rt, level="ask")
+    plan_model.set_week(rt.engine, week=2, note="Rustig", reason="plan", author="athlete")
+    day = _monday(rt) + timedelta(days=2)
+    first = _data(set_ride(rt, None, day, 30))
+    again = _data(set_ride(rt, None, day, 30))
+    assert first["status"] == again["status"] == "applied"
+    assert again["replay"] and again["change_id"] == first["change_id"]

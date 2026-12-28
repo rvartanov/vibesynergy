@@ -339,7 +339,7 @@ def register(kit: ToolKit) -> None:
         proposal as before. The athlete's own agent and an approval reference keep their
         own path."""
         from vibesynergy.mcp import identity, roles
-        from vibesynergy.query import chat_approval, horizon
+        from vibesynergy.query import chat_approval, horizon, plan_proposals
 
         role = roles.current(engine)
         if role == roles.OWN or (approval_id or "").strip():
@@ -362,6 +362,7 @@ def register(kit: ToolKit) -> None:
         if found is None and not chat_approval.enabled(engine, client):
             return None, ["setting_off"]
         if found is None:
+            cleaned = plan_proposals.resolved(engine, name, cleaned)
             why = chat_approval.blockers(
                 rt,
                 name,
@@ -413,6 +414,11 @@ def register(kit: ToolKit) -> None:
                     return None, ["mode"]
                 seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
                 cleaned = full_ai_changes.prepare(rt, name, arguments)
+                author = current_author() or "mcp"
+                # A retry first: the slot it filled is no free slot any more.
+                again = full_ai_changes.standing(engine, author, name, cleaned)
+                if again is not None:
+                    return _applied({**again, "replay": True}, name, cleaned), []
                 why = full_ai_changes.blockers(
                     rt,
                     mode["level"],
@@ -431,7 +437,7 @@ def register(kit: ToolKit) -> None:
                             name,
                             cleaned,
                             reason=reason,
-                            author=current_author() or "mcp",
+                            author=author,
                             app=chat_approval.app_name(engine, _client(), current_label()),
                         )
                 except plan_model.PlanMoved:
@@ -517,7 +523,7 @@ def register(kit: ToolKit) -> None:
         import hashlib
         import json
 
-        from vibesynergy.query import chat_approval, horizon
+        from vibesynergy.query import chat_approval, horizon, plan_proposals
 
         cleaned = {k: v for k, v in arguments.items() if v is not None}
         digest = hashlib.sha256(
@@ -535,6 +541,7 @@ def register(kit: ToolKit) -> None:
             found = chat_approval.replay(engine, author, key, name, cleaned)
             if found is None:
                 day = today()
+                cleaned = plan_proposals.resolved(engine, name, cleaned)
                 why = chat_approval.blockers(
                     rt,
                     name,
@@ -945,9 +952,9 @@ def register(kit: ToolKit) -> None:
                 "date": date,
                 "name": name,
                 "description": description,
-                "sport": sport,
+                "sport": sport or None,
                 "session_id": session_id,
-                "slot": slot,
+                "slot": slot or None,
                 "template": template,
             },
             reason,

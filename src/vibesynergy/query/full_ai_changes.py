@@ -374,11 +374,12 @@ def _new_row(rt: Any, plan_id: str, a: dict[str, Any]) -> tuple[str, dict[str, A
     from vibesynergy.query import plan_model
 
     sport, slot = plan_model.kept(rt.engine, a.get("session_id"), a.get("sport"), a.get("slot"))
+    day = date.fromisoformat(str(a.get("date")))
     return plan_model.session_row(
         rt.engine,
         plan_id=plan_id,
-        session_id=a.get("session_id"),
-        day=date.fromisoformat(str(a.get("date"))),
+        session_id=a.get("session_id") or plan_model.place(rt.engine, plan_id, day, slot, sport)[0],
+        day=day,
         name=a.get("name") or "",
         sport=sport,
         description=a.get("description") or "",
@@ -973,7 +974,7 @@ def _base_version(engine: Any, plan_id: str | None, a: dict[str, Any]) -> list[A
         return [conn.execute(query).scalar()]
 
 
-def _standing(engine: Any, author: str, tool: str, a: dict[str, Any]) -> dict[str, Any] | None:
+def standing(engine: Any, author: str, tool: str, a: dict[str, Any]) -> dict[str, Any] | None:
     """The same call's change that still stands as it was made (a retry), or None."""
     with engine.connect() as conn:
         ids = conn.execute(
@@ -1000,9 +1001,9 @@ def apply(
     """Carry out one change that ``blockers`` let through, once, with its Undo."""
     from vibesynergy.query import plan_model
 
-    standing = _standing(rt.engine, author, tool, arguments)
-    if standing is not None:
-        return {**standing, "replay": True}
+    before_now = standing(rt.engine, author, tool, arguments)
+    if before_now is not None:
+        return {**before_now, "replay": True}
     plan_id = plan_model.current_plan_id(rt.engine)
     before = None
     after = None

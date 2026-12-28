@@ -1046,8 +1046,7 @@ def resolved(
     """The call without empty values, and a new session that lands on a stored one (same day
     and slot) named as that session: shown, judged and undone as the change it really is.
     ``skipped``: also one that was skipped, which a new session puts back."""
-    from vibesynergy.query import plan_model, sport_types
-    from vibesynergy.store.schema import plan_session
+    from vibesynergy.query import plan_model
 
     out = {k: v for k, v in arguments.items() if v is not None}
     if tool != "vibesynergy_plan_session_set" or out.get("session_id"):
@@ -1055,13 +1054,68 @@ def resolved(
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
         return out
-    sport = sport_types.normalise(out.get("sport"))
-    ident = plan_model.session_ident(plan_id, _day(out.get("date")), out.get("slot"), sport)
-    with engine.connect() as conn:
-        status = conn.scalar(select(plan_session.c.status).where(plan_session.c.id == ident))
+    ident, status = plan_model.place(
+        engine, plan_id, _day(out.get("date")), out.get("slot"), out.get("sport")
+    )
     if status == "planned" or (skipped and status is not None):
         out["session_id"] = ident
     return out
+
+
+SESSION_CALLS = frozenset(
+    {
+        "vibesynergy_plan_session_set",
+        "vibesynergy_plan_session_move",
+        "vibesynergy_plan_session_skip",
+    }
+)
+WEEK_CALLS = frozenset({"vibesynergy_plan_week_set", "vibesynergy_plan_target_set"})
+
+
+def _seen(engine: Engine, tool: str, arguments: dict[str, Any]) -> list[Any] | None:
+    """What a proposal about one session or week would replace, as it is now: a yes later is
+    a yes to that. By content, not by version, so a weight that is filled in again does not
+    count. A week's note is left out: the AI coach writes it again after every change of its
+    week. ``None``: nothing to compare."""
+    from vibesynergy.query import plan_model, strength_fill
+    from vibesynergy.store.schema import plan_session, plan_target, plan_week
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None or tool not in SESSION_CALLS | WEEK_CALLS:
+        return None
+    with engine.connect() as conn:
+        if tool in SESSION_CALLS:
+            if not arguments.get("session_id"):
+                return None
+            row = (
+                conn.execute(
+                    select(plan_session).where(plan_session.c.id == str(arguments["session_id"]))
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return []
+            text = strength_fill.unfilled(dict(row))
+            return [row["date"].isoformat(), row["name"], row["sport"], row["status"], text]
+        week = int(arguments.get("week") or 0)
+        if tool == "vibesynergy_plan_target_set":
+            sports = {str(arguments.get("sport") or "").strip().lower()}
+        else:
+            sports = {str(s).strip().lower() for s in arguments.get("targets") or {}}
+        season = [k for k in WEEK_SEASON_FIELDS if k in arguments]
+        w, t = plan_week.c, plan_target.c
+        row = (
+            conn.execute(select(plan_week).where(w.plan_id == plan_id, w.n == week))
+            .mappings()
+            .first()
+        )
+        targets = conn.execute(
+            select(t.sport, t.time_s, t.distance_m, t.load)
+            .where(t.plan_id == plan_id, t.week == week, t.sport.in_(sports))
+            .order_by(t.sport)
+        ).all()
+        return [[row[k] if row else None for k in season], [list(found) for found in targets]]
 
 
 def propose(
@@ -1082,6 +1136,9 @@ def propose(
         raise ValueError("a reason is required")
     arguments = resolved(engine, tool, arguments)
     summary = describe(engine, tool, arguments)
+    seen = _seen(engine, tool, arguments)
+    if seen is not None:
+        summary = {**summary, "seen": seen}
     with engine.begin() as conn:
         for row in conn.execute(
             select(plan_proposal).where(
@@ -1091,7 +1148,13 @@ def propose(
             )
         ).mappings():
             if row["arguments"] == arguments:
-                return _row(row)
+                if row["summary"].get("seen") != seen:  # asked again, about the plan of now
+                    conn.execute(
+                        update(plan_proposal)
+                        .where(plan_proposal.c.id == row["id"], plan_proposal.c.status == OPEN)
+                        .values(summary=summary)
+                    )
+                return _row({**row, "summary": summary})
         ident = conn.execute(
             plan_proposal.insert()
             .values(
@@ -1330,21 +1393,34 @@ def _approve(rt: Any, found: dict[str, Any]) -> dict[str, Any]:
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     from vibesynergy.query import plan_changes
 
-    if resolved(engine, found["tool"], found["arguments"]) != found["arguments"]:
-        # It was a new session for a free slot; approving it now would replace what came there.
+    tool, arguments = found["tool"], found["arguments"]
+    plan_id = plan_model.current_plan_id(engine)
+    # The version the checks below read: a change by someone else after it is never lost.
+    version = plan_model.version_now(engine, plan_id)
+    # A new session for a free slot where one came since, or a session or week that is no
+    # longer what he was asked about: approving it now would replace that.
+    seen = (found["summary"] or {}).get("seen")
+    if resolved(engine, tool, arguments) != arguments or (
+        seen is not None and seen != _seen(engine, tool, arguments)
+    ):
         raise ValueError("The plan changed after this proposal was made.")
+    guarded = plan_id is not None and tool in SESSION_CALLS | WEEK_CALLS
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
     approved = i18n.translator(language)("approved by the athlete, proposal {id}", id=proposal_id)
     reason = f"{found['reason']} ({approved})"
-    out = execute(
-        engine,
-        found["tool"],
-        found["arguments"],
-        author=found["author"],
-        reason=reason,
-        data_dir=data_dir,
-        rt=rt,
-    )
+    try:
+        with plan_model.checked_at(version) if guarded else contextlib.nullcontext():
+            out = execute(
+                engine,
+                tool,
+                arguments,
+                author=found["author"],
+                reason=reason,
+                data_dir=data_dir,
+                rt=rt,
+            )
+    except plan_model.PlanMoved as exc:
+        raise ValueError("The plan changed just now. Look at it and try again.") from exc
     with engine.begin() as conn:
         _decide(conn, proposal_id, APPROVED, {"version": out.get("version")})
     jobs = getattr(rt, "jobs", None)
