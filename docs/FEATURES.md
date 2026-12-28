@@ -1465,8 +1465,8 @@ Details: [SOURCES.md](SOURCES.md).
   or test, and the long session of that week is the easier one. A sport has one endurance
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
-  `[race_sim]`, and a test within its `test_free_days` after one is left out (the plan says
-  so). What the KB does not say is named in the plan notes.
+  `[race_sim]`, and no test falls within its `test_free_before` days before one or its
+  `test_free_days` after one (it waits for a later week, or is left out and the plan says so). What the KB does not say is named in the plan notes.
 - **Tests and your own hard sessions count as hard days** (#784): a hard test takes one of the
   week's hard days whatever the method's `race_counts`, with the method's gap to its other
   hard days, and a hard fixed moment of yours (a group session with intensity) keeps its day
@@ -1477,9 +1477,10 @@ Details: [SOURCES.md](SOURCES.md).
   later week and the plan says so); a recovery week holds at most `per_recovery_week` tests; a
   sport whose key sessions are in % of a threshold (FTP, LTHR, threshold pace) gets a retest after
   `retest_weeks` weeks without a test, in a load or recovery week of its test's phases and at least
-  the spacing after the last. The plan audit checks `test.spacing`, `test.near_race`,
-  `test.per_week` and `test.retest_due` (a retest the builder had no room for is named, so a
-  warning).
+  the spacing after the last. In a load week a test takes a day that is not within
+  `long_free_days` before a long ride or run, when there is one. The plan audit checks
+  `test.spacing`, `test.near_race`, `test.before_long`, `test.near_simulation`, `test.per_week`
+  and `test.retest_due` (a retest the builder had no room for is named, so a warning).
 - **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
   or goes (named), nothing moves onto the week's other days, sessions go (named, in the order

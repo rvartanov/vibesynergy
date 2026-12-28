@@ -61,6 +61,7 @@ WHY = {
     "race": "the easy days around a race",
     "recovery": "the recovery after a race",
     "test_race": "the days around a race, where no test belongs",
+    "test_sim": "the days around a race simulation, where no test belongs",
     "off": "a day you cannot train",
     "event": "an event: a hard day or the easy day after it",
     "rest": "a rest day",

@@ -2379,6 +2379,7 @@ class TestRules:
     room: int | None = None
     no_strength: frozenset[int] = frozenset()
     waited: tuple[str, ...] = ()
+    long_free: int | None = None  # the days before a long ride or run without a test
     strength: dict[str, Any] | None = None  # the season method's [strength] (#737)
     # #735: the most tests of any kind the week holds (``[tests] per_recovery_week`` in a
     # recovery week) and the sports whose retest is due (``[tests] retest_weeks``).
@@ -2405,6 +2406,7 @@ def _sessions(
     fill: bool = False,
     ladder: tuple[int, dict[str, Any]] = (0, {}),
     no_strength: frozenset[int] = frozenset(),
+    long_free: int | None = None,
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, the
     brick, a swim without a share) count against the week's hours; the endurance sessions
@@ -2460,7 +2462,7 @@ def _sessions(
         )
     if isinstance(grow, _WeekLong):
         specs = [grow.scaled(spec) for spec in specs]
-    specs = _test_days(specs, current, avoid, partial(_no_test, start, method))
+    specs = _test_days(specs, current, avoid, partial(_no_test, start, method), long_free)
     if info is not None:
         info["specs"] = specs
 
@@ -2816,6 +2818,7 @@ def _test_days(
     current: dict[str, Any],
     avoid: set[int] | frozenset[int] = frozenset(),
     no_test: Callable[[str], set[int]] = lambda _template: set(),
+    long_free: int | None = None,
 ) -> list[Spec]:
     """A test on a day without another session of its sport (#268), without a long session
     of any sport (#290 F17), after a day without a key session (an easy day, #290 F10) and
@@ -2823,7 +2826,10 @@ def _test_days(
     The nearest such day that is not a rest day, later on a tie (a test closes its week);
     when there is none the conditions give way from the last (easy day before, long
     session, ``avoid``); it stays when no day is free of its sport. A test is never moved
-    to a day it cannot be done (``no_test`` of its template, #256)."""
+    to a day it cannot be done (``no_test`` of its template, #256). ``long_free`` (a load
+    week, ``[tests] long_free_days``): first a day that is not right before a long ride or
+    run, not hard already and not the week's only light day. When every such day follows a
+    hard one, the easy day before the test goes first: the thresholds rest on the test."""
     rest = set(rest_days(current))
     out = list(specs)
     for i, (day, sport, template, share, role) in enumerate(out):
@@ -2834,7 +2840,10 @@ def _test_days(
         longs = {d for d, _s, _t, _w, r in others if r in ("long", "brick")}
         hard = {d for d, _s, _t, _w, r in others if r in KEY_ROLES or r == "test"}
         after_hard = {d + 1 for d in hard}
-        tiers = (avoid | longs | after_hard, avoid | longs, set(avoid), set())
+        tiers = [avoid | longs | after_hard, avoid | longs, set(avoid), set()]
+        if long_free is not None:
+            fresh = avoid | longs | after_hard | hard | _only_light_day(others)
+            tiers = [fresh | _near_long(others, long_free), fresh, *tiers]
         for banned in tiers:
             free = [d for d in range(7) if d not in taken | rest | banned | no_test(template)]
             if free:
@@ -2946,12 +2955,19 @@ def test_rules_kb(kb: dict[str, Any]) -> dict[str, int | None]:
     """The season method's ``[tests]`` (#735): ``race_buffer_days`` (no test this many days
     before or after a race), ``per_recovery_week`` (the most tests in a recovery week),
     ``retest_weeks`` and ``retest_late_weeks`` (a sport whose key sessions are in % of its
-    threshold is retested after that many weeks; the audit allows the late ones). A rule the
-    KB lacks is None."""
+    threshold is retested after that many weeks; the audit allows the late ones) and
+    ``long_free_days`` (in a load week no test this many days before a long ride or run). A
+    rule the KB lacks is None."""
     from vibesynergy.query import season_method
 
     out: dict[str, int | None] = {}
-    for key in ("race_buffer_days", "per_recovery_week", "retest_weeks", "retest_late_weeks"):
+    for key in (
+        "race_buffer_days",
+        "per_recovery_week",
+        "retest_weeks",
+        "retest_late_weeks",
+        "long_free_days",
+    ):
         value = season_method.number(kb, "tests", key)
         out[key] = int(value) if value is not None else None
     return out
@@ -3086,6 +3102,33 @@ def _swap_continuous(specs: list[Spec], sport: str, template: str, method: Any) 
     return out
 
 
+def _near_long(specs: list[Spec], days: int | None) -> set[int]:
+    """The weekdays of a long ride or run and the ``days`` before each (``[tests]
+    long_free_days``): a test there leaves tired legs for the long session, or takes its
+    place. Empty without the rule."""
+    if days is None:
+        return set()
+    longs = [d for d, sport, _t, _share, role in specs if role == "long" and sport != "swim"]
+    return {d - k for d in longs for k in range(days + 1)}
+
+
+def _only_light_day(specs: list[Spec]) -> set[int]:
+    """The week's day without a ride or run, a test of them included, when there is just one:
+    it gives the week its rest (``[rest] max_streak_days``)."""
+    held = {d for d, sport, *_r in specs if sport.split(":")[0] in ("run", "ride")}
+    light = set(range(7)) - held
+    return light if len(light) == 1 else set()
+
+
+def _test_day_rank(specs: list[Spec], day: int) -> int:
+    """How well a load week's day takes a test, best first: an ordinary day; the week's only
+    light day; a day that is hard already."""
+    roles = [str(role) for d, _s, _t, _w, role in specs if d == day]
+    if any(role == "test" or role.startswith("key") for role in roles):
+        return 2
+    return 1 if day in _only_light_day(specs) else 0
+
+
 def _method_specs(
     week: dict[str, Any],
     minutes: dict[str, float],
@@ -3181,7 +3224,12 @@ def _method_specs(
             # In a load week the test takes a day without a session of its sport.
             taken = {d for d, s, *_r in specs if s == sport}
             free = [d for d in [*range(day, 7), *range(day)] if d not in taken]
-            day = free[0] if free else day
+            # Not on the day of a long ride or run nor right before one, when there is another;
+            # then rather an ordinary day than the week's only light day or a key day.
+            close = _near_long(specs, tests.long_free if tests is not None else None)
+            clear = [d for d in free if d not in close] if close else []
+            clear.sort(key=lambda d: _test_day_rank(specs, d))
+            day = next(iter(clear or free), day)
         specs.append((day, f"{sport}:test", test["template"], None, "test"))
     if tests is not None:
         tests.waited = tuple(waited)
@@ -3222,13 +3270,41 @@ def _sim_rule(kb: dict[str, Any]) -> dict[str, Any] | None:
     return {"long_share": float(share), "within_days": int(within)}
 
 
-def _sim_test_days(kb: dict[str, Any]) -> int | None:
+def _sim_test_days(kb: dict[str, Any], key: str = "test_free_days") -> int | None:
     """The season method's ``[race_sim] test_free_days``: how many days after a race
-    simulation hold no test (#784), or None."""
+    simulation hold no test (#784), or None. ``key``: ``test_free_before`` for the days
+    before one."""
     from vibesynergy.query import season_method
 
-    days = season_method.number(kb, "race_sim", "test_free_days")
+    days = season_method.number(kb, "race_sim", key)
     return None if days is None else int(days)
+
+
+def _sim_calm(engine: Any, kb: dict[str, Any], start: date) -> set[date]:
+    """The days without a test around the race simulations the plan already holds from
+    ``start`` (``[race_sim] test_free_before`` and ``test_free_days``), the simulation's own
+    day included. The builder knows them before it places a test, so the test goes to another
+    day or a later week and is not lost."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session
+
+    before = _sim_test_days(kb, "test_free_before")
+    after = _sim_test_days(kb)
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None or (before is None and after is None):
+        return set()
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.date, plan_session.c.slot, plan_session.c.status).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == "planned",
+                plan_session.c.date >= start - timedelta(days=after or 0),
+            )
+        ).mappings()
+        sims = _simulation_days([dict(r) for r in rows])
+    return {d + timedelta(days=k) for d in sims for k in range(-(before or 0), (after or 0) + 1)}
 
 
 def strength_stop(plan: Any, rule: dict[str, Any] | None) -> int | None:
@@ -5626,15 +5702,15 @@ def _recovery_strength(
 
 
 def _test_window(
-    sessions: list[dict[str, Any]], days: set[date]
+    sessions: list[dict[str, Any]], days: set[date], why: str = "test_race"
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The week without a test on ``days`` (within ``[tests] race_buffer_days`` of a race,
-    #735), and what went: the test waits for a later week."""
+    #735; ``why`` names another reason), and what went: the test waits for a later week."""
     kept: list[dict[str, Any]] = []
     gone: list[dict[str, Any]] = []
     for s in sessions:
         if s.get("role") == "test" and not s.get("fixed") and date.fromisoformat(s["date"]) in days:
-            gone.append(_problem(s, "dropped", "test_race"))
+            gone.append(_problem(s, "dropped", why))
         else:
             kept.append(s)
     return kept, gone
@@ -6124,6 +6200,7 @@ def _build_week(
     fill: bool = False,
     ladder: tuple[int, dict[str, Any]] = (0, {}),
     no_strength: frozenset[int] = frozenset(),
+    long_free: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
     preferences (``arrange``, #270) and the fixed moments (the strength days are the
@@ -6149,6 +6226,7 @@ def _build_week(
         fill,
         ladder,
         no_strength,
+        long_free,
     )
     if block:
         found = sorted(
@@ -6435,7 +6513,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     test_kb = test_rules_kb(kb)
     if plan is not None and current.get("tests") and gaps:
         for key, value in test_kb.items():
-            if value is None and key != "retest_late_weeks":
+            if value is None and key not in ("retest_late_weeks", "long_free_days"):
                 test_missing.add(f"tests.{key}")
     percent_sports: set[str] = set()
     # A sport does not start far below its recent average (#732): the KB's ``[recent]
@@ -6468,6 +6546,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             no_strength |= days
     # Where a hard session moved for an event may not land either (#424).
     calm_days = recovering | event_calm
+    sim_calm = _sim_calm(engine, kb, start)
     # No test within the KB's days of a race, before or after (#735).
     buffer_days = test_kb["race_buffer_days"]
     test_calm: set[date] = (
@@ -6520,6 +6599,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             strength=values.get("strength"),
             cap=per_recovery if w["kind"] == "recovery" else None,
             retest=retest,
+            long_free=test_kb["long_free_days"],
         )
         for r in in_week:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
@@ -6604,7 +6684,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         avoid = frozenset(
             i
             for i in range(7)
-            if monday + timedelta(days=i) in blocked | calm_days | test_calm
+            if monday + timedelta(days=i) in blocked | calm_days | test_calm | sim_calm
             or monday + timedelta(days=i + 1) in race_days
         )
         # The week of a B race loses volume (#290 F30): what cannot be on its day because of
@@ -6666,7 +6746,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         )
         rules = kb.get("progression")
         ladder = (weeks_left, rules if isinstance(rules, dict) else {})
-        more = (arrange, grow, avoid, room, fill, ladder, test_rules.no_strength)
+        long_free = test_rules.long_free if w["kind"] == "load" else None
+        more = (arrange, grow, avoid, room, fill, ladder, test_rules.no_strength, long_free)
         sessions, effect = _build_week(*args, *lay, None, *more)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
@@ -6764,8 +6845,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         # Nor may another day's strength move onto them.
         sessions, moved_gym = _recovery_strength(sessions, no_strength & week_days)
         problems = race_problems + problems + no_gym + moved_gym
-        # No test within the KB's days of a race (#735): it waits for a later week.
+        # No test within the KB's days of a race (#735) or a simulation: it waits for a later
+        # week.
         sessions, waiting = _test_window(sessions, test_calm & week_days)
+        problems += waiting
+        sessions, waiting = _test_window(sessions, sim_calm & week_days, "test_sim")
         problems += waiting
         # One endurance session of a sport a day (#290 F23).
         sessions, merged = _one_endurance(monday, sessions, limit, method)
