@@ -2,15 +2,16 @@
 
 Decisions are proposals only the athlete can take or leave: plan changes from an AI coach
 (approved or rejected in the list itself, #118), a RunSynergy group training to adopt as the
-workout of its "Training geven" session (with its day, #113), knowledge-base changes from
-the coach (Coach → Change log) and new threshold values (Training → Zones & thresholds).
-Notices need no decision but are worth a look: another app that keeps overwriting the plan
-in a mirror (#110, confirmed here once it is stopped), a coach routine that did not run,
-recent messages from the group coach in RunSynergy (#166, read only),
-a plan horizon that is not on Garmin as it should be, what the independent plan review found
-in the coming two weeks (#61, until that session or week changes), the knowledge-base texts
-VibeSynergy fixed itself (#137), and a provider that failed, so that the fallback model answered
-(#1062). What changed per version (#140) is listed with the notices.
+workout of its "Training geven" session (with its day, #113) and new threshold values
+(Training → Zones & thresholds). Notices need no decision but are worth a look: another app
+that keeps overwriting the plan in a mirror (#110, confirmed here once it is stopped), a plan
+the AI coach changed by itself, recent messages from the group coach in RunSynergy (#166, read
+only), and what keeps going wrong: a coach routine that did not run more than once, a workout
+of today or tomorrow that is not on Garmin as it should be, and a provider that keeps failing,
+so that the fallback model answers (#1062). What the athlete did or agreed himself is no
+notice: a change he agreed to in a chat is under ``agreed``, with its undo. A text of the
+knowledge base that changed is part of the product and stands with the methods and rules, not
+here. What changed per version (#140) is listed with the notices.
 Each item links to the
 page where it is handled, so a proposal handled there leaves this list by itself. The number
 next to the bell is what waits for a decision plus the notices that are still unread.
@@ -35,7 +36,10 @@ from sqlalchemy import Engine, select
 from vibesynergy.core.timeutil import user_today, utc_now
 from vibesynergy.store.schema import athlete_threshold, coach_run
 
-FALLBACK_DAYS = 2  # how long a fallback stays among the notices
+FALLBACK_DAYS = 2  # how far back a fallback counts
+KEEPS_FAILING = 3  # so often in those days before the fallback is worth a notice
+MISSED_RUNS = 2  # so many due runs of one coach task before it is worth a notice
+GARMIN_DAYS = 1  # a workout this many days ahead has to be on Garmin by now
 READ_KEPT = 300  # notices read one by one since the last "mark all as read"
 COUNT_SECONDS = 60  # the bell is on every page: it looks through the notices this often
 # What makes a notice the same one the next time the list is made.
@@ -45,53 +49,6 @@ IDENTITY = (
 )
 # Per data folder: when the notices were last gathered, for which day, and which they were.
 _gathered: dict[str, tuple[float, date, list[dict[str, Any]]]] = {}
-
-
-def _kb(engine: Engine) -> list[dict[str, Any]]:
-    from vibesynergy.query import knowledge
-
-    out = []
-    for p in knowledge.pending_proposals(engine):
-        current = p.get("current") or {}
-        changes = p.get("changes") or {}
-        citation = changes.get("citation") or current.get("citation") or ""
-        out.append(
-            {
-                "kind": "kb_proposal",
-                "id": p.get("id"),
-                "target": current.get("title")
-                or citation[:80]
-                or current.get("slug")
-                or p.get("target"),
-                "what": p.get("kind"),
-                "why": p.get("rationale"),
-                "at": p.get("created_at"),
-                # What changes, not the whole article (#137).
-                "diff": p.get("diff") or [],
-                "link": "#/kb/changes",
-            }
-        )
-    return out
-
-
-def _editorial(engine: Engine) -> list[dict[str, Any]]:
-    """One line for the texts VibeSynergy fixed without asking (#137): how many, and what
-    kind of fix. The list with an undo per fix is on Coach → Methods & rules."""
-    from vibesynergy.query import kb_fix, knowledge
-
-    fixed = knowledge.editorial_changes(engine, days=knowledge.NOTICE_DAYS)
-    if not fixed:
-        return []
-    checks = {fix["check"] for item in fixed for fix in item["fixes"]}
-    return [
-        {
-            "kind": "kb_editorial",
-            "count": len({(item["kind"], item["target"]) for item in fixed}),
-            "checks": [check for check in kb_fix.FIXABLE if check in checks],
-            "at": fixed[0]["at"],
-            "link": "#/kb/changes",
-        }
-    ]
 
 
 def _thresholds(engine: Engine) -> list[dict[str, Any]]:
@@ -200,8 +157,9 @@ def _plan_conflicts(rt: Any) -> list[dict[str, Any]]:
 
 
 def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
-    """Plan changes an AI app applied because the athlete agreed in the chat (#319): what,
-    which app, his words, and Undo while it can be undone."""
+    """Plan changes an AI app applied: the ones the athlete agreed to in the chat (#319) and
+    the ones of the AI coach itself in full AI mode (#844), with what, which app, his words,
+    and Undo while it can be undone."""
     from vibesynergy.query import chat_approval
 
     return [
@@ -224,19 +182,27 @@ def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
 
 
 def _fallbacks(engine: Engine) -> list[dict[str, Any]]:
-    """The fallback model took over from a provider that failed (#1062): one line per pair of
-    models over the last two days, with how often and why the last time."""
+    """A provider that keeps failing, so that the fallback model takes over (#1062): one line
+    per pair of models over the last two days, with how often and why the last time. A
+    failure now and then, or one the model has answered since, needs nothing."""
     since = utc_now() - timedelta(days=FALLBACK_DAYS)
     with engine.connect() as conn:
         rows = conn.execute(
-            select(coach_run.c.harness, coach_run.c.started_at)
+            select(
+                coach_run.c.harness, coach_run.c.started_at, coach_run.c.model, coach_run.c.status
+            )
             .where(coach_run.c.started_at >= since)
             .order_by(coach_run.c.started_at.desc(), coach_run.c.id.desc())
         ).all()
     found: dict[tuple[str, ...], dict[str, Any]] = {}
-    for harness, at in rows:
+    answered: set[str] = set()  # models that did a run since
+    for harness, at, model, status in rows:
         over = harness.get("fallback") if isinstance(harness, dict) else None
         if not isinstance(over, dict):
+            if status == "done":
+                answered.add(str(model))
+            continue
+        if str(over["from"]["model"]) in answered:
             continue
         key = tuple(str(over[side][x]) for side in ("from", "to") for x in ("provider", "model"))
         item = found.setdefault(
@@ -253,7 +219,7 @@ def _fallbacks(engine: Engine) -> list[dict[str, Any]]:
             },
         )
         item["count"] += 1
-    return list(found.values())
+    return [item for item in found.values() if item["count"] >= KEEPS_FAILING]
 
 
 def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
@@ -261,13 +227,11 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
 
     out: list[dict[str, Any]] = []
     with contextlib.suppress(Exception):  # a notice must never break the list
-        out.extend(_chat_changes(rt.engine, today))
+        out.extend(c for c in _chat_changes(rt.engine, today) if c["by"] == "full_ai")
     with contextlib.suppress(Exception):  # a notice must never break the list
         out.extend(_plan_conflicts(rt))
     with contextlib.suppress(Exception):
         out.extend(_disagreements(rt, today))
-    with contextlib.suppress(Exception):
-        out.extend(_editorial(rt.engine))
     with contextlib.suppress(Exception):
         out.extend(_fallbacks(rt.engine))
     with contextlib.suppress(Exception):  # read-only messages from RunSynergy (#166)
@@ -276,12 +240,13 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
         out.extend(runsynergy.message_notices(rt.engine, today))
     try:
         for task in coach_tasks.status_for(rt):
-            for day in task["missing"]:
+            if len(task["missing"]) >= MISSED_RUNS:
                 out.append(
                     {
                         "kind": "coach_missed",
                         "task": task["title"],
-                        "date": day,
+                        "count": len(task["missing"]),
+                        "date": max(task["missing"]),
                         "link": "#/coach/tasks",
                     }
                 )
@@ -303,6 +268,8 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
         )
         for key in ("missing", "duplicates", "outdated"):
             for item in guard.get(key) or []:
+                if item["date"] > (today + timedelta(days=GARMIN_DAYS)).isoformat():
+                    continue  # most of these are right again by then
                 out.append(
                     {
                         "kind": f"horizon_{key}",
@@ -376,9 +343,12 @@ def inbox(rt: Any, today: date) -> dict[str, Any]:
     from vibesynergy.core.timeutil import local_now
 
     groups = _group_trainings(rt.engine, today, local_now(rt.settings.timezone))
-    decisions = _plan_proposals(rt.engine) + groups + _kb(rt.engine) + _thresholds(rt.engine)
+    decisions = _plan_proposals(rt.engine) + groups + _thresholds(rt.engine)
     from vibesynergy.query import release_news
 
+    agreed: list[dict[str, Any]] = []
+    with contextlib.suppress(Exception):  # it must never break the list
+        agreed = [c for c in _chat_changes(rt.engine, today) if c["by"] != "full_ai"]
     now = utc_now().isoformat()  # "mark all as read" goes up to here, not to what came later
     read = marks(rt.settings.data_dir)
     return {
@@ -387,6 +357,8 @@ def inbox(rt: Any, today: date) -> dict[str, Any]:
         "now": now,
         "notices": [{**item, "unread": _unread(item, read)} for item in _gather(rt, today)],
         "count": len(decisions),
+        # What he agreed to in a chat (#319): no news, but the undo stays in reach.
+        "agreed": agreed,
         # What changed per version (#140): after the card, it stays readable here.
         "releases": release_news.history(),
     }
@@ -395,7 +367,7 @@ def inbox(rt: Any, today: date) -> dict[str, Any]:
 def count(engine: Engine, today: date | None = None) -> int:
     """How many proposals wait for a decision, cheap enough for every page."""
     groups = _group_trainings(engine, today or user_today())
-    return len(_plan_proposals(engine)) + len(groups) + len(_kb(engine)) + len(_thresholds(engine))
+    return len(_plan_proposals(engine)) + len(groups) + len(_thresholds(engine))
 
 
 def mark_seen(data_dir: Any, now: datetime | None = None, keys: list[str] | None = None) -> str:

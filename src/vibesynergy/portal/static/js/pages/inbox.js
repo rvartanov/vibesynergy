@@ -5,12 +5,10 @@ import { shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
-import { linesHtml } from "../kb_diff.js";
 import { fallbackHtml } from "../model_fallback.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
 import { adjustLines, planChangeText } from "../plan_change_text.js";
 import { historyHtml } from "../release_news.js";
-import { fixKinds } from "../kb_lint.js";
 import { listedAlerts } from "../screen_alerts.js";
 import { sportLabel } from "../symbols.js";
 import { missingText } from "../garmin_watch.js";
@@ -33,6 +31,20 @@ export function newestFirst(items) {
     .map(({ item }) => item);
 }
 
+// Your health, a connection that broke and another app that overwrites your plan come first.
+const FIRST = new Set(["injury", "health", "login", "silent", "job", "plan_conflict"]);
+
+export const urgentFirst = (items) => {
+  const urgent = (n) => FIRST.has(n.alertKind || n.kind);
+  return [...items.filter(urgent), ...items.filter((n) => !urgent(n))];
+};
+
+/** What you agreed to in a chat is no news; its undo stays in reach (#319). */
+function agreedHtml(items) {
+  if (!items?.length) return "";
+  return `<details data-agreed><summary>${esc(t("Agreed in the chat"))} ${summarySpan(String(items.length))}</summary><ul class="inbox-list">${items.map(chatChangeHtml).join("")}</ul></details>`;
+}
+
 /** A quiet icon with a name for what you have not read yet, and the moment it arrived (#511).
  * A notice says itself whether it is unread; a proposal is new by its moment. */
 export function stampHtml(item, seen = seenAt) {
@@ -43,8 +55,6 @@ export function stampHtml(item, seen = seenAt) {
   if (!timed) return icon;
   return `${icon}<time class="sub inbox-when" datetime="${esc(whenOf(item))}">${esc(dayDateTime(whenOf(item)))}</time>`;
 }
-
-const KB_KINDS = { article: N("article"), rule: N("rule"), source: N("source") };
 
 // A plan change an AI app applied because you agreed in the chat (#319): what, which app,
 // your words, and Undo while it can be undone.
@@ -59,7 +69,7 @@ function chatChangeHtml(item) {
   const why = item.by === "full_ai"
     ? t("Changed by {name} in full AI mode.", { name })
     : t("Agreed in the chat with {name}: “{words}”", { name, words: item.confirmation || "" });
-  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
+  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item.unread === undefined ? { ...item, unread: false } : item)}
     <span>${esc(planChangeText(item.change))}</span>
     <p class="sub">${esc(why)} ${esc(item.why || "")}</p>
     <p class="actions">${undo} <span class="sub" data-chat-status role="status"></span></p></li>`;
@@ -108,17 +118,6 @@ function groupHtml(item) {
 function decisionHtml(item) {
   if (item.kind === "plan_proposal") return proposalHtml(item);
   if (item.kind === "group_training") return groupHtml(item);
-  if (item.kind === "kb_proposal") {
-    const what = t(KB_KINDS[item.what] || item.what || "");
-    // What changes, not the whole article (#137).
-    const lines = (item.diff || []).filter((change) => change.type === "text").flatMap((change) => change.lines);
-    const diff = lines.length
-      ? `<details name="inbox-proposals" data-kb-diff><summary>${esc(t("What changes"))} ${summarySpan(t("{n} lines", { n: lines.length }))}</summary>${linesHtml(lines)}</details>`
-      : "";
-    return `<li><span class="chip info">${esc(t("Knowledge base"))}</span>${stampHtml(item)}
-      <a href="${esc(item.link)}">${esc(t("Change to the {what} {target}", { what, target: item.target || "" }))}</a>
-      ${item.why ? `<p class="sub">${esc(item.why)}</p>` : ""}${diff}</li>`;
-  }
   const value = `${number(item.value, item.value % 1 ? 1 : 0)} ${item.unit || ""}`.trim();
   return `<li><span class="chip planned">${esc(t("Thresholds"))}</span>${stampHtml(item)}
     <a href="${esc(item.link)}">${esc(t("New value for {sport}: {metric} {value}", { sport: sportLabel(item.sport), metric: item.metric, value }))}</a></li>`;
@@ -128,7 +127,7 @@ function noticeText(item) {
   const day = item.date ? longDate(item.date) : "";
   switch (item.kind) {
     case "coach_missed":
-      return t("Your AI coach skipped the {task} ({day}).", { task: t(item.task).toLowerCase(), day });
+      return t("Your AI coach skipped the {task} {n} times, last on {day}.", { task: t(item.task).toLowerCase(), n: item.count, day });
     case "horizon_missing":
       return missingText(item, day);
     case "horizon_duplicates":
@@ -139,8 +138,6 @@ function noticeText(item) {
       return t("Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.", { day, end: item.end ? longDate(item.end) : "" });
     case "coach_disagreement":
       return disagreementText(item);
-    case "kb_editorial":
-      return t("Texts updated ({count}): {what}. Nothing else changed; you can undo it.", { count: item.count, what: fixKinds(item.checks) });
     case "screen_alert":
       return item.text;
     default:
@@ -234,7 +231,7 @@ export async function render(view, { stale }) {
   seenAt = data.seen_at || null;
   const decisions = newestFirst(data.decisions || []);
   const resolved = alerts?.data?.resolved || [];
-  const notices = newestFirst([...(data.notices || []), ...listedAlerts(alerts?.data, data)]);
+  const notices = urgentFirst(newestFirst([...(data.notices || []), ...listedAlerts(alerts?.data, data)]));
   const unread = notices.filter((n) => n.unread);
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Waiting for you"))}</h1>
       <p class="sub">${esc(t("Proposals only you can take or leave, then notices about what went wrong or needs attention. Each one opens where you handle it."))}</p></div></div>
@@ -243,6 +240,7 @@ export async function render(view, { stale }) {
     <section class="card" aria-labelledby="inbox-notices"><h2 id="inbox-notices">${esc(t("Notices ({n})", { n: notices.length }))}</h2>
       ${unread.length ? `<p class="actions"><button class="btn" type="button" data-all-read>${esc(t("Mark all as read"))}</button> <span class="sub" role="status" data-read-status></span></p>` : ""}
       ${notices.length ? `<ul class="inbox-list">${notices.map(rowHtml).join("")}</ul>` : `<p class="empty">${esc(t("All quiet."))}</p>`}
+      ${agreedHtml(newestFirst(data.agreed || []))}
       ${historyHtml(data.releases)}</section>
     <section class="card" aria-labelledby="inbox-resolved" data-resolved-alerts><h2 id="inbox-resolved">${esc(t("Resolved in the last 7 days ({n})", { n: resolved.length }))}</h2>
       ${resolved.length ? `<ul class="inbox-list">${resolved.map(resolvedHtml).join("")}</ul>` : `<p class="empty">${esc(t("Nothing was resolved in the last 7 days."))}</p>`}</section>`;
@@ -290,6 +288,8 @@ export async function render(view, { stale }) {
       ? view.querySelector(`[data-chat-change="${CSS.escape(asked.get("change"))}"]`)
       : null;
   if (wanted) {
+    const folded = wanted.closest("details");
+    if (folded) folded.open = true;
     wanted.classList.add("inbox-target");
     wanted.setAttribute("tabindex", "-1");
     wanted.scrollIntoView({ block: "center" });
