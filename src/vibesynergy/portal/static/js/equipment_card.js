@@ -51,12 +51,16 @@ export function supersedes(later, earlier) {
   return later.from <= earlier.to && later.to >= earlier.from;
 }
 
-/** What of a form still stands next to the later ones: all of it, only the length of the pool
- * (a later form took over the rest, not that), or nothing (null). */
+/** What of a form still stands next to the later ones. The items and the length of the pool are
+ * taken over apart from each other: a later form with a length, whatever its items, has the last
+ * word on the length. Nothing left: null. */
 export function standing(change, later) {
-  const over = later.filter((x) => supersedes(x, change));
-  if (!over.length) return change;
-  return change.pool_m === undefined || over.some((x) => x.pool_m !== undefined) ? null : { items: [], pool_m: change.pool_m };
+  const items = (change.items || []).length > 0 && !later.some((x) => supersedes(x, change));
+  const pool = change.pool_m !== undefined && !later.some((x) => x.pool_m !== undefined);
+  if (!items) return pool ? { items: [], pool_m: change.pool_m } : null;
+  if (pool || change.pool_m === undefined) return change;
+  const { pool_m: _gone, ...rest } = change;
+  return rest;
 }
 
 /** Whether what goes with this change is still what the form showed. */

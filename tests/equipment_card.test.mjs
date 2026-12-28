@@ -62,3 +62,13 @@ test("a newer form without the pool's length leaves that of the older one", () =
   assert.equal(standing(week, [dates]), null);
   assert.equal(standing(both, []), both);
 });
+
+test("a later form with only the length of the pool has the last word on that length", () => {
+  const both = { ...week, pool_m: 50 };
+  const shorter = { ...week, to: "2027-01-08" };
+  const length = { items: [], pool_m: 25 };
+  assert.equal(standing(both, [shorter, length]), null);
+  assert.deepEqual(standing(both, [length]), week);
+  assert.equal(standing({ items: [], pool_m: 50 }, [length]), null);
+  assert.deepEqual(standing(length, [week]), length);
+});
