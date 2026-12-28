@@ -591,7 +591,7 @@ favicon of the connector's site instead, is up to the app.
     location?, url?, goal_time?, notes?, end_date?, format?, legs?, elevation_m?, water?)` adds
     a race; `vibesynergy_event_add(reason, kind, name, date, end_date?, sport?, start_time?,
     location?, url?, notes?, duration_min?, repeat?, session?, legs?, load?)` adds an event.
-    (`load`: easy, moderate or hard, the athlete's own start estimate of a group_training, coaching_session or tocht; `vibesynergy_race_update` takes it too, `""` clears it) The sport
+    (`load`: easy, moderate or hard, the athlete's own start estimate of a group_training, coaching_session or tocht; `vibesynergy_race_update` takes it too, `""` clears it; `session` may carry `counts_toward_hours`, true or false: whether the workout counts toward the weekly hours or comes on top) The sport
     (#424 sport addendum) is one of run, trail, ride, swim, strength, multisport, treadmill,
     mtb, gravel, virtual_ride, open_water, walk, hike, yoga, rowing, nordic_ski, other (a race:
     not strength or yoga; triathlon and duathlon still mean multisport with that format). Only
