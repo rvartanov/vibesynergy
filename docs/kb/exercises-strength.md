@@ -156,6 +156,45 @@ careful.nl = "Rugklachten: zak alleen tot waar de rug neutraal blijft en kies mi
 careful.en = "Back complaints: go down only as far as your back stays neutral, with less weight. Hamstring complaints: shorter range and slow."
 kb = ["STR-1"]
 
+[single_leg_romanian_deadlift]
+category = "strength"
+name.nl = "Roemeense deadlift op één been"
+name.en = "Single-leg Romanian deadlift"
+aliases = ["single-leg rdl", "eenbenige roemeense deadlift", "eenbenige rdl"]
+garmin = ["DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL"]
+loaded = true
+reference = "romanian_deadlift"
+factor = 0.25
+area.nl = "hamstrings, bilspieren, zijkant van de heup, balans"
+area.en = "hamstrings, glutes, side of the hip, balance"
+equipment.nl = "dumbbell of kettlebell"
+equipment.en = "dumbbell or kettlebell"
+summary.nl = "De heupscharnier op één been: kracht en balans met minder gewicht."
+summary.en = "The hip hinge on one leg: strength and balance with less weight."
+steps.nl = [
+  "Sta op één been, knie licht gebogen; houd de dumbbell in de hand aan de kant van het vrije been.",
+  "Duw je heup naar achteren en laat het vrije been in één lijn met je romp naar achteren komen.",
+  "Zak tot de dumbbell op kniehoogte is of tot je rug zou gaan krommen; je heupen blijven recht naar de vloer.",
+  "Duw je heup naar voren, kom rustig rechtop en maak alle herhalingen op dit been af.",
+]
+steps.en = [
+  "Stand on one leg, knee slightly bent; hold the dumbbell in the hand on the side of the free leg.",
+  "Push your hip back and let the free leg move back in one line with your trunk.",
+  "Go down until the dumbbell is at knee height or your back would start to round; your hips stay square to the floor.",
+  "Drive your hip forward, stand up calmly and finish all reps on this leg.",
+]
+cue.nl = "Heup naar achteren, rug neutraal, heupen recht naar de vloer."
+cue.en = "Hip back, neutral back, hips square to the floor."
+mistakes.nl = ["De heup van het vrije been die opendraait.", "Een ronde rug om dieper te komen.", "Meteen zwaar beginnen terwijl de balans nog niet goed is."]
+mistakes.en = ["The hip of the free leg opening up.", "Rounding the back to get deeper.", "Starting heavy before the balance is there."]
+lighter.nl = "Zonder gewicht, met een hand aan de muur of de tenen van het vrije been licht op de grond."
+lighter.en = "No weight, with a hand on the wall or the toes of the free leg lightly on the floor."
+harder.nl = "Zwaardere dumbbell, of 3 s zakken."
+harder.en = "A heavier dumbbell, or 3 s on the way down."
+careful.nl = "Rugklachten: zak alleen tot waar de rug neutraal blijft. Hamstringklachten: korter bereik en langzaam. Weinig balans: houd je vast."
+careful.en = "Back complaints: go down only as far as your back stays neutral. Hamstring complaints: shorter range and slow. Little balance: hold on to something."
+kb = ["STR-1", "VAR-3"]
+
 [step_up]
 category = "strength"
 name.nl = "Step-up"

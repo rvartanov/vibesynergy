@@ -1078,6 +1078,7 @@ def follow(
     request: str | None = None,
     interrupted: dict[str, Any] | None = None,
     equipment_before: dict[str, Any] | None = None,
+    agreements_before: dict[str, Any] | None = None,
     queue: bool = True,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
@@ -1091,7 +1092,8 @@ def follow(
     words when he asked the AI coach for it (quoted in the reason); ``interrupted``: the
     revision this change interrupted (#267), for the AI coach. When only ``equipment``
     changed, the season stays and the coming days' sessions follow (``equipment_plan``);
-    ``equipment_before`` is the choice before it, for the undo.
+    ``equipment_before`` is the choice before it, for the undo. So too for the standing
+    agreements about exercises (``standing_agreements``, ``agreements_before``).
     ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
@@ -1108,6 +1110,7 @@ def follow(
         plan_builder,
         plan_model,
         race_events,
+        standing_agreements,
     )
 
     engine, data_dir = rt.engine, rt.settings.data_dir
@@ -1170,9 +1173,30 @@ def follow(
                 "author": author,
                 "request": request,
                 "equipment_before": equipment_before,
+                "agreements_before": agreements_before,
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
+        return out
+    if {*(settings or [])} == {equipment_plan.KEY, standing_agreements.KEY} and not (
+        races or limits
+    ):  # each its own revision, with its own undo; neither builds the season again
+        both = {
+            key: follow(
+                rt,
+                settings=[key],
+                author=author,
+                today=today,
+                request=request,
+                interrupted=interrupted,
+                equipment_before=equipment_before,
+                agreements_before=agreements_before,
+                queue=queue,
+            )
+            for key in (equipment_plan.KEY, standing_agreements.KEY)
+        }
+        for done in both.values():
+            out |= {k: v for k, v in done.items() if v is not None}
         return out
     if settings == [equipment_plan.KEY] and not races and not limits:
         mine = int(run["revision"]) if in_replan and run.get("revision") else None
@@ -1201,6 +1225,31 @@ def follow(
                 rt, revision=out["revision"], request=request, interrupted=interrupted
             )
         return out
+    if standing_agreements.KEY in (settings or []):
+        mine = int(run["revision"]) if in_replan and run.get("revision") else None
+        try:
+            found_now = standing_agreements.fit(
+                engine,
+                data_dir,
+                today,
+                author=author,
+                reason=tr(standing_agreements.REASON) if not request else reason,
+                before=agreements_before,
+                revision=mine,
+            )
+        except (LookupError, ValueError) as exc:  # the agreement is saved all the same
+            out["error"] = str(exc)
+            return out
+        out[standing_agreements.KEY] = found_now
+        out["revision"] = found_now["revision"]
+        if in_replan and out["revision"] and not mine:
+            run["revision"] = out["revision"]
+        jobs = getattr(rt, "jobs", None)
+        if out["revision"] and jobs is not None and not in_replan:
+            plan_model.mirror_soon(jobs)
+        settings = [k for k in settings or [] if k != standing_agreements.KEY]
+        if not settings and not races and not limits:
+            return out  # the season stays: only exercises gave way
     reshape = bool(limits.get("sports"))
     first = first_day(
         engine,

@@ -31,6 +31,8 @@ from vibesynergy.query import (
     exercise_time,
     garmin_strength,
     plan_lint,
+    plan_model,
+    standing_agreements,
     workout_library,
     workout_method,
 )
@@ -73,6 +75,7 @@ def stamp(found: dict[str, Any], method: Method, lang: str) -> dict[str, Any]:
         "method_version": method.version,
         "source": method.source,
         **({"pool_m": found["pool_m"]} if found.get("pool_m") else {}),
+        **({"agreed": found["agreed"]} if found.get("agreed") else {}),
     }
 
 
@@ -223,7 +226,9 @@ def changes(
     from vibesynergy.query import limits, strength_fill
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
-    current = equipment.athlete(workout_method.load(engine), data_dir)
+    agreed = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
+    plan_id = plan_model.current_plan_id(engine) if agreed.agreements else None
+    chosen = standing_agreements.hand_set(engine, plan_id) if plan_id else set()
     in_force = limits.active_rows(engine)
     older: list[Method] | None = None
     out: list[dict[str, Any]] = []
@@ -233,6 +238,9 @@ def changes(
             continue
         text = strength_fill.unfilled(row)
         made = (row.get("workout") or {}).get("template")
+        # An exercise somebody put back for that day gives way to no other agreement.
+        own = bool(made) and standing_agreements.is_own(row, chosen)
+        current = standing_agreements.for_own(agreed, row) if own else agreed
         if not made:
             if older is None:
                 older = workout_method.versions(engine)
@@ -310,7 +318,11 @@ def changes(
         except ValueError:
             by_hand += 1
             continue
-        if only_limits and not fresh.get("limits") and not limits.touched(text):
+        # A limit can also keep out an exercise that came in by a standing agreement.
+        kept_out = standing_agreements.codes_of(made.get("agreed")) != standing_agreements.codes_of(
+            fresh.get("agreed")
+        )
+        if only_limits and not fresh.get("limits") and not limits.touched(text) and not kept_out:
             continue
         head, body = _optional(text)
         if fixed:  # its first line says which moment it is
@@ -345,9 +357,10 @@ def changes(
             continue
         template = {
             # What the builder marked on it: optional, time, double, block.
-            **{k: v for k, v in made.items() if k != "instead_of"},
+            **{k: v for k, v in made.items() if k not in ("instead_of", "agreed")},
             **({"instead_of": test} if test else {}),
             **stamp(fresh, current, lang),
+            **({standing_agreements.BY_HAND: True} if own else {}),
         }
         out.append(
             {
@@ -363,7 +376,7 @@ def changes(
         )
     return {
         "from": start.isoformat(),
-        "method": {"slug": workout_method.SLUG, "version": current.version},
+        "method": {"slug": workout_method.SLUG, "version": agreed.version},
         "changes": out,
         "unchanged": same,
         "not_from_a_template": by_hand,
@@ -398,7 +411,7 @@ def _equipment_decides(
             done = workout_library.render(
                 made["id"],
                 lang,
-                replace(source, equipment=choice),
+                replace(source, equipment=choice, agreements=method.agreements),
                 limits=rules,
                 on=day,
                 **params,

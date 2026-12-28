@@ -2,7 +2,7 @@
 // the races as cards; each opens the item sheet (calendar_item.js). Build a plan
 // (#/planning/builder) is the one plan form (chat_function.js, #417, #433) with the plan
 // settings in it; the former settings page (#/planning/builder/settings) goes there. Below
-// the form: the open drafts, closed rows for the latest plan revisions with Undo and Comment,
+// the form: the standing agreements about exercises (standing_agreements.js), the open drafts, closed rows for the latest plan revisions with Undo and Comment,
 // and the downloads. The former Week tab (#/planning) is gone (#424): its address opens the
 // calendar's week view, where the week's text now sits on top; plan against done is
 // Plan → Progress (#/planning/progress; the former #/zones/plan leads there). The former Season page (#/planning/season) is
@@ -116,8 +116,19 @@ async function renderBuilder(view, ctx) {
     ${revisionSlot(ctx)}
     ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}
     ${share ? "" : `<details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>`}
+    ${share ? "" : "<div data-plan-agreements></div>"}
     <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
+  // The standing agreements about exercises: your own list, never behind a share link.
+  const agreed = view.querySelector("[data-plan-agreements]");
+  if (agreed) {
+    import("../standing_agreements.js").then(({ mountAgreements }) => mountAgreements(agreed, {
+      stale: ctx.stale,
+      today: ctx.meta?.data?.today || new Date().toISOString().slice(0, 10),
+      open: Boolean(ctx.query?.get("agreements")),
+      changed: () => more.then((changes) => changes?.redraw(), () => {}),
+    }));
+  }
   // Below the form (#247, the former Season page): drafts, revisions, downloads.
   const more = mountMore(view, { stale: ctx.stale, share, focus });
   // A ready-made plan (#430): loaded when you open it.

@@ -20,11 +20,11 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.query import (
     calendar_items,
-    equipment,
     limits,
     plan_model,
     plan_revision,
     races,
+    standing_agreements,
     workout_library,
     workout_method,
     workout_rerender,
@@ -132,7 +132,7 @@ def _weeks(
     lang: str,
 ) -> list[dict[str, Any]]:
     monday = first_monday(plan, choice, today)
-    method = equipment.athlete(workout_method.load(engine), data_dir)
+    method = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
     method.lang = lang
     in_force = limits.active_rows(engine)
     out = []

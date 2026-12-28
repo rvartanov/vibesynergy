@@ -243,6 +243,7 @@ def register(kit: ToolKit) -> None:
         race_blocks: dict[str, str] | None = None,
         preferences: dict[str, Any] | None = None,
         equipment: dict[str, Any] | None = None,
+        agreements: dict[str, Any] | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         approval_id: str | None = None,
@@ -296,6 +297,13 @@ def register(kit: ToolKit) -> None:
         substitute, on the dates it applies; when only the equipment changes, the season
         stays and the sessions of the coming 14 days follow, later ones when they come
         near),
+        agreements (his standing agreements about exercises, one change at a time: {"set":
+        {"replace", "with": Garmin code or library name, "workouts": [template ids] or left
+        out for all, "weeks": "all" | "other", "from": day, and "sets", "reps" or "time",
+        "side": "both", "rest_s" where they differ; "id" to change that one}}, {"stop": id} or
+        {"vary": {"strength" | "core" | "mobility": true | false}}: exercises of one group of
+        the workout method's [variation] take turns. They hold for this and every later plan;
+        only the exercises change, limits and equipment go first),
         preferences (#270, #335: the athlete's day preferences, all optional and soft: the
         builder follows them when the method's spacing and hard-day rules, rest days, races
         and fixed moments allow, else it takes the nearest day that fits and the preview and
@@ -354,6 +362,7 @@ def register(kit: ToolKit) -> None:
                 preferences, plan_builder.chosen_settings(rt.settings.data_dir)
             )
         from vibesynergy.query import equipment as equipment_query
+        from vibesynergy.query import standing_agreements
 
         for key, value in (
             ("mobility", mobility),
@@ -365,6 +374,14 @@ def register(kit: ToolKit) -> None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
                 merged = equipment_query.merge if key == "equipment" else dict.__or__
                 given[key] = merged(stored, value)
+        agreements_before = standing_agreements.chosen(rt.settings.data_dir)
+        if agreements is not None:
+            try:
+                given["agreements"] = standing_agreements.changed(
+                    engine, agreements_before, agreements, today()
+                )
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
         given = _without_echoed_settings(given, plan_builder.chosen_settings(rt.settings.data_dir))
         if not given:
             raise ToolError("give at least one setting to change")
@@ -390,6 +407,8 @@ def register(kit: ToolKit) -> None:
         request = _request(requested_by_athlete, request_ref)
         author = current_author() or "mcp"
         arguments = {"settings": checked}
+        if agreements is not None:
+            arguments["agreement"] = agreements
         held = plan_proposals.gate(
             engine,
             plan_proposals.SETTINGS_TOOL,
@@ -414,6 +433,7 @@ def register(kit: ToolKit) -> None:
             today=today(),
             request=request,
             equipment_before=kit_before if "equipment" in saved["changed"] else None,
+            agreements_before=agreements_before if "agreements" in saved["changed"] else None,
         )
         shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
         out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}

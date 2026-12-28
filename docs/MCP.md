@@ -1893,6 +1893,12 @@ kettlebells the athlete has and the smallest plate: a strength weight is rounded
 empty list or null clears it). When only `equipment` changes, the season is not rebuilt: the planned sessions of the
 coming 14 days are written again as one revision (its undo puts the choice back too), later ones
 when they come near.
+`agreements` is one change of the athlete's standing agreements about exercises: `{"set":
+{"replace", "with", "workouts", "weeks", "from", "sets", "reps" or "time", "side", "rest_s"}}`
+(the exercises by Garmin code or library name; `workouts` are template ids, left out for all;
+`weeks` is `all` or `other`; with an `id` it changes that one), `{"stop": id}` or `{"vary":
+{"strength"|"core"|"mobility": bool}}`. All planned sessions follow as one revision, and every
+later plan does too.
 
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,

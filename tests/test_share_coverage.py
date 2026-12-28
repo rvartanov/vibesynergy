@@ -116,6 +116,9 @@ OWNER_ONLY = {
     ("POST", "/gear-default"),
     ("GET", "/gear-available"),  # what the athlete can use (#256)
     ("POST", "/gear-available"),
+    ("GET", "/plan/agreements"),  # the standing agreements about exercises
+    ("POST", "/plan/agreements"),
+    ("POST", "/plan/agreements/preview"),
     ("GET", "/settings"),  # configuration
     ("POST", "/settings"),
     ("POST", "/settings/restart"),

@@ -128,10 +128,10 @@ def parse_items(
     from the workout method in the knowledge base, in ``language`` (#273, the athlete's). Raises
     ValueError with what is wrong."""
     from vibesynergy.query import (
-        equipment,
         limits,
         public_health,
         self_contained,
+        standing_agreements,
         workout_library,
         workout_method,
         workout_rerender,
@@ -159,7 +159,9 @@ def parse_items(
         if raw.get("template_id"):
             if description.strip():
                 raise ValueError("pass description or template_id, not both")
-            method = method or equipment.athlete(workout_method.load(engine), data_dir)
+            method = method or standing_agreements.athlete(
+                engine, workout_method.load(engine), data_dir
+            )
             if kit is not None:
                 method = replace(method, equipment=kit)
             day = _day(raw["date"])

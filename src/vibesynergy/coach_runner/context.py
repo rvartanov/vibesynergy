@@ -1323,6 +1323,7 @@ def _plan_settings(rt, day, cache):
         "strength",
         "mobility",
         "core",
+        "agreements",
         "tests",
         "calm_start",
         "preferences",

@@ -28,6 +28,7 @@ from vibesynergy.portal.api import (
     ActivitySectionRestore,
     ActivityTextRestore,
     ActivityTextsRequest,
+    AgreementChange,
     GearAvailableRequest,
     GearDefaultRequest,
     GearEdit,
@@ -642,7 +643,13 @@ def register(kit: PortalKit) -> None:
     @router.post("/plan/revisions/{revision_id}/revert")
     def plan_revision_revert(revision_id: int):
         """ "Herstellen": the athlete undoes a whole revision, at once."""
-        from vibesynergy.query import equipment_plan, plan_changes, plan_model, plan_revision
+        from vibesynergy.query import (
+            equipment_plan,
+            plan_changes,
+            plan_model,
+            plan_revision,
+            standing_agreements,
+        )
 
         try:
             done = plan_revision.revert(
@@ -657,6 +664,7 @@ def register(kit: PortalKit) -> None:
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         equipment_plan.restore(engine, rt.settings.data_dir, revision_id)
+        standing_agreements.restore(engine, rt.settings.data_dir, revision_id)
         plan_model.mirror_soon(rt.jobs)
         return envelope(done)
 
@@ -695,6 +703,7 @@ def register(kit: PortalKit) -> None:
             plan_changes,
             plan_model,
             plan_revision,
+            standing_agreements,
         )
 
         try:
@@ -707,6 +716,7 @@ def register(kit: PortalKit) -> None:
                     language=plan_changes.plan_language(rt.settings.data_dir),
                 )
                 equipment_plan.restore(engine, rt.settings.data_dir, change_id)
+                standing_agreements.restore(engine, rt.settings.data_dir, change_id)
                 plan_model.mirror_soon(rt.jobs)
             elif subject == change_entry.KB_CHANGE:
                 done = knowledge.revert_change(engine, change_id, author="user")
@@ -837,6 +847,36 @@ def register(kit: PortalKit) -> None:
                 period = {"from": form.first.isoformat(), "to": form.last.isoformat()}
                 chat.equipment_saved(engine, form.message, form.index, period)
             return envelope(done)
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.get("/plan/agreements")
+    def agreements_route() -> dict[str, Any]:
+        """The standing agreements about exercises, with what the form offers. Never behind a
+        share link (not in share.PAGES)."""
+        from vibesynergy.query import standing_agreements
+
+        return envelope(standing_agreements.page(engine, rt.settings.data_dir))
+
+    @router.post("/plan/agreements/preview")
+    def agreements_preview(request: AgreementChange):
+        """What one change would do to the planned sessions; nothing is written."""
+        from vibesynergy.query import standing_agreements
+
+        try:
+            return envelope(
+                standing_agreements.preview(engine, rt.settings.data_dir, request.change, today())
+            )
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.post("/plan/agreements")
+    def agreements_save(request: AgreementChange):
+        """Save one change; the planned sessions follow as one revision."""
+        from vibesynergy.query import standing_agreements
+
+        try:
+            return envelope(standing_agreements.save(rt, request.change, today()))
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
