@@ -6295,12 +6295,60 @@ def _season(
     return _season_at(engine, data_dir, today, _monday(from_day))
 
 
+# How many weeks per sport the builder tries for a longest session that came out too short.
+_REACH_TRIES = 3
+
+
 def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -> dict[str, Any]:
-    """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday."""
+    """The season from ``begin_at`` (``_season_once``), whole where the hours and the limits
+    allow it: a sport whose longest session stays below what the goal asks (``plan_goal``) is
+    built again with that length asked of its longest week, the next longest when that does
+    not help. The other sessions of the sport give the minutes. Only a build that comes
+    closer to the goal, and no other sport further from it, is taken."""
+    from vibesynergy.query import plan_goal
+
+    found = _season_once(engine, data_dir, today, begin_at, {})
+    asked: dict[tuple[str, str], float] = {}
+    for gap in list(found["goal"]["gaps"]):
+        if gap["what"] != plan_goal.LONG:
+            continue
+        sport = gap["sport"]
+        for _minutes, monday in plan_goal.longest(found["weeks"], sport)[:_REACH_TRIES]:
+            more = {**asked, (sport, monday): found["goal"]["asks"][sport]}
+            tried = _season_once(engine, data_dir, today, begin_at, more)
+            if _closer(tried["goal"]["gaps"], found["goal"]["gaps"]):
+                found, asked = tried, more
+            if not any(g["sport"] == sport for g in found["goal"]["gaps"]):
+                break
+    return found
+
+
+def _closer(new: list[dict[str, Any]], old: list[dict[str, Any]]) -> bool:
+    """Whether ``new`` lacks less than ``old`` and nothing more than it did."""
+    from vibesynergy.query import plan_goal
+
+    before = {(g["what"], g["sport"]): g["reached"] for g in old}
+    for g in new:
+        had = before.get((g["what"], g["sport"]))
+        if had is None or g["reached"] < had:
+            return False
+    return plan_goal.lack(new) < plan_goal.lack(old)
+
+
+def _season_once(
+    engine: Any,
+    data_dir: Any,
+    today: date,
+    begin_at: date | None,
+    reach: dict[tuple[str, str], float],
+) -> dict[str, Any]:
+    """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday.
+    ``reach``: the least minutes asked of a sport's long session in the week of a Monday."""
     from vibesynergy.query import (
         brick_pairs,
         plan_changes,
         plan_custom_distance,
+        plan_goal,
         plan_methods,
         plan_preferences,
         race_blocks,
@@ -6565,6 +6613,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         else None
     )
     pairs = brick_pairs.Planner(pair_rule, race, frame, race_days - {race}) if pair_rule else None
+    for i, w in enumerate(frame):
+        for sport in split:
+            least = reach.get((sport, w["monday"].isoformat()))
+            if least is not None:
+                longs.raise_target(sport, "long", i, least)
     if pairs is not None and pair_rule is not None:
         for i, w in enumerate(frame):
             if w["monday"] in pairs.targets:
@@ -7235,6 +7288,14 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                     }
                 ),
             )
+    wanted = plan_goal.asks(
+        limit_rules, split, distance, frame, plan, custom.scale if custom is not None else None
+    )
+    made = (
+        {"made": pairs.made_n, "asked": int(pair_rule["count_min"])}
+        if pairs is not None and pair_rule is not None
+        else None
+    )
     return {
         "race_date": race.isoformat(),
         "end_date": (frame_end(frame) or race).isoformat(),
@@ -7248,6 +7309,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         "start_point": start_point,
         "weeks": weeks,
         "notes": notes,
+        "goal": {
+            "asks": wanted,
+            "gaps": plan_goal.gaps(weeks, wanted, made),
+            "pair": pair_rule if pairs is not None else None,
+        },
         "blocks": blocks["blocks"],
         "block_methods": {sport: chosen_methods.get(sport) for sport in blocks["sports"]},
         "method": {
@@ -8148,6 +8214,8 @@ def apply(
     into_revision: int | None = None,
     release_agreed: bool = False,
     until: date | None = None,
+    whole: bool = False,
+    judge: bool = True,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8161,8 +8229,13 @@ def apply(
     undo). ``release_agreed``: build the weeks agreed through a plan revision again too
     (``merge``); the athlete's own edits stay. ``until`` (#807): the last day of a local
     change (``plan_changes.window_end``); later weeks and sessions stay as stored, and what
-    the build would have changed there is named in a note, not applied."""
-    from vibesynergy.query import horizon, plan_model, plan_revision
+    the build would have changed there is named in a note, not applied.
+
+    A plan that is not whole is not stored (``plan_goal.refuse``, a ``ValueError``): with
+    ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
+    comes no further from the goal than the plan there is. A limit always applies.
+    ``judge``: False only for the plan audit, which reads plans that fall short too."""
+    from vibesynergy.query import horizon, plan_goal, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
@@ -8188,6 +8261,29 @@ def apply(
     from vibesynergy.query import plan_changes
 
     language = plan_changes.plan_language(data_dir)
+    revision: dict[str, Any] = {
+        "reason": reason,
+        "author": author,
+        "cause": cause or {"kind": "build"},
+        "today": today,
+        "horizon_end": horizon_end,
+        "weeks": found["weeks"],
+        "targets": found["targets"],
+        "sessions": found["sessions"],
+        "notes": season["notes"],
+        "plan_id": plan_id,
+        "language": language,
+    }
+    tried = plan_revision.apply(engine, dry_run=True, **revision)
+    if judge and "limit" not in ((cause or {}).get("kinds") or [(cause or {}).get("kind")]):
+        plan_goal.refuse(
+            engine,
+            plan_id,
+            season,
+            tried["changes"],
+            today=today,
+            whole=until is None and (whole or plan_goal.goal_changed(cause)),
+        )
     if into_revision is not None and not dry_run:
         out = plan_revision.amend(
             engine,
@@ -8206,21 +8302,7 @@ def apply(
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         return out
-    out = plan_revision.apply(
-        engine,
-        reason=reason,
-        author=author,
-        cause=cause or {"kind": "build"},
-        today=today,
-        horizon_end=horizon_end,
-        weeks=found["weeks"],
-        targets=found["targets"],
-        sessions=found["sessions"],
-        notes=season["notes"],
-        plan_id=plan_id,
-        dry_run=dry_run,
-        language=language,
-    )
+    out = tried if dry_run else plan_revision.apply(engine, **revision)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}

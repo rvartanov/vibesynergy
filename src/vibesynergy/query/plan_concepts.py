@@ -1394,6 +1394,28 @@ def proposal_calls(changes: dict[str, list[dict[str, Any]]]) -> list[tuple[str, 
     return out
 
 
+def _refuse_half(
+    engine: Engine, data_dir: Any, concept: dict[str, Any], changes: dict[str, Any], today: date
+) -> None:
+    """A concept for the season (a first plan, or one that reaches the race) that would not
+    hold what the goal asks is not applied (``plan_goal``); a concept for some weeks is."""
+    from vibesynergy.query import plan_builder, plan_goal
+
+    if data_dir is None:
+        return
+    try:
+        season = plan_builder.draft(engine, data_dir, today)
+    except ValueError:  # no race: the goal asks no length
+        return
+    race_week = _monday(date.fromisoformat(season["race_date"]))
+    if date.fromisoformat(concept["end"]) < race_week:
+        return
+    try:
+        plan_goal.refuse(engine, concept["plan_id"], season, changes, today=today, whole=False)
+    except plan_goal.NotWhole as exc:
+        raise ConceptError(str(exc)) from exc
+
+
 def submit(
     engine: Engine,
     concept_id: int,
@@ -1409,6 +1431,7 @@ def submit(
     expected: str | None = None,
     full_ai: bool = False,
     language: str = "nl",
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     """Apply the concept as one plan revision (``plan_revision.apply``: one plan version,
     the feed entry and notice, undo and comments). ``own``: the athlete himself submits, so
@@ -1432,6 +1455,7 @@ def submit(
     found = _open(engine, concept_id, author=author, own=own)
     inputs = _inputs(engine, found, today)
     diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
+    _refuse_half(engine, data_dir, found, diff["changes"], today)
     held_keys = (
         set()
         if own or full_ai

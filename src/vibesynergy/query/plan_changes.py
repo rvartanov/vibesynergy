@@ -757,7 +757,7 @@ def preview(
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
     the edits applied in memory. Nothing is written."""
-    from vibesynergy.query import horizon, plan_builder, plan_model, races
+    from vibesynergy.query import horizon, plan_builder, plan_goal, plan_model, races
 
     checked = check_all(engine, edits)
     check_choices(engine, data_dir, today, checked)
@@ -771,6 +771,8 @@ def preview(
         ],
         "plan": plan_model.current_plan_id(engine) is not None,
         "error": None,
+        # What falls short of the goal (``plan_goal``): such a change is not carried out.
+        "blocked": None,
         "from_day": None,
         "counts": {"weeks": 0, "targets": 0, "sessions": 0},
         "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
@@ -816,6 +818,8 @@ def preview(
             )
         except ValueError as exc:
             out["error"] = str(exc)
+            if isinstance(exc, plan_goal.NotWhole):
+                out["blocked"] = exc.public()
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
@@ -885,6 +889,21 @@ def stale(
 
 
 # --- saving and carrying out --------------------------------------------------------------------
+
+
+def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]) -> None:
+    """Refuse, before anything is saved, a settings change whose plan would not hold what
+    the goal asks (``plan_goal``): the settings and the plan stay as they are. Races and
+    events do not rebuild the plan, so they always go in."""
+    from vibesynergy.query import equipment_plan, plan_model, standing_agreements
+
+    local = {equipment_plan.KEY, standing_agreements.KEY}
+    keys = {k for e in edits if e.get("subject") == SETTINGS for k in e.get("settings") or {}}
+    if keys <= local or plan_model.current_plan_id(engine) is None:
+        return
+    found = preview(engine, data_dir, today, edits)
+    if found["blocked"]:
+        raise ChangeError(found["error"], code="not_whole", values=found["blocked"])
 
 
 def save_settings(
@@ -1374,6 +1393,7 @@ def commit(
         if stopping is not None:
             out["interrupting"] = stopping
         return out
+    refuse_half(engine, rt.settings.data_dir, today, edits)
     before = {
         e["id"]: _info(race_events.get(engine, e["id"]))
         for e in checked

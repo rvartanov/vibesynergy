@@ -2001,7 +2001,9 @@ its workout.
   agreed weeks that would change), `counts`, `sessions` (added, moved, changed, removed),
   `weeks` (phase, kind and hours before and after, the sessions listed for the first weeks),
   `warnings` (a chosen setting that did not fit, a missing KB rule, a race block that does
-  not fit), `start_point`, `blocks` and `error` (no plan, no race), and `token`: a digest of
+  not fit), `start_point`, `blocks`, `error` (no plan, no race), `blocked` (null, or what the
+  rebuilt plan lacks of the goal: `gaps` with `what`, `sport`, `reached` and `asked`, and the
+  fixed `moments` that take hours; such a plan is not stored) and `token`: a digest of
   the params, the plan's base version (newest revision, builder settings, races) and this
   result. Send it as `preview_token` to `vibesynergy_plan_replan_apply`.
 

@@ -83,6 +83,7 @@ def applied(rt: Any, case: plan_audit.Case) -> Iterator[tuple[Any, dict[str, Any
                 reason="build",
                 author="athlete",
                 horizon_end=case.race_date + timedelta(days=7),
+                judge=False,
             )
             yield other, season
 

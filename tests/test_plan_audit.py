@@ -769,8 +769,8 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "polarised",
         "long.reaches_max",
-        3,
-        "60bafce930",
+        2,
+        "7132552515",
         "F6 long session short of the KB's reach share (#732)",
     ),
     Known("polarised", "prefs.honoured", 2, "3e38434049", "F12 day/time preference not kept"),

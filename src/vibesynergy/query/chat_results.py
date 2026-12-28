@@ -306,6 +306,7 @@ def apply(
             # checks above changes nothing.
             expected=shown,
             language=plan_changes.plan_language(rt.settings.data_dir),
+            data_dir=rt.settings.data_dir,
         )
     except plan_concepts.ConceptChanged as exc:
         raise ResultError(

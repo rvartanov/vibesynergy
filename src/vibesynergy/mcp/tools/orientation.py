@@ -1221,7 +1221,8 @@ def register(kit: ToolKit) -> None:
         per week phase, kind and hours before and after, the sessions added, moved,
         changed or taken out, the counts, the warnings (a chosen setting that did not fit,
         a missing KB rule, a race block that does not fit), start_point and horizon_end;
-        error says why there is nothing to show (no plan, no race). release_agreed (default
+        error says why there is nothing to show (no plan, no race); blocked: the plan would
+        not hold what the goal asks (gaps), so apply stores nothing. release_agreed (default
         false): also rebuild the weeks that are agreed only because a plan revision was applied
         (a settings change does not reach them, the revision's hours_cap flag says so); the
         athlete's own single-session edits stay. released lists the agreed weeks that would
