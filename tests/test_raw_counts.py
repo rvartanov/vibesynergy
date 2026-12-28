@@ -87,6 +87,29 @@ def test_a_write_during_the_count_is_counted_next_time(runtime) -> None:
     assert asked == [None, [key]]
 
 
+@pytest.mark.parametrize("known", [True, False])  # False: both count everything
+def test_a_count_that_ends_late_does_not_replace_a_newer_one(runtime, known) -> None:
+    """Two requests count at once; the one that began before the write ends last."""
+    key, gone = ("garmin", "sleep"), ("garmin", "hrv")
+    if known:
+        raw_counts.current(runtime.engine, lambda _d: {key: {"pending": 2}, gone: {"pending": 2}})
+        raw_counts.touched(key)
+        raw_counts.touched(gone)
+
+    def newer(_datasets):
+        return {key: {"pending": 0}}
+
+    def older(_datasets):
+        raw_counts.touched(key)
+        raw_counts.touched(gone)
+        assert raw_counts.current(runtime.engine, newer) == newer(None)
+        return {key: {"pending": 1}, gone: {"pending": 1}}
+
+    raw_counts.current(runtime.engine, older)
+    for _ in range(2):
+        assert raw_counts.current(runtime.engine, lambda _d: pytest.fail("counted")) == newer(None)
+
+
 def test_a_write_from_another_process_is_seen_in_time(runtime, counts, monkeypatch) -> None:
     processing(runtime.engine)
     later = raw_counts.time.monotonic() + raw_counts.MAX_AGE_S

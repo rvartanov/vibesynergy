@@ -30,6 +30,9 @@ class _Kept:
         self.counted_at: float | None = None  # the last count of everything
         self.writes = 0
         self.written: dict[Dataset, int] = {}  # not counted since: the number of its last write
+        # The last write before the count began, of everything and per dataset counted after it.
+        self.whole_from = -1
+        self.counted_from: dict[Dataset, int] = {}
 
 
 _KEPT: weakref.WeakKeyDictionary[Engine, _Kept] = weakref.WeakKeyDictionary()
@@ -63,11 +66,17 @@ def current(engine: Engine, count: Callable[[Iterable[Dataset] | None], Counts])
         known.pop(dataset, None)
     known.update(found)
     with kept.lock:
-        if whole:
-            kept.counts, kept.counted_at = dict(found), now
-        else:
-            for dataset in wanted or ():
+        # A count that began earlier can end later: it never replaces a newer one.
+        for dataset in {*kept.counts, *found} if whole else wanted or ():
+            if began < kept.counted_from.get(dataset, kept.whole_from):
+                continue
+            kept.counted_from[dataset] = began
+            if dataset in found:
+                kept.counts[dataset] = found[dataset]
+            else:
                 kept.counts.pop(dataset, None)
-            kept.counts.update(found)
+        if whole and began >= kept.whole_from:
+            kept.whole_from, kept.counted_at = began, now
+            kept.counted_from = {d: at for d, at in kept.counted_from.items() if at > began}
         kept.written = {d: at for d, at in kept.written.items() if at > began}
     return known
