@@ -184,7 +184,7 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             told = box.locator("[data-route-garmin]")
             told.wait_for(timeout=15000)
             assert ("skipped" if language == "en" else "overgeslagen") in told.inner_text()
-            assert box.locator("[data-route-send]").count() == 0
+            assert box.locator("[data-route-send]").is_disabled()
             clean()
             del on_garmin["why"]
             box.locator("[data-route-other]").click()

@@ -111,8 +111,8 @@ function choices(name, options, chosen) {
 /** Where the route is on Garmin: one line with what can be done about it. */
 function garminHtml({ route, garmin, own }) {
   if (!garmin) return "";
-  const why = route && garmin.why ? `<p>${esc(garmin.why === "skipped" ? t("This workout is skipped, so its route does not go to Garmin. Put the workout back and it goes again.") : t("This route was made for another sport, so it does not go to Garmin. Make another route for this workout."))}</p>` : "";
-  const send = (label) => why ? "" : `<button class="btn small" type="button" data-route-send>${esc(t(label))}</button>`;
+  const why = route && garmin.why ? `<p id="route-garmin-why">${esc(garmin.why === "skipped" ? t("This workout is skipped, so its route does not go to Garmin. Put the workout back and it goes again.") : t("This route was made for another sport, so it does not go to Garmin. Make another route for this workout."))}</p>` : "";
+  const send = (label) => `<button class="btn small" type="button" data-route-send${why ? ' disabled aria-describedby="route-garmin-why"' : ""}>${esc(t(label))}</button>`;
   if (garmin.not_private) {
     return `<div class="session-route-text" data-route-garmin><p class="notice error" role="alert">${esc(t("Garmin did not keep this route private and has not deleted it yet. VibeSynergy keeps trying. To be sure, delete “{name}” in Garmin Connect under Courses.", { name: garmin.name }))}</p>
       ${garmin.connected ? `<p class="actions"><button class="btn small" type="button" data-route-unsend>${esc(t("Take off Garmin"))}</button></p>` : ""}</div>`;
@@ -121,8 +121,7 @@ function garminHtml({ route, garmin, own }) {
     return `<div class="session-route-text" data-route-garmin><p role="status">${esc(route && !why ? t("On its way to Garmin. Sync your watch in a few minutes to get it.") : t("Being taken off Garmin."))}</p></div>`;
   }
   if (!garmin.sent) {
-    if (why && garmin.connected) return `<div class="session-route-text" data-route-garmin>${why}</div>`;
-    return route && garmin.connected ? `<div class="session-route-text" data-route-garmin><p>${esc(t("Not on Garmin."))}</p><p class="actions">${send("Send to Garmin")}</p></div>` : "";
+    return route && garmin.connected ? `<div class="session-route-text" data-route-garmin>${why || `<p>${esc(t("Not on Garmin."))}</p>`}<p class="actions">${send("Send to Garmin")}</p></div>` : "";
   }
   const where = garmin.sent === "earlier"
     ? own ? t("Garmin still has the earlier version of this route.") : t("Garmin still has an earlier route of this workout.")
