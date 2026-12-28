@@ -95,6 +95,17 @@ def before(engine: Engine, name: str, args: Any) -> dict[str, Any] | None:
     return None
 
 
+def replaced(name: str, kept: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """``before``, from what the write itself found (``journal.keep_overwritten``)."""
+    if not kept:
+        return None
+    if name == "vibesynergy_edit_note":
+        return kept[0]
+    if name == "vibesynergy_checkin":
+        return {str(row["date"]): row for row in kept}
+    return None
+
+
 def _overwritten(old: dict[str, Any], new: dict[str, Any]) -> list[dict[str, Any]]:
     """The fields that differ, in full: this is the only place the old words are kept."""
 
@@ -146,6 +157,8 @@ def _race(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str
             ).scalar()
         detail = found if isinstance(found, dict) else {}
     before, after = detail.get("before"), detail.get("after")
+    if RACE_ACTIONS.get(name) == "remove" and after:
+        after, before = None, race or before  # one date of a repeating event: that date
     shown = after or before or race or args
     kind = shown.get("kind") or args.get("kind") or ("race" if "race" in name else "event")
     action = RACE_ACTIONS.get(name, "add")
@@ -490,8 +503,9 @@ def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:
         if not item.get("ok"):
             continue
         what = item.get("what") or {"kind": "other", "action": "change", "key": None}
-        if item.get("waiting"):
-            waiting.append({"tool": item.get("tool"), "link": item.get("link"), "what": what})
+        if item.get("waiting") or item.get("queued"):
+            row = {"tool": item.get("tool"), "link": item.get("link"), "what": what}
+            waiting.append({**row, "queued": True} if item.get("queued") else row)
             continue
         if not (item.get("write") or item.get("undo")):
             continue

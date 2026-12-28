@@ -89,6 +89,7 @@ function picture(file, store, part = "thumb") {
 export function fileField({ host, plusHost, store, say, photos = () => "", changed = () => {} }) {
   let files = [];
   let adding = 0;
+  const leaving = new Set(); // being taken out: they go with no message any more
   const strip = el("ul", "chat-waiting-files");
   strip.setAttribute("aria-label", t("Goes with your message"));
   const note = el("p", "sub chat-files-note");
@@ -202,7 +203,7 @@ export function fileField({ host, plusHost, store, say, photos = () => "", chang
     // One after the other: reading a photo or PDF takes memory on a phone.
     for (const one of chosen) {
       try {
-        const read = await readFile(one, { pdf: store.pdf });
+        const read = await readFile(one, { pdf: store.pdf, photos: !photos() });
         // A scan goes as pictures of its pages, so it needs a model that reads images too.
         const reason = read.pages || !read.name ? photos() : "";
         if (reason) say(reason);
@@ -220,10 +221,14 @@ export function fileField({ host, plusHost, store, say, photos = () => "", chang
 
   async function takeOut(file, off) {
     off.disabled = true;
+    leaving.add(file.id);
     try {
-      set(await store.takeOut(file.id));
+      const left = await store.takeOut(file.id);
+      leaving.delete(file.id);
+      set(left);
       plus.focus();
     } catch (error) {
+      leaving.delete(file.id);
       off.disabled = false;
       say(problemText(error));
     }
@@ -236,7 +241,7 @@ export function fileField({ host, plusHost, store, say, photos = () => "", chang
       set(await store.waiting());
     },
     set,
-    files: () => files,
+    files: () => files.filter((file) => !leaving.has(file.id)),
     busy: () => adding > 0,
   };
 }

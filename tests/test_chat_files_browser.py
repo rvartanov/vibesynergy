@@ -8,6 +8,7 @@ A throwaway portal with made-up pictures and text; nothing leaves the test.
 
 from __future__ import annotations
 
+import base64
 import io
 
 import pytest
@@ -217,3 +218,79 @@ def test_a_file_the_ai_coach_made_stands_under_its_answer(runtime, monkeypatch, 
         )
         assert not errors, errors
         browser.close()
+
+
+def test_a_file_being_taken_out_does_not_go_along(runtime, monkeypatch) -> None:
+    """Take it out and send at once: the message goes without it, however slow the server is."""
+    require_browser()
+    from playwright.sync_api import expect, sync_playwright
+
+    enable(runtime)
+    fake = FakeModel(said("Good."))
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=require_browser(), headless=True)
+        page = browser.new_context(viewport=PHONE).new_page()
+        _open(page, base)
+        page.locator(".chat-plus").click()
+        with page.expect_file_chooser() as chooser:
+            page.locator(".chat-plus-choice").last.click()
+        plan = {"name": "week.csv", "mimeType": "text/csv", "buffer": b"day;time\nMon;18:00\n"}
+        chooser.value.set_files([plan])
+        expect(page.locator(".chat-waiting-file .chat-file-name")).to_have_count(1)
+        held = []
+        page.route("**/chat/waiting-files/*", lambda route: held.append(route))
+        page.locator(".chat-file-off").click()
+        page.locator("[data-chat-input], .chat-form textarea").first.fill("Hello")
+        with page.expect_request(
+            lambda r: r.method == "POST" and r.url.split("?")[0].endswith("chat/messages")
+        ) as sent:
+            page.locator("[data-chat-send]").click()
+        assert held and "files" not in sent.value.post_data_json
+        for route in held:
+            route.continue_()
+        browser.close()
+
+
+def _pdf() -> str:
+    """A made-up PDF: words on the first page, only a picture on the second, nothing on the
+    third."""
+    words = b"BT /F1 12 Tf 40 700 Td (Week one has three easy runs) Tj ET"
+    scan = b"q 400 0 0 400 40 200 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q"
+    font = b"<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 3/Kids[3 0 R 5 0 R 7 0 R]>>"]
+    for number, drawn in ((4, words), (6, scan), (8, b"")):
+        parts.append(
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Resources%s/Contents %d 0 R>>"
+            % (font, number)
+        )
+        parts.append(b"<</Length %d>>stream\n%s\nendstream" % (len(drawn), drawn))
+    out, places = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        places.append(len(out))
+        out += b"%d 0 obj%s endobj\n" % (number, part)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(parts) + 1)
+    out += b"".join(b"%010d 00000 n \n" % place for place in places)
+    out += b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(parts) + 1, start)
+    return base64.b64encode(out).decode()
+
+
+def test_a_scanned_page_between_pages_with_words_is_seen(runtime) -> None:
+    require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=require_browser(), headless=True)
+        page = browser.new_page()
+        page.goto(f"{base}/#/dashboard")
+        found = page.evaluate(
+            """async (text) => {
+              const { pdfWords } = await import("./static/js/lab_pdf.js");
+              const pages = await pdfWords(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
+              return pages.map((page) => [page.length > 0, Boolean(page.scan)]);
+            }""",
+            _pdf(),
+        )
+        browser.close()
+    assert found == [[True, False], [False, True], [False, False]]

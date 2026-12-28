@@ -105,12 +105,21 @@ _EVERYDAY = (
 )
 _EVERYDAY_WORD = re.compile(rf"\b(?:{_EVERYDAY})(?!\w)", re.IGNORECASE)
 _VERDICT = r"(?:laag|lage|lager|hoog|hoge|hoger|low|lower|high|higher|tekort|deficien\w*)"
+# A unit of a laboratory, as a report writes it beside the test or in the next column. Grams or
+# milligrams per litre are left out: a sports drink is labelled that way.
+_MICRO = "\u00b5\u03bcu"
+_LAB_UNIT = (
+    rf"(?:(?:[mnp{_MICRO}]mol|[mk{_MICRO}]?i?u|[mk]?ie|[np{_MICRO}]g|mcg|meq)\s*/\s*(?:d?l|ml)"
+    r"|m?g\s*/\s*dl|mmol/mol)"
+)
 _EVERYDAY_RESULT = re.compile(
     rf"\b(?:{_EVERYDAY})(?!\w)\W{{0,3}}"
     r"(?:(?:is|was|van|of|op|at|bij|te|too|iets|wat|slightly|erg|very|nu|now)\W+){0,3}"
     # A dose, a height or a number of times is no value of a test.
     rf"(?:{_VERDICT}\b|\d++(?:[.,]\d++)?+(?!\s*(?:[-\u2013]\s*\d+\s*)?"
     r"(?:mg|g|gr|gram\w*|mcg|[\u00b5\u03bcu]g|ie|iu|ml|m|km|x|%|keer|times)(?![\w/])))"
+    # "Glucose (mmol/L),5.4": the unit stands between the test and its value.
+    rf"|\b(?:{_EVERYDAY})(?!\w)\W{{0,4}}{_LAB_UNIT}\W{{0,4}}[<>]?\s*\d"
     rf"|\b(?:{_VERDICT}|tekort aan|lack of)\W+(?:{_EVERYDAY})(?!\w)",
     re.IGNORECASE,
 )

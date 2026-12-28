@@ -8,8 +8,11 @@ see someone, never what the problem is.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
+from collections.abc import Iterator
+from contextvars import ContextVar
 from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
@@ -181,6 +184,34 @@ def add_note(
     return get_note(engine, note_id)
 
 
+_KEPT: ContextVar[list[dict[str, Any]] | None] = ContextVar("journal_overwritten", default=None)
+
+
+@contextlib.contextmanager
+def keep_overwritten() -> Iterator[list[dict[str, Any]]]:
+    """Collect each note or check-in as it was at the moment a call in this block replaced it.
+    Read in the same transaction as the write, so a change just before it is not missed."""
+    kept: list[dict[str, Any]] = []
+    token = _KEPT.set(kept)
+    try:
+        yield kept
+    finally:
+        _KEPT.reset(token)
+
+
+def _keep(conn: Any, table: Any, where: Any) -> None:
+    """The row about to be replaced, for ``keep_overwritten``. Takes the write lock first: the
+    row cannot change between this read and the write."""
+    kept = _KEPT.get()
+    if kept is None:
+        return
+    conn.execute(update(table).where(where).values(updated_at=table.c.updated_at))
+    row = conn.execute(select(table).where(where)).mappings().first()
+    if row is not None:
+        plain = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in row.items()}
+        kept.append(_note_out(plain))
+
+
 def edit_note(
     engine: Engine,
     note_id: str,
@@ -203,6 +234,7 @@ def edit_note(
         raise ValueError("end is before start")
     values["start_date"], values["end_date"] = new_start, new_end
     with engine.begin() as conn:
+        _keep(conn, note, note.c.id == note_id)
         conn.execute(update(note).where(note.c.id == note_id).values(**values))
     return get_note(engine, note_id)
 
@@ -389,6 +421,7 @@ def set_checkin(engine: Engine, when: date, **scores: Any) -> dict[str, Any]:
         if not isinstance(v, int) or not 1 <= v <= 5:
             raise ValueError(f"{k} must be a whole number from 1 to 5 ({CHECKIN_FIELDS[k]})")
     with engine.begin() as conn:
+        _keep(conn, checkin, (checkin.c.subject_id == SUBJECT) & (checkin.c.date == when))
         existing = conn.execute(
             select(checkin.c.date).where(checkin.c.subject_id == SUBJECT, checkin.c.date == when)
         ).first()

@@ -29,6 +29,7 @@ import threading
 import time
 import warnings
 from collections.abc import Iterable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -345,6 +346,12 @@ def add(
 
 # A cell a spreadsheet would run instead of show. After + - or @ only what calls a function, a
 # program or another sheet: "-5", "- warm-up (10 min)" and "@home" stay as they are.
+# A sum of numbers or cells after + or - ("+1+1", "-A1*2") is worked out too.
+_TERM = r"\(*\s*(?:\$?[a-z]{1,3}\$?\d+|\d+(?:[.,]\d+)?%?)\s*\)*"
+_SUM = re.compile(
+    rf"\s*[+-]\s*(?:{_TERM}(?:\s*[-+*/^&<>=]+\s*{_TERM})+|\(*\$?[a-z]{{1,3}}\$?\d+\)*)\s*",
+    re.IGNORECASE,
+)
 _FORMULA = re.compile(
     r"\s*(?:=|[+@-].*(?:[\w.]\(|\(\s*[\"']|\||!\s*\$?[a-z]+\$?\d))|[\t\r]",
     re.DOTALL | re.IGNORECASE,
@@ -359,7 +366,8 @@ def _cell(value: Any, decimal: str) -> str:
     if not isinstance(value, str | int):
         raise Refused("A cell is text or a number.", "unreadable")
     text = str(value)
-    return f"'{text}" if isinstance(value, str) and _FORMULA.match(text) else text
+    runs = isinstance(value, str) and (_FORMULA.match(text) or _SUM.fullmatch(text))
+    return f"'{text}" if runs else text
 
 
 def compose(name: Any, *, text: Any = None, rows: Any = None, comma: bool = True) -> dict[str, Any]:
@@ -537,6 +545,49 @@ def about_labs(engine: Engine, row: Any) -> bool:
     return any(publication_insight.about_labs(text or "", engine) for text in said)
 
 
+def marked_labs(tools: Any) -> set[str]:
+    """The files an answer's marks (``chat.labs_item``) call lab results."""
+    return {str(i) for t in tools or [] for i in t.get("labs") or []}
+
+
+def lab_marks_of(engine: Engine, session_id: int) -> set[str]:
+    """The files that this conversation makes known as lab results, or holds as such."""
+    with engine.connect() as conn:
+        of = chat_message.c.session_id == session_id
+        marked = {
+            i
+            for tools in conn.scalars(select(chat_message.c.tools).where(of))
+            for i in marked_labs(tools)
+        }
+        query = (
+            select(chat_file)
+            .join(chat_file_use, chat_file_use.c.file_id == chat_file.c.id)
+            .where(chat_file_use.c.session_id == session_id)
+        )
+        rows = {r["id"]: dict(r) for r in conn.execute(query).mappings()}
+    return marked | {i for i, row in rows.items() if about_labs(engine, row)}
+
+
+def carry_labs(conn: Any, file_ids: Iterable[str]) -> None:
+    """Inside the transaction that deletes a conversation: the files of it that are still
+    somewhere stay lab results. The mark goes on the newest message that is left, as one that
+    says nothing about that message itself (``ok`` false)."""
+    known = set(file_ids)
+    left = sorted(i for i in conn.scalars(select(chat_file.c.id)) if i in known)
+    if not left:
+        return
+    newest = select(chat_message.c.id, chat_message.c.tools).order_by(chat_message.c.id.desc())
+    row = conn.execute(newest.limit(1)).first()
+    if row is None:
+        return
+    mark = {"tool": "vibesynergy_chat_file", "ok": False, "labs": left}
+    conn.execute(
+        update(chat_message)
+        .where(chat_message.c.id == row.id)
+        .values(tools=[*(row.tools or []), mark])
+    )
+
+
 def pictures_of(engine: Engine, file_ids: Iterable[str]) -> list[str]:
     """Which of these files are photos or scans: the ones without words of their own to say
     what they are about."""
@@ -653,8 +704,9 @@ def leave_session(conn: Any, session_id: int) -> set[str]:
     """Inside the transaction that deletes a conversation: its files go, but for those that
     also stand in another one. Returns which, for ``drop`` once it is committed."""
     of_session = chat_file_use.c.session_id == session_id
-    ids = list(conn.scalars(select(chat_file_use.c.file_id).where(of_session).distinct()))
-    conn.execute(delete(chat_file_use).where(of_session))
+    # In one statement: a file added at this moment is either in it or refused.
+    left = delete(chat_file_use).where(of_session).returning(chat_file_use.c.file_id)
+    ids = sorted(set(conn.scalars(left)))
     gone: set[str] = set()
     for start in range(0, len(ids), 500):
         gone |= _drop_unused(conn, ids[start : start + 500])
@@ -662,12 +714,24 @@ def leave_session(conn: Any, session_id: int) -> set[str]:
 
 
 def tidy(engine: Engine, root: Path) -> None:
-    """Drop files on disk that no kept file holds: of an upload, a removal or a
-    deleted conversation that was cut off half-way. Younger ones may belong to an upload
-    that writes now."""
+    """Drop files that stand in no conversation, and those on disk that no kept file holds:
+    of an upload, a removal or a deleted conversation that was cut off half-way. Younger ones
+    may belong to an upload that writes now."""
     if not root.is_dir():
         return
     before = time.time() - LEFT_AFTER_S
+    old = utc_now() - timedelta(seconds=LEFT_AFTER_S)
+    with engine.begin() as conn:
+        lost = list(
+            conn.scalars(
+                select(chat_file.c.id).where(
+                    chat_file.c.created_at <= old,
+                    chat_file.c.id.not_in(select(chat_file_use.c.file_id)),
+                )
+            )
+        )
+        for start in range(0, len(lost), 500):
+            _drop_unused(conn, lost[start : start + 500])
     with engine.connect() as conn:
         live = set(conn.scalars(select(chat_file.c.id).where(chat_file.c.removed_at.is_(None))))
     for path in root.iterdir():

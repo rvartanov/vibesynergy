@@ -993,7 +993,13 @@ def register(kit: ToolKit) -> None:
                 results.append({"session_id": change["session_id"], "refused": str(exc)})
                 continue
             results.append({"session_id": change["session_id"], "result": out.get("data", out)})
-        return envelope({**found, "dry_run": False, "results": results})
+        done = [r["result"] for r in results if "result" in r]
+        written = sum(1 for r in done if isinstance(r, dict) and r.get("written") is not False)
+        out = {**found, "dry_run": False, "written": written > 0, "count": written}
+        for key in ("queued_behind_revision", "link"):
+            if value := next((r[key] for r in done if isinstance(r, dict) and r.get(key)), None):
+                out[key] = value
+        return envelope({**out, "results": results})
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_session_move(
