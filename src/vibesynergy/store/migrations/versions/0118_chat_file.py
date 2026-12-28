@@ -64,15 +64,17 @@ def upgrade() -> None:
                 name="fk_chat_file_use_message_id_chat_message",
             ),
         )
-        op.create_index("ix_chat_file_use_file_id", USE, ["file_id"])
-        op.create_index("ix_chat_file_use_message_id", USE, ["message_id"])
-        op.create_index(
-            "uq_chat_file_use_waiting",
-            USE,
-            ["session_id", "file_id"],
-            unique=True,
-            sqlite_where=sa.text("message_id IS NULL"),
-        )
+    # Beside the table's check: an upgrade that stopped after the table still gets them.
+    op.create_index("ix_chat_file_use_file_id", USE, ["file_id"], if_not_exists=True)
+    op.create_index("ix_chat_file_use_message_id", USE, ["message_id"], if_not_exists=True)
+    op.create_index(
+        "uq_chat_file_use_waiting",
+        USE,
+        ["session_id", "file_id"],
+        unique=True,
+        sqlite_where=sa.text("message_id IS NULL"),
+        if_not_exists=True,
+    )
 
 
 def downgrade() -> None:

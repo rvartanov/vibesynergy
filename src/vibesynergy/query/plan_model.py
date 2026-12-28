@@ -794,7 +794,7 @@ def set_session(
 
 def stored_layer(engine: Engine, session_id: str | None) -> str | None:
     """The layer of a stored session: one of the season layer that is changed beyond the plan
-    horizon still waits for it before it goes to the calendars (``_ahead``)."""
+    horizon still waits for it before it goes to the calendars (``season_beyond``)."""
     if not session_id:
         return None
     with engine.connect() as conn:
