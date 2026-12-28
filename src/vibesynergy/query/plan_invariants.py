@@ -144,6 +144,10 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A test only falls in the phases its method's [tests.<sport>] names."),
         _inv("test.near_race", ERROR, "week",
              "No test within the KB's race_buffer_days before or after a race."),
+        _inv("test.before_long", WARNING, "week",
+             "In a load week no test within the KB's long_free_days before a long ride or run."),
+        _inv("test.near_simulation", WARNING, "week",
+             "No test within the KB's days before or after a race simulation."),
         _inv("test.per_week", ERROR, "week",
              "A recovery week holds at most the KB's per_recovery_week tests."),
         _inv("test.retest_due", ERROR, "season",
@@ -1791,6 +1795,68 @@ def _test_near_race(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+def _test_before_long(ctx, case, season, plan, kb) -> list[Failure]:
+    """In a load week no test within the KB's ``[tests] long_free_days`` before a long ride or
+    run: the test tires the legs that session needs."""
+    from vibesynergy.query import plan_builder
+
+    days = plan_builder.test_rules_kb(kb)["long_free_days"]
+    if not days:
+        return []
+    out = []
+    for w in season["weeks"]:
+        if w["kind"] != "load":
+            continue
+        longs = [
+            s for s in w["sessions"] if s.get("role") == "long" and _family(s) in ("ride", "run")
+        ]
+        for t in w["sessions"]:
+            if t.get("role") != "test" or t.get("fixed"):
+                continue
+            near = [s for s in longs if 0 < (_day(s) - _day(t)).days <= days]
+            if near:
+                first = min(near, key=_day)
+                out.append(
+                    _fail(
+                        "test.before_long",
+                        case,
+                        t["date"],
+                        f"{t['name']} {(_day(first) - _day(t)).days} days before "
+                        f"{first['name']}, KB {days}",
+                    )
+                )
+    return out
+
+
+def _test_near_simulation(ctx, case, season, plan, kb) -> list[Failure]:
+    """No test within the KB's ``[race_sim] test_free_before`` days before a race simulation
+    or ``test_free_days`` after it."""
+    from vibesynergy.query import plan_builder, race_profile
+
+    before = plan_builder._sim_test_days(kb, "test_free_before") or 0  # pyright: ignore[reportPrivateUsage]
+    after = plan_builder._sim_test_days(kb) or 0  # pyright: ignore[reportPrivateUsage]
+    sessions = [s for _w, s in _sessions(season)]
+    sims = sorted({date.fromisoformat(d) for d, _g in race_profile.simulations(sessions)})
+    out = []
+    for s in sessions:
+        if s.get("role") != "test" or s.get("fixed"):
+            continue
+        near = [(_day(s) - d).days for d in sims if -before <= (_day(s) - d).days <= after]
+        if near:
+            gap = min(near, key=abs)
+            side = "after" if gap > 0 else "before"
+            out.append(
+                _fail(
+                    "test.near_simulation",
+                    case,
+                    s["date"],
+                    f"{_family(s)} test {abs(gap)} days {side} a race simulation, "
+                    f"KB {after if gap > 0 else before}",
+                )
+            )
+    return out
+
+
 def _test_per_week(ctx, case, season, plan, kb) -> list[Failure]:
     """A recovery week holds at most the KB's ``[tests] per_recovery_week`` tests (#735)."""
     from vibesynergy.query import plan_builder
@@ -2923,6 +2989,8 @@ SEASON_CHECKS = (
     _test_long,
     _test_spacing,
     _test_near_race,
+    _test_before_long,
+    _test_near_simulation,
     _test_per_week,
     _retest_due,
     _race_easy_days,

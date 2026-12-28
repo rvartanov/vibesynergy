@@ -183,6 +183,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "block",
+        "test.before_long",
+        4,
+        "4e932d2e19",
+        "the week has no other day for the test: the rest is hard, taken or a rest day (named)",
+    ),
+    Known(
+        "block",
         "test.retest_due",
         1,
         "69914e4b9e",
@@ -574,6 +581,13 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known(
         "maf",
+        "test.before_long",
+        5,
+        "aa6f51ebce",
+        "no better day for the test: the rest is hard, taken or the week's only light day",
+    ),
+    Known(
+        "maf",
         "test.retest_due",
         1,
         "a23ecc40a5",
@@ -668,7 +682,7 @@ KNOWN_FAILURES: list[Known] = [
         "pfitzinger", "input.named", 3, "bd77eb4a2a", "F2 hours/taper outside the method, not named"
     ),
     Known(
-        "pfitzinger", "intensity.split", 11, "f596c2d2d0", "F11 top intensity outside the tolerance"
+        "pfitzinger", "intensity.split", 10, "220fad9797", "F11 top intensity outside the tolerance"
     ),
     Known(
         "pfitzinger",
@@ -691,6 +705,13 @@ KNOWN_FAILURES: list[Known] = [
         1,
         "0278f19cf3",
         "F37 strength dropped: the week holds no more, even at the maximum (named, #810)",
+    ),
+    Known(
+        "pfitzinger",
+        "test.before_long",
+        1,
+        "8a1261fec1",
+        "the week has no other day for the test: the rest is hard, taken or a rest day (named)",
     ),
     Known(
         "pfitzinger",
@@ -895,6 +916,13 @@ KNOWN_FAILURES: list[Known] = [
         2,
         "d6d2a28bc4",
         "#738: the method's own swim pattern has no CSS- pace set in build or peak",
+    ),
+    Known(
+        "reverse",
+        "test.before_long",
+        4,
+        "43be17fdc4",
+        "the week has no other day for the test: the rest is hard, taken or a rest day (named)",
     ),
     Known(
         "reverse",

@@ -37,7 +37,8 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   ``test_fresh_weeks`` is also the least weeks between two tests of a sport (#290 F21).
 - ``[race_sim]``: what follows a race simulation (#290 F26): ``long_share`` (the long
   sessions within ``within_days`` days after it keep this share of their minutes;
-  ``test_free_days``: that many days after it hold no test, #784). Without ``long_share`` the
+  ``test_free_days`` and ``test_free_before``: that many days after and before it hold no
+  test, #784). Without ``long_share`` the
   plan names the missing rule and the long sessions stay as they are.
 - ``[brick_pair.<distance>]``: the long brick as a ride+run pair (BRICK-2, #786; see
   ``brick_pairs``): ``last_weeks``, ``count_min``, ``count_max``, ``ride_min``, ``ride_max``,
