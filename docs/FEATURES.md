@@ -1331,6 +1331,19 @@ Details: [SOURCES.md](SOURCES.md).
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
   In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
   that filled in under its answer, and saving it does the same as the row.
+- **Standing agreements about exercises, on Plan → Build a plan**: a list of what holds for this
+  plan, every rebuild and every new plan until the athlete changes or stops it. A fixed exercise
+  puts one exercise in the place of another, in every training or in one workout, every week or
+  every other week, with its own sets and reps where wanted. Variation in strength, core or
+  mobility lets the exercises of one group take turns; the groups, how often they turn, the
+  lighter first week and the quiet days before a race come from the knowledge base
+  (`workout-method`, `[variation]`; why in `evidence-exercise-variation`). Every change first
+  shows which planned sessions it alters and what to weigh; saving is one plan revision, and its
+  Undo puts the agreement back too. Only the exercises change. A limit or missing equipment keeps
+  an exercise out, never the other way round. A session with a text of its own follows only a
+  fixed exercise that is new or changed; an exercise put back for one day stays. The chat changes
+  the same list after a typed yes (`chat_app_do`), an AI app with
+  `vibesynergy_plan_settings_set` (`agreements`). Code: `query/standing_agreements.py`.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons, training days, fixed and "sometimes"

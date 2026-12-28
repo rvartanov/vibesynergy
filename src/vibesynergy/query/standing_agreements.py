@@ -295,7 +295,7 @@ def _swapped(method: Any, swap: dict[str, Any], lang: str) -> dict[str, Any]:
     member = _member(method, swap["with"])
     own = {k: swap[k] for k in AMOUNTS if k in swap}
     if "reps" in own or "time" in own:
-        member = {k: v for k, v in member.items() if k not in ("reps", "time", "side")}
+        member = {k: v for k, v in member.items() if k not in ("reps", "time")}
     label = member.get("label") or method.agreements.names.get(swap["with"]) or {}
     label = label.get(lang) or label.get("en") or swap["with"]
     return {**member, **own, "code": swap["with"], "label": label}
@@ -771,6 +771,9 @@ def page(engine: Engine, data_dir: Any) -> dict[str, Any]:
     exercises += [{"code": c, "kind": None, "name": said[c]} for c in sorted(more)]
     return {
         "swaps": [_named(engine, s) for s in choice.get("swaps") or []],
+        "sided": sorted(
+            e["code"] for g in table.get("groups") or [] for e in g["exercises"] if e.get("side")
+        ),
         "vary": dict(choice.get("vary") or {}),
         "workouts": workouts,
         "exercises": exercises,

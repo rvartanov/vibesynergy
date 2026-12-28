@@ -28,6 +28,7 @@ from vibesynergy.portal.api import (
     ActivitySectionRestore,
     ActivityTextRestore,
     ActivityTextsRequest,
+    AgreementChange,
     GearAvailableRequest,
     GearDefaultRequest,
     GearEdit,
@@ -846,6 +847,36 @@ def register(kit: PortalKit) -> None:
                 period = {"from": form.first.isoformat(), "to": form.last.isoformat()}
                 chat.equipment_saved(engine, form.message, form.index, period)
             return envelope(done)
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.get("/plan/agreements")
+    def agreements_route() -> dict[str, Any]:
+        """The standing agreements about exercises, with what the form offers. Never behind a
+        share link (not in share.PAGES)."""
+        from vibesynergy.query import standing_agreements
+
+        return envelope(standing_agreements.page(engine, rt.settings.data_dir))
+
+    @router.post("/plan/agreements/preview")
+    def agreements_preview(request: AgreementChange):
+        """What one change would do to the planned sessions; nothing is written."""
+        from vibesynergy.query import standing_agreements
+
+        try:
+            return envelope(
+                standing_agreements.preview(engine, rt.settings.data_dir, request.change, today())
+            )
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.post("/plan/agreements")
+    def agreements_save(request: AgreementChange):
+        """Save one change; the planned sessions follow as one revision."""
+        from vibesynergy.query import standing_agreements
+
+        try:
+            return envelope(standing_agreements.save(rt, request.change, today()))
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 

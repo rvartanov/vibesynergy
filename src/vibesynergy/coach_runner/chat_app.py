@@ -183,6 +183,25 @@ ACTIONS: dict[str, Action] = {
         "A ready-made plan",
         **_PLAN,
     ),
+    "agreements_read": Action(
+        "/plan/agreements",
+        "his standing agreements about exercises, with the workouts and what can replace what",
+        method="GET",
+    ),
+    "agreement_preview": Action(
+        "/plan/agreements/preview",
+        "which trainings a standing agreement (or a change of one) alters; writes nothing",
+    ),
+    "agreement_save": Action(
+        "/plan/agreements",
+        "a standing agreement, for this and every later plan: another exercise in the place of "
+        "one, always or every other week, or variation in strength, core or mobility; also "
+        "change or stop one; preview it first and name what changes in the question",
+        "A standing agreement about exercises",
+        link="#/planning/builder?agreements=1",
+        kind="plan",
+        asks=(),
+    ),
     "plan_mirror_resume": Action(
         "/plan_conflict/{mirror}/resume",
         "he stopped the other app that changed the plan copy (mirror: garmin or intervals_icu)",

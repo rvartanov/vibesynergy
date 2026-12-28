@@ -175,6 +175,18 @@ class GearAvailableRequest(BaseModel):
     chat: ChatForm | None = None
 
 
+class AgreementChange(BaseModel):
+    """One change of the standing agreements about exercises, in ``change``: ``{"set": {...}}``
+    (an agreement: ``replace`` and ``with``, an exercise's Garmin code or name; ``workouts``,
+    the workout ids it is for, empty for all; ``weeks``, all or other; ``from``, a day; and its
+    ``sets``, ``reps`` or ``time``, ``side`` and ``rest_s`` where they differ; with an ``id``: a
+    change of that one), ``{"stop": id}`` or ``{"vary": {"strength"|"core"|"mobility": true or
+    false}}``."""
+
+    model_config = ConfigDict(extra="forbid")
+    change: dict[str, Any]
+
+
 class PlanSessionChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=3, max_length=200)
