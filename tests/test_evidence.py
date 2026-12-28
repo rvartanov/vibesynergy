@@ -94,5 +94,7 @@ def test_explain_reports_configured_source_precedence(runtime):
     unify.rebuild(runtime.engine, rules)
     result = views.explain(runtime.engine, "body.weight", START.date(), rules)
     assert result["shown"]["source"] == "garmin"
-    assert result["best_source_rule"] == {"prefix": "body.", "order": ["garmin", "withings"]}
+    # The backup key's copy counts right after Garmin's own, as when the best one is chosen.
+    order = ["garmin", "garmin_personal", "withings"]
+    assert result["best_source_rule"] == {"prefix": "body.", "order": order}
     assert len(result["all_sources"]) == 2
