@@ -137,6 +137,8 @@ OWNER_ONLY = {
     # The preview, carrying out and drafts of the owner's own plan changes (#245).
     ("POST", "/plan/preview"),
     ("POST", "/plan/changes"),
+    ("GET", "/plan/panel"),  # the internal review of the owner's plan
+    ("POST", "/plan/panel"),
     ("GET", "/plan/drafts"),
     ("POST", "/plan/drafts"),
     ("GET", "/push"),  # push notifications are the owner's device

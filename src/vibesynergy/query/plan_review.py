@@ -29,13 +29,14 @@ COACH_COMMENT_CHARS = 300
 FORM = ("level", "session_id", "monday", "rule", "found", "fix")
 
 
-def last_run(engine: Engine) -> dict[str, Any] | None:
-    """The newest review that finished."""
+def last_run(engine: Engine, task: str = TASK) -> dict[str, Any] | None:
+    """The newest review that finished (``task``: this one, or the internal review of the
+    whole season, ``query.plan_panel``, which keeps its points in the same form)."""
     with engine.connect() as conn:
         row = (
             conn.execute(
                 select(coach_run)
-                .where(coach_run.c.job == TASK, coach_run.c.status == "done")
+                .where(coach_run.c.job == task, coach_run.c.status == "done")
                 .order_by(coach_run.c.id.desc())
                 .limit(1)
             )
@@ -72,14 +73,14 @@ def week_marks(engine: Engine, plan_id: str, mondays: list[str]) -> dict[str, st
         return {m: _week_mark(conn, plan_id, date.fromisoformat(m)) for m in mondays}
 
 
-def open_findings(engine: Engine, today: date) -> list[dict[str, Any]]:
+def open_findings(engine: Engine, today: date, task: str = TASK) -> list[dict[str, Any]]:
     """The findings of the last review that still hold, each with the session's or week's
     date, the session's name, when it was found (``at``) and its ``ref``, which stays the same
     when a later review finds it again. One the athlete turned down has the day of that in
     ``ignored``; one the AI coach got has the day of that in ``handed``."""
     from vibesynergy.query import plan_model
 
-    run = last_run(engine)
+    run = last_run(engine, task)
     found = (run["harness"].get("findings") if run else None) or []
     plan_id = plan_model.current_plan_id(engine) if found else None
     if run is None or plan_id is None or run["harness"].get("plan_id") != plan_id:
@@ -179,10 +180,10 @@ def for_coach(engine: Engine, today: date) -> list[dict[str, Any]]:
     return out
 
 
-def ignore(engine: Engine, today: date, ref: str) -> None:
+def ignore(engine: Engine, today: date, ref: str, task: str = TASK) -> None:
     """The athlete leaves a finding for what it is. LookupError once it no longer holds."""
-    run = last_run(engine)
-    if run is None or ref not in {f["ref"] for f in open_findings(engine, today)}:
+    run = last_run(engine, task)
+    if run is None or ref not in {f["ref"] for f in open_findings(engine, today, task)}:
         raise LookupError(ref)
     run_id = run["id"]
     with engine.begin() as conn:

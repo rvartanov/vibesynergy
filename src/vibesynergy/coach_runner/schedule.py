@@ -126,6 +126,9 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     # An independent look at the plan after the morning advice, when it changed (#61).
     if (review := _plan_review_due(rt, cfg, now)) is not None:
         out.append(review)
+    # Several models judge a season plan that was built or rebuilt, once per revision.
+    if (panel := _plan_panel_due(rt, cfg, now)) is not None:
+        out.append(panel)
     # A race, event, plan setting, large disruption or a comment on a revision changed
     # (#229): the replan task, after a quiet wait, one at a time ([coach_runner] replan;
     # off by default, then it only logs).
@@ -169,6 +172,16 @@ def _plan_review_due(rt, cfg, now: datetime) -> dict[str, Any] | None:
         return plan_review.due(rt, cfg, now)
     except Exception:  # a failure here never stops the other runs
         log.exception("checking the plan review failed")
+        return None
+
+
+def _plan_panel_due(rt, cfg, now: datetime) -> dict[str, Any] | None:
+    from vibesynergy.coach_runner import plan_panel
+
+    try:
+        return plan_panel.due(rt, cfg, now)
+    except Exception:  # a failure here never stops the other runs
+        log.exception("checking the internal review failed")
         return None
 
 
@@ -409,6 +422,17 @@ def enqueue_item(rt, item: dict[str, Any]) -> int | None:
         max_attempts=MAX_ATTEMPTS,
         priority=5,
     )
+
+
+def waiting(rt, job: str) -> bool:
+    """Whether a run of this task is queued or at work in the job queue."""
+    with rt.engine.connect() as conn:
+        rows = conn.execute(
+            select(job_table.c.payload).where(
+                job_table.c.kind == JOB, job_table.c.status.in_(("queued", "running"))
+            )
+        ).scalars()
+        return any(isinstance(p, dict) and p.get("job") == job for p in rows)
 
 
 def enqueue_insight_redo(rt, activity_id: str, now: datetime | None = None) -> dict[str, Any]:
