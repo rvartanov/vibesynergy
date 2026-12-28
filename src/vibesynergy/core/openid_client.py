@@ -126,8 +126,9 @@ class Provider:
         login = (quote(self.client_id, safe=""), quote(self._secret, safe=""))
         until = time.monotonic() + LONGEST
         try:
-            with requests.Session() as http:
-                with http.request(
+            with (
+                requests.Session() as http,
+                http.request(
                     "GET" if form is None else "POST",
                     url,
                     data=form,
@@ -136,14 +137,15 @@ class Provider:
                     timeout=TIMEOUT,
                     allow_redirects=False,
                     stream=True,
-                ) as answer:
-                    raw = b""
-                    for part in answer.iter_content(16 * 1024):
-                        raw += part
-                        if len(raw) > MOST or time.monotonic() > until:
-                            raise ValueError("too much or too slow")
-                    value = json.loads(raw)
-                    status = answer.status_code
+                ) as answer,
+            ):
+                raw = b""
+                for part in answer.iter_content(16 * 1024):
+                    raw += part
+                    if len(raw) > MOST or time.monotonic() > until:
+                        raise ValueError("too much or too slow")
+                value = json.loads(raw)
+                status = answer.status_code
             if not isinstance(value, dict):
                 raise ValueError("not an object")
         except (requests.RequestException, ValueError, RecursionError) as exc:

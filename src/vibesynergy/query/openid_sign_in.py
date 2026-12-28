@@ -122,8 +122,8 @@ def configure(
     strong: tuple[str, ...] = (),
 ) -> None:
     """Set the service. ``strong``: the ``acr`` values after which the second step here is not
-    asked; without any it always is, when it is on. Another issuer or client knows people by other subjects, so then
-    what was connected goes."""
+    asked; without any it always is, when it is on. Another issuer or client knows people by
+    other subjects, so then what was connected goes."""
     from vibesynergy.core.openid_client import clean_issuer
 
     issuer, client_id, secret = clean_issuer(issuer), client_id.strip(), secret.strip()
