@@ -241,6 +241,7 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
         raise Main("The main chat cannot be deleted.")
     if running(engine, found["id"]) is not None:
         raise Busy("The AI coach is still answering in this conversation.")
+    labs = chat_files.lab_marks_of(engine, found["id"])
     with engine.begin() as conn:
         # Message ids can be reused once the rows are gone (no AUTOINCREMENT), so a concept
         # still open on one of these messages is set aside in the same transaction; it would
@@ -262,6 +263,7 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
             )
         gone = chat_files.leave_session(conn, found["id"])
         conn.execute(delete(chat_message).where(chat_message.c.session_id == found["id"]))
+        chat_files.carry_labs(conn, labs)
         conn.execute(delete(chat_session).where(chat_session.c.id == found["id"]))
         conn.execute(
             audit_log.insert().values(
@@ -371,12 +373,15 @@ def _agent_labs(
     photos or files were sent there: what the agent looked at is not known here. ``message_id``:
     the message it answers, whose files then count as lab results, as do those it ``made``."""
     made = list(made)
-    if not (made or chat_files.sent_rows(engine)) or not publication_insight.about_labs(
-        text, engine
-    ):
+    if not (made or chat_files.sent_rows(engine)):
         return []
     files = chat_files.of_messages(engine, [message_id] if message_id else [])
-    return [labs_item([*made, *(f["id"] for rows in files.values() for f in rows)])]
+    asked = [f for rows in files.values() for f in rows]
+    # A neutral answer to a message with a lab report is about that report too.
+    known = any(chat_files.about_labs(engine, f) for f in asked)
+    if not known and not publication_insight.about_labs(text, engine):
+        return []
+    return [labs_item([*made, *(f["id"] for f in asked)])]
 
 
 def read_labs(row: Any) -> bool:
@@ -1092,7 +1097,9 @@ def agent_reply(
         if row is None:
             raise
     # Outside the guard above: what is stored by now keeps its files.
-    return {"message": views(engine, [row])[0], "replayed": replayed}
+    message = views(engine, [row])[0]
+    _for_agent(engine, message, chat_files.of_messages(engine, [row["id"]]).get(row["id"], []))
+    return {"message": message, "replayed": replayed}
 
 
 def _replayed(conn: Any, key: str) -> Any:
@@ -1529,13 +1536,25 @@ def history(
     found = page(engine, session["id"], before=before, limit=limit)
     files = chat_files.of_messages(engine, [m["id"] for m in found["messages"]])
     for message in found["messages"]:  # copies, not the stored rows
-        message["files"] = [chat_files.brief(engine, f) for f in files.get(message["id"], [])]
-        if read_labs(message):
-            message["text"] = LAB_HIDDEN
-        message["tools"] = [
-            _known_activity(engine, _without_before(t)) for t in message.get("tools") or []
-        ]
+        _for_agent(engine, message, files.get(message["id"], []))
     return {"session": session_view(session), "summary": session["summary"], **found}
+
+
+def _for_agent(engine: Engine, message: dict[str, Any], files: list[dict[str, Any]]) -> None:
+    """In place: a message as an AI app reads it. An answer about lab results keeps neither its
+    text nor what the AI coach wrote in its questions and cards."""
+    message["files"] = [chat_files.brief(engine, f) for f in files]
+    if read_labs(message):
+        message["text"] = LAB_HIDDEN
+        message["tools"] = [
+            {k: t[k] for k in ("tool", "ok", "labs", "write") if k in t}
+            for t in message.get("tools") or []
+        ]
+        message["changes"] = chat_changes.group(message["tools"])
+        return
+    message["tools"] = [
+        _known_activity(engine, _without_before(t)) for t in message.get("tools") or []
+    ]
 
 
 def _without_before(item: dict[str, Any]) -> dict[str, Any]:

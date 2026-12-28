@@ -30,6 +30,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import re
 import socket
 import threading
 import time
@@ -234,8 +235,11 @@ def wait_for_turns(drain: float = DRAIN_SECONDS, hard: float = HARD_SECONDS) -> 
     return not _working()
 
 
-def call_record(name: str, arguments: Any, text: str, is_error: bool) -> dict[str, Any]:
-    """One tool call of a chat turn, compact, for a continuation after a restart."""
+def call_record(
+    name: str, arguments: Any, text: str, is_error: bool, *, hidden: bool = False
+) -> dict[str, Any]:
+    """One tool call of a chat turn, compact, for a continuation after a restart. ``hidden``:
+    the call may carry lab results, so what it said is left out."""
     import json
 
     args = json.dumps(arguments, ensure_ascii=False, default=str) if arguments else ""
@@ -243,7 +247,10 @@ def call_record(name: str, arguments: Any, text: str, is_error: bool) -> dict[st
         args = "(what is in the file is not kept here)"
     if name in (LAB_RESULTS, CHAT_FILE) and not is_error:
         text = "(not kept here; read them again)"  # the run log is read without lab.read
-    if LAB_TEST.search(args):
+    if hidden:
+        args = "(not kept here)"
+    # As the words stand in the call: JSON glues a line break to the word after it.
+    if LAB_TEST.search(args) or LAB_TEST.search(re.sub(r"\\+[a-z]", " ", args)):
         args = "(names a lab test: not kept here)"
     return {
         "tool": name,

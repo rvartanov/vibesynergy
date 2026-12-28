@@ -96,7 +96,8 @@ def attached(rt, user: dict[str, Any], *, reads: bool, public: bool) -> Attached
         head = f"Bijlage {ident}, {_name(row)}"
         labs = chat_files.about_labs(rt.engine, row)
         if labs and public:
-            parts.append(f"[{head}: {NOT_FOR_PUBLIC}]")
+            # Its name can say what was tested.
+            parts.append(f"[Bijlage {ident}: {NOT_FOR_PUBLIC}]")
             continue
         out.labs = out.labs or labs
         out.ids.add(ident)

@@ -111,6 +111,7 @@ from vibesynergy.query import (
     chat_files,
     chat_results,
     equipment_plan,
+    journal,
     media_access,
     publication_insight,
     request_memo,
@@ -882,6 +883,15 @@ def start_choice(cfg, fn: functions.Function | None) -> dict[str, str]:
     return runner_settings.choice(cfg, TASK)
 
 
+def session_choice(rt, cfg, session_id: int | None) -> dict[str, str]:
+    """``start_choice`` for the next turn in this session."""
+    session = chat_q.get_session(rt.engine, session_id) if session_id is not None else None
+    begun = chat_q.active_function(session)
+    if begun and begun.get("by") == chat_q.BY_ATHLETE:
+        return start_choice(cfg, functions.FUNCTIONS.get(begun["id"]))
+    return start_choice(cfg, None)
+
+
 def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
     """Whether a turn can go on with the plan model's client in the middle of its tool loop.
     The turn's messages are in the Messages shape; within one provider and one thinking
@@ -925,14 +935,21 @@ def chat_guard(name: str, arguments: dict[str, Any]) -> str | None:
     return None
 
 
-def _words_in(value: Any) -> list[str]:
+def _words_in(value: Any, named: bool = False) -> list[str]:
     """Every text in a tool call's arguments, as written: JSON would glue a line break to
-    the word after it."""
+    the word after it. ``named``: inside an argument, where a key can be a test and the number
+    beside it its value."""
     if isinstance(value, dict):
-        return [w for v in value.values() for w in _words_in(v)]
+        out = []
+        for key, v in value.items():
+            words = _words_in(v, True)
+            out += [f"{key} {' '.join(words)}"] if named else words
+        return out
     if isinstance(value, list):
-        return [w for v in value for w in _words_in(v)]
-    return [value] if isinstance(value, str) else []
+        return [w for v in value for w in _words_in(v, named)]
+    if isinstance(value, str):
+        return [value]
+    return [str(value)] if named and isinstance(value, int | float) else []
 
 
 def lab_refusal(rt, name: str, arguments: Any, *, certain: bool = True) -> str | None:
@@ -1194,9 +1211,10 @@ def unavailable(rt) -> str | None:
     return None
 
 
-def reads_pictures(rt) -> bool:
-    """Whether the chat's own model looks at pictures (#1014): the page offers photos then."""
-    pick = runner_settings.choice(runner_settings.load(rt), TASK)
+def reads_pictures(rt, session_id: int | None = None) -> bool:
+    """Whether the model that answers in this session looks at pictures (#1014): the page
+    offers photos then."""
+    pick = session_choice(rt, runner_settings.load(rt), session_id)
     return bool(catalog.reads_images(rt, pick["provider"], pick["model"]))
 
 
@@ -1605,8 +1623,10 @@ def tool_item(
         "f",
         "n",
     )
+    queued = data.get("queued_behind_revision") is True
     looked = (
         data.get("applied") is False
+        or (name == RERENDER and data.get("written") is False and not (queued or link))
         or data.get("dry_run") is True
         or (name == RERENDER and "dry_run" not in data and asked_dry)
         or (
@@ -1633,6 +1653,8 @@ def tool_item(
         item["result"] = {"kind": "part", "part": "threshold", "ids": ids}
     elif name == MANUAL_ADD and data.get("id"):
         item["undo"] = {"manual": str(data["id"])}
+    elif queued:
+        item["queued"] = True  # carried out by itself after the running revision
     elif data.get("status") in ("waiting", "pending", "proposed") or (
         data.get("written") is False and link
     ):
@@ -1733,12 +1755,7 @@ def turn(
     cfg = runner_settings.load(rt)
     # The task whose model this turn runs on (#421); the AI coach may move to the plan model.
     # A function's own task holds only for a function the athlete started himself.
-    begun = chat_q.active_function(chat_q.get_session(rt.engine, session["id"]))
-    by_athlete = bool(begun and begun.get("by") == chat_q.BY_ATHLETE)
-    pick = start_choice(
-        cfg,
-        _active(rt, session["id"]) if by_athlete else None,
-    )
+    pick = session_choice(rt, cfg, session["id"])
     provider = pick["provider"]
     model_name = pick["model"]
     day = utc_now().astimezone(runner.zone(rt)).date()
@@ -2524,7 +2541,10 @@ def turn(
                         log.exception("could not read what %s overwrites", name)
                         old, text, is_error = None, NOT_KEPT, True
                     else:
-                        text, is_error = live["box"].call(name, given)
+                        with journal.keep_overwritten() as replaced:
+                            text, is_error = live["box"].call(name, given)
+                        # What was really there, also when he changed it a moment before.
+                        old = chat_changes.replaced(name, replaced) or old
                     if is_error and (why := NOT_IN_CHAT.get(name)):
                         text += f"\nNot in the chat: {why}."
                     if is_error and name not in live["described"]:
@@ -2582,7 +2602,9 @@ def turn(
                 # The same call with the same answer again, the same error again, or nothing
                 # new (``guards.LoopGuard``); text in the round never counts as progress.
                 tripped = guard.tool(name, given, text, is_error) or tripped
-                calls_made.append(restart.call_record(name, given, text, is_error))
+                # A call the lab check refused, or any that failed with results in view.
+                hidden = is_error and (live["labs"] or kept_out(name, given) is not None)
+                calls_made.append(restart.call_record(name, given, text, is_error, hidden=hidden))
                 if name != PLAN_TOOL:
                     asked_for = json.dumps(given, ensure_ascii=False, default=str)
                     # Lab results and files are not handed on: the helper reads them itself.
@@ -2651,7 +2673,7 @@ def turn(
                 note = f"{NOTE_PLAN_PARTIAL}:{covered['written']}:{covered['weeks']}:{note}"
     with contextlib.suppress(Exception):
         _save_run(rt, run["id"], model=on["pick"]["model"], harness=harness)
-    if live["files"] and not chat_q.read_labs({"tools": tools}):
+    if live["files"]:  # also beside the stored results: those say nothing about the file
         # An answer about lab results that came from a photo or file is kept from later turns
         # and other readers, as one that read the stored results is.
         said_all = "\n\n".join([user["text"], *parts])

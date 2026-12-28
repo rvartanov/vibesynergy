@@ -97,6 +97,10 @@ def _audit_arguments(arguments: dict, scope: str) -> dict:
         # Lab values stay out of the audit log: the change log of the results has them.
         return {k: v for k, v in arguments.items() if k in ("id", "delete", "undo")}
     if scope not in READ_SCOPES:
+        if "files" in arguments:
+            # What an AI app puts in a file for the athlete goes when he removes that file.
+            files = arguments["files"]
+            arguments = {**arguments, "files": len(files) if isinstance(files, list) else 0}
         return arguments
     small: dict[str, Any] = {}
     for key, value in arguments.items():

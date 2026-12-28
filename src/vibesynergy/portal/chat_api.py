@@ -220,7 +220,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 # instead of the API coach's error.
                 "agent": agent,
                 # Whether the model that answers looks at pictures (#1014).
-                "photos": agent or chat_runner.reads_pictures(rt),
+                "photos": agent
+                or chat_runner.reads_pictures(rt, session_row["id"] if session_row else None),
                 "seen": seen,
                 # Full AI mode (#844) in the main chat: ``off``, ``active`` or ``away``.
                 "full_ai": full_ai.status(rt, runner_settings.load(rt))["state"]
@@ -410,7 +411,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 # Over: stored as it ended (or cut off by a restart, then marked so).
                 chat_runner.recover(engine, row["session_id"])
                 found = chat_q.get_message(engine, message_id)
-                yield _event("done", {"message": chat_q.message_view(found) if found else None})
+                shown = chat_q.views(engine, [found])[0] if found else None
+                yield _event("done", {"message": shown})
                 return
             for item in lane.follow():
                 if item is None:

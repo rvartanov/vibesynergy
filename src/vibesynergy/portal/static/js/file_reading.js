@@ -3,6 +3,8 @@
 // here, its words or, for a scan, pictures of its pages. No app code in here: the PDF reader
 // (`words`, `pictures`) comes from the caller, so another chat window can use it as it is.
 
+import { t } from "./i18n.js";
+
 export const PHOTO_SIDE = 1568; // what an AI model sees of a photo; more only costs more
 const PAGE_SIDE = 2000; // small print on a full page
 export const MAX_PAGES = 20;
@@ -67,10 +69,22 @@ export function pageText(items) {
     .join("\n");
 }
 
-async function readPdf(file, bytes, { words, pictures }) {
+async function readPdf(file, bytes, { words, pictures }, photos) {
   try {
-    const text = (await words(bytes)).map(pageText).filter(Boolean).join("\n\n");
-    if (text.replace(/[^\p{L}\p{N}]/gu, "").length >= FEW_LETTERS) return { file, name: file.name, text };
+    const found = await words(bytes);
+    const text = found.map(pageText).filter(Boolean).join("\n\n");
+    if (text.replace(/[^\p{L}\p{N}]/gu, "").length >= FEW_LETTERS) {
+      const scans = found.some((page) => page.scan);
+      if (!scans) return { file, name: file.name, text };
+      // Some pages have words and others are a picture: as pictures nothing is missed.
+      if (photos && found.length <= MAX_PAGES) {
+        const { pages } = await pictures(bytes, { side: PAGE_SIDE, most: MAX_PAGES, keep: (canvas) => jpeg(canvas, 0.8) });
+        return { file, name: file.name, pages };
+      }
+      // Else the text says which pages the AI coach does not have.
+      const said = found.map((page, i) => (page.scan ? `[${t("Page {page} is a picture and was not read.", { page: i + 1 })}]` : pageText(page)));
+      return { file, name: file.name, text: said.filter(Boolean).join("\n\n") };
+    }
     const { pages, partial } = await pictures(bytes, { side: PAGE_SIDE, most: MAX_PAGES, keep: (canvas) => jpeg(canvas, 0.8) });
     if (partial) throw new FileProblem("too_long"); // half a file would answer wrongly
     return { file, name: file.name, pages };
@@ -80,11 +94,11 @@ async function readPdf(file, bytes, { words, pictures }) {
 }
 
 /** `{file, name, text?, pages?}`: what goes to the server. Throws a FileProblem. */
-export async function readFile(file, { pdf }) {
+export async function readFile(file, { pdf, photos = true }) {
   if (!file.size) throw new FileProblem("empty");
   if (isPhoto(file)) return readPhoto(file);
   if (file.size > MAX_BYTES) throw new FileProblem("too_large");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const start = new TextDecoder("latin1").decode(bytes.subarray(0, 64));
-  return /^\s*%PDF-/.test(start) ? readPdf(file, bytes, pdf) : { file, name: file.name };
+  return /^\s*%PDF-/.test(start) ? readPdf(file, bytes, pdf, photos) : { file, name: file.name };
 }

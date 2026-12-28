@@ -198,7 +198,8 @@ function waitingNode(item) {
   const li = el("li", "chat-change chat-waiting");
   const what = item.what ? subject(item.what) : "";
   li.append(el("span", null, what ? `${what} ` : ""));
-  if (item.link) li.append(link(item.link, t("Waiting for you")));
+  if (item.queued) li.append(el("span", "chip", t("Follows by itself after the running change")));
+  else if (item.link) li.append(link(item.link, t("Waiting for you")));
   else li.append(el("span", "chip", t("Waiting for you")));
   return li;
 }

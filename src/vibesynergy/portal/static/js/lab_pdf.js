@@ -9,27 +9,39 @@ export const isPdf = (bytes) => /^\s*%PDF-/.test(new TextDecoder("latin1").decod
 // allows no WebAssembly. They load only for a scan that needs one.
 const DECODERS = new URL("../vendor/pdfjs/wasm/", import.meta.url).href;
 
-async function open(bytes) {
-  const pdfjs = await import(PDFJS);
+async function open(bytes, pdfjs) {
+  pdfjs ||= await import(PDFJS);
   pdfjs.GlobalWorkerOptions.workerSrc = WORKER;
   // PDF.js takes the bytes over, so it gets a copy.
   return pdfjs.getDocument({ data: bytes.slice(), disableFontFace: true, useWasm: false, wasmUrl: DECODERS, stopAtErrors: true });
 }
 
-/** Per page the words as ``lab_file.readPages`` takes them. */
+/** Whether a page shows a picture (a scan), read only for a page without words. */
+async function hasPicture(page, { OPS }) {
+  const { fnArray } = await page.getOperatorList();
+  const paints = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat]);
+  return fnArray.some((fn) => paints.has(fn));
+}
+
+/** Per page the words as ``lab_file.readPages`` takes them; ``scan`` on a page that has none
+ * and shows a picture. */
 export async function pdfWords(bytes) {
-  const task = await open(bytes);
+  const pdfjs = await import(PDFJS);
+  const task = await open(bytes, pdfjs);
   try {
     const pdf = await task.promise;
     const pages = [];
     for (let n = 1; n <= pdf.numPages; n += 1) {
-      const { items } = await (await pdf.getPage(n)).getTextContent();
+      const page = await pdf.getPage(n);
+      const { items } = await page.getTextContent();
       pages.push(
         items
           // Text on its side (a margin note) is no part of a table.
           .filter((item) => item.str && item.transform[1] === 0 && item.transform[0] > 0)
           .map((item) => ({ text: item.str, x: item.transform[4], y: item.transform[5], width: item.width, size: item.height || item.transform[3] })),
       );
+      const letters = items.map((item) => item.str || "").join("").replace(/[^\p{L}]/gu, "");
+      if (letters.length < 3 && (await hasPicture(page, pdfjs))) pages.at(-1).scan = true;
     }
     return pages;
   } finally {
