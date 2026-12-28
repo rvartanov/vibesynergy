@@ -460,9 +460,9 @@ class SyncEngine:
 
 # Errors from a source's own client library, by class name (they are optional imports).
 _RATE_LIMIT_ERRORS = frozenset({"GarminConnectTooManyRequestsError"})
-_LOGIN_ERRORS = frozenset({"GarminConnectAuthenticationError"})
+LOGIN_ERRORS = frozenset({"GarminConnectAuthenticationError"})
 # These end the whole sync, so the datasets after it keep the state they had.
-STOPPING_ERRORS = _RATE_LIMIT_ERRORS | _LOGIN_ERRORS
+STOPPING_ERRORS = _RATE_LIMIT_ERRORS | LOGIN_ERRORS
 RATE_LIMIT_PAUSE = timedelta(hours=1)
 
 
@@ -483,5 +483,5 @@ def _failed(result: DatasetResult, exc: Exception) -> None:
         # Garmin does not say when the block ends; asking again soon only extends it.
         result.retry_at = utc_now() + RATE_LIMIT_PAUSE
         result.stop_source = True
-    elif name in _LOGIN_ERRORS:
+    elif name in LOGIN_ERRORS:
         result.stop_source = True

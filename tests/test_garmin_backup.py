@@ -508,3 +508,93 @@ def test_last_normal_is_in_utc(rt) -> None:
     assert failed is not None and failed > at
     assert at is not None and at.tzinfo is not None
     assert abs(datetime.now(UTC) - at - timedelta(hours=3)) < timedelta(minutes=1)
+
+
+def _ran(rt, *numbers: str) -> None:
+    from test_unify import _act, _put
+
+    for number in numbers:
+        _put(rt, "garmin", _act(number, name="Morning Run"))
+
+
+def _listed(*numbers: int) -> Reply:
+    return Reply(200, [{"activityId": n} for n in numbers])
+
+
+def test_a_key_of_another_account_is_not_saved(rt, garmin) -> None:
+    _ran(rt, "101", "102")
+    garmin.answers["/search/activities"] = [_listed(900), Reply(200, [])]
+    with pytest.raises(ValueError, match="another Garmin account"):
+        garmin_backup.save(rt, KEY, _ends(rt))
+    assert garmin_backup.card(rt)["state"] == "none"
+    garmin.answers["/search/activities"] = Reply(503, "")  # not known is not saved either
+    with pytest.raises(ValueError, match="could not be reached"):
+        garmin_backup.save(rt, KEY, _ends(rt))
+    # One of the latest is enough: another may be deleted at Garmin.
+    garmin.answers["/search/activities"] = [_listed(102, 900), Reply(200, [])]
+    assert garmin_backup.save(rt, KEY, _ends(rt))["state"] == "ready"
+
+
+def test_a_key_removed_during_the_check_stays_removed(rt, garmin, monkeypatch) -> None:
+    garmin_backup.save(rt, KEY, _ends(rt))
+    ask = personal.token_for
+
+    def then_he_removes(key, *rest):
+        found = ask(key, *rest)
+        garmin_backup.remove(rt)
+        return found
+
+    monkeypatch.setattr(personal, "token_for", then_he_removes)
+    with pytest.raises(ValueError, match="in the meantime"):
+        garmin_backup.save(rt, KEY, _ends(rt, 30))
+    assert garmin_backup.card(rt)["state"] == "none"
+
+
+def test_a_disconnected_garmin_is_not_asked_again(rt, garmin) -> None:
+    """No daily check, and a sync that was already waiting or running brings nothing in."""
+    _normal_worked(rt, timedelta(hours=48))
+    garmin_backup.save(rt, KEY, _ends(rt))
+    source = rt.registry.get(SOURCE)
+    client_ = TestClient(create_portal_app(rt), base_url=f"https://{HOST}:8447")
+    assert client_.post("/api/sources/garmin/disconnect", headers=WRITE).status_code == 200
+    asked = (garmin.exchanges, len(garmin.calls))
+    assert rt.sync.skip_reason(SOURCE) == "disabled"
+    with pytest.raises(personal.GarminKeyError):
+        source.api.connectapi("/hrv-service/hrv/2031-01-01")
+    later = utc_now() + timedelta(hours=25)
+    assert garmin_backup.run(rt, later) == {"active": False}
+    assert not garmin_backup.due(rt, later)
+    assert (garmin.exchanges, len(garmin.calls)) == asked
+
+
+def test_a_malformed_request_does_not_quote_what_was_sent(rt, garmin) -> None:
+    client_ = TestClient(create_portal_app(rt), base_url=f"https://{HOST}:8447")
+    for body in ([KEY], KEY, {"api_key": [KEY]}, {"api_key": KEY, "expires": KEY}):
+        reply = client_.post("/api/sources/garmin/backup", json=body, headers=WRITE)
+        assert reply.status_code == 422 and KEY not in reply.text
+        assert reply.json()["detail"][0]["msg"]
+
+
+def test_the_day_summary_without_steps_keeps_the_rest(rt, garmin) -> None:
+    garmin_backup.save(rt, KEY, _ends(rt))
+    entry = {"calendarDate": "2031-03-04", "heartRate": {"restingValue": 47}}
+    garmin.answers["/v2/dailysummaries"] = Reply(200, {"data": [entry]})
+    assert _fetched(rt, garmin, "user_summary")["hr.resting"] == 47
+
+
+def test_weight_alone_under_its_other_name_counts(rt, garmin) -> None:
+    rt.settings.sources["garmin"]["datasets"] = ["body_composition"]
+    garmin_backup.save(rt, KEY, _ends(rt))
+    _normal_worked(rt, timedelta(hours=30), dataset="body_composition")
+    assert garmin_backup.run(rt)["active"]
+
+
+def test_a_key_refused_in_a_sync_shows_at_once(rt, garmin) -> None:
+    _normal_worked(rt, timedelta(hours=25))
+    garmin_backup.save(rt, KEY, _ends(rt))
+    assert not garmin_backup.due(rt)
+    garmin.token = Reply(401, "")
+    rt.sync.sync(SOURCE)
+    assert garmin_backup.due(rt)
+    assert garmin_backup.run(rt) == {"active": False}
+    assert garmin_backup.card(rt)["state"] == "refused" and not garmin_backup.due(rt)

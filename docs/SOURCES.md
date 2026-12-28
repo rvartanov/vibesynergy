@@ -223,9 +223,12 @@ VibeSynergy uses it only while the normal connection fails, and only to read
   off or not connected in VibeSynergy, the backup does nothing.
 - It leaves out the datasets that are switched off for the normal connection.
 - Its rows are its own. An activity is linked to Garmin's normal copy by its number, and the
-  normal connection wins wherever both have a value. It starts at most 14 days back.
-- The key is checked with Garmin when it is saved and once a day after that, and is stored
-  encrypted. The Garmin card says when it is refused, has expired or ends within a week.
+  normal connection wins wherever both have a value. It starts at most 14 days back (weight,
+  which comes per month, at the first of that month).
+- The key is checked with Garmin when it is saved, once a day after that and after a sync in
+  which Garmin refused it, and is stored encrypted. A key of another account is not saved: its
+  account must have one of the latest activities of the normal connection. Without any activity
+  yet there is nothing to compare. The Garmin card says when it is refused, has expired or ends within a week.
 
 What the key gives:
 

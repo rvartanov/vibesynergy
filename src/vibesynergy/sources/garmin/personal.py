@@ -37,6 +37,8 @@ _TEXT = re.compile(r"[\x21-\x7e]{16,8192}")  # printable, no spaces: safe inside
 UNREACHABLE = "Garmin could not be reached. Try again later."
 REFUSED = "Garmin does not accept this key. Copy it again or make a new one."
 BUSY = "Garmin asks to slow down. Try again in an hour."
+OTHER = "This key belongs to another Garmin account than the one connected here."
+CHANGED = "The key was changed or removed in the meantime. Save it again."
 
 
 class GarminKeyError(ValueError):
@@ -99,16 +101,41 @@ def token_for(key: str, timeout_s: float = DEFAULT_HTTP_TIMEOUT_SECONDS) -> str:
     return token
 
 
-def save(secrets_dir: Path, key: str, expires: date | None, today: date) -> None:
-    """Check the key with Garmin and store it. A refused key leaves the stored one alone."""
+def _same_account(key: str, token: str, known: dict[str, date]) -> bool:
+    """Whether the key's account has one of the ``known`` activities (Garmin's number and
+    day) of the normal connection. Garmin gives a key no name to compare."""
+    try:
+        listed = _session(key, token=token).get_activities_by_date(
+            min(known.values()).isoformat(), max(known.values()).isoformat()
+        )
+    except Exception:  # without the cause, as above
+        raise GarminKeyError(UNREACHABLE, "failed") from None
+    return any(str(row.get("activityId")) in known for row in listed or [])
+
+
+def save(
+    secrets_dir: Path,
+    key: str,
+    expires: date | None,
+    today: date,
+    known: dict[str, date] | None = None,
+) -> None:
+    """Check the key with Garmin and store it: Garmin accepts it, and it is of the account
+    with the ``known`` activities. A refused key leaves the stored one alone, and one that was
+    removed or replaced during the check stays so."""
     key = key.strip()
     if not _TEXT.fullmatch(key):
         raise GarminKeyError("Paste the whole key from Garmin.")
     if expires is None or not today < expires <= today + timedelta(days=LONGEST_KEY_DAYS):
         raise GarminKeyError("Enter the date the key ends, at most a year from now.")
-    token_for(key)
+    before = read(secrets_dir, KEY)
+    token = token_for(key)
+    if known and not _same_account(key, token, known):
+        raise GarminKeyError(OTHER)
     secrets = store(secrets_dir)
     with secrets.lock(KEY):
+        if read(secrets_dir, KEY) != before:
+            raise GarminKeyError(CHANGED)
         secrets.set(
             KEY,
             {"api_key": key, "expires": expires.isoformat(), "saved_at": utc_now().isoformat()},
@@ -172,15 +199,19 @@ def _client_class():
     return PersonalClient
 
 
-def connect(secrets: SecretStore, *, request_timeout_s: float | None = None) -> Any:
-    """A ``garminconnect.Garmin`` that reads through the Personal API with the stored key."""
+def _session(key: str, *, token: str | None = None, timeout_s: float | None = None) -> Any:
     from garminconnect import Garmin
 
+    api = Garmin()
+    api.client = _client_class()(key, timeout_s or DEFAULT_HTTP_TIMEOUT_SECONDS)
+    if token:
+        api.client.di_token = token
+    return api
+
+
+def connect(secrets: SecretStore, *, request_timeout_s: float | None = None) -> Any:
+    """A ``garminconnect.Garmin`` that reads through the Personal API with the stored key."""
     found = secrets.get(KEY)
     if not found:
         raise GarminKeyError("Save your Garmin key first.")
-    api = Garmin()
-    api.client = _client_class()(
-        found["api_key"], request_timeout_s or DEFAULT_HTTP_TIMEOUT_SECONDS
-    )
-    return api
+    return _session(found["api_key"], timeout_s=request_timeout_s)

@@ -20,12 +20,14 @@ from dataclasses import replace
 from typing import Any
 
 from vibesynergy.core.config import Settings
+from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window
 from vibesynergy.model import Record
 from vibesynergy.sources.base import DatasetSpec, FetchedItem, Mapper
 from vibesynergy.sources.garmin import mappers, personal
+from vibesynergy.sources.garmin.client import TOKENS
 from vibesynergy.sources.garmin.datasets import BY_NAME, _is_fatal
-from vibesynergy.sources.garmin.source import GarminSource, Throttled
+from vibesynergy.sources.garmin.source import GarminSource, Throttled, _or_empty
 from vibesynergy.store.raw import RawRecord
 
 STATE = "state"
@@ -36,12 +38,17 @@ _RETRY_SECONDS = 15 * 60
 
 
 def _summary(api: Any, day: str) -> dict[str, Any]:
-    """The day's summary. The steps come from their own address: a plain number per day."""
-    dates = {"startDate": day, "endDate": day}
-    return {
-        "summary": api.connectapi("/usersummary-service/v2/dailysummaries", params=dates),
-        "steps": api.connectapi(f"/usersummary-service/stats/steps/daily/{day}/{day}"),
-    }
+    """The day's summary. The steps come from their own address: a plain number per day. When
+    one of the two has nothing for the day, the other still counts."""
+
+    def summary() -> Any:
+        dates = {"startDate": day, "endDate": day}
+        return api.connectapi("/usersummary-service/v2/dailysummaries", params=dates)
+
+    def steps() -> Any:
+        return api.connectapi(f"/usersummary-service/stats/steps/daily/{day}/{day}")
+
+    return {"summary": _or_empty(summary), "steps": _or_empty(steps)}
 
 
 def _sleep(api: Any, day: str) -> Any:
@@ -65,6 +72,14 @@ KINDS: dict[str, Callable[..., Any] | None] = {
     "max_metrics": None,
     "weigh_ins": None,
 }
+
+
+def connected(settings: Settings) -> bool:
+    """Garmin is switched on and signed in here. When it is not, that is the athlete's
+    choice and no failure: the key is not used then."""
+    if not settings.source_enabled("garmin"):
+        return False
+    return SecretStore(settings.secrets_dir, "garmin").get(TOKENS) is not None
 
 
 def chosen(settings: Settings) -> list[str]:
@@ -147,7 +162,9 @@ class GarminBackupSource(GarminSource):
     @classmethod
     def switched_on(cls, settings: Settings) -> bool:
         active = personal.read(settings.secrets_dir, STATE).get("active")
-        return bool(active and personal.read(settings.secrets_dir, personal.KEY))
+        return bool(
+            active and personal.read(settings.secrets_dir, personal.KEY) and connected(settings)
+        )
 
     def datasets(self) -> Sequence[DatasetSpec]:
         return [replace(BY_NAME[name].spec, min_age_minutes=0, max_days=MAX_DAYS) for name in KINDS]
@@ -165,7 +182,10 @@ class GarminBackupSource(GarminSource):
     @property
     def api(self) -> Any:
         """The session on the key. A new key replaces it; a failed one waits before it asks
-        Garmin again, as every kind of data would otherwise ask."""
+        Garmin again, as every kind of data would otherwise ask. Garmin disconnected in the
+        middle of a sync ends it."""
+        if not connected(self.ctx.settings):
+            raise personal.GarminKeyError("Connect Garmin in Settings → Sources")
         stored = self.ctx.secrets.get(personal.KEY)
         if stored != self._session_key:
             self._api, self._login_error, self._session_key = None, None, stored

@@ -17,7 +17,7 @@ from sqlalchemy import Engine, and_, case, desc, func, select, tuple_
 
 from vibesynergy.core.config import RETIRED_SOURCES
 from vibesynergy.core.timeutil import Window
-from vibesynergy.derive.unify import DEFAULT_BEST_SOURCE, source_order
+from vibesynergy.derive.unify import DEFAULT_BEST_SOURCE, source_order, with_backup
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import evidence, journal, sleep_quality
 from vibesynergy.query import series as qs
@@ -1123,7 +1123,7 @@ def explain(
         "all_sources": alternatives,
         "best_source_rule": {
             "prefix": rule or "(default)",
-            "order": rules[rule],
+            "order": with_backup(rules[rule]),
         },
         "definition": KNOWN[metric].to_dict() if metric in KNOWN else None,
         **_sleep_mark(engine, metric, when, raw, timezone),
