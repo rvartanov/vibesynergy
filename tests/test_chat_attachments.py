@@ -601,7 +601,8 @@ def test_an_app_reads_no_question_that_names_a_result(rt):
         ).first()
         tools = [*row.tools, {"tool": "ask_form", "ok": True, "form": form}]
         conn.execute(update(chat_message).where(chat_message.c.id == row.id).values(tools=tools))
-    assert "41" not in json.dumps(chat_q.history(rt.engine)["messages"][-1])
+    told = json.dumps(chat_q.history(rt.engine)["messages"][-1])
+    assert "erritine" not in told  # not "41": an id or a time can hold that
 
 
 def test_a_refused_call_keeps_no_result_for_a_restart():
