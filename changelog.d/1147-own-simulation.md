@@ -1,0 +1,1 @@
+- A race simulation you planned yourself, with a long ride and a run straight after it, counts as one of the long bricks your distance asks. What helps no longer names a training you give that has already ended (#1147).

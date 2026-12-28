@@ -1411,7 +1411,10 @@ def _refuse_half(
     if date.fromisoformat(concept["end"]) < race_week:
         return
     try:
-        plan_goal.refuse(engine, concept["plan_id"], season, changes, today=today, whole=False)
+        since = date.fromisoformat(concept["start"])
+        plan_goal.refuse(
+            engine, concept["plan_id"], season, changes, today=today, since=since, whole=False
+        )
     except plan_goal.NotWhole as exc:
         raise ConceptError(str(exc)) from exc
 

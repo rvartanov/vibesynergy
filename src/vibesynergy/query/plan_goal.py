@@ -254,12 +254,14 @@ def refuse(
     changes: dict[str, Any],
     *,
     today: date,
+    since: date,
     whole: bool,
 ) -> None:
     """Raise ``NotWhole`` when the plan with ``changes`` may not be stored. ``whole``: a new
     or rebuilt plan holds all the goal asks. Otherwise (a race, a setting) it comes no
     further from the goal than the plan there is; a first plan is always a new one. A sport
-    the athlete paused with a limit asks nothing: a limit holds at once."""
+    the athlete paused with a limit asks nothing: a limit holds at once. ``since``: the first
+    day the change touches; a moment that ended before it is no way out."""
     from vibesynergy.query import fixed_events, limits
 
     goal = season.get("goal") or {}
@@ -280,7 +282,7 @@ def refuse(
         return
     names = {
         str(m["name"])
-        for m in fixed_events.moments(engine, today, day(race))
+        for m in fixed_events.moments(engine, max(today, since), day(race), today)
         if m.get("counts_toward_hours") is not False and m.get("name")
     }
     raise NotWhole(found, whole=whole, moments=sorted(names)[:3])
