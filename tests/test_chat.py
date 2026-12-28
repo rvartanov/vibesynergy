@@ -33,7 +33,13 @@ from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import plan_model
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import audit_log, coach_run, plan_chat_change, plan_session
+from vibesynergy.store.schema import (
+    audit_log,
+    chat_message,
+    coach_run,
+    plan_chat_change,
+    plan_session,
+)
 
 KEY = "sk-ant-api03-SYNTHETIC-chat-key-never-shown"
 TAILNET = "server.example.ts.net"
@@ -136,6 +142,17 @@ def send(rt, model, text="Hoe pak ik de duurloop aan?", page=None, **more):
     """One turn, run to the end in this thread; returns (message, stored answer)."""
     user, answer = chat.send(rt, text, page, client=model, background=False, **more)
     return user, chat_q.get_message(rt.engine, answer["id"])
+
+
+def seen(rt):
+    """What the page sends along: the last answer it showed (none in a new conversation)."""
+    with rt.engine.connect() as conn:
+        ids = conn.execute(
+            chat_message.select()
+            .where(chat_message.c.role == "assistant")
+            .order_by(chat_message.c.id.desc())
+        ).scalars()
+        return {"seen": str(found) if (found := ids.first()) else ""}
 
 
 def events_of(monkeypatch):

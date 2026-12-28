@@ -27,19 +27,15 @@ import logging
 import typing
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
 from starlette.responses import Response
 
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import chat_publish
-from vibesynergy.core.timeutil import utc_now
-from vibesynergy.store.schema import chat_message
 
 log = logging.getLogger(__name__)
 
@@ -699,65 +695,112 @@ def _describe(name: str, action: Action, endpoint: Callable[..., Any]) -> dict[s
     return out
 
 
-def offer(name: str, action: Action, params: dict[str, Any]) -> dict[str, Any]:
+def offer(rt: Any, name: str, action: Action, params: dict[str, Any]) -> dict[str, Any]:
     """The question kept on the answer: what a yes in the next message is a yes to."""
     places = list(action.asks or ())
     if params.get("destination") in chat_publish.NAMES:
         places.append(params["destination"])
     # ``label`` and ``params`` stand under the answer (ask_card.js): what he says yes to is not
     # only what the AI coach says about it.
-    return {"action": name, "label": action.label, "params": params, "places": places}
+    return {
+        "action": name,
+        "label": action.label,
+        "params": params,
+        "places": places,
+        "question": chat_publish.question(rt, places, publish=False),
+    }
 
 
 ASK = (
     "Not done yet: this needs the athlete's own yes. The page shows him the action with these "
-    "params under your answer. Say in one sentence what happens and ask "
-    "exactly one question in this answer{places}. Call this again with the same params only "
+    "params under your answer and asks him there. Say in one sentence what happens and ask no "
+    "question yourself in this answer. Call this again with the same params only "
     "after his next message is a plain yes."
 )
 SPOKEN = (
     "Not done: this yes was spoken in a live conversation and can be misheard. Ask him to type "
-    "his yes in the message field, and ask the one question again in this answer."
+    "his yes in the message field: the app asks him again under this answer."
 )
-
-
-def ask(found: dict[str, Any]) -> str:
-    named = " and ".join(chat_publish.NAMES.get(p) or p for p in found["places"])
-    return ASK.format(places=f" that names {named}" if named else "")
 
 
 def note(found: dict[str, Any]) -> str:
     """The offer as a later turn reads it: the call to make after a yes."""
     call = {"action": found["action"], "params": found["params"]}
-    return f"[Klaar om uit te voeren met {TOOL}, alleen na zijn ja: {json.dumps(call)}]"
+    tool = TOOL
+    if found["action"] in HELD:
+        tool, call = found["action"], found["params"]
+    return f"[Klaar om uit te voeren met {tool}, alleen na zijn ja: {json.dumps(call)}]"
 
 
 def _agreed(rt: Any, session_id: int, user: dict[str, Any], wanted: dict[str, Any]) -> bool:
     """Whether his message is a plain yes to the one question the last answer asked, and that
     question was about exactly this call."""
-    with rt.engine.connect() as conn:
-        row = (
-            conn.execute(
-                select(chat_message)
-                .where(chat_message.c.session_id == session_id, chat_message.c.seq < user["seq"])
-                .order_by(chat_message.c.seq.desc())
-                .limit(1)
-            )
-            .mappings()
-            .first()
-        )
-    if row is None or row["role"] != "assistant" or row["status"] != "done":
-        return False
-    if row["updated_at"] < utc_now() - timedelta(hours=chat_publish.HOURS):
+    row = chat_publish.last_answer(rt, session_id, user)
+    if row is None:
         return False
     tools = row["tools"] or []
     offers = [t["ask"] for t in tools if t.get("ask")]
     if any(o != wanted for o in offers) or not offers or any(t.get("publish") for t in tools):
         return False  # nothing asked, or a yes that could be about something else
-    places = wanted["places"]
-    return chat_publish.asked(row["text"], places) and chat_publish.plain_yes(
-        user.get("text"), places
+    return chat_publish.asked(row["text"], wanted["question"]) and chat_publish.plain_yes(
+        user.get("text"), wanted["places"]
     )
+
+
+# Tools of the AI coach that take a race or event away: also these wait for his typed yes.
+RACE_DELETE = "vibesynergy_race_delete"
+RACE_REVERT = "vibesynergy_race_revert"
+HELD = (RACE_DELETE, RACE_REVERT)
+
+
+def _race_gone(rt: Any, name: str, args: dict[str, Any]) -> dict[str, Any] | None:
+    """What a call takes away, as the page shows it; None when it takes nothing away. Raises
+    ValueError when it cannot be done."""
+    from vibesynergy.query import race_events
+
+    engine = ai_view.full(rt).engine
+    try:
+        if name == RACE_REVERT:
+            audit_id = int(args.get("audit_id") or 0)
+            race = race_events.added(engine, audit_id)
+            given: dict[str, Any] = {"audit_id": audit_id}
+        else:
+            ident, scope = str(args.get("race_id") or ""), args.get("scope")
+            race_events.pending_rows(engine, ident, None, scope)
+            race = race_events.get(engine, ident)
+            given = {"race_id": ident, **({"scope": scope} if scope else {})}
+    except (TypeError, LookupError) as exc:
+        raise ValueError(str(exc)) from exc
+    if race is None:
+        return None
+    return {**given, "name": race.get("name"), "date": str(race.get("date"))}
+
+
+def hold(
+    rt: Any, session_id: int, user: dict[str, Any], name: str, args: Any
+) -> dict[str, Any] | None:
+    """A call that takes a race or event away without his yes: the question instead of the
+    call (``ask``; None when it cannot be asked now). None when the call may run."""
+    if name not in HELD or not isinstance(args, dict):
+        return None
+    try:
+        shown = _race_gone(rt, name, args)
+    except ValueError as exc:  # never through to the tool: that would skip the question
+        return {"text": str(exc), "ask": None}
+    if shown is None:
+        return None
+    wanted = {
+        "action": name,
+        "label": "A race or event, removed",
+        "params": shown,
+        "places": [],
+        "question": chat_publish.question(rt, [], publish=False),
+    }
+    if (user.get("page") or {}).get("spoken"):
+        return {"text": SPOKEN, "ask": None}
+    if _agreed(rt, session_id, user, wanted):
+        return None
+    return {"text": ASK, "ask": wanted}
 
 
 def _arguments(action: Action, endpoint: Callable[..., Any], params: dict[str, Any]) -> dict:
@@ -850,12 +893,12 @@ def do(
     except ValueError as exc:
         return f"{exc}\n{json.dumps(_describe(name, action, endpoint))}", True
     if action.asks is not None:
-        wanted = offer(name, action, params)
+        wanted = offer(rt, name, action, params)
         if (user.get("page") or {}).get("spoken"):
             return SPOKEN, True
         if not _agreed(rt, session_id, user, wanted):
             item["ask"] = wanted
-            return ask(wanted), False
+            return ASK, False
     try:
         answer = endpoint(**given)
     except HTTPException as exc:

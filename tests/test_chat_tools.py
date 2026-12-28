@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from test_chat import enable, rt, said, send  # noqa: F401
+from test_chat import enable, rt, said, seen, send  # noqa: F401
 from test_coach_runner import FakeModel, tool_use
 
 from vibesynergy.coach_runner import chat, chat_tools, functions
@@ -162,10 +162,18 @@ def test_every_mcp_tool_is_reachable_in_the_chat_or_has_its_reason(rt):  # noqa:
 def do(rt, tool, arguments, words="Doe het"):  # noqa: F811
     """One looked-up call in a turn of its own: the chat's item and the tool's data."""
     model = FakeModel(run_it(tool, arguments), said("Gedaan."))
-    _, answer = send(rt, model, words)
+    _, answer = send(rt, model, words, page=seen(rt))
     (item,) = answer["tools"]
     (text,) = results(model, 1)
-    return item, (json.loads(text)["data"] if item["ok"] else text)
+    return item, (json.loads(text)["data"] if item["ok"] and not item.get("ask") else text)
+
+
+def after_his_yes(rt, tool, arguments):  # noqa: F811
+    """A call that waits for his typed yes: nothing on the request alone, done on the yes."""
+    item, told = do(rt, tool, arguments, "Haal de wedstrijd weg")
+    assert item["ask"]["params"]["name"] == "Example run" and "Not done yet" in told
+    assert not item.get("write")
+    return do(rt, tool, arguments, "Ja")
 
 
 def test_the_chat_adds_and_ends_a_limit(rt):  # noqa: F811
@@ -190,7 +198,7 @@ def test_the_chat_deletes_a_race_and_brings_it_back(rt):  # noqa: F811
         {"name": "Example run", "date": "2030-05-04", "sport": "run", "reason": "asked"},
     )
     ident = added["race"]["id"]
-    item, gone = do(rt, "race_delete", {"race_id": ident, "reason": "asked"})
+    item, gone = after_his_yes(rt, "race_delete", {"race_id": ident, "reason": "asked"})
     assert item["ok"], gone
     assert item["what"]["action"] == "remove" and item["what"]["name"] == "Example run"
     assert item["link"] == "#/planning/events" and item["undo"]
@@ -198,9 +206,29 @@ def test_the_chat_deletes_a_race_and_brings_it_back(rt):  # noqa: F811
     assert item["ok"], back
     assert item["what"]["action"] == "revert"
     # Undoing an added race takes it away, and says so.
-    item, data = do(rt, "race_revert", {"audit_id": added["audit_id"], "reason": "asked"})
+    item, data = after_his_yes(
+        rt, "race_revert", {"audit_id": added["audit_id"], "reason": "asked"}
+    )
     assert item["ok"], data
     assert item["what"]["action"] == "remove" and item["what"]["name"] == "Example run"
+
+
+def test_a_yes_to_one_race_takes_no_other_away(rt):  # noqa: F811
+    from vibesynergy.query import race_events
+
+    enable(rt)
+    ids = [
+        race_events.add(
+            rt.engine, {"name": name, "date": day, "sport": "run"}, reason="r", author="user"
+        )["race"]["id"]
+        for name, day in (("Example run", "2030-05-04"), ("Other run", "2030-06-01"))
+    ]
+    do(rt, "race_delete", {"race_id": ids[0], "reason": "asked"}, "Haal hem weg")
+    item, _ = do(rt, "race_delete", {"race_id": ids[1], "reason": "asked"}, "Ja")
+    assert item["ask"]["params"]["name"] == "Other run"
+    item, told = do(rt, "race_delete", {"race_id": "none", "reason": "asked"}, "Ja")
+    assert not item["ok"] and "none" in told
+    assert all(race_events.get(rt.engine, i)["deleted_at"] is None for i in ids)
 
 
 def test_what_a_note_or_check_in_said_stays_in_the_answer(rt):  # noqa: F811

@@ -13,17 +13,17 @@ function el(tag, className, text) {
 /** What to show for an offer and the preview of now: the text, or why a yes does nothing. */
 export function publishView(offer, data) {
   if (data.already_published) return { line: t("Already published."), text: null };
-  if (data.state !== "ready" || data.preview_version !== offer.preview_version) {
+  if (data.state !== "ready" || data.preview_version !== offer.preview_version || (data.along?.version ?? null) !== (offer.along ?? null)) {
     return { line: t("This text changed since the question. Ask your AI coach to show it again."), text: null };
   }
-  return { line: t("This is the text that will be published:"), text: data.description };
+  return { line: t("This is the text that will be published:"), text: data.description, along: data.along?.texts || null };
 }
 
 async function draw(log, slot) {
   const offer = JSON.parse(slot.dataset.chatPublish);
   const node = el("section", "fn-card");
   try {
-    const { data } = await get("activity-publication-preview", { id: offer.id, destination: offer.destination, lang: offer.language });
+    const { data } = await get("activity-publication-preview", { id: offer.id, destination: offer.destination, lang: offer.language, along: true });
     const view = publishView(offer, data);
     node.append(el("p", null, view.line));
     if (view.text !== null) {
@@ -32,6 +32,15 @@ async function draw(log, slot) {
       text.setAttribute("role", "region");
       text.setAttribute("aria-label", t("Full description to publish"));
       node.append(text);
+    }
+    // With the text sync his own name and text go to the platforms in the same go.
+    for (const [field, line] of [["name", t("This name goes along to every place:")], ["public", t("This text of yours goes along to every place:")]]) {
+      if (view.along?.[field] === undefined) continue;
+      const own = el("pre", "publication-description", view.along[field] || t("(empty)"));
+      own.tabIndex = 0;
+      own.setAttribute("role", "region");
+      own.setAttribute("aria-label", line);
+      node.append(el("p", null, line), own);
     }
   } catch {
     node.append(el("p", null, t("The text to publish could not load right now. Look at it on the activity page before you say yes.")));

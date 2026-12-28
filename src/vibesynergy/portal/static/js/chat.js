@@ -304,6 +304,12 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   let state = null; // {running, firstSeq, hasMore, loading, source}
   const q = (selector) => root.querySelector(selector);
   const params = (more = {}) => (session ? { ...more, session } : more);
+  // The last answer he can see here: a yes to publish or carry out something is one to that
+  // answer, not to a newer one from another device.
+  const seen = () => {
+    const id = [...log.querySelectorAll(".chat-coach[data-chat-id]")].at(-1)?.dataset.chatId;
+    return id ? { seen: id } : {};
+  };
   const withSession = (body) => (session ? { ...body, session_id: session } : body);
   // The form fields' ids: the overlay's as they were, a session page's with its own start.
   const pre = ids === "chat" ? "" : `${ids}-`;
@@ -729,7 +735,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     button.disabled = true;
     say(t("Sending…"));
     try {
-      const { data } = await post("chat/messages", withSession({ text, page: { ...pageContext(), ...(live ? { spoken: "live" } : {}) }, ...(form ? { form } : {}), ...(show ? { show } : {}), ...(going.length ? { files: going } : {}) }));
+      const { data } = await post("chat/messages", withSession({ text, page: { ...pageContext(), ...seen(), ...(live ? { spoken: "live" } : {}) }, ...(form ? { form } : {}), ...(show ? { show } : {}), ...(going.length ? { files: going } : {}) }));
       say("");
       if (going.length) field.set(field.files().filter((file) => !going.includes(file.id)));
       q(".chat-empty")?.remove();

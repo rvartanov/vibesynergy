@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import update
-from test_chat import enable, said, send
+from test_chat import enable, events_of, said, seen, send
 from test_chat_tools import results, run_it
 from test_coach_runner import FakeModel, tool_use
 from test_publication import FakeProvider, ready
@@ -24,10 +24,11 @@ from vibesynergy.query import (
     publication_insight,
     text_sync,
     workout_media,
+    workout_texts,
 )
 from vibesynergy.store.schema import chat_message
 
-ASKED = "Dit komt erop: 10 km. Zal ik het op Garmin zetten?"
+ASKED = "Dit komt erop: 10 km."
 WHERE = {"id": "garmin:1", "destination": "garmin"}
 
 
@@ -46,13 +47,26 @@ def offered(rt, words=ASKED, **more):
     model = FakeModel(tool_use(chat_publish.PREVIEW, {**WHERE, **more}, 1), said(words))
     _, answer = send(rt, model, "Zet mijn training op Garmin")
     assert answer["tools"][0]["ok"], answer
-    return answer["tools"][0]["publish"]
+    return answer["tools"][0].get("publish")
 
 
-def publish(rt, offer, words="Ja, doe maar"):
+def last_text(rt):
+    with rt.engine.connect() as conn:
+        return (
+            conn.execute(
+                chat_message.select()
+                .where(chat_message.c.role == "assistant")
+                .order_by(chat_message.c.id.desc())
+            )
+            .first()
+            .text
+        )
+
+
+def publish(rt, offer, words="Ja, doe maar", page=None):
     call = {k: offer[k] for k in ("id", "destination", "language", "preview_version")}
     model = FakeModel(run_it("activity_publish", call), said("Klaar."))
-    _, answer = send(rt, model, words)
+    _, answer = send(rt, model, words, page=page or seen(rt))
     return answer["tools"][0], model
 
 
@@ -80,19 +94,59 @@ def test_anything_but_a_plain_yes_publishes_nothing(runtime, garmin, words):
     assert not garmin.writes
 
 
+def test_the_app_asks_the_question_itself(runtime, garmin, monkeypatch):
+    seen_events = events_of(monkeypatch)
+    offered(runtime)
+    text = last_text(runtime)
+    assert text == f"{ASKED}\n\nMag ik dit publiceren op Garmin?"
+    assert "".join(d["text"] for e, d in seen_events if e == "delta").endswith("op Garmin?")
+
+
 @pytest.mark.parametrize(
     "words",
     [
-        "Dit komt erop: 10 km.",  # not asked
-        "Zal ik je training verplaatsen?",  # asked something else
-        "Zal ik het op Garmin zetten? En zal ik morgen verplaatsen?",  # a yes to which?
-        "Zal ik het niet op Garmin zetten?",
+        "Zal ik dit van Garmin afhouden?",  # a yes would mean the opposite
+        "Zal ik je training verplaatsen?",
+        "Zal ik het op Garmin zetten? En zal ik morgen verplaatsen?",
         "Je hebt Garmin. Zal ik morgen een rustdag maken?",
     ],
 )
-def test_the_question_must_be_about_this(runtime, garmin, words):
-    item, _ = publish(runtime, offered(runtime, words))
+def test_an_answer_with_a_question_of_its_own_offers_nothing(runtime, garmin, words):
+    version = publication.preview(runtime, *WHERE.values())["preview_version"]
+    assert offered(runtime, words) is None and last_text(runtime) == words
+    item, _ = publish(runtime, {**WHERE, "language": "en", "preview_version": version}, "Ja")
     assert not item["ok"] and not garmin.writes
+
+
+def test_a_yes_from_a_page_that_ran_behind_publishes_nothing(runtime, garmin):
+    offered(runtime)
+    behind = seen(runtime)
+    offer = offered(runtime)  # asked again, from another device
+    assert not publish(runtime, offer, "Ja", page=behind)[0]["ok"]
+    offer = offered(runtime)
+    assert not publish(runtime, offer, "Ja", page={"hash": "#/"})[0]["ok"]
+    assert not garmin.writes
+
+
+def test_a_place_switched_on_after_the_question_needs_a_new_one(runtime, garmin, monkeypatch):
+    offer = offered(runtime)
+    monkeypatch.setattr(publication, "targets", lambda _rt: ["strava", "garmin"])
+    assert not publish(runtime, offer, "Ja")[0]["ok"] and not garmin.writes
+
+
+def test_own_text_that_goes_along_is_in_the_question(runtime, garmin, monkeypatch):
+    monkeypatch.setattr(text_sync, "enabled", lambda _rt: True)
+    monkeypatch.setattr(text_sync, "after_publish", lambda *a, **k: {})
+    workout_texts.set_texts(runtime.engine, "garmin:1", public="Mooie ronde.")
+    writes = len(garmin.writes)
+    along = text_sync.going_along(runtime, "garmin:1", clients={"garmin": garmin})
+    assert along["texts"]["public"].startswith("Mooie ronde.") and len(garmin.writes) == writes
+    offer = offered(runtime)
+    assert offer["along"] == along["version"]
+    workout_texts.set_texts(runtime.engine, "garmin:1", public="Toch anders.")
+    assert not publish(runtime, offer, "Ja")[0]["ok"] and not garmin.writes
+    offer = offered(runtime)
+    assert publish(runtime, offer, "Ja")[0]["ok"]
 
 
 def test_the_same_turn_another_version_or_an_old_question_publishes_nothing(runtime, garmin):
@@ -134,8 +188,7 @@ def test_the_question_names_every_place_the_text_goes_to(runtime, garmin, monkey
     monkeypatch.setattr(publication, "targets", lambda _rt: ["strava", "garmin"])
     offer = offered(runtime)
     assert offer["places"] == ["garmin", "strava"]
-    assert not publish(runtime, offer)[0]["ok"] and not garmin.writes
-    offer = offered(runtime, "Zal ik het op Strava en Garmin zetten?")
+    assert last_text(runtime).endswith("Mag ik dit publiceren op Garmin en Strava?")
     assert not publish(runtime, offer, "Ja, op Garmin")[0]["ok"] and not garmin.writes
 
 

@@ -134,6 +134,10 @@ def clean_page(page: Any) -> dict[str, str] | None:
             out[key] = value
     if page.get("spoken") == "live":  # said in a live conversation, never read back (#1048)
         out["spoken"] = "live"
+    # The last answer the page showed: a yes is one to that answer (``chat_publish``).
+    seen = page.get("seen")
+    if isinstance(seen, int | str) and str(seen).isdecimal() and len(str(seen)) < 20:
+        out["seen"] = str(seen)
     if "hash" in out and not out["hash"].startswith("#/"):
         del out["hash"]
     return out or None

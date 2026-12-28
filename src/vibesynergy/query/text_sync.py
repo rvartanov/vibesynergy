@@ -88,6 +88,7 @@ the new copy's own name is no outside change and locks nothing.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -816,6 +817,58 @@ def _part_take(rt, group: str, part: dict[str, Any], moved: list[str]):
         return done
 
     return take
+
+
+def going_along(rt, activity_id: str, *, clients=None) -> dict[str, Any] | None:
+    """The athlete's own name and public text the check right after a publication would write
+    to a platform, without writing or storing anything: ``{"texts": {field: text}, "version"}``;
+    None when the sync is off or nothing would change. Reads the platforms as they are now."""
+    from vibesynergy.query import multisport, workout_texts
+
+    rt = ai_view.full(rt)
+    if not enabled(rt):
+        return None
+    group = _group_of(rt.engine, activity_id)
+    found = targets(rt, group)
+    if not found:
+        return None
+    row = _row(rt.engine, group) or {}
+    synced = {k: dict(v) for k, v in (row.get("synced") or {}).items()}
+    noticed = dict(row.get("noticed") or {})
+    if row:
+        _new_copies(row, found, synced)
+    live = _clients(rt, found, clients)
+    remote = {p: _remote(p, live[p].read(found[p])) for p in found}
+    current = workout_texts.texts(rt.engine, group)
+    part, named = multisport.part_of(rt.engine, group), False
+    if part:
+        current, named = _part_texts(rt, part, current)
+        if not synced.get("part"):
+            for name in (*PLATFORMS, "base"):
+                (synced.get(name) or {}).pop("public", None)
+    now = datetime.now(UTC)
+    texts: dict[str, str] = {}
+    for field in FIELDS:
+        target, _ = _decide(
+            rt,
+            group,
+            field,
+            current[field],
+            remote,
+            synced,
+            noticed,
+            now,
+            lambda *a, **k: {"changed": False},
+            named,
+        )
+        if field == "name" and not target:
+            continue
+        if any(_key(copy[field]) != _key(target) for copy in remote.values()):
+            texts[field] = target
+    if not texts:
+        return None
+    shown = json.dumps([texts, sorted(found.items())], sort_keys=True)
+    return {"texts": texts, "version": hashlib.sha256(shown.encode()).hexdigest()[:16]}
 
 
 def _new_copies(row: dict, found: dict[str, str], synced: dict) -> None:
