@@ -158,11 +158,12 @@ def _client_class():
     class PersonalClient(Client):
         """garminconnect's transport, with the key's own host, token and headers."""
 
-        def __init__(self, key: str, timeout_s: float) -> None:
+        def __init__(self, key: str, timeout_s: float, token: str | None = None) -> None:
             super().__init__()
             self._connectapi = BASE
             self._personal_key = key
             self._timeout_s = timeout_s
+            self.di_token = token
 
         def _refresh_session(self) -> None:
             """Called for the first request and after a 401 (the token lasts at most a day)."""
@@ -203,9 +204,7 @@ def _session(key: str, *, token: str | None = None, timeout_s: float | None = No
     from garminconnect import Garmin
 
     api = Garmin()
-    api.client = _client_class()(key, timeout_s or DEFAULT_HTTP_TIMEOUT_SECONDS)
-    if token:
-        api.client.di_token = token
+    api.client = _client_class()(key, timeout_s or DEFAULT_HTTP_TIMEOUT_SECONDS, token)
     return api
 
 
