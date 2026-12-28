@@ -496,9 +496,14 @@ def _execute(
             raise ValueError("the builder settings are not reachable here")
         # Checked again now (#339): the settings may have changed since it was held.
         stored = plan_builder.chosen_settings(data_dir)
-        saved = plan_changes.save_settings(
-            data_dir, arguments.get("settings") or {}, engine=engine, today=utc_now().date()
-        )
+        given = dict(arguments.get("settings") or {})
+        if arguments.get("agreement"):  # one change: what he agreed since then stays
+            from vibesynergy.query import standing_agreements
+
+            given["agreements"] = standing_agreements.changed(
+                engine, stored.get("agreements") or {}, arguments["agreement"], utc_now().date()
+            )
+        saved = plan_changes.save_settings(data_dir, given, engine=engine, today=utc_now().date())
         if set(saved["changed"]) <= {"equipment", "agreements"} and saved["changed"] and rt:
             # The season stays, so no replan carries it out (#256): the sessions follow now.
             from vibesynergy.core.timeutil import today_in

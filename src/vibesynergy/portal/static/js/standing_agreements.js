@@ -287,8 +287,9 @@ export async function mountAgreements(host, { stale = () => false, today, open =
         with: f.now.value,
         weeks: f.weeks.value,
         from: f.from.value,
-        ...(f.workout.value === "keep" ? { workouts: before.workouts } : f.workout.value ? { workouts: [f.workout.value] } : {}),
-        ...(sets ? { sets } : {}),
+        ...(f.workout.value === "keep" ? { workouts: before.workouts } : { workouts: f.workout.value ? [f.workout.value] : [] }),
+        sets,
+        reps: null, time: null, side: null, // an empty field takes away what stood there
         ...(reps ? { reps, ...(f.side.checked ? { side: "both" } : {}) } : same && before.time ? { time: before.time, ...(before.side ? { side: before.side } : {}) } : {}),
         ...(same && before.rest_s ? { rest_s: before.rest_s } : {}),
       },

@@ -33,13 +33,15 @@ from sqlalchemy.engine import Engine
 from vibesynergy.query import equipment, workout_method
 
 KEY = "agreements"  # in the plan builder settings, and in a revision's cause
+BY_HAND = "by_hand"  # on a template stamp: the athlete chose what is in it that day
 AGREED = "agreed"  # on a session's template stamp, or on the workout of one without
 WEEKS = ("all", "other")
 KINDS = ("strength", "core", "mobility")
 AMOUNTS = ("sets", "reps", "time", "side", "rest_s")
 MOST = 30  # an input limit, not a coaching value
 REASON = "Adapted to your standing agreements"
-_TIME = re.compile(r"\d{1,4}s|\d{1,2}m")
+_TIME = re.compile(r"(\d{1,4})(s|m)")
+_MOST_SECONDS = 1800  # an input limit too
 _SETS = re.compile(r"\bsets=(\d+)")
 
 
@@ -100,7 +102,9 @@ def _swap(item: Any) -> dict[str, Any]:
     if item.get("rest_s") is not None:
         out["rest_s"] = _count(item, "rest_s", 0, 600)
     if item.get("time") is not None:
-        if not _TIME.fullmatch(str(item["time"])):
+        found = _TIME.fullmatch(str(item["time"]))
+        seconds = int(found[1]) * (60 if found[2] == "m" else 1) if found else 0
+        if not 0 < seconds <= _MOST_SECONDS:
             raise AgreementError("time: such as 30s or 1m")
         out["time"] = str(item["time"])
     if item.get("side") is not None:
@@ -251,15 +255,28 @@ def _member(method: Any, code: str) -> dict[str, Any]:
     return {}
 
 
+def _needs(method: Any, exercise: dict[str, Any]) -> list[str]:
+    """What an exercise is done with, one of them is enough: the knowledge base's own words,
+    else what Garmin's name of it says."""
+    table = method.settings.get(workout_method.STRENGTH_KIT) or {}
+    kit = exercise.get("kit") or (table.get("needs") or {}).get(exercise["code"])
+    if kit:
+        return list(kit["any"])
+    name = exercise["code"].partition("/")[2]
+    words = {
+        x: x.removesuffix("s").removesuffix("_machine").removesuffix("_bar").upper()
+        for x in table.get("equipment") or []
+    }
+    return [x for x, word in words.items() if word in name][:1]
+
+
 def _fits(method: Any, exercise: dict[str, Any], day: date) -> dict[str, Any] | None:
     """The exercise as the athlete can do it that day (a limit's words on its label), or None
     when a limit excludes it or it needs what they cannot use."""
     from vibesynergy.query import limits
 
-    kit = exercise.get("kit") or (
-        (method.settings.get(workout_method.STRENGTH_KIT) or {}).get("needs") or {}
-    ).get(exercise["code"])
-    if kit and equipment.missing(list(kit["any"]), method.equipment, day):
+    needs = _needs(method, exercise)
+    if needs and equipment.missing(needs, method.equipment, day):
         return None
     rules = limits.exercise_rules(method.agreements.limits, day)
     if not rules:
@@ -297,8 +314,10 @@ def _swapped(method: Any, swap: dict[str, Any], lang: str) -> dict[str, Any]:
     if "reps" in own or "time" in own:
         member = {k: v for k, v in member.items() if k not in ("reps", "time")}
     label = member.get("label") or method.agreements.names.get(swap["with"]) or {}
+    # Every language, so a limit worded in one keeps the exercise out in the other.
+    every = " ".join(str(v) for v in label.values())
     label = label.get(lang) or label.get("en") or swap["with"]
-    return {**member, **own, "code": swap["with"], "label": label}
+    return {**member, **own, "code": swap["with"], "label": label, "label_all": every}
 
 
 def _offset(method: Any, kind: str, template: str, codes: set[str]) -> int:
@@ -334,7 +353,9 @@ def _vary(
     if not table or not start or day < (first := date.fromisoformat(start)):
         return {}
     groups = [g for g in table["groups"] if g["kind"] == kind]
-    turned = _weeks(first, day)
+    # Which groups go first changes with the slowest of them: a heavy exercise that came in
+    # stays its own number of weeks.
+    turned = _weeks(first, day) // max((g["weeks"] for g in groups), default=1)
     groups = groups[turned % len(groups) :] + groups[: turned % len(groups)] if groups else []
     codes = {_code(x) for x in lines}
     out: dict[int, tuple[str, str]] = {}
@@ -355,8 +376,7 @@ def _vary(
                     break
                 fitted = None
                 if new["code"] not in codes:
-                    label = workout_method.word(new["label"], lang)
-                    fitted = _fits(method, {**new, "label": label}, day)
+                    fitted = _fits(method, workout_method.localised_exercises([new], lang)[0], day)
                 if fitted is None:
                     continue
                 before = members[(at + turn - 1) % len(members)]["code"]
@@ -431,6 +451,31 @@ def of_session(row: dict[str, Any]) -> list[dict[str, str]]:
     made = workout.get("template") if isinstance(workout.get("template"), dict) else {}
     made = (made or {}).get("built") or made or {}
     return list(workout.get(AGREED) or made.get(AGREED) or [])
+
+
+def is_own(row: dict[str, Any], by_hand: set[int]) -> bool:
+    """Whether the athlete decided what is in a planned session: no template built it, or its
+    exercises were chosen for that day (``hand_set``), also when the app wrote it again since."""
+    made = (row.get("workout") or {}).get("template")
+    if not isinstance(made, dict) or not made:
+        return True
+    return row["version"] in by_hand or bool((made.get("built") or made).get(BY_HAND))
+
+
+def for_own(method: Any, row: dict[str, Any]) -> Any:
+    """``method`` for a session whose exercises the athlete chose: only the agreements that
+    are in it already."""
+    if method.agreements is None:
+        return method
+    there = {x["by"] for x in of_session(row)}
+    choice = method.agreements.choice
+    left = {
+        "swaps": [s for s in choice.get("swaps") or [] if s["id"] in there],
+        "vary": choice.get("vary") or {} if any(x.startswith("vary:") for x in there) else {},
+    }
+    return replace(
+        method, agreements=None if _empty(left) else replace(method.agreements, choice=left)
+    )
 
 
 def _template_of(row: dict[str, Any], method: Any) -> tuple[str | None, str | None]:
@@ -569,11 +614,10 @@ def changes(
     out = []
     rows = equipment_plan._rows(engine, plan_id, today + timedelta(days=1), date.max)
     for row in sorted(rows.values(), key=lambda r: (r["date"], r["id"])):
-        made = (row.get("workout") or {}).get("template")
-        mine = not made or row["version"] in by_hand
+        mine = is_own(row, by_hand)
         found = _rewritten(row, method, _ids(choice, before) if mine else None, language)
         if found is not None:
-            out.append({**found, "row": row})
+            out.append({**found, "row": row, BY_HAND: mine})
     return out
 
 
@@ -587,9 +631,12 @@ def _items(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
         item["slot"] = c["row"].get("slot")
         item |= {k: v for k in ("layer", "origin") if (v := workout.get(k))}
 
-        def marked(stamp: dict[str, Any], agreed: list[dict[str, str]]) -> dict[str, Any]:
+        def marked(
+            stamp: dict[str, Any], agreed: list[dict[str, str]], mine: bool = c[BY_HAND]
+        ) -> dict[str, Any]:
             plain = {k: v for k, v in stamp.items() if k != AGREED}
-            return {**plain, **({AGREED: agreed} if agreed else {})}
+            own = {BY_HAND: True} if mine else {}
+            return {**plain, **({AGREED: agreed} if agreed else {}), **own}
 
         if made and made.get("built"):
             item["template"] = {**made, "built": marked(made["built"], c["agreed"])}
@@ -631,7 +678,7 @@ def fit(
         "language": plan_changes.plan_language(data_dir),
     }
     if revision:
-        plan_revision.amend(engine, int(revision), **shared)
+        plan_revision.amend(engine, int(revision), agreements=kit, **shared)
     else:
         item = {"kind": "settings", "settings": [KEY], "text": reason}
         cause = {"kind": "settings", "kinds": ["settings"], "text": reason, "items": [item]}
@@ -641,13 +688,16 @@ def fit(
     return out
 
 
-def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
+def restore(engine: Engine, data_dir: Any, revision: int, today: date | None = None) -> bool:
     """After the undo of a revision: when a change of the agreements caused it and nothing
-    changed since, the agreements of before come back too."""
+    changed since, the agreements of before come back too. A session built in between, which
+    that undo does not know, then follows them as well."""
     from sqlalchemy import select
 
+    from vibesynergy import i18n
+    from vibesynergy.core.timeutil import user_today
     from vibesynergy.portal import prefs
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_builder, plan_changes
     from vibesynergy.store.schema import plan_revision
 
     with engine.connect() as conn:
@@ -661,6 +711,8 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
         return False
     stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
     prefs.save(data_dir, {"plan_builder": stored})
+    tr = i18n.translator(plan_changes.plan_language(data_dir))
+    fit(engine, data_dir, today or user_today(), author="athlete", reason=tr(REASON))
     return True
 
 
@@ -684,8 +736,9 @@ def _resolve(engine: Engine, value: Any, key: str) -> str:
 def changed(
     engine: Engine, choice: dict[str, Any], change: dict[str, Any], today: date
 ) -> dict[str, Any]:
-    """The agreements with one change in them: ``{"set": swap}`` (with an ``id``: that one in
-    its place), ``{"stop": id}`` or ``{"vary": {kind: true | false | day}}``."""
+    """The agreements with one change in them: ``{"set": swap}`` (with an ``id``: that one,
+    where what is left out stays and an empty value takes it away), ``{"stop": id}`` or
+    ``{"vary": {kind: true | false | day}}``."""
     if not isinstance(change, dict) or len(change) != 1 or set(change) - {"set", "stop", "vary"}:
         raise AgreementError("one change: set, stop or vary")
     swaps, vary = list(choice.get("swaps") or []), dict(choice.get("vary") or {})
@@ -707,9 +760,18 @@ def changed(
         given = change["set"]
         if not isinstance(given, dict):
             raise AgreementError("set: an agreement")
-        swap = {k: v for k, v in given.items() if v not in (None, "", [])}
+        old = next((s for s in swaps if given.get("id") and s["id"] == given["id"]), {})
+        if given.get("with") and _resolve(engine, given["with"], "with") != old.get("with"):
+            old = {k: v for k, v in old.items() if k not in AMOUNTS}  # its own dose
+        elif given.get("reps") or given.get("time"):
+            old = {k: v for k, v in old.items() if k not in ("reps", "time")}
+        swap = {k: v for k, v in {**old, **given}.items() if v not in (None, "", [])}
         swap |= {k: _resolve(engine, swap.get(k), k) for k in ("replace", "with")}
         swap.setdefault("from", tomorrow)
+        known = {t for t in workout_method.load(engine).templates if kind_of_template(t)}
+        given_ids = given.get("workouts") or []
+        if isinstance(given_ids, list) and (odd := [w for w in given_ids if w not in known]):
+            raise AgreementError(f"workouts: no strength, core or mobility workout {odd[0]!r}")
         if swap.get("id"):
             if all(s["id"] != swap["id"] for s in swaps):
                 raise AgreementError("that agreement is not there any more")

@@ -1398,9 +1398,9 @@ def _note_key(flag: dict[str, Any]) -> tuple[Any, ...]:
     return (flag.get("kind"), flag.get("setting"), flag.get("rule"), flag.get("text"))
 
 
-def _first_before(cause: dict[str, Any] | None) -> dict[str, Any]:
-    """The equipment choice from before the revision, when it has one already."""
-    kit = (cause or {}).get("equipment") or {}
+def _first_before(cause: dict[str, Any] | None, key: str = "equipment") -> dict[str, Any]:
+    """The choice from before the revision, when it has one already."""
+    kit = (cause or {}).get(key) or {}
     return {"before": kit["before"]} if "before" in kit else {}
 
 
@@ -1418,13 +1418,15 @@ def amend(
     notes: list[dict[str, Any]] | None = None,
     language: str = "nl",
     equipment: dict[str, Any] | None = None,
+    agreements: dict[str, Any] | None = None,
     own: bool = False,
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
     ``notes``: what the builder must name when it rebuilt part of the season inside the run
     (a setting that did not fit, a missing rule; #245), added to the revision's flags.
     ``equipment``: the choice before and after when the run changed it (``equipment_plan``),
-    kept in the cause with the earliest ``before``, so the undo puts it back.
+    kept in the cause with the earliest ``before``, so the undo puts it back; ``agreements``:
+    the same for the standing agreements about exercises (``standing_agreements``).
     ``own``: the AI coach's own changes with its reason (not the builder's inside the run),
     which a later rebuild keeps while they still apply (``coach_changes``).
 
@@ -1484,6 +1486,9 @@ def amend(
     cause = revision["cause"]
     if equipment is not None:
         cause = {**(cause or {}), "equipment": {**equipment, **_first_before(cause)}}
+    if agreements is not None:
+        kit = {**agreements, **_first_before(cause, "agreements")}
+        cause = {**(cause or {}), "agreements": kit}
     now = utc_now()
     with engine.begin() as conn:
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]

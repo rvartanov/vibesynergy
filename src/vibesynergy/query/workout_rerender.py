@@ -238,9 +238,9 @@ def changes(
             continue
         text = strength_fill.unfilled(row)
         made = (row.get("workout") or {}).get("template")
-        # An exercise somebody put back for that day gives way to no agreement.
-        put_back = row["version"] in chosen and not standing_agreements.of_session(row)
-        current = replace(agreed, agreements=None) if put_back else agreed
+        # An exercise somebody put back for that day gives way to no other agreement.
+        own = bool(made) and standing_agreements.is_own(row, chosen)
+        current = standing_agreements.for_own(agreed, row) if own else agreed
         if not made:
             if older is None:
                 older = workout_method.versions(engine)
@@ -360,6 +360,7 @@ def changes(
             **{k: v for k, v in made.items() if k not in ("instead_of", "agreed")},
             **({"instead_of": test} if test else {}),
             **stamp(fresh, current, lang),
+            **({standing_agreements.BY_HAND: True} if own else {}),
         }
         out.append(
             {

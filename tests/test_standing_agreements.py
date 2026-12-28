@@ -197,6 +197,48 @@ def test_the_first_week_of_a_new_heavy_exercise_has_fewer_sets() -> None:
     assert "sets=3" in found[1]
 
 
+def test_a_heavy_exercise_stays_its_own_number_of_weeks() -> None:
+    method = _vary("strength")
+    groups = method.settings[workout_method.VARIATION]["groups"]
+    heavy = {e["code"]: g for g in groups if g["loaded"] for e in g["exercises"]}
+    days = [MONDAY + timedelta(weeks=n, days=1) for n in range(48)]
+    seen = [
+        {c for c in _codes(_render(method, "strength_mt_a", d)["text"]) if c in heavy} for d in days
+    ]
+    turns = [n for n in range(1, 48) if seen[n] != seen[n - 1]]
+    weeks = min(g["weeks"] for g in heavy.values())
+    assert turns and all(n % weeks == 0 for n in turns)
+
+
+def test_a_limit_in_the_other_language_keeps_the_exercise_out() -> None:
+    names = standing_agreements.names(None, {SINGLE})[SINGLE]
+    member = standing_agreements._member(workout_method.load(None), SINGLE)
+    dutch = (member.get("label") or names)["nl"]
+    rule = {"label_contains": dutch, "action": "exclude", "said": ""}
+    rows = [
+        {"id": "l1", "text": "x", "from_date": TODAY, "until": None, "status": "active"}
+        | {"start": TODAY, "end": None, "reading": {"exercises": [rule]}}
+    ]
+    assert limits.exercise_rules(rows, MONDAY)
+    text = _render(_method(_choice(), limits=rows), "strength_mt_b", MONDAY)["text"]
+    assert SINGLE not in text
+
+
+def test_what_garmins_name_says_an_exercise_is_done_with_counts_as_equipment() -> None:
+    from vibesynergy.query.workouts import _load_catalog
+
+    known = workout_method.load(None).settings[workout_method.STRENGTH_KIT]["needs"]
+    code = next(
+        f"{a}/{b}"
+        for a, b in sorted(_load_catalog()[0])
+        if a == "SQUAT" and "BARBELL" in b and f"{a}/{b}" not in known
+    )
+    method = _method(_choice(**{"with": code}))
+    assert code in _render(method, "strength_mt_b", MONDAY)["text"]
+    method.equipment = {"off": ["barbell"]}
+    assert code not in _render(method, "strength_mt_b", MONDAY)["text"]
+
+
 # --- the plan ----------------------------------------------------------------------------------
 
 
@@ -373,6 +415,76 @@ def test_an_exercise_put_back_for_one_day_stays(runtime, plan) -> None:
     assert done["changed"] == 4
 
 
+def test_an_exercise_put_back_stays_after_any_number_of_later_changes(runtime, plan) -> None:
+    day = MONDAY + timedelta(days=3)
+    row, before = _rows(runtime)[day], _texts(runtime)[day]
+    standing_agreements.save(runtime, CHANGE, TODAY)
+    plan_model.set_session(
+        runtime.engine,
+        session_id=row["id"],
+        day=day,
+        name=row["name"],
+        sport=row["sport"],
+        description=before,
+        author="portal",
+        reason="the ordinary one today",
+    )
+    other = next(c for c in _codes(before) if c != RDL and c.startswith(("LUNGE", "HIP_RAISE")))
+    new = "SQUAT/GOBLET_SQUAT"
+    assert new not in _codes(before)
+    standing_agreements.save(runtime, {"set": {"replace": other, "with": new}}, TODAY)
+    codes = _codes(_texts(runtime)[day])
+    assert new in codes and RDL in codes and SINGLE not in codes
+    # The app wrote the session itself just now: it still is the athlete's.
+    found = workout_rerender.changes(
+        runtime.engine, TODAY, TODAY, data_dir=runtime.settings.data_dir
+    )
+    assert not found["changes"]
+    standing_agreements.save(runtime, {"vary": {"strength": True}}, TODAY)
+    assert _codes(_texts(runtime)[day]) == codes
+    standing_agreements.save(runtime, {"stop": "a2"}, TODAY)
+    assert _texts(runtime)[day] == before
+
+
+def test_a_change_by_id_keeps_what_it_does_not_name(runtime) -> None:
+    given = {"replace": RDL, "with": SINGLE, "weeks": "other", "from": START, "sets": 3}
+    engine = runtime.engine
+    one = {"set": {**given, "workouts": ["strength_mt_b"]}}
+    first = standing_agreements.changed(engine, {}, one, TODAY)
+    more = standing_agreements.changed(engine, first, {"set": {"id": "a1", "reps": 6}}, TODAY)
+    assert more["swaps"] == [{**first["swaps"][0], "reps": 6}]
+    bare = {"set": {"id": "a1", "sets": None, "workouts": []}}
+    left = standing_agreements.changed(engine, more, bare, TODAY)["swaps"][0]
+    assert "sets" not in left and "workouts" not in left and left["from"] == START
+    with pytest.raises(ValueError, match="workouts"):
+        odd = {"set": {**given, "workouts": ["strength_made_up"]}}
+        standing_agreements.changed(engine, {}, odd, TODAY)
+    for time in ("0s", "9999s"):
+        with pytest.raises(ValueError, match="time"):
+            _choice(time=time)
+
+
+def test_the_undo_also_reaches_a_session_built_in_between(runtime, plan) -> None:
+    from sqlalchemy import update
+
+    before = _texts(runtime)
+    done = standing_agreements.save(runtime, CHANGE, TODAY)
+    # As if the app built this one after the change: the undo does not know it.
+    day = MONDAY + timedelta(weeks=1, days=3)
+    row = _rows(runtime)[day]
+    plan_revision.revert(runtime.engine, done["revision"], author="portal", today=TODAY)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(plan_session)
+            .where(plan_session.c.id == row["id"])
+            .values(workout=row["workout"], description=row["description"])
+        )
+    assert SINGLE in _texts(runtime)[day]
+    data_dir = runtime.settings.data_dir
+    assert standing_agreements.restore(runtime.engine, data_dir, done["revision"], TODAY)
+    assert _texts(runtime) == before
+
+
 def test_variation_can_start_and_stop_in_the_plan(runtime, plan) -> None:
     before = _texts(runtime)
     done = standing_agreements.save(runtime, {"vary": {"strength": True}}, TODAY)
@@ -484,3 +596,23 @@ def test_the_shipped_groups_hold_known_exercises_and_the_seed_stands_in() -> Non
     _, _, problems, _, settings = workout_method.merge_all({"variation": {"most": 0}}, seed)
     assert settings["variation"] == table
     assert any("variation" in p for p in problems)
+
+
+def test_a_change_that_waited_leaves_what_was_agreed_since(runtime, plan) -> None:
+    from vibesynergy.query import plan_proposals
+
+    data_dir = runtime.settings.data_dir
+    asked = {"set": {"replace": RDL, "with": SINGLE, "from": START}}
+    held = standing_agreements.changed(runtime.engine, {}, asked, TODAY)
+    since = {"set": {"replace": "CORE/INCHWORM", "with": "SQUAT/GOBLET_SQUAT", "from": START}}
+    standing_agreements.save(runtime, since, TODAY)
+    plan_proposals.execute(
+        runtime.engine,
+        plan_proposals.SETTINGS_TOOL,
+        {"settings": {"agreements": held}, "agreement": asked},
+        author="client:made-up",
+        reason="variation",
+        data_dir=data_dir,
+    )
+    swaps = standing_agreements.chosen(data_dir)["swaps"]
+    assert [(s["id"], s["with"]) for s in swaps] == [("a1", "SQUAT/GOBLET_SQUAT"), ("a2", SINGLE)]

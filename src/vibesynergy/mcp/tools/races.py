@@ -407,6 +407,8 @@ def register(kit: ToolKit) -> None:
         request = _request(requested_by_athlete, request_ref)
         author = current_author() or "mcp"
         arguments = {"settings": checked}
+        if agreements is not None:
+            arguments["agreement"] = agreements
         held = plan_proposals.gate(
             engine,
             plan_proposals.SETTINGS_TOOL,
