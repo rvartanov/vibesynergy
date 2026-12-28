@@ -110,7 +110,7 @@ def test_the_tool_attaches_a_planned_session_of_that_day(runtime) -> None:
 def test_a_direct_call_fits_the_workout_to_the_equipment(runtime) -> None:
     """The MCP tool hands on the athlete's settings, as an approved proposal does."""
     from test_coach_roles import _call, _data
-    from test_full_ai import AGENT, agent
+    from test_proposals_hold import AGENT, agent
 
     from vibesynergy.mcp import roles
     from vibesynergy.mcp.scopes import SCOPES

@@ -90,7 +90,7 @@ KINDS: dict[str, tuple[str, list[str]]] = {
 }
 # Kinds whose end is no news: the athlete handled it himself.
 QUIET_END = frozenset({"group_training"})
-# The AI app that has full AI mode is away (#844): one message, and none when it is back.
+# An alert of the former full AI mode (#844) that was still open: it ends without a message.
 FULL_AI_AWAY = "full-ai:away"
 RECENT_KEPT = 20  # one-off events kept for the portal's list
 
@@ -230,8 +230,6 @@ def _held(key: str, hold: frozenset[str]) -> bool:
     """A failed reading is not an all-clear. Keep the previous open alerts."""
     if "verdict" in hold and key.startswith("verdict:"):
         return True
-    if key == FULL_AI_AWAY:
-        return "full_ai" in hold
     if key == "garmin_delivery":
         return "garmin_delivery" in hold
     return "attention" in hold and not key.startswith(("verdict:", "history:", "token:"))
@@ -453,10 +451,6 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
         hold.add("garmin_delivery")
     out += _plan_revisions(rt, since)
     out += _group_trainings(rt, today)
-    if contact.allowed(rt):
-        out += _full_ai_away(rt)
-    else:
-        hold.add("full_ai")  # a message about the AI coach: it starts and ends in the window
     return Collected(out, frozenset(hold))
 
 
@@ -658,7 +652,7 @@ ATHLETE = frozenset({"athlete", "portal", "user", "cli"})
 
 def _his_own(revision: dict[str, Any]) -> bool:
     """A revision the athlete made or asked for: no news to him. It is with the plan's
-    revisions, with its undo. What the AI coach does in full AI mode is never his own."""
+    revisions, with its undo. What the AI coach once did in full AI mode is not his own."""
     cause = revision.get("cause") or {}
     if cause.get("full_ai"):
         return False
@@ -769,24 +763,6 @@ def _history(rt: Any, since: datetime | None) -> list[Alert]:
             key = f"history:{f['id']}:{f['status']}"
             out.append(Alert(key, level, text[:200], history_link, event=True, kind=kind))
     return out
-
-
-def _full_ai_away(rt: Any) -> list[Alert]:
-    """The connected AI app that has full AI mode (#844) is gone or silent. The AI coach
-    inside VibeSynergy has its own notices (a failed run, the budget)."""
-    from vibesynergy.coach_runner import full_ai
-    from vibesynergy.coach_runner import settings as runner_settings
-
-    cfg = runner_settings.load(rt)
-    if not full_ai.held_by_app(cfg.full_ai):
-        return []
-    if full_ai.status(rt, cfg)["reason"] not in ("silent", "disconnected"):
-        return []
-    text = i18n.for_settings(rt.settings)(
-        "Your AI coach has not been active for a while. Until it is back you get the advice of "
-        "the fixed rules. Check your AI app, or switch full AI mode off."
-    )
-    return [Alert(FULL_AI_AWAY, "warn", text, "#/coach/settings", kind="daily_coach")]
 
 
 def _daily(rt: Any, since: datetime | None) -> list[Alert]:

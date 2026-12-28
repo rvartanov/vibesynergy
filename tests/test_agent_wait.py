@@ -1,4 +1,4 @@
-"""Full AI mode (#844), step 3: a call that waits for events (``wait_s``) and "Seen" in the
+"""A call that waits for events (``wait_s``) and "Seen" in the
 chat once an AI agent has the athlete's message. All data is synthetic."""
 
 from __future__ import annotations

@@ -64,25 +64,12 @@ def register(kit: ToolKit) -> None:
     def _request(requested_by_athlete: bool, request_ref: str | None) -> str | None:
         from mcp.server.mcpserver.exceptions import ToolError
 
-        from vibesynergy.query import full_ai_changes, plan_changes
+        from vibesynergy.query import plan_changes
 
         try:
-            return full_ai_changes.request(rt, requested_by_athlete, request_ref)
+            return plan_changes.request_text(engine, requested_by_athlete, request_ref)
         except plan_changes.ChangeError as exc:
             raise ToolError(str(exc)) from exc
-
-    def _agreed(name: str, arguments: dict[str, Any], asked: bool, ref: str | None):
-        """In full AI mode his yes in the chat approves the proposal it answers
-        (``request_ref`` ``chat:<id>``); None when it is no such yes."""
-        from vibesynergy.query import full_ai_changes, plan_proposals
-
-        if not asked or full_ai_changes.holds(rt) is None:
-            return None
-        found = full_ai_changes.chat_yes(rt, name, arguments, ref)
-        if found is None:
-            return None
-        done = plan_proposals.approve(rt, found)
-        return envelope({"status": "applied", "written": True, "proposal": done})
 
     def _write(
         name: str,
@@ -102,9 +89,6 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import horizon, plan_changes, plan_model, plan_proposals
 
         request = _request(requested_by_athlete, request_ref)
-        done = _agreed(name, arguments, requested_by_athlete, request_ref)
-        if done is not None:
-            return done
         author = current_author() or "mcp"
         held = plan_proposals.gate(
             engine,
@@ -434,9 +418,6 @@ def register(kit: ToolKit) -> None:
         arguments = {"settings": checked}
         if agreements is not None:
             arguments["agreement"] = agreements
-        done = _agreed(plan_proposals.SETTINGS_TOOL, arguments, requested_by_athlete, request_ref)
-        if done is not None:
-            return done
         held = plan_proposals.gate(
             engine,
             plan_proposals.SETTINGS_TOOL,

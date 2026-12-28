@@ -73,7 +73,10 @@ CONFIRMATION_LIMIT = 200
 KEY_LIMIT = 120
 NOTICE_DAYS = 7  # applied changes listed under Waiting for you (with Undo)
 APPLYING, APPLIED, UNDOING, UNDONE = "applying", "applied", "undoing", "undone"
-CHAT = "chat"  # ``kind``: agreed in a chat; ``full_ai_changes.KIND`` for full AI mode
+CHAT = "chat"  # ``kind``: agreed in a chat
+# Stored earlier only: a change the AI coach made by itself in full AI mode, a mode that no
+# longer exists (#844). Such a change stays in the history, with its undo.
+BY_ITSELF = "full_ai"
 SETTING_LABEL = "May apply plan changes I agreed to in the chat"
 
 # Why a change stays a proposal: one line each, written for the model (and the athlete).
@@ -346,6 +349,26 @@ def asked_versions(conn: Any, plan_id: str) -> set[int]:
         for version, tool, args in _asked(conn, plan_id)
         if tool != "vibesynergy_plan_week_set"
         or any(args.get(k) for k in (*SEASON_FIELDS, "targets"))
+    }
+
+
+def by_itself_versions(conn: Any, plan_id: str) -> set[int]:
+    """The plan versions the AI coach made by itself in full AI mode (``BY_ITSELF``): none of
+    them is an agreement of the athlete."""
+    from vibesynergy.store.schema import plan_revision
+
+    rows = conn.execute(
+        select(plan_chat_change.c.version, plan_chat_change.c.undo).where(
+            plan_chat_change.c.kind == BY_ITSELF, plan_chat_change.c.version.is_not(None)
+        )
+    ).all()
+    whole = conn.execute(
+        select(plan_revision.c.version, plan_revision.c.cause).where(
+            plan_revision.c.plan_id == plan_id
+        )
+    ).all()
+    return {r.version for r in rows if (r.undo or {}).get("plan_id") == plan_id} | {
+        r.version for r in whole if (r.cause or {}).get(BY_ITSELF)
     }
 
 
@@ -866,13 +889,9 @@ def apply(
     key: str,
     author: str,
     app: str,
-    kind: str = CHAT,
-    subjects: list[str] | None = None,
 ) -> dict[str, Any]:
     """Carry out one chat-agreed change, once. The caller checked the setting and the
-    ``blockers``. Returns the stored change. ``kind`` ``full_ai``: the AI coach made it by
-    itself in full AI mode (``full_ai_changes``), so there are no words of the athlete;
-    ``subjects`` is what it is about, kept with the summary."""
+    ``blockers``. Returns the stored change."""
     from vibesynergy.query import plan_model, plan_proposals
 
     engine = rt.engine
@@ -883,8 +902,6 @@ def apply(
     if not (reason or "").strip():
         raise ChatError("a reason is required")
     summary = plan_proposals.describe(engine, tool, arguments)
-    if subjects:
-        summary = {**summary, "subjects": subjects}
     back = None if limit else inverse(engine, tool, arguments)
     try:
         with engine.begin() as conn:
@@ -892,7 +909,7 @@ def apply(
                 plan_chat_change.insert()
                 .values(
                     created_at=utc_now(),
-                    kind=kind,
+                    kind=CHAT,
                     author=author,
                     author_name=app,
                     tool=tool,
@@ -911,14 +928,8 @@ def apply(
         if found is None:
             raise
         return {**found, "replay": True}
-    if kind == CHAT:
-        words = f"{reason.strip()} (agreed in chat with {app}: “{confirmation}”)"
-        mark, action = "chat", "plan.chat_change.apply"
-        note: dict[str, Any] = {"app": app, "confirmation": confirmation, "change_id": ident}
-    else:
-        words = f"{reason.strip()} (changed by {app} in full AI mode)"
-        mark, action = kind, "plan.full_ai_change.apply"
-        note = {"app": app, "change_id": ident}
+    words = f"{reason.strip()} (agreed in chat with {app}: “{confirmation}”)"
+    note = {"app": app, "confirmation": confirmation, "change_id": ident}
     try:
         out = plan_proposals.execute(engine, tool, arguments, author=author, reason=words, rt=rt)
     except Exception:
@@ -956,13 +967,13 @@ def apply(
             conn.execute(
                 update(coach_decision_log)
                 .where(coach_decision_log.c.id == entry.id)
-                .values(meta={**(entry.meta or {}), mark: note})
+                .values(meta={**(entry.meta or {}), "chat": note})
             )
         conn.execute(
             audit_log.insert().values(
                 at=utc_now(),
                 actor="mcp",
-                action=action,
+                action="plan.chat_change.apply",
                 client_id=author.removeprefix("client:"),
                 author=author,
                 target=f"plan_chat_change:{ident}",

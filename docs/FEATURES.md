@@ -972,7 +972,7 @@ Details: [SOURCES.md](SOURCES.md).
   newer proposal takes the place of an open one, and one for a week that changed since is
   refused. One missed or extra training is no reason. An open complaint is taken as the known
   reason for missed training. A limit you set (temporary or permanent) is different: the
-  sessions follow it at once, within your goal and method. The same holds in full AI mode.
+  sessions follow it at once, within your goal and method.
 - **More replan triggers, from the knowledge base** (#259): a revision, or a proposal for what
   the app only observed, also starts on a partial week (done hours under the season method's
   `[recent] missed_share` of planned), an injury cleared (a return ramp), low readiness for several days (HRV, resting HR,
@@ -2192,20 +2192,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
   contact window, your name, the AI providers and this month's use; the cache report is under
   Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
-- **Full AI mode** (top of Settings → AI coach, #844, off by default): one AI coach follows
-  you all day. It messages you when something matters, answers you in the chat and adjusts
-  your plan by itself. It is your primary AI coach: the one in VibeSynergy or a connected AI
-  app. You choose what it may change by itself: your **whole plan** (the choice when you
-  switch it on), **only the coming days**, or **ask me first**. Goals and races, your days,
-  hours and other plan settings, sessions you set yourself and weeks you agreed to,
-  thresholds, ending a complaint or limit, and publishing always stay yours. The card also
-  shows when a connected app was last active and how many messages a day it may start. While the
-  mode is on, the chat shows a quiet icon (a warning icon when the AI coach is away). The
-  Coach page lists what it changed by itself in the last four weeks: what, why and when,
-  each with Undo. A change that may not go by itself waits as a proposal, and so does every
-  change to a planned session while a complaint is open. Without an AI
-  coach the switch is greyed with its reason.
-- **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then five closed
+- **Settings → AI coach, one page** (#463): a box "Set up my coach", then five closed
   rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
   explanation detail, advice language), **Tasks** (how many are on),
   **Limits and provider** (provider, keys, monthly limit, contact window), **Speech** and **Advanced**
@@ -2470,7 +2457,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   day, an activity, a night or another part, and it stands under the answer as in VibeSynergy
   itself, to look at; a button opens the page. This needs an AI app that supports MCP Apps;
   another one gives the link.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 171 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 170 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an

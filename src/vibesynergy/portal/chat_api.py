@@ -38,7 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibesynergy import ai_view, i18n
 from vibesynergy.coach_runner import chat as chat_runner
-from vibesynergy.coach_runner import chat_known, full_ai, handler, runner, trigger_inbox
+from vibesynergy.coach_runner import chat_known, handler, runner, trigger_inbox
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import agent_events, chat_files
@@ -223,10 +223,6 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 "photos": agent
                 or chat_runner.reads_pictures(rt, session_row["id"] if session_row else None),
                 "seen": seen,
-                # Full AI mode (#844) in the main chat: ``off``, ``active`` or ``away``.
-                "full_ai": full_ai.status(rt, runner_settings.load(rt))["state"]
-                if _is_main(session)
-                else "off",
                 "settings_link": SETTINGS_LINK,
                 "session": chat_q.session_view(session_row) if session_row else None,
                 "running": running,

@@ -68,46 +68,6 @@ _DOUBT = re.compile(
     r"(?:is|kan|mag|zou|can|may)\s+(?:dat|dit|het|that|this|it)\b",
     re.IGNORECASE,
 )
-# A plain yes holds only these words (and what ``_YES`` names).
-_PLAIN = frozenset(
-    [
-        "doe",
-        "maar",
-        "dat",
-        "dit",
-        "het",
-        "is",
-        "goed",
-        "graag",
-        "hoor",
-        "top",
-        "please",
-        "do",
-        "it",
-        "that",
-        "this",
-        "go",
-        "ahead",
-        "lijkt",
-        "me",
-        "mij",
-        "helemaal",
-        "sure",
-        "yep",
-        "dank",
-        "je",
-        "thanks",
-        "thank",
-        "you",
-        "bedankt",
-    ]
-)
-
-# What may stand between and after the words of a plain yes: no digit, no other sign or face.
-_PLAIN_SIGNS = re.compile(
-    "[\\s,!.'\U0001f44d\U0001f44c\u2705\U0001f642\U0001f60a\U0001f3fb-\U0001f3ff\ufe0f]*"
-)
-
 APPROVAL_HELP = (
     "approval_id is 'proposal:<id>' (a proposal the athlete approved under Waiting for "
     "you) or 'reply:<id>' (the athlete's 'akkoord' reply to a coach entry), not older than "
@@ -142,19 +102,6 @@ def _end_of_lead(part: str) -> int:
     """Where the yes should start. The lead may not swallow the "is" of "is goed"."""
     end = _LEAD.match(part).end()  # pyright: ignore[reportOptionalMemberAccess]
     return end - 3 if part[end - 3 : end + 4].lower() == "is goed" else end
-
-
-def is_plain_yes(text: str) -> bool:
-    """A yes and nothing else: for where the message alone decides (full AI mode, #844)."""
-    text = _tidy(text)
-    left = _YES.sub(" ", text)
-    signs = re.sub(r"[^\W\d_]+", "", left)
-    return (
-        is_yes(text)
-        and ".." not in text
-        and _PLAIN_SIGNS.fullmatch(signs) is not None
-        and set(re.findall(r"[^\W\d_]+", left.lower())) <= _PLAIN
-    )
 
 
 def _run_key() -> str | None:
@@ -220,14 +167,11 @@ def check_approval(
     *,
     author: str = "mcp",
     take: bool = True,
-    plain: bool = False,
 ) -> dict[str, Any]:
     """The approval a reference points at, or an ``ApprovalError`` saying what is wrong.
     Using it takes it (``_use``): it cannot be used again later for another change.
     ``take=False`` only checks it (also that it is not used yet); the caller takes it
-    with ``use_in`` once its change is really made. ``plain``: a reply must be a yes and
-    nothing else (``is_plain_yes``)."""
-    said_yes = is_plain_yes if plain else is_yes
+    with ``use_in`` once its change is really made."""
     text = (approval_id or "").strip()
     kind, _, ident = text.partition(":")
     if kind not in ("proposal", "reply") or not ident.strip().isdigit():
@@ -259,7 +203,7 @@ def check_approval(
             )
             if row is None:
                 raise ApprovalError(f"Refused: there is no reply {number}. " + APPROVAL_HELP)
-            if row["author"] != "user" or not said_yes(row["text"]):
+            if row["author"] != "user" or not is_yes(row["text"]):
                 raise ApprovalError(
                     f"Refused: reply {number} is not an explicit 'akkoord' from the athlete. "
                     "Nothing was changed. Without approval_id the change is stored as a "
@@ -1239,7 +1183,6 @@ def gate(
     author_name: str | None = None,
     horizon: tuple[date, date] | None = None,
     requested: bool = False,
-    full_ai: bool = False,
 ) -> dict[str, Any] | None:
     """Before a plan tool writes: ``None`` when the write is approved and goes ahead, else
     the stored proposal (nothing changed in the plan). A reference that does not hold is
@@ -1247,15 +1190,13 @@ def gate(
     plan horizon's first and last day (``horizon.window``), for the standing approval.
     ``requested``: the athlete asked for this change himself (a builder setting, race or
     event, #245; the request is checked by the tool): the primary AI coach carries it out
-    at once, his request being his yes. An advisory AI coach still proposes. ``full_ai``: the
-    caller holds full AI mode (#844), so changing or ending a limit waits for the athlete."""
-    from vibesynergy.query import full_ai_changes, limits
+    at once, his request being his yes. An advisory AI coach still proposes."""
+    from vibesynergy.query import limits
 
     role = roles.current(engine)
     if role == roles.OWN:
         return None
-    of_athlete = full_ai and tool in full_ai_changes.LIMITS_OF_ATHLETE
-    if role == roles.PRIMARY and tool in limits.TOOLS and not of_athlete:
+    if role == roles.PRIMARY and tool in limits.TOOLS:
         return None  # a limit (#332): the primary AI coach writes it, named in its history
     if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
         return None
@@ -1269,8 +1210,7 @@ def gate(
         # as for a setting. A replan without that stays a proposal.
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():
-        # In full AI mode nobody else reads the reply first: only a yes and nothing else counts.
-        check_approval(engine, approval_id or "", author=author, plain=full_ai)
+        check_approval(engine, approval_id or "", author=author)
         return None
     if role == roles.PRIMARY and is_horizon_fill(engine, tool, arguments, horizon):
         return None  # the standing approval: a new session in a free slot of an approved week

@@ -7392,7 +7392,7 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False, asked: bool 
     asked for in a chat; a limit and new training values still reach those sessions."""
     from sqlalchemy import select
 
-    from vibesynergy.query import chat_approval, full_ai_changes
+    from vibesynergy.query import chat_approval
     from vibesynergy.store.schema import plan_version
 
     with engine.connect() as conn:
@@ -7406,8 +7406,8 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False, asked: bool 
                 plan_version.c.summary,
             ).where(plan_version.c.plan_id == plan_id)
         ).all()
-        # What the AI coach changed by itself (#844) is no agreement, whatever its words say.
-        mine = full_ai_changes.own_versions(conn, plan_id)
+        # What the AI coach once changed by itself (#844) is no agreement, whatever its words say.
+        mine = chat_approval.by_itself_versions(conn, plan_id)
     return {
         r.n
         for r in rows
