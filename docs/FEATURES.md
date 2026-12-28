@@ -1333,6 +1333,9 @@ Details: [SOURCES.md](SOURCES.md).
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
   In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
   that filled in under its answer, and saving it does the same as the row.
+  "Available again" ends the absence of now and leaves a separate later one; the form names
+  both. When what you can use was changed elsewhere since the form was shown, it saves nothing
+  and first shows what goes now.
 - **Standing agreements about exercises, on Plan → Build a plan**: a list of what holds for this
   plan, every rebuild and every new plan until the athlete changes or stops it. A fixed exercise
   puts one exercise in the place of another, in every training or in one workout, every week or
