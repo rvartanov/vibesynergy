@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import quote
 
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -38,6 +39,13 @@ def cookie_value(scope: Scope) -> str | None:
     return None
 
 
+def _renew(rt: Any, token: str | None) -> None:
+    """A session from your own sign-in service goes on only while the service agrees."""
+    from vibesynergy.query import openid_sign_in
+
+    openid_sign_in.renew_if_due(rt.engine, rt.settings, token)
+
+
 class AuthGate:
     def __init__(self, app: ASGIApp, rt: Any) -> None:
         self.app, self.rt = app, rt
@@ -47,12 +55,17 @@ class AuthGate:
             await self.app(scope, receive, send)
             return
         path = scope["path"]
+        if path.startswith("/auth/") and cookie_value(scope):
+            await run_in_threadpool(_renew, self.rt, cookie_value(scope))
         if path in OPEN_PATHS or path.startswith(OPEN_PREFIXES):
             await self.app(scope, receive, send)
             return
         from vibesynergy.query import auth
 
         current = auth.session(self.rt.engine, cookie_value(scope))
+        if cookie_value(scope) and (current is None or current.openid_until is not None):
+            await run_in_threadpool(_renew, self.rt, cookie_value(scope))
+            current = auth.session(self.rt.engine, cookie_value(scope), touch=False)
         if current is not None and current.mfa_ok:
             scope.setdefault("state", {})["auth_session"] = current
             await self.app(scope, receive, send)

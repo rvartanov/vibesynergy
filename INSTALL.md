@@ -162,6 +162,23 @@ another name the browser does not offer them, and the login page says so.
 Adding or removing a passkey sends a mail to the account's address (when mail is set up), like
 a new login does.
 
+### Your own sign-in service
+
+Do you run a sign-in service that speaks OpenID Connect? VibeSynergy can offer it as an extra way
+to log in, next to the password, the login link and passkeys. It is off until you set it.
+
+1. `vibesynergy sign-in-service status` shows the return address and the sign-out address.
+   Register VibeSynergy at your service with exactly those; it gives you a client ID and a secret.
+2. `vibesynergy sign-in-service set --issuer https://login.example.org --client-id … --name "Example"`
+   asks for the secret and keeps it encrypted. `--secret-file` reads it from a file. Does your
+   service say in `acr` that somebody used a passkey or a second step? Name that value with
+   `--strong` (repeat it for more), and VibeSynergy does not ask its own second step after it.
+3. Log in the way you always do, and connect your account in Settings → Account.
+
+The service needs the code flow with PKCE (`S256`), an `auth_time` in its ID tokens, and all its
+addresses on its own `https://` name. It works on the portal's canonical address only: after a
+change of address, register the new ones. `vibesynergy sign-in-service off` stops it.
+
 ## Own server without Tailscale
 
 On a VPS or your own server with a domain, one name can do everything: logins, webhooks,
@@ -495,7 +512,7 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
 |---|---|
 | The link says it expired or was used | Make a new one: `vibesynergy login-link` (container: `docker exec -it vibesynergy vibesynergy login-link`). |
 | Forgot your password | "Forgot your password?" on the login page (needs mail set up), a new login link as above, or `vibesynergy password-reset` (container: `docker exec -it vibesynergy vibesynergy password-reset`): mails a 15-minute link to choose a new password without the old one, or prints it when mail is not set up (`--show` always prints it). It also clears the login lockout. Passkeys keep working after a plain reset (the command says so). |
-| Locked out of the second step too (lost phone and backup codes), or a device with a passkey lost | `vibesynergy password-reset --reset-mfa`: as above, the second step is turned off, every passkey is removed (a passkey is a full way in) and every device is logged out at once; set them up again in Settings → Account after logging in. Without `--reset-mfa` the second step is still asked after the new password, and passkeys keep working. |
+| Locked out of the second step too (lost phone and backup codes), or a device with a passkey lost | `vibesynergy password-reset --reset-mfa`: as above, the second step is turned off, every passkey is removed and your own sign-in service is disconnected (each is a full way in) and every device is logged out at once; set them up again in Settings → Account after logging in. Without `--reset-mfa` the second step is still asked after the new password, and passkeys keep working. |
 | Login keeps asking again from another device | You're on plain `http://`: use HTTPS (see above). |
 | `serve` refuses to start: old database | `vibesynergy db upgrade`, then start again. |
 | Port 8447 already in use | Container: change the left side of `127.0.0.1:8447:8447` (and use that port in the login link too). uv: `[portal] port = 8457` in the config. |

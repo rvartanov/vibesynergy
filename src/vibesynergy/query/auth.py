@@ -93,6 +93,8 @@ class Session:
     id: str  # the stored hash
     account_id: int
     mfa_ok: bool
+    # Through your own sign-in service: until when its last answer counts (openid_sign_in).
+    openid_until: datetime | None = None
 
 
 # --- helpers ---------------------------------------------------------------------------------
@@ -540,9 +542,16 @@ def note_attempt(engine: Engine, email: str, client: str, ok: bool) -> None:
 
 
 def new_session(
-    engine: Engine, account_id: int, *, mfa_ok: bool, client: str = "", agent: str = ""
+    engine: Engine,
+    account_id: int,
+    *,
+    mfa_ok: bool,
+    client: str = "",
+    agent: str = "",
+    openid: dict[str, Any] | None = None,
 ) -> str:
-    """A fresh session; the cookie gets the returned value, the database only its hash."""
+    """A fresh session; the cookie gets the returned value, the database only its hash.
+    ``openid``: the columns of a session that came through your own sign-in service."""
     token = _token()
     now = utc_now()
     with engine.begin() as conn:
@@ -556,6 +565,7 @@ def new_session(
                 mfa_ok=mfa_ok,
                 client=client[:64],
                 agent=agent[:200],
+                **(openid or {}),
             )
         )
     return token
@@ -574,12 +584,14 @@ def session(engine: Engine, token: str | None, *, touch: bool = True) -> Session
         )
     if row is None or row["expires_at"] <= now or row["last_seen"] + SESSION_IDLE <= now:
         return None
+    if row["openid_until"] is not None and row["openid_until"] <= now:
+        return None  # the sign-in service must say yes again first (openid_sign_in)
     if touch and now - row["last_seen"] > timedelta(minutes=5):
         with engine.begin() as conn:
             conn.execute(
                 update(auth_session).where(auth_session.c.id == row["id"]).values(last_seen=now)
             )
-    return Session(row["id"], row["account_id"], bool(row["mfa_ok"]))
+    return Session(row["id"], row["account_id"], bool(row["mfa_ok"]), row["openid_until"])
 
 
 def session_revoked(engine: Engine, token: str | None) -> bool:
@@ -599,8 +611,13 @@ def complete_mfa(engine: Engine, token: str, *, client: str = "", agent: str = "
     current = session(engine, token, touch=False)
     if current is None:
         raise AuthError("The login has expired. Start again.")
+    with engine.connect() as conn:
+        row = conn.execute(select(auth_session).where(auth_session.c.id == current.id)).mappings()
+        openid = {k: v for r in row for k, v in r.items() if k.startswith("openid_")}
     end_session(engine, token)
-    return new_session(engine, current.account_id, mfa_ok=True, client=client, agent=agent)
+    return new_session(
+        engine, current.account_id, mfa_ok=True, client=client, agent=agent, openid=openid
+    )
 
 
 def end_session(engine: Engine, token: str | None) -> None:

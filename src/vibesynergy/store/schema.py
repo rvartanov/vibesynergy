@@ -2084,6 +2084,12 @@ auth_session = Table(
     Column("mfa_ok", Boolean, nullable=False),  # False: waiting for the second factor
     Column("client", String, nullable=False),
     Column("agent", String, nullable=False),
+    # Only for a session that came through your own sign-in service (#1139): the key of its
+    # renewal token in the secret store, the session's id at the service, and until when the
+    # service's last answer counts.
+    Column("openid_grant", String),
+    Column("openid_sid", String),
+    Column("openid_until", UTCDateTime),
 )
 
 auth_token = Table(
@@ -2136,6 +2142,40 @@ auth_passkey_challenge = Table(
     Column("rp_id", String, nullable=False),
     Column("session_id", String),  # register: the session that asked
     Column("user_handle", String),  # register: the WebAuthn user id it offered (base64url)
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("expires_at", UTCDateTime, nullable=False),
+)
+
+# Log in with your own sign-in service (#1139). Issuer, client and subject together say who it
+# is at the service; the name is only shown.
+auth_openid = Table(
+    "auth_openid",
+    metadata,
+    Column("account_id", Integer, ForeignKey("auth_account.id"), primary_key=True),
+    Column("issuer", String, nullable=False),
+    Column("client_id", String, nullable=False),
+    Column("subject", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("connected_at", UTCDateTime, nullable=False),
+    UniqueConstraint("issuer", "client_id", "subject", name="uq_auth_openid_subject"),
+)
+
+# A sign-in on its way to the service and back: random, single use, short-lived, bound to the
+# browser by a cookie (the id is the SHA-256 of its value) and, to connect, to the session.
+auth_openid_request = Table(
+    "auth_openid_request",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("purpose", String, nullable=False),  # signin | connect | confirm
+    Column("issuer", String, nullable=False),
+    Column("client_id", String, nullable=False),
+    Column("state", String, nullable=False),
+    Column("nonce", String, nullable=False),
+    Column("verifier", String, nullable=False),
+    Column("next", String, nullable=False),  # signin: the page to open afterwards
+    Column("session_id", String),  # connect, confirm: the session that asked
+    Column("subject", String),  # confirm: who the service said it is
+    Column("name", String),
     Column("created_at", UTCDateTime, nullable=False),
     Column("expires_at", UTCDateTime, nullable=False),
 )

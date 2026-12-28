@@ -16,7 +16,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   one with `vibesynergy login-link`. **Password reset from the terminal**:
   `vibesynergy password-reset` mails (or with `--show`, prints) a 15-minute one-time link to
   choose a new password without the old one, clears the login lockout and audits
-  `auth.reset.cli`; `--reset-mfa` also turns the second step off, removes every passkey and logs out every
+  `auth.reset.cli`; `--reset-mfa` also turns the second step off, removes every passkey, disconnects your own sign-in service and logs out every
   device at once (a
   plain reset says that passkeys keep working). Command line only (shell
   access is the proof), not in the portal or the AI apps.
@@ -45,6 +45,14 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   Passkeys are supported only in a top-level window on the portal's own address; an embedded or
   cross-origin sign-in is refused (#677).
   Not behind share links; linked AI apps and their sign-in are unchanged.
+- **Your own sign-in service** (#1139): an extra "Log in with …" button for someone who runs an
+  OpenID Connect service, off until `vibesynergy sign-in-service set` names one (`status` shows
+  the addresses to register there, `off` stops it). Connect it in Settings → Account with your
+  password and a fresh sign-in at the service; a person it does not know here is told so and
+  never gets an account. Such a session counts for at most an hour, then the service is asked
+  again; signing out there ends it. A strong sign-in there replaces the second
+  step here, for the `acr` values given with `--strong`. Every other way in keeps working, also when the service does
+  not answer. How it works: [own-sign-in-service.md](design/own-sign-in-service.md).
 - **Unsaved drafts belong to the signed-in athlete** (#677): what you typed and have not saved
   stays in this tab under the athlete's id (`vs:draft:<athlete>:…`, `session_state.js`). A
   reload, or signing in again after the session expired, keeps it; a different athlete on the

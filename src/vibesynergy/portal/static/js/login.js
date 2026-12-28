@@ -4,6 +4,7 @@
 // the address field also offers the device's passkeys.
 // Tokens from mail arrive after "#" and are posted, never sent in a URL to the server.
 import { N, setLanguage, t } from "./i18n.js";
+import { serviceProblem } from "./sign_in_service.js";
 import { getPasskey, passkeyAutofill, passkeyBlocker, passkeyProblem } from "./passkey.js";
 
 const host = document.querySelector("[data-login]");
@@ -55,6 +56,7 @@ const VIEWS = {
       <button class="btn primary" type="submit">${t("Log in")}</button>
     </form>
     ${passkeyButton()}
+    ${serviceButton()}
     <p><button class="btn link" type="button" data-go="link">${t("Log in with a link by mail")}</button></p>
     <p><button class="btn link" type="button" data-go="forgot">${t("Forgot your password?")}</button></p>`,
   },
@@ -109,6 +111,32 @@ function passkeyButton() {
       <button class="btn" type="button" data-passkey aria-describedby="passkey-hint"${blocker ? " disabled" : ""}>${t("Log in with a passkey")}</button>
       <p class="sub" id="passkey-hint">${blocker ? t(blocker) : t("Face ID, a fingerprint or your device's PIN. No second step needed.")}</p>
     </div>`;
+}
+
+// Your own sign-in service (#1139): only when one is set. The page never waits for it.
+let service = null;
+
+function serviceButton() {
+  if (!service) return "";
+  const { blocker } = service;
+  return `<div class="login-passkey">
+      <button class="btn" type="button" data-service${blocker ? ' disabled aria-describedby="service-hint"' : ""}></button>
+      ${blocker ? `<p class="sub" id="service-hint">${t(blocker)}</p>` : ""}
+    </div>`;
+}
+
+async function serviceSignin(button) {
+  stopWaiting();
+  button.disabled = true;
+  say("");
+  try {
+    const { url } = await send("/auth/openid/start", { next: next() });
+    location.assign(url);
+  } catch (error) {
+    say(error.message, true);
+    button.disabled = false;
+    waitForAutofill();
+  }
 }
 
 let resetToken = null;
@@ -166,6 +194,8 @@ function show(view, arg) {
   stopWaiting();
   title.textContent = t(VIEWS[view].title);
   host.innerHTML = VIEWS[view].html(arg);
+  const outside = host.querySelector("[data-service]");
+  if (outside) outside.textContent = t("Log in with {name}", { name: service.name });
   host.querySelector("input")?.focus();
   if (view === "signin") waitForAutofill();
 }
@@ -181,6 +211,11 @@ host.addEventListener("click", (event) => {
   if (event.target.closest("[data-passkey]")) {
     say("");
     passkeySignin(false);
+    return;
+  }
+  const outside = event.target.closest("[data-service]");
+  if (outside) {
+    serviceSignin(outside);
     return;
   }
   if (event.target.closest("[data-mfa-mail]")) {
@@ -225,6 +260,7 @@ host.addEventListener("submit", async (event) => {
 
 async function start() {
   await setLanguage("auto");
+  const problem = serviceProblem();
   const hash = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, "", location.pathname + location.search); // the token leaves the address bar
   if (hash.get("link")) {
@@ -250,10 +286,18 @@ async function start() {
     return show("reset");
   }
   const state = await (await fetch("/auth/state", { credentials: "same-origin" })).json();
+  service = state.service || null;
   if (state.logged_in && state.password_set === false) return show("password");
   if (state.logged_in) return location.replace(next());
   if (state.mfa_pending) return show("mfa", { method: state.method, methods: state.methods || [state.method] });
   show("signin");
+  if (problem) say(problem, true);
 }
+
+// Back from the service with the browser's back button: the page as it was, button and all.
+window.addEventListener("pageshow", (event) => {
+  const outside = event.persisted && host.querySelector("[data-service]");
+  if (outside && !service?.blocker) outside.disabled = false;
+});
 
 start();

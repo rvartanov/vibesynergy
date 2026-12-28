@@ -1,0 +1,319 @@
+"""The other side of an OpenID Connect sign-in: asks a sign-in service and checks its answers.
+
+Only the protocol: who may come in, and for how long, is ``query/openid_sign_in.py``. PyJWT
+checks the signature, issuer, audience and times of every token; this module adds what the
+standard asks besides (nonce, kind of token, the logout event). Nothing here logs a token, a
+code or the client secret.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import logging
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import quote, urlencode, urlsplit
+
+import jwt
+import requests
+
+log = logging.getLogger(__name__)
+
+ALGORITHMS = ["EdDSA", "ES256", "RS256"]  # public-key signatures only
+FRESH = 3600.0  # how long the service's addresses and keys are believed
+KEY_AGAIN = 60.0  # an unknown key is looked up at most this often
+PAUSE = 5.0  # after a failure, no new attempt to read them for this long
+TIMEOUT = (4, 6)  # seconds to connect, and between two parts of the answer
+LONGEST = 10.0  # seconds for a whole answer
+MOST = 256 * 1024
+MOST_TOKEN = 16 * 1024
+LEEWAY = 60  # two machines, two clocks
+LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
+LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+class ServiceError(Exception):
+    """``kind``: ``unavailable`` (no usable answer), ``refused`` (an answer that does not
+    pass the checks) or ``ended`` (the service says this sign-in is over)."""
+
+    def __init__(self, kind: str, reason: str) -> None:
+        super().__init__(reason)  # a fixed word for the log, never anything from a token
+        self.kind = kind
+
+
+@dataclass(frozen=True)
+class Proven:
+    """What a checked ID token says, and the token that renews it."""
+
+    subject: str
+    name: str
+    sid: str | None
+    signed_in_at: int | None
+    strong: bool
+    expires_at: int
+    refresh_token: str | None = field(repr=False)
+
+
+@dataclass(frozen=True)
+class Ended:
+    """A checked message that a sign-in ended: this one, or without ``sid`` all of the subject."""
+
+    subject: str | None
+    sid: str | None
+
+
+def clean_issuer(value: str) -> str:
+    """The issuer as the service writes it: https, or http on this computer only."""
+    issuer = str(value or "").strip().rstrip("/")
+    parts = urlsplit(issuer)
+    try:
+        host, _ = (parts.hostname or "").lower(), parts.port
+    except ValueError:
+        host = ""
+    if (
+        not host
+        or parts.scheme not in ("https", "http")
+        or (parts.scheme == "http" and host not in LOCAL)
+        or parts.username
+        or parts.password
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError("The address of the service must be https://<name>.")
+    return issuer
+
+
+def challenge(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    return parts.scheme, (parts.hostname or "").lower(), parts.port
+
+
+def _text(claims: dict[str, Any], name: str) -> str | None:
+    value = claims.get(name)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not 0 < len(value) <= 256:
+        raise ServiceError("refused", name)
+    return value
+
+
+class Provider:
+    """One sign-in service, with what it said about itself kept for a while."""
+
+    def __init__(
+        self, issuer: str, client_id: str, secret: str, strong: tuple[str, ...] = ()
+    ) -> None:
+        self.issuer, self.client_id, self._secret = issuer, client_id, secret
+        self._strong = strong  # the ``acr`` values that stand for a strong sign-in there
+        self._facts: tuple[float, dict[str, Any]] | None = None
+        self._keys: tuple[float, dict[str, Any]] | None = None
+        self._failed = float("-inf")
+        self._lock = threading.Lock()
+
+    # --- asking -------------------------------------------------------------------------------
+
+    def _ask(self, url: str, form: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
+        # Form-encoded first, as RFC 6749 (2.3.1) asks.
+        login = (quote(self.client_id, safe=""), quote(self._secret, safe=""))
+        until = time.monotonic() + LONGEST
+        try:
+            with requests.Session() as http:
+                with http.request(
+                    "GET" if form is None else "POST",
+                    url,
+                    data=form,
+                    headers={"accept": "application/json"},
+                    auth=None if form is None else login,
+                    timeout=TIMEOUT,
+                    allow_redirects=False,
+                    stream=True,
+                ) as answer:
+                    raw = b""
+                    for part in answer.iter_content(16 * 1024):
+                        raw += part
+                        if len(raw) > MOST or time.monotonic() > until:
+                            raise ValueError("too much or too slow")
+                    value = json.loads(raw)
+                    status = answer.status_code
+            if not isinstance(value, dict):
+                raise ValueError("not an object")
+        except (requests.RequestException, ValueError, RecursionError) as exc:
+            log.warning("The sign-in service gives no usable answer: %s", type(exc).__name__)
+            raise ServiceError("unavailable", "answer") from None
+        return status, value
+
+    def _read(self, url: str) -> dict[str, Any]:
+        # Anybody can make the portal ask, so after a failure it does that only now and then.
+        if time.monotonic() - self._failed < PAUSE:
+            raise ServiceError("unavailable", "pause")
+        try:
+            status, value = self._ask(url)
+            if status != 200:
+                raise ServiceError("unavailable", f"status {status}")
+        except ServiceError:
+            self._failed = time.monotonic()
+            raise
+        return value
+
+    def _address(self, name: str) -> str:
+        """An address of the service itself and nowhere else: the client secret goes there.
+        Call with the lock held."""
+        now = time.monotonic()
+        if self._facts is None or now - self._facts[0] >= FRESH:
+            value = self._read(f"{self.issuer}/.well-known/openid-configuration")
+            if str(value.get("issuer")) != self.issuer:
+                self._failed = now
+                log.warning("The sign-in service gives another issuer than the one that is set")
+                raise ServiceError("unavailable", "issuer")
+            self._facts = (now, value)
+        address = self._facts[1].get(name)
+        try:
+            same = isinstance(address, str) and _origin(address) == _origin(self.issuer)
+        except ValueError:
+            same = False
+        if not same:
+            log.warning("The sign-in service gives no usable %s", name)
+            raise ServiceError("unavailable", name)
+        return str(address)
+
+    def address(self, name: str) -> str:
+        with self._lock:
+            return self._address(name)
+
+    @staticmethod
+    def _listed(keys: dict[str, Any], kid: object) -> jwt.PyJWK | None:
+        listed = keys.get("keys")
+        for key in listed if isinstance(listed, list) else []:
+            if isinstance(key, dict) and key.get("kid") == kid and key.get("use", "sig") == "sig":
+                try:
+                    return jwt.PyJWK.from_dict(key)
+                except (jwt.PyJWTError, ValueError, TypeError):
+                    return None
+        return None
+
+    def _key(self, kid: object) -> jwt.PyJWK:
+        with self._lock:
+            now = time.monotonic()
+            age = now - self._keys[0] if self._keys else float("inf")
+            found = self._listed(self._keys[1], kid) if self._keys and age < FRESH else None
+            if found is None and age >= KEY_AGAIN:
+                self._keys = (now, self._read(self._address("jwks_uri")))
+                found = self._listed(self._keys[1], kid)
+        if found is None:
+            raise ServiceError("refused", "key")
+        return found
+
+    # --- checking -----------------------------------------------------------------------------
+
+    def _open(self, token: object, kinds: tuple[str | None, ...]) -> dict[str, Any]:
+        if not isinstance(token, str) or len(token) > MOST_TOKEN:
+            raise ServiceError("refused", "form")
+        try:
+            header = jwt.get_unverified_header(token)
+            typ = header.get("typ")
+            # The kind keeps a token for one purpose from being used for the other.
+            if (typ.lower() if isinstance(typ, str) else typ) not in kinds:
+                raise ServiceError("refused", "typ")
+            claims = jwt.decode(
+                token,
+                self._key(header.get("kid")),
+                algorithms=ALGORITHMS,
+                audience=self.client_id,
+                issuer=self.issuer,
+                leeway=LEEWAY,
+                options={"require": ["exp", "iat", "iss", "aud"]},
+            )
+        except (jwt.PyJWTError, ValueError, TypeError, RecursionError) as exc:
+            raise ServiceError("refused", type(exc).__name__) from None
+        # For this app alone, not one of several.
+        if claims["aud"] not in (self.client_id, [self.client_id]):
+            raise ServiceError("refused", "aud")
+        if claims.get("azp", self.client_id) != self.client_id:
+            raise ServiceError("refused", "azp")
+        return claims
+
+    def _proven(self, given: dict[str, Any], nonce: str | None) -> Proven:
+        claims = self._open(given.get("id_token"), (None, "jwt"))
+        # At the sign-in itself the nonce must be ours; a renewed token may leave it out.
+        if nonce is not None and claims.get("nonce") != nonce:
+            raise ServiceError("refused", "nonce")
+        subject = _text(claims, "sub")
+        if subject is None:
+            raise ServiceError("refused", "sub")
+        at = claims.get("auth_time")
+        if at is not None and type(at) is not int:
+            raise ServiceError("refused", "auth_time")
+        refresh = given.get("refresh_token")
+        name = claims.get("name")
+        return Proven(
+            subject=subject,
+            name=" ".join(name.split())[:100] if isinstance(name, str) else "",
+            sid=_text(claims, "sid"),
+            signed_in_at=at,
+            strong=isinstance(claims.get("acr"), str) and claims["acr"] in self._strong,
+            expires_at=int(claims["exp"]),
+            refresh_token=refresh if isinstance(refresh, str) and refresh else None,
+        )
+
+    # --- the steps ----------------------------------------------------------------------------
+
+    def leave(
+        self, callback: str, state: str, nonce: str, verifier: str, *, again: bool = False
+    ) -> str:
+        """Where the browser goes to sign in. ``again``: also when already signed in there."""
+        asked = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "redirect_uri": callback,
+            "scope": "openid profile",
+            "state": state,
+            "nonce": nonce,
+            "code_challenge": challenge(verifier),
+            "code_challenge_method": "S256",
+        }
+        if again:
+            asked |= {"prompt": "login", "max_age": "0"}
+        url = self.address("authorization_endpoint")
+        return f"{url}{'&' if '?' in url else '?'}{urlencode(asked)}"
+
+    def _token(self, form: dict[str, str]) -> dict[str, Any]:
+        status, given = self._ask(self.address("token_endpoint"), form)
+        if status == 200:
+            return given
+        if status == 400 and given.get("error") == "invalid_grant":
+            raise ServiceError("ended", "invalid_grant")
+        # Anything else is about this app (a wrong secret) or the service, not the person.
+        log.warning("The sign-in service answers with status %d", status)
+        raise ServiceError("unavailable", f"status {status}")
+
+    def exchange(self, code: str, callback: str, verifier: str, nonce: str) -> Proven:
+        form = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": callback,
+            "code_verifier": verifier,
+        }
+        return self._proven(self._token(form), nonce)
+
+    def renew(self, refresh_token: str) -> Proven:
+        form = {"grant_type": "refresh_token", "refresh_token": refresh_token}
+        return self._proven(self._token(form), None)
+
+    def ended(self, logout_token: str) -> Ended:
+        claims = self._open(logout_token, ("logout+jwt",))
+        events = claims.get("events")
+        if not isinstance(events, dict) or not isinstance(events.get(LOGOUT_EVENT), dict):
+            raise ServiceError("refused", "events")
+        subject, sid = _text(claims, "sub"), _text(claims, "sid")
+        if "nonce" in claims or (subject is None and sid is None):
+            raise ServiceError("refused", "logout")
+        return Ended(subject, sid)
