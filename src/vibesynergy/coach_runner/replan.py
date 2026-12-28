@@ -1184,7 +1184,7 @@ def cause_of(
         )
     if found.get("plan_review"):
         from vibesynergy.core.timeutil import user_today
-        from vibesynergy.query import plan_review
+        from vibesynergy.query import plan_panel, plan_review
 
         refs = set(found["plan_review"].get("findings") or [])
         day = today or user_today()
@@ -1194,7 +1194,8 @@ def cause_of(
                 **{k: f[k] for k in ("ref", "session_id", "monday", "name", "found", "fix")},
                 "date": f["date"].isoformat(),
             }
-            for f in plan_review.open_findings(rt.engine, day)
+            for task in (plan_review.TASK, plan_panel.TASK)
+            for f in plan_review.open_findings(rt.engine, day, task)
             if f["ref"] in refs and not f.get("ignored")
         ]
         if still:

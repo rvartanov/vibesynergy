@@ -30,12 +30,14 @@ HANDLERS = (BUILTIN, MCP, BOTH)
 DEFAULT = BUILTIN
 # Tasks whose trigger lands in the inbox and that an agent can do: every task with a model
 # except the check before a new advice (the built-in coach's own), the plan chat (the athlete's
-# own function), the plan review (independent of the AI coach) and the one that runs as code.
+# own function), the plan review and the internal review (independent of the AI coach) and the
+# one that runs as code.
 CHOOSABLE = tuple(
     task
     for task in runner_settings.TASKS
     if task not in runner_settings.CODE_TASKS
-    and task not in ("advice_gate", "plan_chat", "plan_review")
+    and task
+    not in ("advice_gate", "plan_chat", "plan_review", "plan_panel", *runner_settings.PANEL_JUDGES)
 )
 # A run the athlete asks for ("Test now", "write it again", "Update advice") is never skipped.
 MANUAL_TRIGGERS = ("test", "redo", "manual")

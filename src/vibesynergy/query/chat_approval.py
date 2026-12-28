@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import nullcontext
 from datetime import date, timedelta
 from typing import Any
 
@@ -577,7 +578,8 @@ def inverse(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, A
                 "session_id": before["id"],
                 "date": before["date"].isoformat(),
                 "name": before["name"],
-                "sport": before["sport"],
+                "sport": before["sport"] or "",  # empty: cleared again (``plan_model.kept``)
+                "slot": before["slot"] or "",
                 "description": strength_fill.unfilled(before),
             }
             made = (before.get("workout") or {}).get("template")
@@ -749,6 +751,8 @@ def undo(rt: Any, change_id: int, *, author: str = "user") -> dict[str, Any]:
 
     engine = rt.engine
     plan_id = _plan_id(engine)
+    # The version the check below reads: a change by someone else after it is never lost.
+    seen = plan_model.version_now(engine, plan_id)
     with engine.connect() as conn:
         row = (
             conn.execute(select(plan_chat_change).where(plan_chat_change.c.id == change_id))
@@ -771,25 +775,28 @@ def undo(rt: Any, change_id: int, *, author: str = "user") -> dict[str, Any]:
     undo_call = row["undo"]
     who = row["author_name"] or row["author"]
     try:
-        out = plan_proposals.execute(
-            engine,
-            undo_call["tool"],
-            undo_call["arguments"],
-            author=author,
-            reason=(
-                f"Undo of the change agreed in chat with {who}"
-                if row["kind"] == CHAT
-                else f"Undo of the change {who} made in full AI mode"
-            ),
-            data_dir=rt.settings.data_dir,
-        )
-    except Exception:
+        with plan_model.checked_at(seen) if plan_id else nullcontext():
+            out = plan_proposals.execute(
+                engine,
+                undo_call["tool"],
+                undo_call["arguments"],
+                author=author,
+                reason=(
+                    f"Undo of the change agreed in chat with {who}"
+                    if row["kind"] == CHAT
+                    else f"Undo of the change {who} made in full AI mode"
+                ),
+                data_dir=rt.settings.data_dir,
+            )
+    except Exception as exc:
         with engine.begin() as conn:
             conn.execute(
                 update(plan_chat_change)
                 .where(plan_chat_change.c.id == change_id)
                 .values(status=APPLIED)
             )
+        if isinstance(exc, plan_model.PlanMoved):
+            raise ValueError("The plan changed just now. Look at it and try again.") from exc
         raise
     with engine.begin() as conn:
         conn.execute(
@@ -836,7 +843,9 @@ def replay(engine: Engine, author: str, key: str, tool: str, arguments: dict[str
     found = _existing(engine, author, key)
     if found is None:
         return None
-    if found["tool"] != tool or found["arguments"] != arguments:
+    # An "add" that landed on a stored session is kept with its id (``plan_proposals.resolved``).
+    sent = {"session_id": found["arguments"].get("session_id"), **arguments}
+    if found["tool"] != tool or {"session_id": None, **found["arguments"]} != sent:
         raise ChatError(
             f"Refused: idempotency_key {key!r} was already used for another change "
             f"(change {found['id']}). One agreement covers one change: ask the athlete about "

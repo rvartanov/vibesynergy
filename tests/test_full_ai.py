@@ -55,7 +55,7 @@ def test_the_ai_coach_inside_vibesynergy_must_be_on(runtime):
     enable(runtime)
     spec = save(runtime, on=True)
     assert spec["active"] and spec["holder"] == roles.RUNNER_CLIENT
-    assert spec["level"] == "plan" and spec["messages_per_day"] == 2
+    assert spec["level"] == "ask" and spec["messages_per_day"] == 2
 
 
 def test_both_can_be_switched_on_in_one_save(runtime):
@@ -210,3 +210,15 @@ def test_the_portal_saves_it_and_no_mcp_tool_can(client):
     assert answer.json()["data"]["full_ai"]["level"] == "days"
     assert runner_q.overview(rt)["full_ai"]["state"] == "active"
     assert not [name for name in roles.WRITE_POLICY if "full_ai" in name]
+
+
+def test_a_level_nobody_chose_becomes_asking_first(runtime):
+    """An older save wrote its default level along; only his own choice stays."""
+    old = {"on": False, "holder": None, "level": "plan", "messages_per_day": 2, "since": None}
+    assert full_ai.normalise(old)["level"] == "ask"
+    assert full_ai.normalise({**old, "on": True, "holder": AGENT})["level"] == "plan"
+    agent(runtime)
+    save(runtime, on=False, level="days")
+    assert save(runtime, on=True)["level"] == "days"
+    save(runtime, on=False)
+    assert runner_settings.load(runtime).full_ai["level"] == "days"

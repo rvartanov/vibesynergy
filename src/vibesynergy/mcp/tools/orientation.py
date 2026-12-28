@@ -229,6 +229,7 @@ def register(kit: ToolKit) -> None:
                 why,
                 approval_id,
                 requested=request is not None,
+                chat={"request_ref": request_ref} if requested_by_athlete else None,
             )
         except race_events.RaceError as exc:
             raise ToolError(str(exc)) from exc
@@ -338,7 +339,7 @@ def register(kit: ToolKit) -> None:
         proposal as before. The athlete's own agent and an approval reference keep their
         own path."""
         from vibesynergy.mcp import identity, roles
-        from vibesynergy.query import chat_approval, horizon
+        from vibesynergy.query import chat_approval, horizon, plan_proposals
 
         role = roles.current(engine)
         if role == roles.OWN or (approval_id or "").strip():
@@ -361,6 +362,7 @@ def register(kit: ToolKit) -> None:
         if found is None and not chat_approval.enabled(engine, client):
             return None, ["setting_off"]
         if found is None:
+            cleaned = plan_proposals.resolved(engine, name, cleaned)
             why = chat_approval.blockers(
                 rt,
                 name,
@@ -395,7 +397,7 @@ def register(kit: ToolKit) -> None:
         return identity.current_connection().client
 
     def _full_ai_apply(
-        mode: dict[str, Any], name: str, arguments: dict[str, Any], reason: str
+        name: str, arguments: dict[str, Any], reason: str
     ) -> tuple[dict[str, Any] | None, list[str]]:
         """A change the holder of full AI mode makes by itself (#844): applied when its level
         and the checks allow it, else ``(None, why)`` and it becomes a proposal."""
@@ -406,8 +408,17 @@ def register(kit: ToolKit) -> None:
         # One at a time: two changes that each fit a week's target may not fit it together.
         with runner_settings.store(rt).lock("full_ai_change"):
             for _ in range(3):  # someone else changed the plan meanwhile: check it again
+                # Asked again now: he may have switched it off while this waited its turn.
+                mode = full_ai_changes.holds(rt)
+                if mode is None:
+                    return None, ["mode"]
                 seen = plan_model.version_now(engine, plan_model.current_plan_id(engine))
                 cleaned = full_ai_changes.prepare(rt, name, arguments)
+                author = current_author() or "mcp"
+                # A retry first: the slot it filled is no free slot any more.
+                again = full_ai_changes.standing(engine, author, name, cleaned)
+                if again is not None:
+                    return _applied({**again, "replay": True}, name, cleaned), []
                 why = full_ai_changes.blockers(
                     rt,
                     mode["level"],
@@ -426,7 +437,7 @@ def register(kit: ToolKit) -> None:
                             name,
                             cleaned,
                             reason=reason,
-                            author=current_author() or "mcp",
+                            author=author,
                             app=chat_approval.app_name(engine, _client(), current_label()),
                         )
                 except plan_model.PlanMoved:
@@ -512,7 +523,7 @@ def register(kit: ToolKit) -> None:
         import hashlib
         import json
 
-        from vibesynergy.query import chat_approval, horizon
+        from vibesynergy.query import chat_approval, horizon, plan_proposals
 
         cleaned = {k: v for k, v in arguments.items() if v is not None}
         digest = hashlib.sha256(
@@ -530,6 +541,7 @@ def register(kit: ToolKit) -> None:
             found = chat_approval.replay(engine, author, key, name, cleaned)
             if found is None:
                 day = today()
+                cleaned = plan_proposals.resolved(engine, name, cleaned)
                 why = chat_approval.blockers(
                     rt,
                     name,
@@ -617,9 +629,10 @@ def register(kit: ToolKit) -> None:
         turn = _chat_turn()
         if turn is not None and name in CHAT_TURN_TOOLS:
             return _chat_turn_apply(name, arguments, reason, turn)
-        if mode is not None and chat and chat.get("confirmed"):
+        if mode is not None and chat and (chat.get("confirmed") or chat.get("request_ref")):
             # In full AI mode (#844) his yes in the chat approves the proposal it answers.
-            agreed = full_ai_changes.chat_yes(rt, name, arguments, chat.get("confirmation"))
+            said = chat.get("confirmation") or chat.get("request_ref")
+            agreed = full_ai_changes.chat_yes(rt, name, arguments, said)
             if agreed is not None:
                 done = plan_proposals.approve(rt, agreed)
                 return envelope({"status": "applied", "written": True, "proposal": done})
@@ -629,12 +642,11 @@ def register(kit: ToolKit) -> None:
                 return applied
         by_itself = (
             mode is not None
-            and mode["level"] != full_ai_changes.ASK
             and name in (*full_ai_changes.SESSION_TOOLS, *full_ai_changes.WEEK_TOOLS)
             and not (approval_id or "").strip()
         )
         if mode is not None and by_itself and "plan.write" in current_scopes():
-            applied, held_because = _full_ai_apply(mode, name, arguments, reason)
+            applied, held_because = _full_ai_apply(name, arguments, reason)
             if applied is not None:
                 return applied
         held = plan_proposals.gate(
@@ -940,9 +952,9 @@ def register(kit: ToolKit) -> None:
                 "date": date,
                 "name": name,
                 "description": description,
-                "sport": sport,
+                "sport": sport or None,
                 "session_id": session_id,
-                "slot": slot,
+                "slot": slot or None,
                 "template": template,
             },
             reason,

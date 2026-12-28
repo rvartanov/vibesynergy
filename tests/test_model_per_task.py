@@ -307,7 +307,7 @@ def test_the_overview_shows_the_recommendation_and_saves_nothing(runtime) -> Non
     )
     data = runner_q.overview(runtime)
     assert data["recommended"]["replan"] == {"kind": "heavy", "reasoning": "high"}
-    assert data["chat_tasks"] == ["plan_chat", "chat_summary", "advice_gate"]
+    assert data["chat_tasks"] == list(runner_settings.LINE_TASKS)
     assert "catch_up" not in data["unchosen"] and "plan_chat" in data["unchosen"]
     assert data["catalog"]["anthropic"]["suggested"] == {
         "light": HAIKU,

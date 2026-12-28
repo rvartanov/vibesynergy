@@ -116,9 +116,14 @@ async function renderBuilder(view, ctx) {
     ${revisionSlot(ctx)}
     ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}
     ${share ? "" : `<details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>`}
-    ${share ? "" : "<div data-plan-agreements></div>"}
+    ${share ? "" : "<div data-plan-panel></div><div data-plan-agreements></div>"}
     <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
+  // The internal review of the plan: several AI models look at it, you decide.
+  const panel = view.querySelector("[data-plan-panel]");
+  if (panel) {
+    import("../plan_panel.js").then(({ mountPanel }) => mountPanel(panel, { stale: ctx.stale, open: Boolean(ctx.query?.get("review")) }));
+  }
   // The standing agreements about exercises: your own list, never behind a share link.
   const agreed = view.querySelector("[data-plan-agreements]");
   if (agreed) {
