@@ -12,6 +12,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Hartslag loopt achter. Korte snelle stukken gaan daarom op gevoel als hartslag de maat is.
 - De belasting volgt uit de inspanning, niet uit de maat. Dezelfde workout telt dus altijd even zwaar.
 - Loopvermogen is alleen vergelijkbaar met een drempel uit dezelfde meter.
+- Met een doeltijd komt het racetempo uit die tijd, maar nooit sneller dan wat haalbaar is.
 - Zonder drempel in een maat gaat de workout op gevoel (RPE).
 
 ## Herkomst
@@ -22,6 +23,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 ## Vorm
 - `[efforts]`: wat elke inspanning meetelt. `[measures.<sport>.<inspanning>]`: het doel per maat.
 - `[steps.<workout>]`: de inspanning per stap. `[workouts]`: extra workouts voor sjablonen.
+- `[goal_time]`: hoe een doeltijd beoordeeld wordt. De winst per 12 weken is oordeel.
 - `[rules]`: grenzen voor elk sjabloon. `[goals]`: wat een doel vraagt, per maat. `[methods]`: hoe een methode traint.
 - Sleutelsessies staan als workout, herhalingen, minuten. Weken tellen terug vanaf de race.
 
@@ -171,6 +173,16 @@ params = { minutes = 110, reps = 2, work_min = 10, rest_min = 5 }
 easier = "run_long"
 steps = { warmup = { minutes = 10 }, part_a = {}, work = {}, recovery = {}, cooldown = { minutes = 10 } }
 
+# Doeltijd. `gain` is wat 12 goede weken kunnen opleveren (voorzichtig, normaal, gunstig):
+# een scenario, geen belofte. `band` is de bandbreedte van de voorspelling per zekerheid.
+[goal_time]
+gain_weeks = 12
+gain_weeks_max = 18
+gain = { cautious = 0.01, normal = 0.03, favourable = 0.05 }
+band = { high = 0.02, medium = 0.04 }
+# Zover boven of onder de gewone waarde mag een eigen doeltijd het racetempo zetten.
+shift_max = 3
+
 # Regels voor elk sjabloon.
 [rules]
 hard_threshold_minutes = 15
@@ -178,9 +190,20 @@ hard_race_minutes = 20
 long_day_run_minutes = 120
 hours_between = 48
 long_growth = 0.10
+# Korte lopen mogen met zoveel minuten groeien, ook als dat meer is dan het percentage.
+long_step_minutes = 5
 long_window_weeks = 4
 week_growth = 0.10
+week_step_minutes = 15
+# Na een maand zonder lopen: verder op dit deel van de langste loop en de week ervoor.
+after_break_share = 0.5
+# Krap is onder wat genoeg is voor het doel, te weinig is onder dit deel daarvan.
+tight_share = 0.85
+# Alleen de laatste zoveel weken voor de race tellen daarvoor.
+enough_weeks = 8
 round_minutes = 5
+# De tijd voluit in een looptest.
+test_minutes = 30
 
 # Wat het doel vraagt.
 [goals.half]
@@ -193,12 +216,31 @@ taper_keys = [["run_race_blocks", 2, 8], ["run_race_blocks", 3, 3]]
 [goals.half.long]
 peak_share = 0.83
 taper_share = 0.52
+# Wat genoeg is om de afstand goed uit te lopen: langste loop en zwaarste week. Oordeel.
+[goals.half.enough]
+long = 100
+minutes = 180
+[goals.half.sizes.small]
+days_min = 3
+long_from = 50
+long_to = 100
+week_minutes = [155, 235]
+long_race = [[2, 8], [2, 10], [2, 12]]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 3 }
+easy_minutes = { load = [25, 50], recovery = [25, 40], peak = [30, 45], taper = [25, 35], race = [20, 25] }
 [goals.half.sizes.middle]
-hours = [5, 7]
+days_min = 5
 long_from = 60
 long_to = 115
 week_minutes = [250, 315]
-days = ["tue", "wed", "fri", "sat", "sun"]
+[goals.half.sizes.large]
+days_min = 6
+long_from = 80
+long_to = 120
+week_minutes = [380, 480]
+long_race = [[2, 15], [2, 20], [3, 15]]
+sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
+easy_minutes = { load = [50, 75], recovery = [40, 60], peak = [45, 65], taper = [30, 50], race = [20, 30] }
 
 # Hoe de methode traint.
 [methods.pyramidal]
@@ -218,12 +260,38 @@ tests = [12, 4]
 strength = { load_base = 2, load_build = 1, recovery = 1, peak = 1, taper = 0, race = 0 }
 strength_templates = { start = ["strength_aa"], base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
 strength_start_weeks = 3
+# Wie de laatste maand niets snellers deed, begint met zoveel weken versnellingen.
+intro_weeks = 3
+# Hooguit dit deel van een lange loop is racetempo.
+long_race_share = 0.5
+# Een test telt alleen in een week waarin hij hooguit dit deel van de tijd is.
+test_share_max = 0.2
 [methods.pyramidal.week]
 long = "sun"
 key = "tue"
 second = "fri"
-easy = ["wed", "sat", "fri"]
-strength = ["tue", "fri"]
+easy = ["wed", "sat", "fri", "thu", "mon"]
+# Wie een vorm nooit wil: wat ervoor in de plaats komt. Wat hier niet staat, kan niet weg.
+[methods.pyramidal.instead]
+run_vo2 = ["run_threshold", 3, 7]
+run_test = ["run_strides"]
+run_tempo_blocks = ["run_threshold", 3, 6]
+# Vormen met dezelfde prikkel en ongeveer evenveel werk, voor afwisseling en ruilen.
+[methods.pyramidal.swaps]
+same_work = 0.12
+longest_block = 1.6
+run_threshold = [[4, 6], [3, 8], [5, 5], [4, 7], [2, 14], [3, 10], [5, 6], [4, 8], [2, 16], [3, 11], [3, 12], [4, 9], [6, 6], [4, 10], [5, 8], [3, 14], [5, 9], [4, 11]]
+run_vo2 = [[5, 3], [4, 4], [6, 3], [5, 4], [7, 3], [4, 5]]
+[methods.pyramidal.keys.run.small]
+base = [["run_tempo_blocks", 2, 8], ["run_threshold", 3, 6], ["run_threshold", 3, 7], ["run_threshold", 4, 6], ["run_threshold", 3, 8], ["run_threshold", 4, 7]]
+build = [["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_threshold", 3, 9], ["run_threshold", 3, 8]]
+second = []
+peak = ["run_vo2", 5, 3]
+[methods.pyramidal.keys.run.large]
+base = [["run_tempo_blocks", 3, 10], ["run_threshold", 4, 8], ["run_threshold", 3, 12], ["run_threshold", 4, 10], ["run_threshold", 3, 14], ["run_threshold", 4, 11]]
+build = [["run_threshold", 4, 9], ["run_threshold", 4, 10], ["run_threshold", 4, 10], ["run_threshold", 3, 12]]
+second = [["run_vo2", 5, 4], ["run_vo2", 6, 4]]
+peak = ["run_vo2", 5, 4]
 [methods.pyramidal.keys.run.middle]
 base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_threshold", 4, 8], ["run_threshold", 3, 11], ["run_threshold", 3, 12]]
 build = [["run_threshold", 4, 8], ["run_threshold", 3, 12], ["run_threshold", 3, 11], ["run_threshold", 3, 10]]

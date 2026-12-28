@@ -1,0 +1,1 @@
+- Groundwork for plan templates: the half marathon season now comes in three sizes and starts from what you really ran, on your own days, around limits and wishes, and says whether there is enough time. A goal time is judged as within reach, realistic, ambitious or too far. Plans in the app do not use it yet.

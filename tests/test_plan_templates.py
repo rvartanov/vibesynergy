@@ -4,11 +4,14 @@ and the same workouts by pace, heart rate, power or feel."""
 from __future__ import annotations
 
 import copy
+from datetime import date
 
 import pytest
+from test_recent_start import _activity
 
 from vibesynergy.query import (
     garmin_endurance,
+    goal_time,
     plan_templates,
     workout_library,
     workout_method,
@@ -70,6 +73,20 @@ def test_other_lengths_hold_the_same_rules_or_say_what_breaks(kb, base, weeks):
     assert faults == [] or weeks < 16
 
 
+def test_hard_days_too_close_together_are_found(kb, base, half):
+    close = copy.deepcopy(half)
+    week = next(w for w in close["weeks"] if w["to_race"] == 6)
+    next(s for s in week["sessions"] if s["template"] == "run_vo2")["day"] = "wed"
+    assert any("apart" in f for f in plan_templates.faults(kb, base, close))
+
+
+@pytest.mark.parametrize("size", ["small", "middle", "large"])
+def test_every_size_is_a_template_without_a_fault(kb, base, size):
+    found = plan_templates.season(kb, base, "pyramidal", "half", size)
+    assert plan_templates.faults(kb, base, found) == []
+    assert plan_templates.outlook(kb, base, found)["state"] == "on_course"
+
+
 def _more(kb, change):
     out = copy.deepcopy(kb)
     change(out)
@@ -81,7 +98,6 @@ def _more(kb, change):
     [
         (lambda k: k["methods"]["pyramidal"].update(easy_share_week=90), "easy"),
         (lambda k: k["methods"]["pyramidal"].update(hard_days_max=1), "hard days"),
-        (lambda k: k["methods"]["pyramidal"]["week"].update(second="wed", easy=["sat"]), "apart"),
         (lambda k: k["goals"]["half"]["sizes"]["middle"].update(long_from=40), "longest session"),
     ],
 )
@@ -142,3 +158,184 @@ def test_the_workouts_of_the_app_do_not_change(base):
 def test_an_unknown_pair_is_named(kb, base):
     with pytest.raises(plan_templates.Unknown):
         plan_templates.season(kb, base, "pyramidal", "half", "huge")
+
+
+# --- the athlete's own start -----------------------------------------------------------------
+
+
+def _own(kb, base, weeks, **start):
+    start = plan_templates.Start(**start)
+    size = plan_templates.size_for(kb, "half", start)
+    return plan_templates.season(kb, base, "pyramidal", "half", size, weeks=weeks, start=start)
+
+
+def _all_days(*weeks):
+    return frozenset((left, day) for left in weeks for day in plan_templates.DAYS)
+
+
+def _of(found, role):
+    return [(w["to_race"], s) for w in found["weeks"] for s in w["sessions"] if s["role"] == role]
+
+
+@pytest.mark.parametrize("weeks", [4, 8, 12, 20])
+@pytest.mark.parametrize("now", [(20, 50, 0), (45, 150, 0), (30, 250, 20), (90, 330, 35)])
+@pytest.mark.parametrize(
+    "days", [(), ("tue", "thu", "sun"), ("sat", "sun"), ("tue", "wed", "thu"), plan_templates.DAYS]
+)
+@pytest.mark.parametrize("off", [(), (3,), (7, 6, 5, 4)])
+def test_no_start_breaks_a_rule(kb, base, weeks, now, days, off):
+    """Whoever starts, on whichever days and with weeks without running: it grows from what
+    they did, keeps to their days and stays easy enough. Not enough time is said, not hidden."""
+    longest, week, quality = now
+    found = _own(
+        kb,
+        base,
+        weeks,
+        longest=longest,
+        week=week,
+        quality=quality,
+        days=days,
+        off=_all_days(*off),
+    )
+    assert plan_templates.faults(kb, base, found) == []
+    for w in found["weeks"]:
+        runs = [s for s in w["sessions"] if s["role"] != "strength"]
+        assert not (runs and w["to_race"] in off)
+        assert not days or {s["day"] for s in w["sessions"]} <= set(days)
+
+
+def test_the_size_follows_what_the_athlete_does(kb):
+    def size(**start):
+        return plan_templates.size_for(kb, "half", plan_templates.Start(**start))
+
+    assert size() == "small"
+    assert size(longest=60, week=250) == "middle"
+    assert size(longest=60, week=250, days=("tue", "thu", "sun")) == "small"
+    assert size(longest=100, week=420) == "large"
+
+
+def test_an_experienced_athlete_steps_in_later(kb, base):
+    """Eight weeks are enough for who already runs far; the work starts where they are."""
+    found = _own(kb, base, 8, longest=100, week=330, quality=30)
+    assert plan_templates.outlook(kb, base, found)["state"] == "on_course"
+    assert _of(found, "long")[0][1]["params"]["minutes"] >= 100
+    base_keys = _own(kb, base, 16, longest=100, week=330, quality=30)
+    reps, minutes = _of(base_keys, "key")[0][1]["params"].values()
+    assert reps * minutes >= 30
+
+
+def test_who_did_nothing_faster_starts_without_it(kb, base):
+    found = _own(kb, base, 20, longest=45, week=150)
+    assert _of(found, "key")[0][0] == 15  # three load weeks and a recovery week come first
+
+
+def test_too_little_time_is_said(kb, base):
+    said = plan_templates.outlook(kb, base, _own(kb, base, 8, longest=30, week=80))
+    assert said["state"] == "not_enough"
+    assert {r["code"] for r in said["reasons"]} >= {"long", "minutes"}
+
+
+def test_after_a_month_without_running_it_starts_low(kb, base):
+    """Growth from before a break does not count on: half of it, and first without hard work."""
+    found = _own(kb, base, 16, longest=70, week=250, quality=20, off=_all_days(12, 11, 10, 9))
+    longs = {left: s["params"]["minutes"] for left, s in _of(found, "long")}
+    assert longs[13] == 80 and longs[8] == 40
+    assert not [left for left, _ in _of(found, "key") if 5 <= left <= 8]
+    assert plan_templates.outlook(kb, base, found)["state"] == "not_enough"
+
+
+# --- wishes ----------------------------------------------------------------------------------
+
+
+def test_what_the_athlete_never_wants_is_replaced(kb, base):
+    never = frozenset({"run_vo2", "run_test", "run_long"})
+    found = _own(kb, base, 16, longest=60, week=250, quality=16, never=never)
+    used = {s["template"] for w in found["weeks"] for s in w["sessions"]}
+    assert not used & {"run_vo2", "run_test"}
+    assert found["kept"] == ["run_long"]  # no half marathon without it: that is said
+
+
+def test_variation_keeps_the_stimulus(kb, base):
+    method = kb["methods"]["pyramidal"]
+    for entry in method["keys"]["run"]["middle"]["base"][1:]:
+        others = plan_templates.forms(method, entry)
+        assert others and entry not in others
+        for _, reps, minutes in others:
+            assert abs(reps * minutes / (entry[1] * entry[2]) - 1) <= 0.12
+    assert ["run_threshold", 6, 5] not in plan_templates.forms(method, ["run_threshold", 2, 15])
+    same = {"longest": 60, "week": 250, "quality": 16}
+    one, two = (_own(kb, base, 16, **same, varied=True) for _ in range(2))
+    assert one == two != _own(kb, base, 16, **same)
+
+
+def test_strength_can_be_less(kb, base):
+    found = _own(kb, base, 16, longest=60, week=250, strength=0)
+    assert not _of(found, "strength")
+
+
+def test_the_race_can_be_on_saturday(kb, base):
+    found = _own(kb, base, 12, longest=60, week=250, quality=16, race_day="sat")
+    last = [plan_templates.DAYS.index(s["day"]) for s in found["weeks"][-1]["sessions"]]
+    assert last and max(last) < 5
+
+
+def test_a_limit_that_pauses_running_takes_those_days(kb, base):
+    limit = {
+        "id": "x",
+        "text": "no running",
+        "started_on": "2030-03-04",
+        "reading": {"sports": ["run"], "until": "2030-03-13"},
+    }
+    off = plan_templates.days_off([limit], date(2030, 3, 31), 12)
+    assert len(off) == 10 and (3, "mon") in off and (2, "wed") in off and (2, "thu") not in off
+    assert plan_templates.days_off([limit], date(2030, 3, 31), 12, "ride") == frozenset()
+
+
+def test_the_start_comes_from_what_was_done(runtime):
+    engine = runtime.engine
+    today = date(2030, 3, 6)  # a Wednesday
+    for day, minutes in (
+        ("2030-02-24", 70),
+        ("2030-02-14", 50),
+        ("2030-03-05", 40),
+        ("2029-12-01", 200),
+    ):
+        _activity(runtime, date.fromisoformat(day), "running", minutes / 60)
+    start = plan_templates.start_of(engine, today)
+    assert (start.longest, start.week, start.quality) == (70, 30, None)
+
+
+# --- goal time -------------------------------------------------------------------------------
+
+TODAY, RACE = date(2030, 1, 7), date(2030, 4, 1)  # twelve weeks
+
+
+def _judge(kb, goal, **more):
+    tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}
+    given = {"threshold_pace": 312.0, **more}
+    efforts = given.pop("efforts", [tenth])
+    return goal_time.assess(kb, efforts, "half", TODAY, RACE, goal, **given)
+
+
+def test_a_goal_time_is_judged(kb):
+    now = _judge(kb, None)["now"]["likely"]
+    assert 6600 < now < 6640  # a 10 km in 50 minutes
+    states = [_judge(kb, now * share)["state"] for share in (1.02, 0.98, 0.94, 0.85)]
+    assert states == ["within_reach", "realistic", "ambitious", "too_far"]
+
+
+def test_race_pace_follows_the_goal_but_not_past_what_is_feasible(kb):
+    found = _judge(kb, None)
+    slow, fast, wild = (_judge(kb, found["now"]["likely"] * s) for s in (1.04, 0.98, 0.7))
+    assert slow["shift"] < fast["shift"] <= wild["shift"] <= 3
+    edge = _judge(kb, found["feasible"]["normal"])
+    assert wild["shift"] == edge["shift"]
+    own, moved = (plan_templates.targets(kb, "run", "heart_rate", "half", s) for s in (0, 2))
+    assert moved["race"]["target"]["low"] == own["race"]["target"]["low"] + 2
+    assert moved["threshold"] == own["threshold"]
+
+
+def test_too_little_known_gives_no_judgement(kb):
+    assert _judge(kb, 6000, efforts=[])["state"] == "unknown"
+    old = {"distance_m": 1609.0, "seconds": 400.0, "date": "2029-10-01"}
+    assert _judge(kb, 6000, efforts=[old])["state"] == "unknown"
