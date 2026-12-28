@@ -179,8 +179,15 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             routes.add_start(rt.engine, name="Park", latitude=50.01, longitude=5.01)
             page.locator(f"{sheet} [data-item-close]").click()
             page.locator("dialog.item-sheet").wait_for(state="detached")
+            on_garmin.update(sent=None, why="skipped")
             opener.click()
-            box.locator("[data-route-other]").click(timeout=15000)
+            told = box.locator("[data-route-garmin]")
+            told.wait_for(timeout=15000)
+            assert ("skipped" if language == "en" else "overgeslagen") in told.inner_text()
+            assert box.locator("[data-route-send]").is_disabled()
+            clean()
+            del on_garmin["why"]
+            box.locator("[data-route-other]").click()
             assert box.locator("[name=route-via][disabled]").count() == 1  # the start itself
             box.locator("[name=route-via]").nth(2).check(force=True)
             assert box.locator("[data-route-spot]").is_hidden()

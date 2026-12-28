@@ -1658,7 +1658,8 @@ garmin_course = Table(
     Column("course_id", String, primary_key=True),  # Garmin's
     Column("subject_id", Integer, nullable=False),
     Column("session_id", String, nullable=False, index=True),  # plan_session.id, no foreign key
-    # route.id, no foreign key: old routes are deleted; or ``query.garmin_course.NOT_PRIVATE``
+    # route.id, no foreign key: old routes are deleted; or ``NOT_PRIVATE`` or ``AWAY``
+    # of ``query.garmin_course``
     Column("route_id", String, nullable=False),
     Column("name", String, nullable=False),
     Column("queued_at", UTCDateTime),  # when Garmin was asked to send it to the watch

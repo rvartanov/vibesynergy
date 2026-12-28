@@ -84,7 +84,7 @@ def garmin(runtime, monkeypatch):
     return fake
 
 
-def _new_route(rt, session_id="ride") -> None:
+def _new_route(rt, session_id="ride", profile="trekking") -> None:
     found = LoopRoute(
         gpx=GPX,
         distance_m=2200,
@@ -99,7 +99,7 @@ def _new_route(rt, session_id="ride") -> None:
         within_tolerance=True,
     )
     start = routes.starts(rt.engine)[0]["id"]
-    routes.save(rt.engine, session_id, start, found, params={}, author="user")
+    routes.save(rt.engine, session_id, start, found, params={"profile": profile}, author="user")
 
 
 def _state(rt) -> dict:
@@ -498,3 +498,69 @@ def test_a_public_course_garmin_keeps_is_told_and_tried_again(runtime, garmin, a
     with runtime.engine.begin() as conn:
         conn.execute(update(job).values(run_after=job.c.created_at))
     assert _work(runtime) == [] and garmin.ours() == [] and garmin.messages == []
+
+
+def _set(rt, **values) -> None:
+    with rt.engine.begin() as conn:
+        conn.execute(update(plan_session).values(**values))
+    garmin_course.follow_plan(rt)
+
+
+def test_a_skipped_session_takes_its_course_off_until_it_is_back(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.changed(runtime, "ride")
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+    _set(runtime, status="skipped")
+    assert _work(runtime) == [] and garmin.ours() == []
+    assert _state(runtime) == {"sent": None, "pending": False, "why": "skipped"}
+    with pytest.raises(ValueError, match="skipped"):
+        garmin_course.send(runtime, "ride")
+    garmin_course.follow_plan(runtime)
+    assert _work(runtime) == [] and garmin.ours() == []
+    _set(runtime, status="planned")
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+    assert _state(runtime)["sent"] == "this" and "why" not in _state(runtime)
+    # What the athlete took off stays off, also after a skip.
+    garmin_course.take_off(runtime, "ride")
+    _set(runtime, status="skipped")
+    _set(runtime, status="planned")
+    assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_a_route_for_another_sport_does_not_go(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.changed(runtime, "ride")
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+    _set(runtime, sport="Run")
+    assert _work(runtime) == [] and garmin.ours() == []
+    assert _state(runtime)["why"] == "sport"
+    with pytest.raises(ValueError, match="another sport"):
+        garmin_course.send(runtime, "ride")
+    _new_route(runtime, profile="hiking-mountain")
+    garmin_course.changed(runtime, "ride")
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+    _set(runtime, sport="Ride")  # the other way round, and back
+    assert _work(runtime) == [] and garmin.ours() == []
+    _set(runtime, sport="Run")
+    assert _work(runtime) == [] and len(garmin.ours()) == 1
+
+
+def test_taken_off_while_skipped_it_stays_off(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    _set(runtime, status="skipped")
+    assert _work(runtime) == [] and garmin.ours() == []
+    garmin_course.take_off(runtime, "ride")
+    _set(runtime, status="planned")
+    assert _work(runtime) == [] and garmin.ours() == []
+
+
+def test_taken_off_while_the_skip_is_being_followed_it_stays_off(runtime, garmin) -> None:
+    _new_route(runtime)
+    garmin_course.send(runtime, "ride")
+    _set(runtime, status="skipped")
+    claimed = runtime.jobs.claim("test", kinds=(garmin_course.JOB,))
+    garmin_course.take_off(runtime, "ride")  # while the worker holds the job
+    garmin_course.run(runtime, "ride", claimed.id)
+    _set(runtime, status="planned")
+    assert _work(runtime) == [] and garmin.ours() == []
