@@ -177,7 +177,8 @@ to log in, next to the password, the login link and passkeys. It is off until yo
 
 The service needs the code flow with PKCE (`S256`), an `auth_time` in its ID tokens, and all its
 addresses on its own `https://` name. It works on the portal's canonical address only: after a
-change of address, register the new ones. `vibesynergy sign-in-service off` stops it.
+change of address, register the new ones. [All it must do](docs/design/own-sign-in-service.md#what-the-service-must-do).
+`vibesynergy sign-in-service off` stops it.
 
 ## Own server without Tailscale
 

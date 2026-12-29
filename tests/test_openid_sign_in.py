@@ -258,7 +258,7 @@ def test_a_session_goes_on_only_while_the_service_agrees(rt, portal, outside):
         assert portal.get("/api/dashboard").status_code == 200
     assert outside.renewals == 2
     # No answer: closed, but not ended; it goes on when the service answers again.
-    outside.status = 503
+    outside.status, outside.token_error = 401, "invalid_client"
     lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
     assert portal.get("/api/dashboard").status_code == 401
     outside.status = None
@@ -484,18 +484,19 @@ def test_another_service_or_off_forgets_the_connection(rt, portal, outside):
     assert portal.get("/auth/state").json()["service"] is None
 
 
-def test_the_command_line(tmp_path):
+def test_the_command_line(tmp_path, monkeypatch):
     from vibesynergy.cli.main import app
 
     config = tmp_path / "config.toml"
     config.write_text(
         f'[user]\ntimezone = "Europe/Amsterdam"\n[server]\ncanonical_url = "{BASE}"\n'
-        f'[storage]\ndata_dir = "{tmp_path / "data"}"\nsecrets_dir = "{tmp_path / "secrets"}"\n'
     )
+    monkeypatch.setenv("VIBESYNERGY_DATA_DIR", str(tmp_path / "data"))
     run = CliRunner().invoke
     secret = tmp_path / "secret"
     secret.write_text(SECRET + "\n")
     assert run(app, ["init", "--config", str(config)]).exit_code == 0
+    assert (tmp_path / "data" / "db" / "vibesynergy.sqlite").exists()  # never this computer's own
     off = run(app, ["sign-in-service", "status", "--config", str(config)])
     assert "off" in off.output and BASE + openid_sign_in.CALLBACK_PATH in off.output
     args = ["--issuer", "https://login.example.test", "--client-id", CLIENT, "--name", "Example"]
@@ -592,11 +593,45 @@ def test_a_repeated_sign_out_leaves_a_later_sign_in(rt, portal, outside):
     found = openid_sign_in.service(rt.settings)
     ended = found.provider.ended(outside.logout_token(sid=None))
     assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 1
-    now = int(utc_now().timestamp())
-    outside.claims = {"iat": now + 5, "auth_time": now + 5}
     assert sign_in(portal, outside).headers["location"] == "/"
     assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 0
     assert logged_in(portal)
+    # A new message counts, also from a part of the service whose clock is behind.
+    behind = int(utc_now().timestamp()) - 30
+    assert tell(rt, outside, sid=None, jti="another", iat=behind) == 1
+    assert not logged_in(portal)
+
+
+def test_connected_again_lets_no_older_sign_in_through(rt, portal, outside):
+    connect(portal, outside)
+    old = go(outside, post(portal, "/auth/openid/start").json()["url"])
+    cookies = dict(portal.cookies)
+    account_id = auth.account(rt.engine)["id"]
+    openid_sign_in.disconnect(rt.engine, rt.settings, account_id)
+    portal.cookies.clear()
+    connect(portal, outside)
+    portal.cookies.set("vs_openid", cookies["vs_openid"], path="/auth/openid")
+    assert "service=not_connected" in portal.get(old).headers["location"]
+    assert not logged_in(portal)
+
+
+def test_a_request_made_while_the_connection_goes_is_not_kept(rt, portal, outside, monkeypatch):
+    password_login(portal)
+    account_id = auth.account(rt.engine)["id"]
+    between(
+        monkeypatch,
+        openid_client.Provider,
+        "leave",
+        lambda: openid_sign_in.disconnect(rt.engine, rt.settings, account_id),
+    )
+    assert post(portal, "/auth/openid/connect/start", {"current": GOOD}).status_code >= 400
+    assert rows(rt, auth_openid_request) == []
+
+
+def test_an_older_answer_leaves_the_cookie_of_a_newer_sign_in(rt, portal, outside):
+    connect(portal, outside)
+    url = go(outside, post(portal, "/auth/openid/start").json()["url"])
+    assert "vs_openid=" not in portal.get(url).headers.get("set-cookie", "")
 
 
 def test_a_yes_is_only_for_the_name_that_was_shown(rt, portal, outside):
@@ -646,8 +681,8 @@ def test_a_renewal_token_is_never_sent_twice(rt, portal, outside, monkeypatch):
     sign_in(portal, outside)
     real, sent = openid_client.Provider._send, []
 
-    def lost(self, url, form):
-        answer = real(self, url, form)
+    def lost(self, url, form, line):
+        answer = real(self, url, form, line)
         if form and form["grant_type"] == "refresh_token":
             sent.append(form["refresh_token"])
             raise openid_client.ServiceError("unknown", "answer")
@@ -661,6 +696,37 @@ def test_a_renewal_token_is_never_sent_twice(rt, portal, outside, monkeypatch):
         openid_sign_in._no_answer.clear()
         assert portal.get("/api/dashboard").status_code == 401
     assert len(sent) == 1 and outside.renewals == 1
+
+
+def test_after_an_error_of_a_machine_in_between_the_token_counts_as_spent(rt, portal, outside):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    outside.status = 503
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    assert portal.get("/api/dashboard").status_code == 401
+    outside.status = None
+    openid_sign_in._no_answer.clear()
+    assert portal.get("/api/dashboard").status_code == 401 and outside.renewals == 0
+
+
+def test_a_renewal_in_another_process_is_waited_for(rt, portal, outside):
+    import threading
+
+    connect(portal, outside)
+    sign_in(portal, outside)
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    # The other process has it in hand, and its answer comes a moment later.
+    lapse(rt, openid_asking=utc_now() + timedelta(minutes=1))
+    answer = {"openid_asking": None, "openid_until": utc_now() + timedelta(hours=1)}
+    later = threading.Timer(0.5, lapse, (rt,), answer)
+    later.start()
+    assert portal.get("/api/dashboard").status_code == 200
+    later.join()
+    assert outside.renewals == 0
+    # One that stopped halfway holds nobody up for good.
+    gone = utc_now() - timedelta(seconds=1)
+    lapse(rt, openid_until=gone, openid_asking=gone)
+    assert portal.get("/api/dashboard").status_code == 200 and outside.renewals == 1
 
 
 def test_a_service_that_cannot_be_reached_took_nothing():
@@ -680,7 +746,7 @@ def test_a_dripping_answer_ends_in_time(monkeypatch):
     class Drip(socketserver.BaseRequestHandler):
         def handle(self):
             self.request.recv(4096)
-            self.request.sendall(b"HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n")
+            self.request.sendall(b"HTTP/1.1 200 OK\r\nx-slow: ")  # never past the headers
             while not stop.wait(0.05):
                 try:
                     self.request.sendall(b" ")
@@ -696,6 +762,12 @@ def test_a_dripping_answer_ends_in_time(monkeypatch):
         with pytest.raises(openid_client.ServiceError) as caught:
             openid_client.Provider(base, CLIENT, SECRET)._ask(base + "/x")
         assert caught.value.kind == "unknown" and time.monotonic() - started < 3
+        for _ in range(100):  # and its thread is free for the next question
+            if "sign-in-service" not in [t.name for t in threading.enumerate()]:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("still asking")
         stop.set()
         server.shutdown()
 
@@ -776,7 +848,7 @@ def test_the_migration_there_and_back(tmp_path):
     db.upgrade(engine)
     acc = auth.create_account(engine, EMAIL)
     own = auth.new_session(engine, acc["id"], mfa_ok=True)
-    through = {"openid_grant": "g", "openid_sid": "s", "openid_at": 1}
+    through = {"openid_grant": "g", "openid_sid": "s", "openid_asking": utc_now()}
     until = {"openid_until": utc_now() + timedelta(hours=1)}
     outside = auth.new_session(engine, acc["id"], mfa_ok=True, openid={**through, **until})
     from alembic import command

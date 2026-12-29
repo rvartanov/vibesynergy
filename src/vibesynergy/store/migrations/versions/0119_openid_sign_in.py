@@ -2,7 +2,7 @@
 
 ``auth_openid``: which person at the service an account is connected to. ``auth_openid_request``:
 a sign-in on its way to the service and back. ``auth_openid_ended``: a sign-in the service
-ended. Four columns on ``auth_session`` for a session that
+ended, or a connection that changed. Four columns on ``auth_session`` for a session that
 came through the service. The downgrade ends those sessions: without the columns nothing would
 limit them.
 
@@ -25,7 +25,7 @@ ENDED = "auth_openid_ended"
 COLUMNS = {
     "openid_grant": sa.String(),
     "openid_sid": sa.String(),
-    "openid_at": sa.Integer(),
+    "openid_asking": UTCDateTime(),
     "openid_until": UTCDateTime(),
 }
 
@@ -74,7 +74,7 @@ def upgrade() -> None:
         op.create_table(
             ENDED,
             sa.Column("id", sa.String(), nullable=False),
-            sa.Column("at", sa.Integer(), nullable=False),
+            sa.Column("at", UTCDateTime(), nullable=False),
             sa.Column("expires_at", UTCDateTime(), nullable=False),
             sa.PrimaryKeyConstraint("id", name="pk_auth_openid_ended"),
         )

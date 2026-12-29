@@ -9,10 +9,12 @@ code or the client secret.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import logging
 import re
+import socket
 import threading
 import time
 from dataclasses import dataclass, field
@@ -21,6 +23,9 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import jwt
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import HTTPError, NewConnectionError
 
 log = logging.getLogger(__name__)
@@ -40,6 +45,11 @@ LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
 # An address as it is written, so that no two readers can disagree about its host.
 ADDRESS = re.compile(
     r"(https?://(?:[A-Za-z0-9.-]+|\[::1\])(?::\d{1,5})?)((?:/[A-Za-z0-9._~!$&'()*+,;=:%/?-]*)?)"
+)
+
+# An OAuth refusal of the question itself (RFC 6749, 5.2): the token in it was not taken.
+NOT_TAKEN = frozenset(
+    {"invalid_client", "invalid_request", "unauthorized_client", "unsupported_grant_type"}
 )
 
 _asking = threading.BoundedSemaphore(MOST_ASKING)
@@ -64,7 +74,6 @@ class Proven:
     sid: str | None
     signed_in_at: int | None
     strong: bool
-    issued_at: int  # on the service's clock, as in ``Ended``
     expires_at: int
     refresh_token: str | None = field(repr=False)
 
@@ -75,7 +84,68 @@ class Ended:
 
     subject: str | None
     sid: str | None
-    at: int
+    id: str  # the message's own: the same one again is no new sign-out
+
+
+class _Line(HTTPAdapter):
+    """The connection of one question, to hang up from outside: the time limits of a
+    connection count per part, so a service that drips would keep its thread for ever."""
+
+    def __init__(self) -> None:
+        self._sockets: list[socket.socket] = []
+        self._over = False
+        self._lock = threading.Lock()
+        super().__init__()
+
+    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
+        super().init_poolmanager(*args, **kwargs)
+        self._listen(self.poolmanager)
+
+    def proxy_manager_for(self, proxy: str, **kwargs: Any) -> Any:
+        manager = super().proxy_manager_for(proxy, **kwargs)
+        self._listen(manager)
+        return manager
+
+    def _listen(self, manager: Any) -> None:
+        line = self
+
+        class Plain(HTTPConnection):
+            def _new_conn(self) -> socket.socket:
+                return line._opened(super()._new_conn())
+
+        class Secure(HTTPSConnection):
+            def _new_conn(self) -> socket.socket:
+                return line._opened(super()._new_conn())
+
+        class PlainPool(HTTPConnectionPool):
+            ConnectionCls = Plain  # pyright: ignore[reportAssignmentType]
+
+        class SecurePool(HTTPSConnectionPool):
+            ConnectionCls = Secure  # pyright: ignore[reportAssignmentType]
+
+        manager.pool_classes_by_scheme = {"http": PlainPool, "https": SecurePool}
+
+    def _opened(self, sock: socket.socket) -> socket.socket:
+        with self._lock:
+            # A copy reaches the connection also once encryption took the socket over.
+            self._sockets.append(sock.dup())
+            over = self._over
+        if over:
+            self.hang_up()
+        return sock
+
+    def hang_up(self) -> None:
+        with self._lock:
+            self._over = True
+            for sock in self._sockets:
+                with contextlib.suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
+
+    def close(self) -> None:
+        super().close()
+        with self._lock:
+            while self._sockets:
+                self._sockets.pop().close()
 
 
 def clean_issuer(value: str) -> str:
@@ -145,16 +215,16 @@ class Provider:
     # --- asking -------------------------------------------------------------------------------
 
     def _ask(self, url: str, form: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
-        """``_send`` within ``LONGEST``, whatever the service does: the time limits of a
-        connection count per part, so a service that drips would hold the caller for ever. A
-        few at a time, on threads of their own."""
+        """``_send`` within ``LONGEST``, whatever the service does; then the line is cut, so
+        its thread is free again too. A few at a time, on threads of their own."""
         if not _asking.acquire(blocking=False):
             raise ServiceError("unavailable", "busy")
         box: list[tuple[int, dict[str, Any]] | ServiceError] = []
+        line = _Line()
 
         def run() -> None:
             try:
-                box.append(self._send(url, form))
+                box.append(self._send(url, form, line))
             except ServiceError as exc:
                 box.append(exc)
             finally:
@@ -167,19 +237,24 @@ class Provider:
             _asking.release()
             raise ServiceError("unavailable", "busy") from None
         thread.join(LONGEST)
+        if not box:
+            line.hang_up()
         result = box[0] if box else ServiceError("unknown", "too slow")
         if isinstance(result, ServiceError):
             raise result
         return result
 
-    def _send(self, url: str, form: dict[str, str] | None) -> tuple[int, dict[str, Any]]:
+    def _send(
+        self, url: str, form: dict[str, str] | None, line: _Line
+    ) -> tuple[int, dict[str, Any]]:
         # Form-encoded first, as RFC 6749 (2.3.1) asks.
         login = (quote(self.client_id, safe=""), quote(self._secret, safe=""))
         until = time.monotonic() + LONGEST
         try:
-            with (
-                requests.Session() as http,
-                http.request(
+            with requests.Session() as http:
+                http.mount("https://", line)
+                http.mount("http://", line)
+                with http.request(
                     "GET" if form is None else "POST",
                     url,
                     data=form,
@@ -188,15 +263,14 @@ class Provider:
                     timeout=TIMEOUT,
                     allow_redirects=False,
                     stream=True,
-                ) as answer,
-            ):
-                raw = b""
-                while part := answer.raw.read1(16 * 1024, decode_content=True):
-                    raw += part
-                    if len(raw) > MOST or time.monotonic() > until:
-                        raise ValueError("too much or too slow")
-                value = json.loads(raw)
-                status = answer.status_code
+                ) as answer:
+                    raw = b""
+                    while part := answer.raw.read1(16 * 1024, decode_content=True):
+                        raw += part
+                        if len(raw) > MOST or time.monotonic() > until:
+                            raise ValueError("too much or too slow")
+                    value = json.loads(raw)
+                    status = answer.status_code
             if not isinstance(value, dict):
                 raise ValueError("not an object")
         except (requests.RequestException, HTTPError, OSError, ValueError, RecursionError) as exc:
@@ -311,7 +385,6 @@ class Provider:
             sid=_text(claims, "sid"),
             signed_in_at=at,
             strong=isinstance(claims.get("acr"), str) and claims["acr"] in self._strong,
-            issued_at=int(claims["iat"]),
             expires_at=int(claims["exp"]),
             refresh_token=refresh if isinstance(refresh, str) and refresh else None,
         )
@@ -344,9 +417,10 @@ class Provider:
         if status == 400 and given.get("error") == "invalid_grant":
             raise ServiceError("ended", "invalid_grant")
         # Anything else is about this app (a wrong secret) or the service, not the person. Only
-        # after a plain refusal is it sure that the service did not act on the question.
+        # after the protocol's own refusal is it sure that the token was not taken: any other
+        # status may come from a machine in front of a service that did take it.
         log.warning("The sign-in service answers with status %d", status)
-        sure = 400 <= status < 500 or status == 503
+        sure = status in (400, 401) and given.get("error") in NOT_TAKEN
         raise ServiceError("unavailable" if sure else "unknown", f"status {status}")
 
     def exchange(self, code: str, callback: str, verifier: str, nonce: str) -> Proven:
@@ -373,6 +447,7 @@ class Provider:
         if not isinstance(events, dict) or not isinstance(events.get(LOGOUT_EVENT), dict):
             raise ServiceError("refused", "events")
         subject, sid = _text(claims, "sub"), _text(claims, "sid")
-        if "nonce" in claims or not _text(claims, "jti") or (subject is None and sid is None):
+        message = _text(claims, "jti")
+        if "nonce" in claims or not message or (subject is None and sid is None):
             raise ServiceError("refused", "logout")
-        return Ended(subject, sid, int(claims["iat"]))
+        return Ended(subject, sid, message)

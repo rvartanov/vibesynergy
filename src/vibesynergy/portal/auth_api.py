@@ -953,10 +953,6 @@ def build_auth_router(rt) -> APIRouter:
         )
         return response
 
-    def openid_done(response: Response) -> Response:
-        response.delete_cookie(OPENID_COOKIE, path=OPENID_PATH)
-        return response
-
     @router.post("/auth/openid/start")
     async def openid_signin_start(body: SignInStart, request: Request) -> JSONResponse:
         start = partial(openid_start, request, "signin", next_page=body.next)
@@ -969,7 +965,8 @@ def build_auth_router(rt) -> APIRouter:
     def openid_back(request: Request) -> Response:
         """The browser comes back from the service. Always a redirect to a page of the
         portal, with a fixed word when it did not work. An answer nobody here waits for leaves
-        no trace: the sign-in on its way and its cookie stay, and the log does not grow."""
+        no trace: the sign-in on its way stays, and the log does not grow. The cookie is never
+        taken away: it may by now belong to a newer sign-in, and a spent one opens nothing."""
         client = _client(request, rt)
         row: dict[str, Any] | None = None
         cookie = request.cookies.get(OPENID_COOKIE)
@@ -983,8 +980,7 @@ def build_auth_router(rt) -> APIRouter:
             else:
                 asked = {"service": kind, "next": row["next"] if row else "/"}
                 url = f"/login?{urlencode(asked)}"
-            response = RedirectResponse(url, status_code=303)
-            return openid_done(response) if row else response
+            return RedirectResponse(url, status_code=303)
 
         def connecting() -> bool:
             return bool(row and row["purpose"] == "connect")
@@ -1010,7 +1006,7 @@ def build_auth_router(rt) -> APIRouter:
                 request,
                 account_id,
                 service=grant,
-                still=openid_sign_in.still_allowed(found, account_id, proven),
+                still=openid_sign_in.still_allowed(found, account_id, proven, row["created_at"]),
                 strong=proven.strong,
             )
         except openid_sign_in.SignInError as exc:
@@ -1024,7 +1020,7 @@ def build_auth_router(rt) -> APIRouter:
             wanted = f"/login?{urlencode({'next': wanted})}"
         response = RedirectResponse(wanted, status_code=303)
         set_session_cookie(response, request, step.token)
-        return openid_done(response)
+        return response
 
     @router.post(openid_sign_in.LOGOUT_PATH)
     async def openid_logout(request: Request) -> JSONResponse:
@@ -1093,13 +1089,13 @@ def build_auth_router(rt) -> APIRouter:
             return JSONResponse({"error": _OPENID[exc.kind]}, 400)  # what waits may still go on
         audit("auth.service.add", request)
         security_mail(request, "service_added", found.name)
-        return openid_done(JSONResponse({"ok": True}))
+        return JSONResponse({"ok": True})
 
     @router.post("/auth/openid/connect/cancel")
     def openid_connect_cancel(request: Request) -> Response:
         _, current = me(request)
         openid_sign_in.drop_held(engine, current.id)
-        return openid_done(JSONResponse({"ok": True}))
+        return JSONResponse({"ok": True})
 
     @router.post("/auth/openid/disconnect")
     def openid_disconnect(body: Recheck, request: Request) -> dict[str, Any]:

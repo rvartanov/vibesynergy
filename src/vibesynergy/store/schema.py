@@ -2089,7 +2089,7 @@ auth_session = Table(
     # service's last answer counts.
     Column("openid_grant", String),
     Column("openid_sid", String),
-    Column("openid_at", Integer),
+    Column("openid_asking", UTCDateTime),  # a renewal is on its way until then at most
     Column("openid_until", UTCDateTime),
 )
 
@@ -2187,7 +2187,7 @@ auth_openid_ended = Table(
     "auth_openid_ended",
     metadata,
     Column("id", String, primary_key=True),
-    Column("at", Integer, nullable=False),
+    Column("at", UTCDateTime, nullable=False),
     Column("expires_at", UTCDateTime, nullable=False),
 )
 

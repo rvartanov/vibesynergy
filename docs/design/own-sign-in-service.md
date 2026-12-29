@@ -31,10 +31,11 @@ default: an install without such a service sees no change.
 - **Sign-out at the service** ends the sessions that came through it (back-channel logout).
   Sessions from the other ways go on. Connected AI apps keep their own access.
 - **Ended is ended**: disconnecting, switching off and a sign-out at the service also stop a
-  sign-in that is on its way or waits for its second step. A repeated sign-out message leaves a
-  later sign-in alone.
-- **A slow service costs nobody else**: questions to it have a total time limit and threads of
-  their own, and the other ways in never ask it anything.
+  sign-in that is on its way or waits for its second step. The same sign-out message once
+  more (the same `jti`) leaves a later sign-in alone; a new message always counts. What came
+  first is judged by the clock of this computer, never by those of the service.
+- **A slow service costs nobody else**: questions to it have a total time limit, after which the
+  connection is cut, and threads of their own. The other ways in never ask it anything.
 - **What someone may do** is decided by VibeSynergy, not by the service.
 - **Setting it up** is a command on the machine (`vibesynergy sign-in-service`), not a screen:
   it decides who can get in, and the secret goes straight into the encrypted store.
@@ -45,5 +46,17 @@ default: an install without such a service sees no change.
 Authorization code with PKCE (`S256`), a new `state` and `nonce` each time, bound to the browser
 by a short-lived cookie and used once. A maintained library (PyJWT) checks the signature, `iss`,
 `aud`, `exp` and `iat`. Connecting uses `prompt=login`, must come back in the same session, and
-`auth_time` must be of that moment. The yes counts only for the name the page showed. Every address of the service must be on the issuer's own
-origin, over https; redirects are not followed.
+`auth_time` must be of that moment. The yes counts only for the name the page showed. Every
+address of the service must be on the issuer's own origin, over https; redirects are not followed.
+
+## What the service must do
+
+- The code flow with PKCE (`S256`), HTTP Basic for the client secret, the scopes `openid profile`,
+  and a new sign-in for `prompt=login` with `max_age=0`.
+- ID tokens signed with RS256, ES256 or EdDSA, for this client alone, with `sub`, `iat`, `exp`,
+  the `nonce` and `auth_time`.
+- A refresh token, and a new ID token with every refresh. A new refresh token replaces the old
+  one; without a new one the old one goes on.
+- Sign-out messages of the type `logout+jwt` with `jti` and `sid` or `sub`. A repeat of a message
+  keeps its `jti`. An answer 503 means: send it again later. A `sid` stays the same through a
+  refresh and is never used for another sign-in.

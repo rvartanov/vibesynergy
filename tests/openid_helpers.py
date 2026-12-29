@@ -28,6 +28,7 @@ class FakeService:
         self.sid = "sid-1"
         self.claims: dict = {}  # laid over the next ID tokens
         self.error: str | None = None  # the authorize step answers with this
+        self.token_error = "server_error"
         self.status: int | None = None  # the token step answers with this
         self.renewals = 0
         self.asked: list[dict] = []
@@ -85,7 +86,7 @@ class FakeService:
 
     def token(self, form: dict[str, str], authorization: str) -> tuple[int, dict]:
         if self.status:
-            return self.status, {"error": "server_error"}
+            return self.status, {"error": self.token_error}
         user, _, password = base64.b64decode(authorization[6:]).decode().partition(":")
         if (user, password) != (CLIENT, SECRET.replace(" ", "%20")):
             return 401, {"error": "invalid_client"}
