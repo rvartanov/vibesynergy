@@ -37,4 +37,8 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - In a short week every sport stays in. The long ride and the long run then wait with growing.
 - Hard work grows in small steps per week. A missed key session moves on to the next week.
 - After one or more empty weeks it starts lower and builds up again in a few weeks. A recovery week is then left out: the rest has been.
-- Who does most of a week can get the same week again. Who does more does not get more by itself.
+- Who does most of a week can get the same week again. Who does more does not get more by itself, and a recovery week or taper never becomes heavier because of it.
+- Less than 48 hours before the race there is no hard work, no long day and no strength. That is the same room as between two hard days; it is our own choice.
+- A key session counts as done from 70% of its hard work. Running the time easily does not count, and the session comes back. The 70% is our own choice.
+- A long brick is a ride and right after it a run, both with race pace. Running first does not count.
+- Running often comes before running far. The long run takes at most half of the week and is never longer than the longest of the size, also for who once ran further. Both limits are our own choice.

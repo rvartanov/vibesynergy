@@ -37,7 +37,11 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
 - Na een of meer lege weken begint het lager en bouwt het in een paar weken weer op. Een herstelweek vervalt dan: de rust is al geweest.
-- Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer.
+- Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer, en een herstelweek of taper wordt er nooit zwaarder door.
+- Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
+- Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Die 70 % is onze eigen keuze.
+- Een lange combinatie is een rit met direct erna een loop, allebei met racetempo. Eerst lopen telt niet.
+- Vaak lopen gaat voor ver lopen. De lange loop is hooguit de helft van de week en nooit langer dan de langste van de maat, ook voor wie ooit verder liep. Beide grenzen zijn onze eigen keuze.
 
 ```toml
 # Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
@@ -383,7 +387,12 @@ test_minutes = 30
 hard_threshold_minutes = 15
 hard_race_minutes = 20
 long_day_run_minutes = 120
+# Tussen twee zware of lange dagen, ook over de weekgrens. Zo lang voor de race ook geen hard
+# werk, geen lange dag en geen kracht. Eigen keuze.
 hours_between = 48
+# De lange loop is hooguit dit deel van de week, en nooit langer dan de langste van de maat
+# (`long_to`), ook als iemand ooit verder liep. Eigen keuze.
+long_week_share = 0.5
 long_growth = 0.10
 # Korte lopen mogen met zoveel minuten groeien, ook als dat meer is dan het percentage.
 long_step_minutes = 5
@@ -398,6 +407,9 @@ after_gap_shares = [0.75, 0.65, 0.55]
 after_gap_step = 0.15
 # Wie minstens dit deel van een week deed, kan dezelfde week nog eens krijgen. Oordeel.
 held_share = 0.7
+# Een sleutelsessie of een racetempoblok telt als gedaan vanaf dit deel van het harde werk dat
+# erin hoort. Alleen de tijd volmaken, rustig, telt niet. Eigen keuze.
+stimulus_share = 0.7
 # Is er niets bekend, of deed iemand niets: de langste sessie en de week om vandaan te groeien.
 # Ook na een maand stilstand mag er altijd weer zoveel. Oordeel.
 first_long_minutes = 20
@@ -541,7 +553,8 @@ other_share = 0.72
 start_share_max = 0.8
 # Zwemtechniek voor wie nog kort zwemt [oefeningen, keer 100 m], tot de maat hieronder.
 technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
-# Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en een loop erachter.
+# Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en direct erna een
+# loop met racetempo. Eerst fietsen, dan lopen: andersom telt niet.
 [goals.full.brick]
 last_weeks = 10
 count = [2, 3]
