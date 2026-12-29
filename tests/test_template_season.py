@@ -1156,3 +1156,21 @@ def test_a_brick_is_first_the_ride(runtime, on, ride, run, brick):
     season = maker._template(maker.origin["size"], maker._athlete(), was)
     week = (day - MONDAY).days // 7
     assert triathlon_templates.card(maker.kb, maker.base, season)[week]["brick"] is brick
+
+
+# --- hours that would do, and the choice taken back -----------------------------------------
+
+
+def test_the_hours_named_are_those_a_template_needs(runtime, on, seeded):
+    """What is named can be carried out, and an hour less can not."""
+    _settings(runtime, plan=False, **{**FULL, "hours_min": 4, "hours_max": 9})
+    asked = (runtime.engine, runtime.settings.data_dir, TODAY)
+
+    def shown(high: float) -> dict[str, Any]:
+        settings = {"tests": False, "hours_min": 4, "hours_max": high}
+        return plan_changes.preview(*asked, [{"subject": "settings", "settings": settings}])
+
+    found = shown(9)
+    assert found["blocked"], found["error"]
+    enough = found["blocked"]["hours"]["high"]
+    assert shown(enough)["glance"] and not shown(enough - 1)["glance"]

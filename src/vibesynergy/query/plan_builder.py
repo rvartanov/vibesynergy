@@ -6410,8 +6410,10 @@ def enough_hours(
 ) -> dict[str, float] | None:
     """The fewest weekly hours, in whole hours above the athlete's own, with which the season
     holds what the goal asks (``plan_goal``), the spread between least and most kept; None when
-    no number looked at is enough. Read only: a way out to name, never a setting to change."""
-    from vibesynergy.query import limits, plan_goal
+    no number looked at is enough. The builder that would make the plan is asked: a plan
+    template first, as ``_season`` does. Read only: a way out to name, never a setting to
+    change."""
+    from vibesynergy.query import limits, plan_goal, template_season
 
     now = settings(engine, data_dir, today)["settings"]
     chosen = chosen_settings(data_dir)
@@ -6422,7 +6424,9 @@ def enough_hours(
     def whole(top: float) -> bool:
         with pending({**chosen, "hours_min": top - spread, "hours_max": top}):
             try:
-                found = _season_at(engine, data_dir, today, begin_at)["goal"]["gaps"]
+                made = template_season.answer(engine, data_dir, today, begin_at).season
+                made = made or _season_at(engine, data_dir, today, begin_at)
+                found = made["goal"]["gaps"]
             except ValueError:
                 return False
         return not plan_goal.unpaused(found, paused)
