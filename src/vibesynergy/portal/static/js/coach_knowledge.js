@@ -161,7 +161,7 @@ function ruleEditor(rule, { level = 3, readOnly = false } = {}) {
 
 function staleHandler(statusEl, reload) {
   return (error) => {
-    if (error?.message !== "stale") return false;
+    if (error?.english !== "stale") return false;
     statusEl.classList.add("error-text");
     statusEl.replaceChildren();
     const text = document.createElement("span");
@@ -439,7 +439,7 @@ export function bindDecisions(view, stale, refresh) {
         status.className = "notice error";
         status.setAttribute("role", "alert");
         status.tabIndex = -1;
-        status.textContent = t(ERRORS[error.message] || N("Could not save that decision."));
+        status.textContent = t(ERRORS[error.english] || N("Could not save that decision."));
         status.focus();
       }
     });

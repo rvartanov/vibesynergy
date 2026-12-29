@@ -510,7 +510,7 @@ function bindEditor(body, article, reload) {
       flash = { text: t("Saved.") };
       await reload();
     } catch (error) {
-      if (error?.message === "stale") {
+      if (error?.english === "stale") {
         form.querySelector("[data-form-error]").hidden = false;
         form.querySelector("[data-form-error]").textContent = t("This article changed in the meantime. Reload to see the latest text before you edit.");
       } else fail(form);

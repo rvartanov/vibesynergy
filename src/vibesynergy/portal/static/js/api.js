@@ -1,6 +1,6 @@
 // Calls to the portal's JSON API. Every response is {data, meta}; errors carry {error}.
 
-import { language } from "./i18n.js";
+import { N, language, t } from "./i18n.js";
 import { clearSessionBound, setAthlete } from "./session_state.js";
 import { setReading } from "./workout_read.js";
 
@@ -11,9 +11,12 @@ export function readThrough(read) {
   send = read;
 }
 
+// `message` is in the reader's language, so a screen can show it as it is; `english` is the
+// server's own text, to compare with and for a bug report.
 export class ApiError extends Error {
   constructor(message, code, values) {
-    super(message);
+    super(t(message, values));
+    this.english = message;
     this.code = code; // a stable error code, where the server sends one
     this.values = values; // what the message is about, for a translated text (#91)
   }
@@ -35,15 +38,46 @@ export async function call(method, path, doFetch) {
     response = await doFetch();
   } catch (error) {
     note(method, path, "network", error.message);
+    if (method !== "GET") newReads(); // it may have arrived all the same
     throw error;
   }
   try {
     return await parse(response);
   } catch (error) {
-    note(method, path, response.status, error.message);
+    note(method, path, response.status, error.english || error.message);
     throw error;
+  } finally {
+    if (method !== "GET") newReads();
   }
 }
+
+// Reads that are on their way, by address: parts of a page that ask for the same thing at the
+// same time share one request. Nothing is kept once it is answered.
+const running = new Map();
+
+/** Something changed on the server: a read from now on is a new request, never one that went
+ * out before the change. Every write through this file does this itself. */
+export function newReads() {
+  running.clear();
+}
+
+// Each caller gets its own copy, so one that changes it does not change the others'.
+function shared(target) {
+  let read = running.get(target);
+  if (read) {
+    read.several = true;
+  } else {
+    read = { several: false };
+    running.set(target, read);
+    read.reply = ask(target).finally(() => {
+      if (running.get(target) === read) running.delete(target);
+    });
+  }
+  return read.reply.then((reply) => (read.several ? structuredClone(reply) : reply));
+}
+
+// The server refuses a form's values without a sentence for people (a missing or wrong field).
+const BAD_VALUES = N("Something you filled in is missing or not right. Check it and try again.");
 
 export function url(path, params = {}) {
   const query = new URLSearchParams();
@@ -70,7 +104,7 @@ async function parse(response) {
   // A session that only expired keeps them for the same athlete's next sign-in.
   if (response.status === 401 && body?.code === "session_revoked") clearSessionBound();
   if (!response.ok) {
-    const message = body?.error || (typeof body?.detail === "string" ? body.detail : null);
+    const message = body?.error || (typeof body?.detail === "string" ? body.detail : null) || (response.status === 422 ? BAD_VALUES : null);
     throw new ApiError(message || `${response.status} ${response.statusText}`, body?.code, body?.values);
   }
   return body;
@@ -78,6 +112,11 @@ async function parse(response) {
 
 export async function get(path, params, options = {}) {
   const target = url(path, params);
+  // One that can be broken off is its caller's own.
+  return options.signal || options.timeoutMs ? ask(target, options) : shared(target);
+}
+
+async function ask(target, options = {}) {
   const controller = options.timeoutMs ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs) : null;
   try {

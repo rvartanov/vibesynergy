@@ -137,3 +137,34 @@ def test_first_load_asks_once_and_loads_the_map_only_with_a_route(tmp_path, monk
             browser.close()
     finally:
         rt.close()
+
+
+def test_a_page_asks_the_same_thing_once_while_it_is_loading(runtime) -> None:
+    """Parts of a page that need the same answer at the same time share one request
+    (js/api.js); Settings → Sources asked for the history four times."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for route in ("dashboard", "settings/sources", "settings/system", "settings/coach"):
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            running: set[str] = set()
+            twice: list[str] = []
+
+            def start(request, running=running, twice=twice) -> None:
+                if request.method == "GET" and "/api/" in request.url:
+                    if request.url in running:
+                        twice.append(request.url)
+                    running.add(request.url)
+
+            page.on("request", start)
+            page.on(
+                "requestfinished", lambda request, running=running: running.discard(request.url)
+            )
+            page.goto(f"{base}/#/{route}")
+            page.locator("#view h1").first.wait_for(timeout=20000)
+            page.wait_for_load_state("networkidle")
+            assert not twice, (route, twice)
+            page.close()
+        browser.close()
