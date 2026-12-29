@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from vibesynergy.api.app import create_app
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import share
+from vibesynergy.query import thresholds, workout_reading
 from vibesynergy.runtime import Runtime
 
 PUBLIC = "server.example.ts.net"
@@ -66,6 +67,18 @@ def test_shared_view_shows_only_its_pages(public) -> None:
         assert client.get(f"{base}{blocked}").status_code == 403
     assert client.get("/vibesynergy/share/nope/").status_code == 404
     assert client.get(f"/vibesynergy/share/{'a' * 43}/").status_code == 404
+
+
+def test_a_shared_view_reads_workouts_without_the_athletes_own_values(public) -> None:
+    """How a zone feels is coaching text; heart rate, pace and power stay with the athlete."""
+    rt, client = public
+    thresholds.set_value(rt.engine, sport="run", metric="lthr", value=160.0)
+    code, _ = share.create(rt.engine, "Coach Anna", [share.ALL])
+    shown = client.get(f"/vibesynergy/share/{code}/api/meta").json()["data"]["workout_reading"]
+    assert shown["feel"]["effort"] and shown["own"] == {}
+    own = workout_reading.reading(rt.engine, shared=False)["own"]
+    assert list(own) == ["run"] and own["run"]["lthr"] == 160.0
+    assert len(own["run"]["zones"]["hr"]) == 7
 
 
 def test_the_best_efforts_follow_the_activities_page(public) -> None:

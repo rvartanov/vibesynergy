@@ -1,0 +1,1 @@
+- A planned workout now reads in plain words: what to do, how it should feel from 1 to 10, and your own heart rate, pace or power when your zones are set, with a bar that shows the blocks (#1159).

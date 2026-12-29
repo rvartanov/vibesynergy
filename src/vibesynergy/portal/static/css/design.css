@@ -397,6 +397,18 @@ a.week-day:hover { background: var(--wash); }
 .workout-text { overflow-wrap: anywhere; }
 .workout-text p { margin: var(--space-2) 0 0; }
 .workout-text .workout-head { margin-top: var(--space-3); }
+/* A workout in plain words (js/workout_read.js): a bar with the blocks to scale, then one row per block. */
+.wr-bar { display: flex; gap: 2px; height: 28px; margin-top: var(--space-3); border-radius: var(--radius-s, 6px); overflow: hidden; }
+.wr-bar i { min-width: 2px; background: var(--zone-1); }
+.wr-bar .wr-z2 { background: var(--zone-2); } .wr-bar .wr-z3 { background: var(--zone-3); }
+.wr-bar .wr-z4 { background: var(--zone-4); } .wr-bar .wr-z5 { background: var(--zone-5); }
+.wr-bar .wr-z6 { background: var(--zone-6); } .wr-bar .wr-z7 { background: var(--zone-7); }
+.wr-steps { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.wr-steps > li { display: grid; grid-template-columns: 5.25em minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.wr-steps > li:first-child { border-top: 0; }
+.wr-what { display: grid; gap: 2px; }
+.wr-plan { margin-top: var(--space-2); }
+.wr-plan > summary { cursor: pointer; padding: var(--space-2) 0; color: var(--secondary); }
 .workout-steps, .workout-exercises { margin: var(--space-1) 0 0; padding-left: 1.25em; }
 .workout-steps li, .workout-exercises li { margin: 2px 0; }
 .workout-steps .zone-badge { margin: 0 2px; }

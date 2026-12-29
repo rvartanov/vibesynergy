@@ -501,7 +501,7 @@ def _check_plan_sheet(page, opener: str, width: int) -> None:
     assert sheet.locator("[data-item-origin]").inner_text() == "From your plan, week 50"
     assert sheet.locator("input[name=date]").input_value() == TODAY
     assert sheet.locator("input[name=date]").get_attribute("min") == TODAY
-    assert "Main set" in sheet.locator(".item-workout-main").inner_text()
+    assert "Easy running to warm up" in sheet.locator(".item-workout-main").inner_text()
     assert sheet.locator("[data-plan-skip]").is_visible()
     for gone in ("[name=repeat_every]", "[name=kind]", "[name=priority]", "[data-item-delete]"):
         assert sheet.locator(gone).count() == 0, gone

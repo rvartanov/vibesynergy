@@ -163,6 +163,11 @@ VARIATION = "variation"
 # single value the range starts; ``note``: the workout's words for it. From the article as a
 # whole, else the seed's.
 RIDE_POWER = "ride_power"
+# The [feel] table: how each zone feels, for reading a workout. ``effort``: per zone the effort
+# from 1 to 10; ``words`` and ``talk``: per zone and language a word and how well you can talk;
+# ``other_from_s``: a step at least this long also names the zone's other measures (heart rate
+# lags behind in a short one). From the article as a whole, else the seed's.
+FEEL = "feel"
 # The [run_flat] table (#256): hill sessions for an athlete without a hill. ``equipment``: the
 # items to tick off; ``templates``: the ones that need them; ``name``, ``cue``, ``work`` and
 # ``recovery``: their words on the flat (steps, targets and rest stay); ``note``: the workout's
@@ -203,6 +208,7 @@ SETTING_TABLES = (
     STRENGTH_KIT,
     VARIATION,
     RIDE_POWER,
+    FEEL,
     RUN_FLAT,
     SWIM_POOL,
     PROFILES,
@@ -995,6 +1001,30 @@ RIDE_POWER_FIELDS = {
 }
 
 
+FEEL_ZONES = 7
+
+
+def _per_zone(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and {"nl", "en"} <= set(value)
+        and all(_strings(v) and len(v) == FEEL_ZONES for v in value.values())
+    )
+
+
+FEEL_FIELDS = {
+    "effort": lambda v: (
+        isinstance(v, list)
+        and len(v) == FEEL_ZONES
+        and all(type(n) is int and 1 <= n <= 10 for n in v)
+        and v == sorted(v)
+    ),
+    "words": _per_zone,
+    "talk": _per_zone,
+    "other_from_s": _number,
+}
+
+
 RUN_FLAT_FIELDS = {
     "equipment": lambda v: _swim_kit(v) and bool(v),
     "templates": lambda v: _swim_kit(v) and bool(v),
@@ -1199,6 +1229,7 @@ def merge_all(
             settings[STRENGTH_KIT] = found
     for table, fields in (
         (RIDE_POWER, RIDE_POWER_FIELDS),
+        (FEEL, FEEL_FIELDS),
         (RUN_FLAT, RUN_FLAT_FIELDS),
         (SWIM_POOL, SWIM_POOL_FIELDS),
         (VARIATION, VARIATION_FIELDS),
