@@ -392,17 +392,14 @@ def still_allowed(
         ).first()
         if link is None:
             raise SignInError("not_connected")
-        ended = select(auth_openid_ended.c.turn)
-        everywhere = conn.execute(
-            ended.where(auth_openid_ended.c.id == _ended_id(found, "sub", proven.subject))
-        ).scalar()
-        this_one = (
-            proven.sid is not None
-            and conn.execute(
-                ended.where(auth_openid_ended.c.id == _ended_id(found, "sid", proven.sid))
-            ).first()
-        )
-        if this_one or (everywhere is not None and everywhere > started):
+        # What ended before this sign-in started says nothing about it: a service may give a
+        # later sign-in from the same session there the same id.
+        ids = [_ended_id(found, "sub", proven.subject)]
+        if proven.sid is not None:
+            ids.append(_ended_id(found, "sid", proven.sid))
+        table = auth_openid_ended
+        ended = select(func.max(table.c.turn)).where(table.c.id.in_(ids))
+        if (conn.execute(ended).scalar() or 0) > started:
             raise SignInError("expired")
 
     return check

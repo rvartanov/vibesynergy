@@ -61,5 +61,6 @@ address of the service must be on the issuer's own origin, over https; redirects
 - A refresh token, and a new ID token with every refresh. A new refresh token replaces the old
   one; without a new one the old one goes on.
 - Sign-out messages of the type `logout+jwt` with `jti` and `sid` or `sub`. A repeat of a message
-  keeps its `jti`, and a message is good for 30 days at most. An answer 503 means: send it again later. A `sid` stays the same through a
-  refresh and is never used for another sign-in.
+  keeps its `jti`, and a message is good for 30 days at most. An answer 503 means: send it again
+  later. A `sid` stays the same through a refresh. Later sign-ins from the same session at the
+  service may share it: a message ends what came before it, never a sign-in after it.

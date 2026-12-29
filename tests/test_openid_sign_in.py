@@ -589,18 +589,21 @@ def test_a_waiting_session_becomes_a_full_one_once(rt):
     assert auth.session(rt.engine, full).mfa_ok
 
 
-def test_a_repeated_sign_out_leaves_a_later_sign_in(rt, portal, outside):
+@pytest.mark.parametrize("sid", [None, "sid-1"], ids=["everywhere", "same session there"])
+def test_a_repeated_sign_out_leaves_a_later_sign_in(rt, portal, outside, sid):
+    """Also when the service gives every sign-in from one session there the same ``sid``."""
     connect(portal, outside)
     sign_in(portal, outside)
     found = openid_sign_in.service(rt.settings)
-    ended = found.provider.ended(outside.logout_token(sid=None))
+    ended = found.provider.ended(outside.logout_token(sid=sid))
     assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 1
+    assert not logged_in(portal)
     assert sign_in(portal, outside).headers["location"] == "/"
     assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 0
     assert logged_in(portal)
     # A new message counts, also from a part of the service whose clock is behind.
     behind = int(utc_now().timestamp()) - 30
-    assert tell(rt, outside, sid=None, jti="another", iat=behind) == 1
+    assert tell(rt, outside, sid=sid, jti="another", iat=behind) == 1
     assert not logged_in(portal)
 
 
