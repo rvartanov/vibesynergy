@@ -676,7 +676,7 @@ def build_auth_router(rt) -> APIRouter:
 
     def me(request: Request) -> tuple[str, auth.Session]:
         token = cookie_value(request.scope)
-        current = auth.session(engine, token, touch=False)
+        current = auth.session(engine, token)
         if current is None or not current.mfa_ok or token is None:
             raise HTTPException(status_code=401, detail="Log in first.")
         return token, current

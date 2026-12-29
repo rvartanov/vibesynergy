@@ -408,22 +408,38 @@ class Provider:
                     return None
         return None
 
-    def _key(self, kid: object, at_once: bool) -> jwt.PyJWK:
-        """``at_once``: look an unknown key up now. Only for a token the service itself just
-        gave; anybody can send one that names any key, so for those it waits its turn."""
+    def _key(
+        self, kid: object, at_once: bool, wrong: jwt.PyJWK | None = None
+    ) -> tuple[jwt.PyJWK, bool]:
+        """The key, and whether it was looked up just now. ``at_once``: look an unknown key up
+        now. Only for a token the service itself just gave; anybody can send one that names any
+        key, so for those it waits its turn. ``wrong``: the known key that did not fit; a
+        service may give a new one the same name."""
         with self._lock:
             now = time.monotonic()
             age = now - self._keys[0] if self._keys else float("inf")
-            found = self._listed(self._keys[1], kid) if self._keys and age < FRESH else None
+            known = self._keys and age < FRESH and wrong is None
+            found = self._listed(self._keys[1], kid) if self._keys and known else None
             look = found is None and (at_once or age >= KEY_AGAIN)
             if look:
                 self._keys = (now, self._read(self._address("jwks_uri")))
                 found = self._listed(self._keys[1], kid)
         if found is None:
             raise ServiceError("refused" if look else "unavailable", "key")
-        return found
+        return found, look
 
     # --- checking -----------------------------------------------------------------------------
+
+    def _decode(self, token: str, key: jwt.PyJWK) -> dict[str, Any]:
+        return jwt.decode(
+            token,
+            key,
+            algorithms=ALGORITHMS,
+            audience=self.client_id,
+            issuer=self.issuer,
+            leeway=LEEWAY,
+            options={"require": ["exp", "iat", "iss", "aud"]},
+        )
 
     def _open(
         self, token: object, kinds: tuple[str | None, ...], *, at_once: bool = False
@@ -436,15 +452,14 @@ class Provider:
             # The kind keeps a token for one purpose from being used for the other.
             if (typ.lower() if isinstance(typ, str) else typ) not in kinds:
                 raise ServiceError("refused", "typ")
-            claims = jwt.decode(
-                token,
-                self._key(header.get("kid"), at_once),
-                algorithms=ALGORITHMS,
-                audience=self.client_id,
-                issuer=self.issuer,
-                leeway=LEEWAY,
-                options={"require": ["exp", "iat", "iss", "aud"]},
-            )
+            key, looked = self._key(header.get("kid"), at_once)
+            try:
+                claims = self._decode(token, key)
+            except jwt.InvalidSignatureError:
+                if looked:
+                    raise
+                key, _ = self._key(header.get("kid"), at_once, wrong=key)
+                claims = self._decode(token, key)
         except (jwt.PyJWTError, ValueError, TypeError, RecursionError) as exc:
             raise ServiceError("refused", type(exc).__name__) from None
         # For this app alone, not one of several.

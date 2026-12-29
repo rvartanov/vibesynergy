@@ -960,7 +960,7 @@ def test_a_slow_service_does_not_hold_the_portal(rt, outside, monkeypatch):
 
     answer, asked = threading.Event(), threading.Event()
 
-    def silent(self, kid, at_once):
+    def silent(self, kid, at_once, wrong=None):
         asked.set()
         answer.wait(20)
         raise openid_client.ServiceError("unavailable", "answer")
@@ -1045,6 +1045,27 @@ def rotate(outside):
     outside.key, outside.kid = Ed25519PrivateKey.generate(), "key-2"
 
 
+def test_a_new_key_under_the_same_name_ends_nothing(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    outside.key = Ed25519PrivateKey.generate()
+
+    def tell():
+        token = outside.logout_token()
+        return portal.post(openid_sign_in.LOGOUT_PATH, data={"logout_token": token}).status_code
+
+    assert tell() == 503 and logged_in(portal)
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    assert portal.get("/api/dashboard").status_code == 200 and outside.renewals == 1
+    assert tell() == 200 and not logged_in(portal)
+    # Signed with a key the service never had: refused once its list is looked at again.
+    monkeypatch.setattr(openid_client, "KEY_AGAIN", 0.0)
+    listed, outside.key = outside.key, Ed25519PrivateKey.generate()
+    made_up, outside.key = outside.logout_token(), listed
+    sent = portal.post(openid_sign_in.LOGOUT_PATH, data={"logout_token": made_up})
+    assert sent.status_code == 400
+
+
 def test_a_new_key_of_the_service_ends_nothing(rt, portal, outside, monkeypatch):
     connect(portal, outside)
     sign_in(portal, outside)
@@ -1069,7 +1090,8 @@ def test_a_new_key_of_the_service_ends_nothing(rt, portal, outside, monkeypatch)
     assert refused.status_code == 400
 
 
-def test_a_session_in_use_does_not_go_idle(rt, portal, outside):
+@pytest.mark.parametrize("path", ["/api/dashboard", "/auth/account"])
+def test_a_session_in_use_does_not_go_idle(rt, portal, outside, path):
     connect(portal, outside)
     sign_in(portal, outside)
 
@@ -1080,7 +1102,7 @@ def test_a_session_in_use_does_not_go_idle(rt, portal, outside):
     for _ in range(3):  # each visit after the service's own time ran out
         earlier = seen() - auth.SESSION_IDLE / 2 - timedelta(hours=1)
         lapse(rt, last_seen=earlier, openid_until=utc_now() - timedelta(minutes=5))
-        assert portal.get("/api/dashboard").status_code == 200
+        assert portal.get(path).status_code == 200
         assert utc_now() - seen() < timedelta(minutes=5)
 
 
