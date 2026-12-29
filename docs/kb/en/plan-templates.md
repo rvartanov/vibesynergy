@@ -32,7 +32,7 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - A triathlon week is written as day, sport, role and rank (1 matters most).
 
 ## For whom
-- The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes most of a year; the outlook says so.
+- The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes at least eight months; the outlook says so. Most of a year leaves more room for a missed week.
 - What is not known starts with the first steps of a beginner, per sport.
 - In a short week every sport stays in. The long ride and the long run then wait with growing.
 - Hard work grows in small steps per week. A missed key session moves on to the next week.
