@@ -801,6 +801,7 @@ def _adjust(
     zone = getattr(getattr(rt, "settings", None), "timezone", None)
     today = today_in(zone) if zone else utc_now().date()
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
+    read_at = plan_model.version_now(engine, plan_model.current_plan_id(engine))
     sessions, weeks, targets = plan_concepts.parse_items(
         engine,
         sessions=arguments.get("sessions"),
@@ -828,6 +829,7 @@ def _adjust(
         sessions=sessions,
         dry_run=dry_run,
         language=language,
+        read_at=read_at,
     )
 
 

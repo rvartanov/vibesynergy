@@ -286,6 +286,7 @@ def apply(
     if plan_id is None:
         plan_id = f"ready-{plan['id']}"
         new_plan = {"name": plan["name"][lang], "start": first, "end": end}
+    read_at = plan_model.version_now(engine, plan_id)
     origin = f"{ORIGIN}{plan['id']}@{plan['version']}"
     sessions: list[dict[str, Any]] = []
     for week in weeks:
@@ -346,6 +347,7 @@ def apply(
         sessions=sessions,
         language=lang,
         dry_run=dry_run,
+        read_at=read_at,
     )
     notes = _notes(engine, today, choice, weeks)
     return {

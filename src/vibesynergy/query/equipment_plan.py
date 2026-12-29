@@ -741,8 +741,9 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
     kit = (cause or {}).get(KEY)
     if data_dir is None or not isinstance(kit, dict) or "before" not in kit:
         return False
-    if not _same(_choice(data_dir), kit["after"]):
-        return False
-    stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
-    prefs.save(data_dir, {"plan_builder": stored})
+    with prefs.LOCK:
+        if not _same(_choice(data_dir), kit["after"]):
+            return False
+        stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
+        prefs.save(data_dir, {"plan_builder": stored})
     return True

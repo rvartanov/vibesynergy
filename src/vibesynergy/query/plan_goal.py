@@ -91,6 +91,44 @@ def _without_pool(weeks: list[dict[str, Any]]) -> int:
     )
 
 
+def _stored_without_pool(
+    engine: Any, plan_id: str, weeks: list[dict[str, Any]], changes: dict[str, Any] | None
+) -> int:
+    """``_without_pool`` of the stored plan with ``changes`` laid over it: the longest swim that
+    is marked as left out in a load week."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_model, plan_revision
+    from vibesynergy.query.plan import family
+    from vibesynergy.store.schema import plan_session
+
+    with engine.connect() as conn:
+        rows = {
+            str(r["id"]): dict(r)
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == plan_model.SKIPPED,
+                )
+            ).mappings()
+        }
+    for item in (changes or {}).get("sessions") or []:
+        rows.pop(str(item["id"]), None)
+        if item["after"] is not None and item["after"].get("status") == plan_model.SKIPPED:
+            rows[str(item["id"])] = item["after"]
+    kinds = {r["monday"]: r.get("kind") for r in weeks}
+    longest_one = 0
+    for row in rows.values():
+        when = day(row["date"])
+        if (
+            (row.get("workout") or {}).get(plan_revision.LEFT_OUT)
+            and family(row.get("sport")) == "swim"
+            and kinds.get(when - timedelta(days=when.weekday())) in (None, "load")
+        ):
+            longest_one = max(longest_one, round((row.get("duration_s") or 0) / 60))
+    return longest_one
+
+
 def gaps(
     weeks: list[dict[str, Any]], wanted: dict[str, float], pair: dict[str, Any] | None = None
 ) -> list[dict[str, Any]]:
@@ -288,13 +326,15 @@ def refuse(
         return
     weeks, sessions = _rows(engine, plan_id, None)
     race = str(season["race_date"])
-    no_pool = _without_pool(season.get("weeks") or [])
-    found = _reached(*_rows(engine, plan_id, changes), wanted, pair, race, no_pool)
+    new_weeks, new_sessions = _rows(engine, plan_id, changes)
+    no_pool = _stored_without_pool(engine, plan_id, new_weeks, changes)
+    found = _reached(new_weeks, new_sessions, wanted, pair, race, no_pool)
     if not found:
         return
     whole = whole or not sessions
     if not whole:
-        found = further(found, _reached(weeks, sessions, wanted, pair, race, no_pool))
+        had_no_pool = _stored_without_pool(engine, plan_id, weeks, None)
+        found = further(found, _reached(weeks, sessions, wanted, pair, race, had_no_pool))
     if not found:
         return
     names = {

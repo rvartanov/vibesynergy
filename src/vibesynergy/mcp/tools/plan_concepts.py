@@ -181,7 +181,8 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_plan_concept_check(concept_id: int) -> dict[str, Any]:
         """Check an open concept: the plan checks (the same as vibesynergy_plan_check) run
         on the plan as it would be once the concept is applied, in the concept's weeks and
-        season-wide. Findings inform you; none blocks, refuses or changes anything. Weigh
+        season-wide. Findings inform you; none blocks or changes anything. Only refused does:
+        why the plan would not take the concept as it is, or null. Weigh
         them with the request and the athlete, change the concept where it falls short and
         check again; what cannot be met you say plainly with the reason. Per finding: id,
         where, found (en and nl), check, severity ("likely a problem" or "worth a look") and

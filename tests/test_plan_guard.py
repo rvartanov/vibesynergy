@@ -378,3 +378,93 @@ def test_a_plan_that_moved_is_not_written_over(runtime, monkeypatch):
     with pytest.raises(plan_model.PlanMoved):
         _apply(engine, [{"id": i, "remove": True} for i in ids.values()])
     assert {"run", *ids} == set(_ids(engine))
+
+
+def test_fine_tuning_elsewhere_does_not_hide_a_leg_added_since(runtime):
+    engine = runtime.engine
+    test_an_undo_never_leaves_a_leg_added_later_alone(runtime)
+    with engine.connect() as conn:
+        from sqlalchemy import select
+
+        from vibesynergy.store.schema import plan_revision as table
+
+        made = conn.execute(select(table.c.id).order_by(table.c.id)).scalars().first()
+    _amend(engine, made, [], weeks=[{"monday": TODAY, "note": "Calm week."}])
+    plan_revision.revert(engine, made, author="athlete", today=TODAY)
+    assert set(_ids(engine)) == {"ms1-swim", "ms2-ride", "ms3-run"}
+
+
+def _brick(ride_time: str | None, run_time: str | None) -> tuple[dict, dict]:
+    ride = _row("a", "ride", "Ride", "ride_brick")
+    run = _row("b", "run", "Run", "run_brick")
+    ride["workout"]["template"]["time"] = ride_time
+    run["workout"]["template"]["time"] = run_time
+    return ride, run
+
+
+@pytest.mark.parametrize("times", [("morning", None), (None, "evening"), ("morning", "morning")])
+def test_a_brick_with_one_time_of_day_is_one_workout(times):
+    ride, run = _brick(*times)
+    assert plan_guard.together(ride, run)
+    assert plan_guard.faults([ride, run], _changes(("b", run, None)))
+    assert plan_guard.faults([ride, run], _changes(("a", ride, None)))
+
+
+def test_a_ride_and_a_run_at_other_times_are_two_workouts():
+    ride, run = _brick("morning", "evening")
+    assert not plan_guard.together(ride, run)
+    assert plan_guard.faults([ride, run], _changes(("b", run, None))) == []
+
+
+def test_a_brick_gives_way_to_a_limit():
+    ride, run = _brick(None, None)
+    gone = _changes(("b", run, None))
+    assert plan_guard.faults([ride, run], gone, may_go=lambda day, sport: sport == "Run") == []
+
+
+def test_a_swim_never_keeps_metres_its_pool_does_not_have():
+    def swim(metres: int, **stamp) -> dict:
+        steps = [{"kind": "repeat", "times": 6, "steps": [{"kind": "work", "distance_m": metres}]}]
+        template = {"id": "no_such_swim", "params": {"reps": 6, "metres": 125}, **stamp}
+        return {"workout": {"steps": steps, "template": template}}
+
+    assert _lost(swim(150, pool_m=50)) is None
+    assert _lost(swim(125, pool_m=50))
+    assert _lost(swim(125)) is None  # a test has no pool in its stamp and keeps its own
+
+
+def test_a_limit_holds_when_its_revision_is_undone_meanwhile(runtime, monkeypatch):
+    from vibesynergy.query import limits, plan_changes
+
+    engine = runtime.engine
+    _plan(engine)
+    made = _apply(engine, [_item("run", "Run") | {"date": DAY + timedelta(days=1)}])["revision"]
+    ride = _ids(engine)["ms2-ride"]
+    found = {"sessions": [{"id": ride, "remove": True}], "rebuilt": 0, "taken_out": 1}
+    monkeypatch.setattr(limits, "plan_sessions", lambda *args, **kwargs: found)
+    real = plan_revision.amend
+
+    def undone_first(*args, **kwargs):
+        plan_revision.revert(engine, made, author="athlete", today=TODAY)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(plan_revision, "amend", undone_first)
+    out = plan_changes.limit_sessions(
+        engine,
+        TODAY,
+        reason="cycling paused",
+        author="athlete",
+        cause={"kind": "limit"},
+        horizon_end=TODAY + timedelta(days=14),
+        revision=made,
+    )
+    assert "error" not in out and out["revision"] not in (None, made)
+    assert "ms2-ride" not in _ids(engine)
+
+
+def test_a_rebuild_keeps_both_halves_of_a_brick():
+    from vibesynergy.query import plan_builder
+
+    ride, run = _brick("morning", None)
+    kept = plan_builder._whole_groups([ride], {"b": run})
+    assert kept == [(run, "multisport")]

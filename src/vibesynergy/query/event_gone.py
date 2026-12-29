@@ -229,14 +229,17 @@ def sync(
     settings: Any = None,
     horizon_end: date | None = None,
     plan_id: str | None = None,
+    again: bool = True,
 ) -> dict[str, Any]:
     """Take the future sessions of gone events out of the plan as one revision. Returns
     ``{"revision", "removed", "sessions"}`` (``revision`` None when nothing was to go, with
     ``error`` when it could not be written). ``settings`` gives the language of the entry and
-    the plan horizon."""
+    the plan horizon. When the plan moves just then it is worked out ``again``: a session the
+    athlete put in the place of the event's stays."""
     from vibesynergy import i18n
 
     plan_id = plan_id or plan_model.current_plan_id(engine)
+    read_at = plan_model.version_now(engine, plan_id)
     found = gone(engine, today, plan_id)
     out: dict[str, Any] = {"revision": None, "removed": len(found), "sessions": found}
     if not found or not plan_id:
@@ -278,8 +281,18 @@ def sync(
             targets=targets,
             sessions=[{"id": s["id"], "remove": True} for s in found],
             language=language,
+            read_at=read_at,
         )
     except (LookupError, ValueError) as exc:
+        if again and isinstance(exc, plan_model.PlanMoved):
+            return sync(
+                engine,
+                today,
+                settings=settings,
+                horizon_end=horizon_end,
+                plan_id=plan_id,
+                again=False,
+            )
         log.warning("sessions of gone events not removed: %s", exc)
         out["error"] = str(exc)
         return out

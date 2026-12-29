@@ -1020,6 +1020,13 @@ def get(
         return _row(conn, row, full=full, today=today)
 
 
+def is_applied(engine: Engine, revision_id: int) -> bool:
+    """Whether the revision stands: applied, and not undone since."""
+    with engine.connect() as conn:
+        query = select(plan_revision.c.status).where(plan_revision.c.id == int(revision_id))
+        return conn.execute(query).scalar() == APPLIED
+
+
 def latest(
     engine: Engine, limit: int = 10, plan_id: str | None = None, *, today: date | None = None
 ) -> list[dict[str, Any]]:
@@ -1122,11 +1129,17 @@ def _held_groups(conn: Any, revision: Any, today: date) -> set[tuple[str, str]]:
     items = [i for i in revision["changes"]["sessions"] if _group_days(i)]
     kept = {i["id"] for i in items if _kept_reason(conn, plan_id, "sessions", i, today)}
     held = {group for i in items if i["id"] in kept for group in _group_days(i)}
-    last = max([revision["version"], *(t["version"] for t in revision["tuning"] or [])])
+    # What this revision or its fine-tuning wrote is in its changes; any other session with a
+    # newer version came or changed since, also when it was fine-tuned elsewhere after that.
+    mine = {str(i["id"]) for i in revision["changes"]["sessions"]}
     while True:
         back = {"sessions": [_back(i) for i in items if not _group_days(i) & held]}
         rows = plan_guard.rows_on(conn, plan_id, plan_guard.days_of(back))
-        later = {str(r["id"]) for r in rows if r["version"] > last}
+        later = {
+            str(r["id"])
+            for r in rows
+            if r["version"] > revision["version"] and str(r["id"]) not in mine
+        }
         left = plan_guard.half_groups(
             rows, plan_guard.after_changes(rows, back), {str(i["id"]) for i in back["sessions"]}
         )

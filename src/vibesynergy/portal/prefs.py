@@ -12,6 +12,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -63,8 +64,18 @@ def _migrate(stored: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Held while preferences are read, changed and written; take it around a read whose result
+# goes back in, so two changes at once never drop one of them.
+LOCK = threading.RLock()
+
+
 def save(data_dir: Path, changes: dict[str, Any]) -> dict[str, Any]:
     """Validate and merge ``changes`` (a key set to None goes back to the default)."""
+    with LOCK:
+        return _save(data_dir, changes)
+
+
+def _save(data_dir: Path, changes: dict[str, Any]) -> dict[str, Any]:
     found = read(data_dir)
     # An unreadable file is replaced: what sends something out by itself then stays off until
     # the athlete chooses it again.

@@ -193,3 +193,148 @@ def test_settings_the_plan_does_not_take_after_all_go_back(runtime, monkeypatch)
     assert refused.value.code == "plan_moved"
     assert _revisions(rt) == before
     assert plan_builder.chosen_settings(rt.settings.data_dir) == chosen
+
+
+def _both(rt):
+    race = {"subject": "race", "action": "add", "values": _race_values(rt)}
+    return [race, {"subject": "settings", "settings": {"hours_min": 2, "hours_max": 3}}]
+
+
+def _race_values(rt):
+    from datetime import timedelta
+
+    day = _today(rt) + timedelta(weeks=8)
+    return {"name": "Hometown 10K", "date": day.isoformat(), "kind": "race", "sport": "run",
+            "priority": "C"}  # fmt: skip
+
+
+def _commit_all(rt, edits):
+    return plan_changes.commit(
+        rt, edits, author="portal", builder_author="athlete", today=_today(rt), reason="test"
+    )
+
+
+def test_a_race_in_the_same_change_does_not_hide_another_goal():
+    before = {"distance": "marathon", "hours_max": 8}
+    cause = plan_changes._preview_cause({**before, "distance": "half"}, before, [{"id": "x"}])
+    assert plan_goal.goal_changed(cause)
+    assert plan_builder.local_slots(cause) is None
+    local = {**before, "mobility": {"on": True}}
+    assert plan_builder.local_slots(plan_changes._preview_cause(local, before, [])) is not None
+    assert plan_builder.local_slots(plan_changes._preview_cause(local, before, [{}])) is None
+
+
+def _moves(monkeypatch, meanwhile=None):
+    """Every time somebody else is just ahead of the build."""
+    real = plan_revision.apply
+
+    def moved(*args, **kwargs):
+        if kwargs.get("dry_run"):
+            return real(*args, **kwargs)
+        if meanwhile:
+            meanwhile()
+        raise plan_model.PlanMoved("the plan changed in the meantime: nothing was changed")
+
+    monkeypatch.setattr(plan_revision, "apply", moved)
+
+
+def test_with_a_race_only_the_race_stays_when_the_plan_refuses(runtime, monkeypatch):
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    chosen = plan_builder.chosen_settings(rt.settings.data_dir)
+    _moves(monkeypatch)
+    out = _commit_all(rt, _both(rt))
+    assert out["refused"] == "plan_moved" and out["error"]
+    assert [item["subject"] for item in out["saved"]] == ["race"]
+    assert plan_builder.chosen_settings(rt.settings.data_dir) == chosen
+
+
+def test_a_newer_choice_is_not_put_back(runtime, monkeypatch):
+    from vibesynergy.portal import prefs
+
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    folder = rt.settings.data_dir
+    chosen = plan_builder.chosen_settings(folder)
+
+    def another_tab():
+        now = plan_builder.chosen_settings(folder)
+        prefs.save(folder, {"plan_builder": {**now, "hours_max": 9}})
+
+    _moves(monkeypatch, another_tab)
+    with pytest.raises(plan_changes.ChangeError):
+        _commit(rt, HOURS)
+    now = plan_builder.chosen_settings(folder)
+    assert now["hours_max"] == 9 and now["hours_min"] == chosen["hours_min"]
+
+
+def test_a_session_moved_before_the_window_stays_there(runtime, monkeypatch):
+    from datetime import timedelta
+
+    from vibesynergy.store.schema import plan_session
+
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    today = _today(rt)
+    first = today - timedelta(days=today.weekday()) + timedelta(weeks=3)
+    s = plan_session.c
+    with rt.engine.connect() as conn:
+        row = conn.execute(
+            select(s.id, s.date)
+            .where(s.status == "planned", s.sport == "Run", s.date >= first)
+            .order_by(s.date)
+        ).first()
+    earlier = first - timedelta(days=2)
+    plan_model.move_session(
+        rt.engine, session_id=row.id, day=earlier, reason="test", author="athlete"
+    )
+    plan_builder.apply(
+        rt.engine,
+        rt.settings.data_dir,
+        today,
+        reason="again",
+        author="builder",
+        from_day=first,
+        horizon_end=today + timedelta(days=8),
+    )
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(s.date).where(s.id == row.id)).scalar_one() == earlier
+
+
+def test_only_a_swim_the_plan_itself_leaves_out_counts_as_reached(runtime):
+    from datetime import date, timedelta
+
+    from vibesynergy.query import plan_revision as revision
+
+    engine, today = runtime.engine, date(2027, 1, 4)
+    pid = plan_model.create_plan(
+        engine, name="Season", start=today, end=today + timedelta(weeks=8), reason="test",
+        author="athlete",
+    )["plan_id"]  # fmt: skip
+    day = today + timedelta(days=9)
+    ident = plan_model.set_session(
+        engine, session_id=None, day=day, name="Swim 60'", sport="Swim",
+        description="Main set\n- 60m Z2 HR", reason="test", author="athlete",
+    )["session_id"]  # fmt: skip
+    gone = {"id": ident, "remove": True}
+    season = {
+        "goal": {"asks": {"swim": 60}},
+        "race_date": (today + timedelta(weeks=8)).isoformat(),
+        # The builder's own draft leaves a long swim out; the change at hand has none.
+        "weeks": [{"kind": "load", "left_out": [{"sport": "swim", "minutes": 60}]}],
+    }
+
+    def refuse(item):
+        changes = revision.apply(
+            engine, reason="test", author="builder", today=today, sessions=[item], dry_run=True,
+            cause={"kind": "build"},
+            horizon_end=today + timedelta(days=14),
+        )["changes"]  # fmt: skip
+        plan_goal.refuse(engine, pid, season, changes, today=today, since=today, whole=False)
+
+    with pytest.raises(plan_goal.NotWhole):
+        refuse(gone)
+    refuse({**gone, "left_out": {"item": "pool", "hours_s": 3600, "target_s": 3600}})

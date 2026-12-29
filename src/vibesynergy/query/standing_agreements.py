@@ -709,10 +709,11 @@ def restore(engine: Engine, data_dir: Any, revision: int, today: date | None = N
     kit = (cause or {}).get(KEY)
     if data_dir is None or not isinstance(kit, dict) or "before" not in kit:
         return False
-    if chosen(data_dir) != kit["after"]:
-        return False
-    stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
-    prefs.save(data_dir, {"plan_builder": stored})
+    with prefs.LOCK:
+        if chosen(data_dir) != kit["after"]:
+            return False
+        stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
+        prefs.save(data_dir, {"plan_builder": stored})
     tr = i18n.translator(plan_changes.plan_language(data_dir))
     fit(engine, data_dir, today or user_today(), author="athlete", reason=tr(REASON))
     return True

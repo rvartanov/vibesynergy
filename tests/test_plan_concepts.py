@@ -1087,3 +1087,58 @@ def test_an_agreed_swim_left_out_is_not_held_by_an_empty_concept(runtime, frozen
     _write_run(call, ident)
     call("vibesynergy_plan_concept_submit", concept_id=ident, reason="A fresh made-up week.")
     assert plan_revision.left_out_ids(runtime.engine, pid, TODAY) == []
+
+
+def _submit_shown(runtime: Any, ident: int, stamp: str) -> dict[str, Any]:
+    return plan_concepts.submit(
+        runtime.engine,
+        ident,
+        reason="shown and agreed",
+        author="portal",
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=8),
+        own=True,
+        expected=stamp,
+    )
+
+
+def test_a_preview_of_an_older_plan_is_not_applied_over_a_newer_edit(runtime, frozen) -> None:
+    _plan(runtime)
+    call = _mcp(runtime)
+    ident = _open(call)
+    _write_run(call, ident)
+    stamp = plan_concepts.shown_stamp(runtime.engine, plan_concepts.get(runtime.engine, ident))
+    easy = next(i for i, name in _planned(runtime).items() if name.startswith("Easy"))
+    plan_model.move_session(
+        runtime.engine,
+        session_id=easy,
+        day=MONDAY + timedelta(days=5),
+        reason="test",
+        author="athlete",
+    )
+    before = _versions(runtime)
+    with pytest.raises(plan_concepts.ConceptChanged):
+        _submit_shown(runtime, ident, stamp)
+    assert _versions(runtime) == before
+    fresh = plan_concepts.shown_stamp(runtime.engine, plan_concepts.get(runtime.engine, ident))
+    assert _submit_shown(runtime, ident, fresh)["revision"]
+
+
+def test_the_check_says_when_the_plan_would_refuse_the_concept(
+    runtime, frozen, monkeypatch
+) -> None:
+    from vibesynergy.query import plan_guard
+
+    _plan(runtime)
+    call = _mcp(runtime)
+    ident = _open(call)
+    _write_run(call, ident)
+    given = {"today": TODAY, "horizon_end": TODAY + timedelta(days=8)}
+    folder = runtime.settings.data_dir
+    assert plan_concepts.check(runtime.engine, folder, ident, **given)["refused"] is None
+    fault = {"kind": "group", "date": "2027-03-01", "sessions": [], "text": "half a workout"}
+    monkeypatch.setattr(plan_guard, "check", lambda *args: [fault])
+    assert plan_concepts.preview(runtime.engine, ident, **given)["faults"] == [fault]
+    assert (
+        "half a workout" in plan_concepts.check(runtime.engine, folder, ident, **given)["refused"]
+    )

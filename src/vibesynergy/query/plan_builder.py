@@ -662,9 +662,10 @@ def switch_core(data_dir: Any, on: bool) -> dict[str, Any]:
     ``switch_mobility``. Returns the stored core setting."""
     from vibesynergy.portal import prefs
 
-    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
-    chosen["core"] = {**(chosen.get("core") or {}), "on": bool(on)}
-    prefs.save(data_dir, {"plan_builder": chosen})
+    with prefs.LOCK:
+        chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+        chosen["core"] = {**(chosen.get("core") or {}), "on": bool(on)}
+        prefs.save(data_dir, {"plan_builder": chosen})
     return chosen["core"]
 
 
@@ -675,9 +676,10 @@ def switch_mobility(data_dir: Any, on: bool) -> dict[str, Any]:
     mobility setting. Nothing is built here: the next revision applies it."""
     from vibesynergy.portal import prefs
 
-    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
-    chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
-    prefs.save(data_dir, {"plan_builder": chosen})
+    with prefs.LOCK:
+        chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+        chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
+        prefs.save(data_dir, {"plan_builder": chosen})
     return chosen["mobility"]
 
 
@@ -7555,22 +7557,18 @@ def _sport_family(sport: str | None) -> str | None:
 def _whole_groups(
     protected: list[dict[str, Any]], replaceable: dict[str, dict[str, Any]]
 ) -> list[tuple[dict[str, Any], str]]:
-    """The replaceable parts of a planned multisport (#806, ``multisport.slot_part``) with a
-    protected part on the same day, each with the reason ``multisport``: the group is one
-    workout, so a rebuild replaces all of it or none."""
-    from vibesynergy.query import multisport
+    """The replaceable parts of a combined workout (``plan_guard.together``: a planned
+    multisport, #806, or the ride and the run of a brick) with a protected part on the same
+    day, each with the reason ``multisport``: the group is one workout, so a rebuild replaces
+    all of it or none."""
+    from vibesynergy.query import plan_guard
 
-    held = set()
-    for row in protected:
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and row["status"] == "planned":
-            held.add((row["date"], part[0]))
-    out = []
-    for row in replaceable.values():
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and (row["date"], part[0]) in held:
-            out.append((row, "multisport"))
-    return out
+    held = [row for row in protected if row["status"] == "planned"]
+    return [
+        (row, "multisport")
+        for row in replaceable.values()
+        if any(plan_guard.together(row, other) for other in held)
+    ]
 
 
 def _row_family(sport: str | None, slot: str | None) -> str | None:
@@ -7727,7 +7725,7 @@ def merge(
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
     is recomputed inside the window only."""
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     from vibesynergy.query import (
         chat_approval,
@@ -7777,19 +7775,18 @@ def merge(
                 )
             ).mappings()
         ]
-        # A session moved to a day after the window keeps the id of its first day: that id
-        # is not free for a new session inside the window.
-        later: list[dict[str, Any]] = []
-        if until is not None:
-            later = [
-                dict(r)
-                for r in conn.execute(
-                    select(plan_session).where(
-                        plan_session.c.plan_id == plan_id,
-                        plan_session.c.date > last,
-                    )
-                ).mappings()
-            ]
+        # A session moved to a day before or after the window keeps the id of its first day:
+        # that id is not free for a new session inside the window.
+        outside = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    or_(plan_session.c.date > last, plan_session.c.date < first_monday),
+                )
+            ).mappings()
+        ]
+    later = [r for r in outside if until is not None and r["date"] > last]
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
@@ -7868,7 +7865,7 @@ def merge(
         for r in protected
         if r["status"] == "planned"
     }
-    protected_ids = {r["id"] for r in protected} | {r["id"] for r in later}
+    protected_ids = {r["id"] for r in protected} | {r["id"] for r in outside}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.

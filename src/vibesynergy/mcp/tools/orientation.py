@@ -1332,6 +1332,9 @@ def register(kit: ToolKit) -> None:
             )
         if not (reason or "").strip():
             raise ToolError("a reason is required")
+        from vibesynergy.query import plan_model
+
+        read_at = plan_model.version_now(engine, plan_model.current_plan_id(engine))
         try:
             items, week_items, target_items = plan_concepts.parse_items(
                 engine,
@@ -1412,6 +1415,7 @@ def register(kit: ToolKit) -> None:
                         sessions=items,
                         language=plan_changes.plan_language(rt.settings.data_dir),
                         own=True,
+                        read_at=read_at,
                     )
                 else:
                     found = plan_revision.apply(
@@ -1425,6 +1429,7 @@ def register(kit: ToolKit) -> None:
                         targets=target_items,
                         sessions=items,
                         own=True,
+                        read_at=read_at,
                     )
                     if found.get("revision"):
                         under["revision"] = found["revision"]

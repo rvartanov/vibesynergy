@@ -196,3 +196,33 @@ def test_the_plan_audit_invariant_is_registered() -> None:
     from vibesynergy.query import plan_invariants
 
     assert plan_invariants.INVARIANTS["fixed.event_exists"].level == "week"
+
+
+def test_a_workout_put_in_the_place_of_the_events_stays(rt, monkeypatch) -> None:
+    ident, days, made = _setup(rt)
+    own = {"day": days[1] + timedelta(days=1), "slot": "moment", "reason": "test"}
+
+    def write(**values):
+        return plan_model.set_session(rt.engine, author="athlete", **{**own, **values})
+
+    moment = event_gone.MOMENT_PREFIX + race_series.occurrence_id(ident, days[1])
+    stamp = {"id": "fixed", "kind": "group", "moment": moment}
+    ride = {"name": "Group ride", "sport": "Ride", "description": RIDE}
+    mine = write(session_id=None, template=stamp, **ride)["session_id"]
+    race_events.delete(rt.engine, ident, reason="gone", author="athlete", scope="all")
+    real, seen = event_gone.gone, []
+
+    def replaced_after(engine, today, plan_id):
+        found = real(engine, today, plan_id)
+        if not seen:
+            seen.append(mine in {s["id"] for s in found})
+            text = "Main set\n- 45m Z2 HR"
+            write(session_id=mine, name="Own run", sport="Run", description=text)
+        return found
+
+    monkeypatch.setattr(event_gone, "gone", replaced_after)
+    done = event_gone.sync(rt.engine, _today(rt))
+    status = _status(rt)
+    assert seen == [True]
+    assert done["revision"] and "error" not in done
+    assert status[mine] == "planned" and status[made[days[2]]] == "skipped"

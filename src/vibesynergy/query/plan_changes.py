@@ -738,13 +738,15 @@ def _preview_cause(
     chosen: dict[str, Any] | None, before: dict[str, Any], rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """The preview's cause: like the real one, a settings change names its keys, so the
-    preview shows what the revision would do, a local change included (#739)."""
+    preview shows what the revision would do, a local change included (#739). With a race in
+    the same change no setting is local."""
     if chosen is None:
         return {"kind": RACE}
     keys = sorted(k for k in set(chosen) | set(before) if chosen.get(k) != before.get(k))
-    if rows or not keys:
+    if not keys:
         return {"kind": SETTINGS}
-    return {"kind": SETTINGS, "items": [{"kind": SETTINGS, "settings": keys}]}
+    races = [{"kind": RACE}] if rows else []
+    return {"kind": SETTINGS, "items": [*races, {"kind": SETTINGS, "settings": keys}]}
 
 
 def preview(
@@ -917,22 +919,33 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
         raise ChangeError(found["error"], code=plan_guard.Broken.code)
 
 
-def take_back(
-    data_dir: Any, before: dict[str, Any], keys: list[str], followed: dict[str, Any]
-) -> None:
-    """The plan did not take a settings change after all (``follow``'s ``refused``: it moved
-    just then): ``keys`` get their value from ``before`` again, so the settings never say
-    something else than the plan, and the caller hears why."""
-    if not followed.get("refused"):
-        return
+def put_back(data_dir: Any, before: dict[str, Any], wrote: dict[str, Any], keys: list[str]) -> None:
+    """``keys`` of the builder settings get their value from ``before`` again, each only while
+    it still has the value this change ``wrote``: a newer choice of the athlete stays."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
 
-    now = plan_builder.chosen_settings(data_dir)
-    kept = {k: v for k, v in now.items() if k not in keys}
-    back = {k: before[k] for k in keys if k in before}
-    prefs.save(data_dir, {"plan_builder": {**kept, **back}})
-    raise ChangeError(str(followed["error"]), code=followed["refused"])
+    with prefs.LOCK:
+        now = plan_builder.chosen_settings(data_dir)
+        mine = {k for k in keys if now.get(k) == wrote.get(k)}
+        kept = {k: v for k, v in now.items() if k not in mine}
+        back = {k: before[k] for k in mine if k in before}
+        prefs.save(data_dir, {"plan_builder": {**kept, **back}})
+
+
+def take_back(
+    data_dir: Any,
+    before: dict[str, Any],
+    wrote: dict[str, Any],
+    keys: list[str],
+    followed: dict[str, Any],
+) -> None:
+    """The plan did not take a settings change after all (``follow``'s ``refused``: it moved
+    just then): the settings go back (``put_back``), so they never say something else than
+    the plan, and the caller hears why. ``wrote``: the settings as this change saved them."""
+    if followed.get("refused"):
+        put_back(data_dir, before, wrote, keys)
+        raise ChangeError(str(followed["error"]), code=followed["refused"])
 
 
 def save_settings(
@@ -952,21 +965,22 @@ def save_settings(
     from vibesynergy.query import plan_builder
 
     checked = plan_builder.validate(settings, removals=True)
-    stored = plan_builder.chosen_settings(data_dir)
-    if engine is not None:
-        when = today or user_today()
-        plain = {k: v for k, v in checked.items() if v is not None}
-        plan_builder.check_choices(
-            engine,
-            {**plan_builder.defaults(engine, when), **stored, **plain},
-            plan_builder.goal_races(engine, when),
-            plain,
+    with prefs.LOCK:
+        stored = plan_builder.chosen_settings(data_dir)
+        if engine is not None:
+            when = today or user_today()
+            plain = {k: v for k, v in checked.items() if v is not None}
+            plan_builder.check_choices(
+                engine,
+                {**plan_builder.defaults(engine, when), **stored, **plain},
+                plan_builder.goal_races(engine, when),
+                plain,
+            )
+        unused = set(plan_builder.UNUSED_SETTINGS) | {"rest_days"}
+        changed = sorted(
+            k for k, v in checked.items() if stored.get(k) != v and not (v is None and k in unused)
         )
-    unused = set(plan_builder.UNUSED_SETTINGS) | {"rest_days"}
-    changed = sorted(
-        k for k, v in checked.items() if stored.get(k) != v and not (v is None and k in unused)
-    )
-    prefs.save(data_dir, {"plan_builder": plan_builder.merge_settings(stored, checked)})
+        prefs.save(data_dir, {"plan_builder": plan_builder.merge_settings(stored, checked)})
     return {"settings": checked, "changed": changed, "written": True}
 
 
@@ -980,10 +994,11 @@ def _save(
     out = []
     for edit in edits:
         if edit["subject"] == SETTINGS:
-            merged = plan_builder.merge_settings(
-                plan_builder.chosen_settings(data_dir), edit["settings"]
-            )
-            prefs.save(data_dir, {"plan_builder": merged})
+            with prefs.LOCK:
+                merged = plan_builder.merge_settings(
+                    plan_builder.chosen_settings(data_dir), edit["settings"]
+                )
+                prefs.save(data_dir, {"plan_builder": merged})
             out.append({"subject": SETTINGS, "keys": sorted(edit["settings"])})
             continue
         try:
@@ -1071,7 +1086,10 @@ def limit_sessions(
     from vibesynergy.query import limits, plan_model, plan_revision
 
     asked = reason
-    read_at = plan_model.version_now(engine, plan_model.current_plan_id(engine))
+    plan_id = plan_model.current_plan_id(engine)
+    read_at = plan_model.version_now(engine, plan_id)
+    if revision and not plan_revision.is_applied(engine, int(revision)):
+        revision = None  # undone meanwhile: the limit still holds, in a revision of its own
     found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir)
     out: dict[str, Any] = {
         "revision": None,
@@ -1118,7 +1136,7 @@ def limit_sessions(
             )
             out["revision"] = done.get("revision")
     except (LookupError, ValueError) as exc:
-        if again and isinstance(exc, plan_model.PlanMoved):
+        if again and plan_model.version_now(engine, plan_id) != read_at:
             return limit_sessions(
                 engine,
                 today,
@@ -1464,6 +1482,7 @@ def commit(
 
     chosen_before = plan_builder.chosen_settings(rt.settings.data_dir)
     saved = _save(engine, rt.settings.data_dir, checked, author=author, reason=reason)
+    wrote = plan_builder.chosen_settings(rt.settings.data_dir)
     races: list[tuple[str, dict[str, Any] | None]] = []
     keys: list[str] = []
     for item in saved:
@@ -1480,8 +1499,17 @@ def commit(
         today=today,
         interrupted=interrupted,
     )
-    if not races:  # a race stays: it is on the calendar, whatever the plan does
-        take_back(rt.settings.data_dir, chosen_before, keys, followed)
+    if not races:
+        take_back(rt.settings.data_dir, chosen_before, wrote, keys, followed)
+    elif followed.get("refused"):
+        # A race stays: it is on the calendar, whatever the plan does. The settings do not.
+        put_back(rt.settings.data_dir, chosen_before, wrote, keys)
+        saved = [item for item in saved if item["subject"] != SETTINGS]
+        why = {k: followed[k] for k in ("error", "refused")}
+        followed = {
+            **follow(rt, races=races, author=builder_author, today=today, interrupted=interrupted),
+            **why,
+        }
     jobs = getattr(rt, "jobs", None)
     if jobs is not None and races:
         plan_model.mirror_soon(jobs)  # the races' own copies in intervals.icu

@@ -133,6 +133,7 @@ def choose(
     plan_id = plan_model.current_plan_id(engine)
     if not plan_id:
         raise ValueError("There is no plan yet.")
+    read_at = plan_model.version_now(engine, plan_id)
     detail = plan_model.hours_details(engine, data_dir, plan_id).get(monday.isoformat())
     if not detail or not detail.get("reason"):
         raise ValueError("the target and the feasible hours of this week agree")
@@ -167,5 +168,6 @@ def choose(
         weeks=[{"monday": monday, "hours": new}],
         targets=_scaled_targets(engine, plan_id, monday, move / 60 / sum(hours.values())),
         language=language,
+        read_at=read_at,
     )
     return {"monday": monday.isoformat(), "revision": done["revision"], "target_min": move}
