@@ -37,11 +37,12 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
 - Na een of meer lege weken begint het lager en bouwt het in een paar weken weer op. Een herstelweek vervalt dan: de rust is al geweest.
-- Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer, en een herstelweek of taper wordt er nooit zwaarder door.
+- Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer, en een herstelweek, piekweek of taper wordt er nooit zwaarder door.
 - Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
 - Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Die 70 % is onze eigen keuze.
-- Een lange combinatie is een rit met direct erna een loop, allebei met racetempo. Eerst lopen telt niet.
-- Vaak lopen gaat voor ver lopen. De lange loop is hooguit de helft van de week en nooit langer dan de langste van de maat, ook voor wie ooit verder liep. Beide grenzen zijn onze eigen keuze.
+- Een lange combinatie is een rit met direct erna een loop, allebei met racetempo. Eerst lopen telt niet, en een paar snelle minuten in een rustige rit en loop ook niet.
+- Vaak lopen gaat voor ver lopen. De lange loop is hooguit de helft van de week, met 5 minuten speling voor het afronden, en nooit langer dan de langste van de maat, ook voor wie ooit verder liep. Met twee loopdagen is hij dus hooguit 10 minuten langer dan de andere loop; voor een halve marathon is dat krap. Eigen keuze.
+- Wie bijna niets loopt, bouwt op vanaf twee keer 20 minuten per week. Minder dan twee keer in een belastingsweek komt alleen voor bij wie één loopdag heeft. Eigen keuze.
 
 ```toml
 # Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
@@ -390,9 +391,14 @@ long_day_run_minutes = 120
 # Tussen twee zware of lange dagen, ook over de weekgrens. Zo lang voor de race ook geen hard
 # werk, geen lange dag en geen kracht. Eigen keuze.
 hours_between = 48
-# De lange loop is hooguit dit deel van de week, en nooit langer dan de langste van de maat
-# (`long_to`), ook als iemand ooit verder liep. Eigen keuze.
+# De lange loop is hooguit dit deel van de week zoals die uitkomt, met zoveel minuten speling voor
+# het afronden, en nooit langer dan de langste van de maat (`long_to`), ook als iemand ooit verder
+# liep. Met twee loopdagen is hij dus hooguit 10 minuten langer dan de andere loop. Eigen keuze.
 long_week_share = 0.5
+long_week_slack_minutes = 5
+# Zo vaak lopen is het minste in een belastingsweek. Wie minder dan dat doet, bouwt op vanaf zoveel keer
+# `first_long_minutes`; met één loopdag blijft het één keer. Eigen keuze.
+least_runs = 2
 long_growth = 0.10
 # Korte lopen mogen met zoveel minuten groeien, ook als dat meer is dan het percentage.
 long_step_minutes = 5
