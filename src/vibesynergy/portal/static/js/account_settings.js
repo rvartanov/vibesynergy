@@ -6,6 +6,7 @@ import { clearSessionBound } from "./session_state.js";
 import { auth as call } from "./api.js";
 import { deviceName, esc, userDate, userDateTime } from "./format.js";
 import { t } from "./i18n.js";
+import { serviceProblem } from "./sign_in_service.js";
 import { createPasskey, passkeyBlocker, passkeyProblem } from "./passkey.js";
 
 const MFA = { mail: "A code by mail", totp: "An authenticator app" };
@@ -36,6 +37,7 @@ function html(a) {
     ${a.mail_configured ? "" : `<p class="sub" id="account-mail-hint">${esc(t("A code by mail needs mail to be set up (Settings → Alerts)."))}</p>`}
     <div data-totp-setup>${a.totp_pending ? totpSetupHtml(a.totp_pending) : ""}</div>
     ${passkeysHtml(a)}
+    ${serviceHtml(a)}
     <h3 class="settings-subhead">${esc(t("Where you are logged in"))}</h3>
     <ul class="plain">${sessions}</ul>
     <div class="settings-save">
@@ -86,6 +88,67 @@ function passkeysHtml(a) {
     </form>`;
 }
 
+// Your own sign-in service (#1139): connect it, say yes to the name it gave, disconnect.
+function serviceHtml(a) {
+  const s = a.service;
+  if (!s) return "";
+  const head = `<h3 class="settings-subhead">${esc(t("Log in with {name}", { name: s.name }))}</h3>`;
+  const status = `<p class="sub" role="status" aria-live="polite" data-service-status></p>`;
+  if (s.waiting) {
+    return `${head}
+      <p>${esc(s.waiting.name ? t("{service} says you are {name}. Connect this to your VibeSynergy account?", { service: s.name, name: s.waiting.name }) : t("Connect the account you just used at {service} to your VibeSynergy account?", { service: s.name }))}</p>
+      <div class="settings-save">
+        <button class="btn primary" type="button" data-service="confirm" data-waiting="${esc(s.waiting.id)}">${esc(t("Connect"))}</button>
+        <button class="btn" type="button" data-service="cancel">${esc(t("Cancel"))}</button>
+      </div>${status}`;
+  }
+  const blocker = s.connected ? "" : s.blocker || (a.password_set ? "" : "Choose a password for VibeSynergy first, so you always have another way in.");
+  const now = s.connected
+    ? `<p>${esc(s.connected.name ? t("Connected as {name} since {when}.", { name: s.connected.name, when: userDate(s.connected.at) }) : t("Connected since {when}.", { when: userDate(s.connected.at) }))}</p>`
+    : `<p class="sub">${esc(t("An extra way to log in. Your password and passkeys keep working."))}</p>`;
+  return `${head}${now}
+    <form data-service-form="${s.connected ? "disconnect" : "connect"}" novalidate class="settings-grid">
+      ${a.password_set ? `<label for="service-current">${esc(t("Your password, to confirm the change"))}</label><input class="btn" id="service-current" type="password" autocomplete="current-password" required>` : ""}
+      <div class="settings-save"><button class="btn" type="submit"${blocker ? ' disabled aria-describedby="service-hint"' : ""}>${esc(t(s.connected ? "Disconnect" : "Connect"))}</button></div>
+      ${blocker ? `<p class="sub" id="service-hint">${esc(t(blocker))}</p>` : ""}
+    </form>${status}`;
+}
+
+function sayService(host, text, error = false) {
+  const status = host.querySelector("[data-service-status]");
+  if (!status) return say(host, text, error);
+  status.textContent = t(text);
+  status.setAttribute("role", error ? "alert" : "status");
+}
+
+function bindService(host) {
+  const form = host.querySelector("[data-service-form]");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button[type=submit]");
+    const current = form.querySelector("#service-current")?.value || null;
+    button.disabled = true;
+    try {
+      if (form.dataset.serviceForm === "connect") {
+        location.assign((await call("POST", "/auth/openid/connect/start", { current })).url);
+        return;
+      }
+      const { logged_in: stays } = await call("POST", "/auth/openid/disconnect", { current });
+      if (!stays) {
+        // This session came through the service, so it ended with the connection.
+        await clearSessionBound();
+        location.assign("/login");
+        return;
+      }
+      await mountAccount(host);
+      sayService(host, "Disconnected. Log in with your password or a passkey.");
+    } catch (error) {
+      sayService(host, error.message, true);
+      if (button.isConnected) button.disabled = false;
+    }
+  });
+}
+
 // Hosts whose click handler is already there.
 const bound = new WeakSet();
 
@@ -103,7 +166,13 @@ export async function mountAccount(host) {
   bindPassword(host);
   bindPasskeyAdd(host);
   bindTotpConfirm(host);
+  bindService(host);
   if (data.totp_pending) host.querySelector("#totp-code")?.focus();
+  const problem = serviceProblem();
+  if (problem) sayService(host, problem, true);
+  if (problem || data.service?.waiting) {
+    host.querySelector("[data-service-status]")?.scrollIntoView({ block: "center" });
+  }
   if (bound.has(host)) return;
   bound.add(host);
   bindButtons(host);
@@ -235,6 +304,16 @@ function bindButtons(host) {
         await call("POST", "/auth/mfa/mail", { on: false, current: confirmPassword(host) });
         await redraw();
         sayMfa(host, "The code by mail is off.");
+      } else if (button.dataset.service) {
+        try {
+          await call("POST", `/auth/openid/connect/${button.dataset.service}`, { id: button.dataset.waiting || "" });
+        } catch (error) {
+          await redraw();
+          sayService(host, error.message, true);
+          return;
+        }
+        await redraw();
+        sayService(host, button.dataset.service === "confirm" ? "Connected. Next time you can log in with it." : "Not connected.");
       } else if (button.dataset.refresh !== undefined) {
         redraw();
       } else if (button.dataset.passkeyRemove) {

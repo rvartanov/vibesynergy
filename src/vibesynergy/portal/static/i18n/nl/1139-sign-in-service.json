@@ -1,0 +1,19 @@
+{
+ "Your account is not connected to this service yet. Log in the way you always do and connect it in Settings → Account.": "Je account is nog niet aan deze dienst gekoppeld. Log in zoals je altijd doet en koppel hem bij Instellingen → Account.",
+ "The sign-in service does not let you use VibeSynergy. Log in another way.": "De inlogdienst geeft je geen toegang tot VibeSynergy. Log op een andere manier in.",
+ "The sign-in service does not answer. Log in another way.": "De inlogdienst antwoordt niet. Log op een andere manier in.",
+ "This way to log in is off.": "Deze manier van inloggen staat uit.",
+ "That did not work. Try again or log in another way.": "Dat lukte niet. Probeer het opnieuw of log op een andere manier in.",
+ "Log in with {name}": "Inloggen met {name}",
+ "This works only on the portal's own address.": "Dit werkt alleen op het eigen adres van VibeSynergy.",
+ "Your account is already connected.": "Je account is al gekoppeld.",
+ "Choose a password for VibeSynergy first, so you always have another way in.": "Kies eerst een wachtwoord voor VibeSynergy, zodat je altijd nog een andere ingang hebt.",
+ "{service} says you are {name}. Connect this to your VibeSynergy account?": "Volgens {service} ben je {name}. Wil je dit koppelen aan je VibeSynergy-account?",
+ "Connect the account you just used at {service} to your VibeSynergy account?": "Wil je het account dat je net bij {service} gebruikte koppelen aan je VibeSynergy-account?",
+ "Connected as {name} since {when}.": "Gekoppeld als {name} sinds {when}.",
+ "Connected since {when}.": "Gekoppeld sinds {when}.",
+ "An extra way to log in. Your password and passkeys keep working.": "Een extra manier om in te loggen. Je wachtwoord en toegangssleutels blijven werken.",
+ "Disconnected. Log in with your password or a passkey.": "Ontkoppeld. Log in met je wachtwoord of een toegangssleutel.",
+ "Connected. Next time you can log in with it.": "Gekoppeld. Volgende keer kun je ermee inloggen.",
+ "Not connected.": "Niet gekoppeld."
+}
