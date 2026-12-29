@@ -97,7 +97,10 @@ def test_the_last_long_rides_hold_race_pace_and_a_run(kb, base, size):
     assert [left for left, r in rows.items() if r["brick"]] == [9, 6, 3]
     for left in (9, 6, 3):
         ride = _long_ride(_week(found, left))["params"]
-        assert ride["reps"] >= 2 and rows[left]["pace"] == ride["reps"] * ride["work_min"]
+        run = next(s for s in _week(found, left)["sessions"] if s["role"] == "brick")
+        assert run["template"] == "run_brick_race"
+        paced = ride["reps"] * ride["work_min"] + run["params"]["block_minutes"]
+        assert ride["reps"] >= 2 and rows[left]["pace"] == paced
 
 
 def test_one_test_per_recovery_week_in_turn(kb, base):
@@ -117,7 +120,7 @@ def test_the_check_sees_race_pace_that_disappeared(kb, base):
     found = _season(kb, base)
     _long_ride(_week(found, 3))["params"].update(work_min=70)  # does not fit: the plain ride
     faults = triathlon_templates.faults(kb, base, found)
-    assert any("race pace in the long ride is missing" in f for f in faults)
+    assert any("race pace of a brick is missing" in f for f in faults)
     assert "2 long bricks" in faults
 
 
@@ -223,6 +226,141 @@ def test_what_the_athlete_never_wants_is_replaced(kb, base):
     assert not used & {"swim_css", "run_test"}
     assert found["kept"] == ["ride_long"]
     assert triathlon_templates.faults(kb, base, found) == []
+
+
+def _made(found, week, sport):
+    return [s for s in week["sessions"] if s["sport"] == sport]
+
+
+@pytest.mark.parametrize("weeks", [20, 34])
+def test_who_did_nothing_still_grows_in_every_sport(kb, base, weeks):
+    """The long ride never pushes the swims out, and the season does not stand still."""
+    nothing = {s: Start(longest=20, week=40, quality=0) for s in SPORTS}
+    for sports in ({}, nothing):
+        found = _own(kb, base, weeks, Athlete(sports=sports))
+        assert triathlon_templates.faults(kb, base, found) == []
+        for week in found["weeks"]:
+            if week["kind"] in ("load", "peak"):
+                assert all(_made(found, week, sport) for sport in SPORTS)
+        rows = triathlon_templates.card(kb, base, found)
+        assert max(r["minutes"] for r in rows) > 2 * rows[0]["minutes"]
+
+
+def test_the_check_sees_a_sport_that_is_gone(kb, base):
+    found = _own(kb, base, 20, Athlete(sports=FIT))
+    week = _week(found, 7)
+    week["sessions"] = [s for s in week["sessions"] if s["sport"] != "swim"]
+    assert "7 weeks to go: no swim" in triathlon_templates.faults(kb, base, found)
+
+
+def test_a_brick_stays_whole_when_the_week_must_shrink(kb, base):
+    sports = {**FIT, "run": Start(longest=30, week=45, quality=0)}
+    for weeks in (12, 16, 20):
+        for week in _own(kb, base, weeks, Athlete(sports=sports))["weeks"]:
+            ride = {s["template"] for s in _made(None, week, "ride")}
+            brick = any(s["role"] == "brick" for s in week["sessions"])
+            assert brick == bool(ride & {"ride_brick", "ride_to_run"})
+
+
+def test_strength_counts_as_a_training(kb, base):
+    for days in ((), ("tue", "thu", "sat", "sun"), ("tue", "wed", "thu"), DAYS):
+        found = _own(kb, base, 20, Athlete(sports=FIT, days=days))
+        for week in found["weeks"]:
+            used = [s["day"] for s in week["sessions"]]
+            assert max(map(used.count, used), default=0) <= 2 and len(set(used)) < 7
+    found = _season(kb, base, "large")
+    week = _week(found, 7)
+    week["sessions"].append({**week["sessions"][-1], "sport": "", "role": "strength", "day": "wed"})
+    assert any("3 sessions on wed" in f for f in triathlon_templates.faults(kb, base, found))
+
+
+def test_the_first_hard_day_keeps_away_from_the_week_before(kb, base):
+    days = ("mon", "tue", "wed", "fri", "sun")
+    found = _own(kb, base, 20, Athlete(sports=FIT, days=days))
+    long = next(s for s in _week(found, 6)["sessions"] if s["day"] == "sun" and s["sport"])
+    assert long["role"] in ("long", "brick")
+    assert not any(s["day"] == "mon" and s["role"] == "key" for s in _week(found, 5)["sessions"])
+    assert triathlon_templates.faults(kb, base, found) == []
+
+
+def test_every_sport_comes_back_after_a_break(kb, base):
+    found = _own(
+        kb,
+        base,
+        20,
+        Athlete(sports={s: Start(20, 40, off=_off(*range(14, 9, -1))) for s in SPORTS}),
+    )
+    for left in (9, 7):
+        assert {s["sport"] for s in _week(found, left)["sessions"]} >= set(SPORTS)
+
+
+def test_a_slower_swimmer_gets_fewer_repeats(kb, base):
+    """The same metres take longer: the threshold swim stays below a hard day."""
+    reps = {}
+    for css in (90.0, 105.0, 150.0):
+        found = _own(kb, base, 20, Athlete(sports=FIT, css=css))
+        assert triathlon_templates.faults(kb, base, found) == []
+        sets = [s for w in found["weeks"] for s in w["sessions"] if s["role"] == "css"]
+        reps[css] = max(s["params"]["reps"] for s in sets)
+        assert reps[css] * css <= 60 * kb["rules"]["css_most_minutes"]
+    assert reps[150.0] < reps[90.0]
+
+
+def test_the_check_reads_the_steps_and_not_the_name(kb, base):
+    found = _season(kb, base)
+    key = next(s for s in _week(found, 7)["sessions"] if s["role"] == "key")
+    key.update(template="ride_endurance", params={"minutes": 60})
+    faults = triathlon_templates.faults(kb, base, found)
+    assert "7 weeks to go: a key without hard work" in faults
+
+
+def test_hard_work_grows_in_steps(kb, base):
+    """Who did little hard work does not get a full key session at once."""
+    sports = {**FIT, "run": Start(100, 240, quality=5), "ride": Start(200, 400, quality=5)}
+    found = _own(kb, base, 20, Athlete(sports=sports))
+    rows = triathlon_templates.card(kb, base, found)
+    first = {
+        s: next(r["sports"][s]["hard"] for r in rows if r["sports"][s]["hard"]) for s in sports
+    }
+    assert first["run"] <= 20 and first["ride"] <= 30
+    key = next(s for s in _week(found, 7)["sessions"] if s["role"] == "key")
+    key["params"].update(reps=6)
+    faults = triathlon_templates.faults(kb, base, found)
+    assert any("hard ride work grows" in f or "hard run work grows" in f for f in faults)
+
+
+def test_an_unwanted_test_makes_room_for_its_replacement(kb, base):
+    tests = {"swim_css_test", "run_test", "ride_ftp_test"}
+    found = _own(kb, base, 20, Athlete(sports=FIT, never=frozenset(tests)))
+    assert not any(s["role"] == "test" for w in found["weeks"] for s in w["sessions"])
+    assert triathlon_templates.faults(kb, base, found) == []
+    own = {**FIT, "run": Start(100, 240, 25, never=frozenset({"run_test"}))}
+    found = _own(kb, base, 20, Athlete(sports=own))
+    assert "run_test" not in {s["template"] for w in found["weeks"] for s in w["sessions"]}
+
+
+def test_a_missed_key_session_comes_back(kb, base):
+    def rides(**more):
+        found = _own(kb, base, 20, Athlete(sports={**FIT, "ride": Start(200, 400, 40, **more)}))
+        return [
+            (s["template"], s["params"]["reps"], s["params"]["work_min"])
+            for w in found["weeks"]
+            if w["kind"] == "load" and w["phase"] == "build"
+            for s in w["sessions"]
+            if s["role"] == "key" and s["sport"] == "ride"
+        ]
+
+    whole, missed = rides(), rides(off=_off(10))
+    assert len(missed) == len(whole) - 1 and missed[0][0] == whole[0][0]
+
+
+def test_no_week_left_is_named(kb, base):
+    for make in (
+        lambda: _own(kb, base, 0, Athlete(sports=FIT)),
+        lambda: plan_templates.season(kb, base, "pyramidal", "10k", "small", weeks=0),
+    ):
+        with pytest.raises(plan_templates.Unknown):
+            make()
 
 
 # --- the workouts ----------------------------------------------------------------------------

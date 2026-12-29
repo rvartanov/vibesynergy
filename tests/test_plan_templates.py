@@ -503,3 +503,44 @@ def test_no_start_breaks_a_rule_of_the_ten_kilometres(kb, base, weeks, now, days
     size = plan_templates.size_for(kb, "10k", start)
     found = plan_templates.season(kb, base, "pyramidal", "10k", size, weeks=weeks, start=start)
     assert plan_templates.faults(kb, base, found) == []
+
+
+def test_the_ten_kilometres_are_tested_before_the_build(kb, base):
+    found = plan_templates.season(kb, base, "pyramidal", "10k", "middle")
+    tests = [w["to_race"] for w in found["weeks"] for s in w["sessions"] if s["role"] == "test"]
+    assert tests == [8]
+
+
+def test_what_is_not_known_starts_as_a_beginner(kb, base):
+    found = plan_templates.season(
+        kb, base, "pyramidal", "10k", "small", start=plan_templates.Start()
+    )
+    rows = plan_templates.card(kb, base, found)
+    assert found["start"].longest and found["start"].week and rows[0]["long"] <= 25
+    assert plan_templates.faults(kb, base, found) == []
+
+
+def test_a_missed_key_session_comes_back(kb, base):
+    def keys(off):
+        start = plan_templates.Start(
+            60, 220, 30, off=frozenset((off, d) for d in plan_templates.DAYS)
+        )
+        found = plan_templates.season(kb, base, "pyramidal", "10k", "middle", start=start)
+        return [
+            tuple(s["params"].values())
+            for w in found["weeks"]
+            if w["kind"] == "load" and w["phase"] == "base"
+            for s in w["sessions"]
+            if s["role"] == "key" and s["rank"] == 2
+        ]
+
+    whole = keys(99)
+    assert keys(10) == whole[: len(keys(10))] and len(keys(10)) == len(whole) - 1
+
+
+def test_the_check_reads_the_steps_and_not_the_name(kb, base, half):
+    found = copy.deepcopy(half)
+    week = next(w for w in found["weeks"] if w["to_race"] == 9)
+    key = next(s for s in week["sessions"] if s["role"] == "key")
+    key.update(template="run_easy", params={"minutes": 45})
+    assert any("a key without hard work" in f for f in plan_templates.faults(kb, base, found))

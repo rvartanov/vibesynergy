@@ -31,6 +31,12 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Sleutelsessies staan als workout, herhalingen, minuten (zwemmen: meters). Weken tellen terug vanaf de race.
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
 
+## Voor wie
+- De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er een klein jaar voor nodig; het oordeel zegt dat.
+- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport.
+- In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
+- Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
+
 ```toml
 # Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
 # `counts`: telt mee voor een zware dag als drempelwerk of als racetempo.
@@ -111,12 +117,18 @@ pace = [95, 98]
 heart_rate = [92, 97]
 power = [92, 97]
 rpe = [6, 7]
-
 [measures.run.race.10k]
 pace = [99, 102]
 heart_rate = [96, 101]
 power = [97, 102]
 rpe = [7, 8]
+
+# Na een lange rit: rustig genoeg om een marathon vol te houden. Oordeel.
+[measures.run.race.full]
+pace = [76, 84]
+heart_rate = [80, 87]
+power = [70, 78]
+rpe = [3, 4]
 
 # Fietsen: vermogen als % van FTP; hartslag volgens `[ride_power]` in `workout-method`.
 [measures.ride.recovery]
@@ -194,6 +206,9 @@ cooldown = "easy"
 
 [steps.run_brick]
 work = "easy"
+[steps.run_brick_race]
+part_a = "easy"
+part_b = "race"
 [steps.ride_endurance]
 warmup = "recovery"
 work = "easy"
@@ -337,6 +352,18 @@ params = { minutes = 110, reps = 2, work_min = 10, rest_min = 5 }
 easier = "run_long"
 steps = { warmup = { minutes = 10 }, part_a = {}, work = {}, recovery = {}, cooldown = { minutes = 10 } }
 
+[workouts.run_brick_race]
+sport = "run"
+structure = "two_part"
+name = { nl = "Koppelloop {minutes}' met racetempo {block_minutes}'", en = "Brick run {minutes}' with race pace {block_minutes}'" }
+purpose = { nl = "Je racetempo leren vinden op benen die net gefietst hebben.", en = "Learning to find race pace on legs that just rode." }
+cue = { nl = "Begin rustig en laat je benen wennen. Loop daarna precies het tempo van de race, niet sneller.", en = "Start easy and let your legs settle. Then run exactly race pace, no faster." }
+phases = ["build", "peak"]
+load = "moderate"
+params = { minutes = 30, block_minutes = 15 }
+easier = "run_brick"
+steps = { part_a = {}, part_b = {} }
+
 # Doeltijd. `gain` is wat 12 goede weken kunnen opleveren (voorzichtig, normaal, gunstig):
 # een scenario, geen belofte. `band` is de bandbreedte van de voorspelling per zekerheid.
 [goal_time]
@@ -363,6 +390,14 @@ week_growth = 0.10
 week_step_minutes = 15
 # Na een maand zonder lopen: verder op dit deel van de langste loop en de week ervoor.
 after_break_share = 0.5
+# Is er niets bekend, of deed iemand niets: de langste sessie en de week om vandaan te groeien.
+# Ook na een maand stilstand mag er altijd weer zoveel. Oordeel.
+first_long_minutes = 20
+first_week_minutes = 60
+# Hard werk (alles boven rustig) in een week: de eerste keer hooguit zoveel minuten, daarna
+# zoveel meer dan het meeste van de laatste weken. Oordeel.
+hard_first_minutes = 20
+hard_step_minutes = 15
 # Krap is onder wat genoeg is voor het doel, te weinig is onder dit deel daarvan.
 tight_share = 0.85
 # Alleen de laatste zoveel weken voor de race tellen daarvoor.
@@ -375,6 +410,8 @@ missed_most = 3
 round_minutes = 5
 # Zwemmen op drempel telt vanaf zoveel minuten als zware dag; een rit vanaf deze lengte is een lange dag.
 hard_swim_minutes = 20
+# Zo houdt een gewone drempelzwemles er ruimte onder, ook voor wie langzamer zwemt.
+css_most_minutes = 18
 long_day_ride_minutes = 210
 # Groei per sport. Op de fiets en in het water mag het sneller: er zijn geen klappen.
 [rules.by_sport.run]
@@ -387,11 +424,21 @@ long_growth = 0.15
 long_step_minutes = 30
 week_growth = 0.20
 week_step_minutes = 45
+first_long_minutes = 45
+first_week_minutes = 90
+hard_first_minutes = 30
+hard_step_minutes = 20
+# De drie sporten samen. Per sport gelden de grenzen hierboven en hieronder ook.
+[rules.by_sport.together]
+week_step_minutes = 30
+first_week_minutes = 150
 [rules.by_sport.swim]
 long_growth = 0.20
 long_step_minutes = 10
 week_growth = 0.20
 week_step_minutes = 30
+first_long_minutes = 25
+first_week_minutes = 40
 
 # Wat het doel vraagt.
 [goals.half]
@@ -432,11 +479,14 @@ easy_minutes = { load = [50, 75], recovery = [40, 60], peak = [45, 65], taper = 
 
 # De 10 km. `small` is de maat voor beginners: drie dagen, vanaf een half uur lopen, en eerst
 # drie weken zonder hard werk (`quality = 0`). De taper is de raceweek zelf (7 tot 10 dagen).
+# `week_minutes` is een streven: door het afronden per sessie kan een week iets hoger uitkomen.
 [goals.10k]
 sport = "run"
 race = "10k"
 weeks = 14
 taper_weeks = 1
+# Een test voor de opbouw begint; daarna gaat de aandacht naar het racetempo.
+tests = [8]
 long_race = []
 taper_keys = [["run_race_blocks", 3, 4]]
 week_shares = { peak = 0.8, race = 0.4 }
@@ -481,6 +531,8 @@ long_shares = { recovery = [0.55, 0.65], taper_2 = [0.5, 0.6], taper_1 = [0.3, 0
 other_share = 0.72
 # Wie al verder is, begint op hooguit dit deel van de langste sessie en groeit daar vandaan.
 start_share_max = 0.8
+# Zwemtechniek voor wie nog kort zwemt [oefeningen, keer 100 m], tot de maat hieronder.
+technique_steps = [[2, 2], [4, 3], [6, 4]]
 # Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en een loop erachter.
 [goals.full.brick]
 last_weeks = 10
@@ -490,6 +542,9 @@ run_minutes = [30, 45]
 last_before_weeks = 2
 # Racetempo in die ritten [herhalingen, minuten], de laatste het dichtst bij de race.
 blocks = [[2, 30], [2, 45], [3, 40]]
+# Het racetempo in de loop erachter, en de korte rustige loop na de rit in de andere weken (BRICK-1).
+run_blocks = [10, 15, 15]
+short_run = 15
 # Wat genoeg is om de afstand goed uit te lopen. `open_water`: zoveel keer zoveel meter aaneen. Oordeel.
 [goals.full.enough]
 ride = 270
@@ -498,11 +553,13 @@ minutes = 540
 bricks = 2
 continuous = [2, 2500]
 sessions = { swim = 2, ride = 2, run = 2 }
+# In zoveel van de laatste belastings- en piekweken een sleutelsessie op de fiets of lopend.
+keys = 3
 [goals.full.sizes.small]
 week_from = 0
 days_min = 5
 ride = [150, 285]
-blocks = [[2, 30], [2, 40], [2, 45]]
+blocks = [[2, 30], [2, 35], [2, 40]]
 run = [75, 135]
 easy_minutes = { ride = [45, 75], run = [30, 45] }
 brick_run = 30
@@ -510,6 +567,7 @@ technique = [8, 5]
 [goals.full.sizes.middle]
 week_from = 420
 days_min = 6
+blocks = [[2, 30], [2, 45], [3, 35]]
 ride = [165, 315]
 run = [80, 145]
 easy_minutes = { ride = [50, 90], run = [35, 55] }
@@ -520,7 +578,7 @@ week_from = 540
 days_min = 6
 ride = [195, 330]
 run = [95, 150]
-easy_minutes = { ride = [60, 105], run = [40, 60] }
+easy_minutes = { ride = [75, 120], run = [35, 60] }
 brick_run = 40
 technique = [8, 8]
 
@@ -613,7 +671,9 @@ test_order = ["swim", "run", "ride"]
 week_shares = { recovery = 0.5, peak = 0.9, taper = 0.45, race = 0.2 }
 test_share_max = 0.2
 strength = { load_base = 2, load_build = 1, recovery = 1, peak = 1, taper = 0, race = 0 }
-strength_days = ["tue", "thu"]
+# Hooguit twee trainingen per dag, kracht telt mee. Is er geen plek, dan gaat een rustige sessie
+# met rang 8 of hoger eruit.
+strength_days = ["tue", "thu", "fri"]
 strength_templates = { start = ["strength_aa"], base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
 strength_start_weeks = 3
 [methods.friel.instead]
@@ -627,22 +687,22 @@ swim_css = ["swim_technique"]
 # de lange rit of de lange loop voorgaat; die wisselen elkaar af.
 [methods.friel.week.small]
 ride = [["tue", "run", "key", 2], ["wed", "swim", "css", 3], ["thu", "ride", "easy", 3], ["fri", "swim", "long", 3], ["sat", "ride", "long", 1], ["sat", "run", "brick", 1], ["sun", "run", "long", 1]]
-run = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["thu", "run", "easy", 3], ["fri", "swim", "long", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
+run = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["thu", "run", "easy", 3], ["fri", "swim", "long", 3], ["sat", "ride", "long", 1], ["sat", "run", "brick", 6], ["sun", "run", "long", 1]]
 recovery = [["tue", "run", "easy", 3], ["wed", "swim", "technique", 3], ["thu", "ride", "test", 2], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 taper_2 = [["tue", "run", "key", 2], ["wed", "swim", "css", 3], ["thu", "ride", "easy", 3], ["fri", "swim", "technique", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 taper_1 = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["thu", "run", "strides", 3], ["fri", "swim", "technique", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 race = [["tue", "ride", "key", 2], ["wed", "swim", "technique", 3], ["thu", "run", "strides", 3]]
 [methods.friel.week.middle]
 ride = [["tue", "run", "key", 2], ["wed", "swim", "css", 3], ["wed", "ride", "easy", 3], ["thu", "swim", "technique", 6], ["thu", "run", "easy", 6], ["fri", "swim", "long", 3], ["sat", "ride", "long", 1], ["sat", "run", "brick", 1], ["sun", "run", "long", 1]]
-run = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["wed", "run", "easy", 3], ["thu", "ride", "easy", 6], ["thu", "swim", "technique", 6], ["fri", "swim", "long", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
+run = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["wed", "run", "easy", 3], ["thu", "ride", "easy", 6], ["thu", "swim", "technique", 6], ["fri", "swim", "long", 3], ["sat", "ride", "long", 1], ["sat", "run", "brick", 6], ["sun", "run", "long", 1]]
 recovery = [["tue", "run", "easy", 3], ["wed", "swim", "technique", 3], ["thu", "ride", "test", 2], ["fri", "swim", "technique", 6], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 taper_2 = [["tue", "run", "key", 2], ["wed", "swim", "css", 3], ["wed", "ride", "easy", 3], ["thu", "run", "easy", 6], ["fri", "swim", "technique", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 taper_1 = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["wed", "run", "easy", 6], ["thu", "run", "strides", 3], ["fri", "swim", "technique", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 race = [["tue", "ride", "key", 2], ["wed", "swim", "technique", 3], ["thu", "run", "strides", 3], ["fri", "swim", "technique", 6]]
 [methods.friel.week.large]
-ride = [["tue", "run", "key", 2], ["tue", "ride", "easy", 6], ["wed", "swim", "css", 3], ["wed", "ride", "easy", 3], ["thu", "swim", "technique", 6], ["thu", "run", "easy", 3], ["fri", "swim", "long", 3], ["fri", "run", "easy", 8], ["sat", "ride", "long", 1], ["sat", "run", "brick", 1], ["sun", "run", "long", 1]]
-run = [["tue", "ride", "key", 2], ["tue", "run", "easy", 6], ["wed", "swim", "css", 3], ["wed", "ride", "easy", 3], ["thu", "ride", "easy", 8], ["thu", "swim", "technique", 6], ["fri", "swim", "long", 3], ["fri", "run", "easy", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
-recovery = [["tue", "run", "easy", 3], ["wed", "swim", "technique", 3], ["wed", "ride", "easy", 6], ["thu", "ride", "test", 2], ["fri", "swim", "technique", 6], ["fri", "run", "easy", 8], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
+ride = [["tue", "run", "key", 2], ["wed", "swim", "css", 3], ["wed", "ride", "easy", 3], ["thu", "swim", "technique", 6], ["thu", "run", "easy", 3], ["fri", "swim", "long", 3], ["fri", "run", "easy", 8], ["sat", "ride", "long", 1], ["sat", "run", "brick", 1], ["sun", "run", "long", 1]]
+run = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["wed", "run", "easy", 3], ["thu", "ride", "easy", 3], ["thu", "swim", "technique", 6], ["fri", "swim", "long", 3], ["fri", "run", "easy", 8], ["sat", "ride", "long", 1], ["sat", "run", "brick", 6], ["sun", "run", "long", 1]]
+recovery = [["tue", "run", "easy", 3], ["wed", "swim", "technique", 3], ["wed", "ride", "easy", 6], ["thu", "ride", "test", 2], ["fri", "swim", "technique", 6], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 taper_2 = [["tue", "run", "key", 2], ["wed", "swim", "css", 3], ["wed", "ride", "easy", 3], ["thu", "swim", "technique", 6], ["thu", "run", "easy", 6], ["fri", "swim", "technique", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 taper_1 = [["tue", "ride", "key", 2], ["wed", "swim", "css", 3], ["wed", "run", "easy", 6], ["thu", "run", "strides", 3], ["fri", "swim", "technique", 3], ["sat", "ride", "long", 1], ["sun", "run", "long", 1]]
 race = [["tue", "ride", "key", 2], ["wed", "swim", "technique", 3], ["thu", "run", "strides", 3], ["fri", "swim", "technique", 6]]
@@ -651,6 +711,10 @@ race = [["tue", "ride", "key", 2], ["wed", "swim", "technique", 3], ["thu", "run
 taper_2 = ["run_threshold", 3, 6]
 taper_1 = ["ride_race_blocks", 3, 10]
 race = ["ride_race_blocks", 3, 5]
+# In de piekweek gaat de lange combinatie voor.
+[methods.friel.keys.peak]
+run = ["run_threshold", 2, 6]
+ride = ["ride_sweetspot", 2, 12]
 [methods.friel.keys.small]
 run = { base = [["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 3, 8]], build = [["run_threshold", 3, 6], ["run_threshold", 3, 7], ["run_threshold", 3, 6]] }
 ride = { base = [["ride_tempo", 2, 12], ["ride_tempo", 3, 10], ["ride_sweetspot", 3, 10]], build = [["ride_sweetspot", 3, 12], ["ride_sweetspot", 3, 15]] }
@@ -659,11 +723,11 @@ swim = [["swim_long", 4, 300], ["swim_long", 5, 300], ["swim_long", 4, 400], ["s
 [methods.friel.keys.middle]
 run = { base = [["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 3, 8], ["run_tempo_blocks", 3, 10]], build = [["run_threshold", 3, 7], ["run_threshold", 3, 8], ["run_threshold", 3, 7]] }
 ride = { base = [["ride_tempo", 3, 10], ["ride_sweetspot", 3, 10], ["ride_sweetspot", 4, 10]], build = [["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 20]] }
-css = [["swim_css", 7, 100], ["swim_css", 8, 100], ["swim_css", 9, 100]]
+css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 4, 400], ["swim_long", 5, 400], ["swim_long", 6, 400], ["swim_continuous", 22], ["swim_long", 7, 400], ["swim_continuous", 28], ["swim_long", 8, 400], ["swim_continuous", 32]]
 [methods.friel.keys.large]
 run = { base = [["run_tempo_blocks", 2, 12], ["run_tempo_blocks", 3, 10], ["run_threshold", 3, 8]], build = [["run_threshold", 3, 9], ["run_threshold", 4, 8], ["run_threshold", 3, 8]] }
 ride = { base = [["ride_tempo", 3, 15], ["ride_sweetspot", 4, 10], ["ride_sweetspot", 4, 12]], build = [["ride_sweetspot", 3, 20], ["ride_sweetspot", 3, 20]] }
-css = [["swim_css", 8, 100], ["swim_css", 9, 100]]
+css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 5, 400], ["swim_long", 6, 400], ["swim_continuous", 25], ["swim_long", 7, 400], ["swim_long", 8, 400], ["swim_continuous", 32], ["swim_long", 9, 400], ["swim_continuous", 36]]
 ```

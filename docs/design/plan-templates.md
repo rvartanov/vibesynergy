@@ -151,11 +151,17 @@ cannot run ten minutes in one go, a goal time for a triathlon, and a screen for 
 - **The key session goes to the other sport**: running in a week with the long ride, riding in a
   week with the long run. From the build on the long ride has a run right after it.
 - **A brick is whole.** Its ride has no cool-down and its run follows at once. If one of the two
-  cannot be done, neither pretends to be a brick. The last three hold race pace, and the check
-  reads that from the steps, not from the name.
+  cannot be done, neither pretends to be a brick. The last three hold race pace, in the ride and at
+  the end of the run.
 - **A hard day adds up over the sports.** Ten hard minutes on the bike and ten in running shoes on
   one day are one hard day.
-- **Two sessions a day at most**, never the same sport twice, and one day a week without training.
+- **Two sessions a day at most**, strength included, never the same sport twice, and one day a week
+  without training. Without room for strength the least important easy session makes way.
+- **The 48 hours hold across the week boundary**, for hard and for long days.
+- **A sport keeps its place.** When a week must shrink, easy sessions get shorter first, then the
+  long ride and the long run wait with growing, and only then a session goes.
+- **Hard work grows in steps**, per sport. The ladder of key sessions waits for a missed one.
+- **The check reads steps, never names**: a key session without hard work is a fault.
 - **One test per recovery week**, a different sport each time.
 - **Ride by power or heart rate, swim by the swim threshold**; both by feel without a threshold.
 - **Enough** asks more than one long session: hours, long ride, long run, two long bricks, two
