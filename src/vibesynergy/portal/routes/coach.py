@@ -38,9 +38,9 @@ from vibesynergy.query import series as qs
 log = logging.getLogger(__name__)
 
 
-def _shared(http: Request) -> bool:
-    """Whether this request came through a share link."""
-    return bool(http.scope.get("vibesynergy_share"))
+def _shared(http: Request | None) -> bool:
+    """Whether this request came through a share link; the chat calls without a request."""
+    return http is not None and bool(http.scope.get("vibesynergy_share"))
 
 
 def register(kit: PortalKit) -> None:
@@ -257,11 +257,11 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=409, content={"error": exc.code})
 
     @router.post("/knowledge/proposal/approve")
-    def knowledge_approve(http: Request, request: KnowledgeDecision) -> dict[str, Any]:
+    def knowledge_approve(request: KnowledgeDecision, http: Request = None) -> dict[str, Any]:
         return _knowledge_decision(http, request.id, knowledge.approve_proposal)
 
     @router.post("/knowledge/proposal/reject")
-    def knowledge_reject(http: Request, request: KnowledgeDecision) -> dict[str, Any]:
+    def knowledge_reject(request: KnowledgeDecision, http: Request = None) -> dict[str, Any]:
         return _knowledge_decision(http, request.id, knowledge.reject_proposal)
 
     def _knowledge_write(write) -> Any:
