@@ -109,8 +109,8 @@ def test_parts_of_the_app_in_the_chat(runtime, monkeypatch, width, scheme):
             slots.nth(3).locator(".chat-part-link").wait_for()
             address = page.url
             workout = slots.nth(2).locator(".sched-details")
-            workout.locator("summary").tap()
-            workout.locator(".workout-steps li").first.wait_for()
+            workout.locator("> summary").tap()
+            workout.locator(".wr-steps li").first.wait_for()
             layout_settled(page, width)
             assert run_axe(page) == []
             assert page.locator(CHAT).evaluate("el => el.scrollWidth <= el.clientWidth")
