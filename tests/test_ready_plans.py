@@ -199,6 +199,13 @@ def test_a_race_further_away_fills_the_weeks_before(engine):
     )
 
 
+def test_a_race_more_than_a_year_away(engine):
+    race = NEXT_MONDAY + timedelta(weeks=60, days=6)
+    choice = ready_plans.Choice(days=DAYS, long_day=5, race=race)
+    done = ready_plans.apply(engine, None, TODAY, "run-10k", choice, author="portal", reason="t")
+    assert done["revision"] and len(done["weeks"]) == 61
+
+
 def test_the_race_to_plan_around(engine):
     assert ready_plans.main_race(engine, TODAY) is None
     add_race(engine, "Past run", TODAY - timedelta(days=9), "A", kind="race", sport="run")

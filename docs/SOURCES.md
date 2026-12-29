@@ -893,7 +893,7 @@ maximum, but only when another session of the same sport that year is within 10 
 its stream, when it has one); a lone high value is not trusted. A peak below 100 bpm is not
 offered as a maximum. Without a maximum in your zones, a peak is offered only when the year holds a
 maximal effort of that sport (marked as a race or test, or an effort of 9 or 10), or when it lies at
-least 5% above your threshold heart rate: ordinary training shows how hard it was, not what the
+least 5% above that sport's own threshold heart rate: ordinary training shows how hard it was, not what the
 heart can do.
 The rule lives in `src/vibesynergy/query/hr_peak.py`; the knowledge base holds no value for it
 (these are checks on data, not coaching values). Cadence and speed are not used as extra

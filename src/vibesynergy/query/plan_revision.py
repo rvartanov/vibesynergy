@@ -336,6 +336,17 @@ def _diff(
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     with engine.connect() as conn:
         known = _weeks(conn, plan_id)
+        begins = (
+            min(known, default=None)
+            or conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        )
+        if begins:  # a target taken out before the plan begins takes nothing out
+            targets = [
+                i
+                for i in targets
+                if _monday(i["monday"]) >= _monday(begins)
+                or any(i.get(k) is not None for k in TARGET_KEYS)
+            ]
         by = _earlier(conn, plan_id, [_monday(i["monday"]) for i in (*weeks, *targets)], known)
         if by:  # the weeks as they count once the plan begins that much earlier
             known = {monday: {**row, "n": row["n"] + by} for monday, row in known.items()}
@@ -943,6 +954,8 @@ def apply(
     now = utc_now()
     with engine.begin() as conn:
         plan_model.hold(conn, plan_id, read_at)
+        if new_plan is not None and conn.execute(select(plan.c.id)).first() is not None:
+            raise plan_model.PlanMoved("a plan was made in the meantime: nothing was changed")
         if not limit:
             plan_guard.refuse(engine, conn, plan_id, changes)
         if new_plan is not None:

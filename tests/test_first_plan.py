@@ -8,11 +8,12 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from test_plan_preview import _next_monday, _today
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_builder, plan_changes, plan_goal, plan_model, plan_revision
-from vibesynergy.store.schema import plan, plan_session, plan_target, plan_week
+from vibesynergy.store.schema import plan, plan_concept, plan_session, plan_target, plan_week
 
 
 def _edit(today: date, **extra) -> dict:
@@ -92,6 +93,87 @@ def test_a_goal_out_of_reach_names_the_hours_that_do(runtime, monkeypatch):
         assert plan_builder.enough_hours(runtime.engine, data_dir, today, None) is None
 
 
+def test_a_paused_sport_asks_no_hours():
+    gaps = [
+        {"what": plan_goal.LONG, "sport": "swim", "reached": 0, "asked": 60},
+        {"what": plan_goal.LONG, "sport": "ride", "reached": 90, "asked": 180},
+        {"what": plan_goal.BRICK, "sport": None, "reached": 0, "asked": 2},
+    ]
+    assert plan_goal.unpaused(gaps, []) == gaps
+    assert plan_goal.unpaused(gaps, ["swim"]) == gaps[1:]
+    assert plan_goal.unpaused(gaps, ["ride"]) == gaps[:1]  # no long brick without the ride
+
+
+def test_two_first_plans_at_once_make_one(runtime, monkeypatch):
+    """Another plan lands while this one is being built: the build starts again from it."""
+    today, engine = _today(runtime), runtime.engine
+    real, made = plan_revision._diff, []
+
+    def diff(*args, **kwargs):
+        found = real(*args, **kwargs)
+        if not made:
+            made.append(1)
+            plan_model.create_plan(
+                engine,
+                name="Other",
+                start=_next_monday(today),
+                end=_next_monday(today) + timedelta(weeks=8),
+                reason="other tab",
+                author="athlete",
+            )
+        return found
+
+    with plan_builder.pending(_edit(today)["settings"]):
+        season = plan_builder._season(engine, runtime.settings.data_dir, today, None)
+        monkeypatch.setattr(plan_revision, "_diff", diff)
+        with pytest.raises(plan_model.PlanMoved):
+            plan_revision.apply(
+                engine,
+                reason="first",
+                author="athlete",
+                cause={"kind": "build"},
+                today=today,
+                horizon_end=today + timedelta(days=8),
+                plan_id="season-x",
+                new_plan={
+                    "name": "Mine",
+                    "start": date.fromisoformat(season["start"]),
+                    "end": date.fromisoformat(season["end_date"]),
+                },
+                weeks=[{"monday": _next_monday(today), "phase": "base", "kind": "load"}],
+            )
+    with engine.connect() as conn:
+        assert conn.execute(select(plan.c.name)).scalars().all() == ["Other"]
+
+
+def test_an_empty_target_before_the_plan_moves_nothing(runtime):
+    """Taking out a target before the plan's first week changes nothing, so no week shifts."""
+    engine, today = runtime.engine, _today(runtime)
+    late = _next_monday(today) + timedelta(weeks=4)
+    plan_model.create_plan(
+        engine,
+        name="Season",
+        start=late,
+        end=late + timedelta(weeks=8),
+        reason="new season",
+        author="athlete",
+    )
+    week = {"monday": late, "phase": "base", "kind": "load"}
+    for hours in (3.0, 4.0):
+        plan_revision.apply(
+            engine,
+            reason="week",
+            author="athlete",
+            cause={"kind": "build"},
+            today=today,
+            horizon_end=today + timedelta(days=8),
+            weeks=[{**week, "hours": {"run": hours}}],
+            targets=[{"monday": late - timedelta(weeks=4), "sport": "run"}],
+        )
+        with engine.connect() as conn:
+            assert conn.execute(select(plan_week.c.n, plan_week.c.monday)).all() == [(1, late)]
+
+
 def test_equipment_alone_makes_no_plan(runtime):
     today, data_dir = _today(runtime), runtime.settings.data_dir
     edit = {"subject": "settings", "settings": {"equipment": {"off": ["pool"]}}}
@@ -126,6 +208,22 @@ def test_a_plan_that_begins_later_can_begin_earlier(runtime):
     )
     assert _weeks(runtime) == {late: 1}
     plan_model.set_week(engine, week=1, note="Quiet", targets=None, reason="note", author="portal")
+    with engine.begin() as conn:
+        conn.execute(
+            insert(plan_concept).values(
+                plan_id=plan_model.current_plan_id(engine),
+                start=late,
+                end=late + timedelta(weeks=8),
+                status="open",
+                base="empty",
+                title="Another way",
+                snapshot={"sessions": ["a"], "weeks": [1], "targets": [[1, "run"]]},
+                items={},
+                author="athlete",
+                created_at=utc_now(),
+                updated_at=utc_now(),
+            )
+        )
     early = late - timedelta(weeks=4)
     change = {"monday": early, "phase": "base", "kind": "load", "hours": {"run": 2.0}}
     common = {
@@ -145,6 +243,12 @@ def test_a_plan_that_begins_later_can_begin_earlier(runtime):
     with engine.connect() as conn:
         assert conn.execute(select(plan.c.start)).scalar() == early
         assert conn.execute(select(plan_target.c.week, plan_target.c.time_s)).all() == [(5, 9000)]
+        # An open concept still knows which weeks it saw.
+        assert conn.execute(select(plan_concept.c.snapshot)).scalar() == {
+            "sessions": ["a"],
+            "weeks": [5],
+            "targets": [[5, "run"]],
+        }
     plan_id = plan_model.current_plan_id(engine)
     assert plan_builder.own_edits(engine, plan_id)[1] == {5}
     # Undo goes by the week number too: the newest first, then the one before it.

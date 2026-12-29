@@ -6335,30 +6335,36 @@ def enough_hours(
     """The fewest weekly hours, in whole hours above the athlete's own, with which the season
     holds what the goal asks (``plan_goal``), the spread between least and most kept; None when
     no number looked at is enough. Read only: a way out to name, never a setting to change."""
+    from vibesynergy.query import limits, plan_goal
+
     now = settings(engine, data_dir, today)["settings"]
     chosen = chosen_settings(data_dir)
     high = high_hours(now)
     spread = max(high - float(now.get("hours_min") or high), 0.0)
+    paused = limits.paused_sports(limits.active_rows(engine), today)
 
-    def whole(top: float, build: Any) -> bool:
+    def whole(top: float) -> bool:
         with pending({**chosen, "hours_min": top - spread, "hours_max": top}):
             try:
-                return not build()["goal"]["gaps"]
+                found = _season_at(engine, data_dir, today, begin_at)["goal"]["gaps"]
             except ValueError:
                 return False
+        return not plan_goal.unpaused(found, paused)
 
     tops = [math.floor(high) + n for n in range(1, _HOURS_TRIES + 1)]
     tops = [float(top) for top in tops if top <= _HOURS_TOP]
-    # One plain build per step; only the step below is worth the full search.
-    found = next(
-        (t for t in tops if whole(t, lambda: _season_once(engine, data_dir, today, begin_at, {}))),
-        None,
-    )
-    if found is None:
+    # Halved, not counted up: every step builds whole seasons and the athlete waits for it.
+    enough = next((n for n in (len(tops) - 1, len(tops) // 2) if n >= 0 and whole(tops[n])), None)
+    if enough is None:
         return None
-    if found - 1 > high and whole(found - 1, lambda: _season_at(engine, data_dir, today, begin_at)):
-        found -= 1
-    return {"low": found - spread, "high": found}
+    short = -1  # the last step known to be too few; -1 is the athlete's own maximum
+    while enough - short > 1:
+        middle = (enough + short) // 2
+        if whole(tops[middle]):
+            enough = middle
+        else:
+            short = middle
+    return {"low": tops[enough] - spread, "high": tops[enough]}
 
 
 def _closer(new: list[dict[str, Any]], old: list[dict[str, Any]]) -> bool:

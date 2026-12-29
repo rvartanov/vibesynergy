@@ -100,7 +100,9 @@ export function watchRowHtml(h) {
     ...(h.duplicates || []).map((i) => `<li>${esc(t("Twice on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`),
     ...(h.outdated || []).map((i) => `<li>${esc(t("Old version on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`),
     ...(h.fill?.behind
-      ? [`<li>${esc(h.fill.resumes
+      ? [`<li>${esc(h.fill.resumes && h.fill.planned_through
+        ? t("Nothing is planned between {start} and {day}. Ask your AI coach to fill the days between.", { start: longDate(h.fill.planned_through), day: longDate(h.fill.resumes) })
+        : h.fill.resumes
         ? t("Nothing is planned until {day}. Ask your AI coach to fill the days before it.", { day: longDate(h.fill.resumes) })
         : h.fill.planned_through
         ? t("Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.", { day: longDate(h.fill.planned_through), end: longDate(h.through) })

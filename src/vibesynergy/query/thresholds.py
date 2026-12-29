@@ -858,10 +858,11 @@ def _near_maximal(engine: Engine, sport: str, today: date, peak: float) -> bool:
     """Whether a peak of this sport can stand for its maximum heart rate."""
     current = current_values(engine)
     of_sport = (current.get(sport) or {}).get("lthr")
-    others = [row["lthr"]["value"] for row in current.values() if row.get("lthr")]
-    lthr = of_sport["value"] if of_sport else min(others, default=None)
-    if lthr is not None and peak >= float(lthr) * MAX_OVER_THRESHOLD:
+    if of_sport and peak >= float(of_sport["value"]) * MAX_OVER_THRESHOLD:
         return True
+    # Another sport's threshold can lie well below this one's: it only rules a peak out.
+    others = [row["lthr"]["value"] for row in current.values() if row.get("lthr")]
+    lthr = of_sport["value"] if of_sport else max(others, default=None)
     with engine.connect() as conn:
         rows = conn.execute(
             select(

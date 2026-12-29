@@ -1438,6 +1438,7 @@ def follow(
             try:
                 done = built()
             except plan_model.PlanMoved:  # somebody else's change came first: build on that
+                first_plan = first_plan and plan_model.current_plan_id(engine) is None
                 done = built()
         except ValueError as exc:  # no race chosen yet: the change is saved all the same
             out["error"] = str(exc)

@@ -24,7 +24,7 @@ import time
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1455,7 +1455,7 @@ def begin_earlier(conn: Any, plan_id: str, by: int) -> None:
     holds counts on from there, in what earlier changes stored about them too (their undo and
     the athlete's own edits go by the number). Only a plan that has not begun can do that:
     nobody writes a week that has passed."""
-    from vibesynergy.store.schema import plan_revision
+    from vibesynergy.store.schema import plan_concept, plan_revision
 
     for table, column in ((plan_week, plan_week.c.n), (plan_target, plan_target.c.week)):
         where = table.c.plan_id == plan_id
@@ -1482,6 +1482,18 @@ def begin_earlier(conn: Any, plan_id: str, by: int) -> None:
             .where(plan_revision.c.id == ident)
             .values(changes={**(changes or {}), **renumbered(lists, by)})
         )
+    concepts = select(plan_concept.c.id, plan_concept.c.snapshot)
+    for ident, seen in conn.execute(concepts.where(plan_concept.c.plan_id == plan_id)).all():
+        if seen:  # what the plan held when a concept was opened
+            moved = {
+                "weeks": [n + by for n in seen.get("weeks") or []],
+                "targets": [[n + by, *rest] for n, *rest in seen.get("targets") or []],
+            }
+            conn.execute(
+                update(plan_concept)
+                .where(plan_concept.c.id == ident)
+                .values(snapshot={**seen, **moved})
+            )
     feed = select(coach_decision_log.c.id, coach_decision_log.c.meta)
     for ident, meta in conn.execute(feed.where(coach_decision_log.c.entry_type == "plan_change")):
         said = (meta or {}).get("plan")
@@ -1803,6 +1815,24 @@ def _remember_week(conn: Any, external: str, remote_id: Any, mine: str, remote: 
     )
 
 
+def _weeks_apart(row: dict[str, Any] | None, monday: date | None) -> int:
+    """How many weeks a week note's or target's copy lies from its week in the plan."""
+    if row is None or monday is None or row["date"] is None:
+        return 0
+    return (monday - (row["date"] - timedelta(days=row["date"].weekday()))).days // 7
+
+
+def _moved(raw: dict[str, Any], weeks: int) -> dict[str, str]:
+    """The date fields of an intervals.icu event ``weeks`` later."""
+    if not weeks:
+        return {}
+    return {
+        key: (datetime.fromisoformat(raw[key]) + timedelta(weeks=weeks)).isoformat()
+        for key in ("start_date_local", "end_date_local")
+        if raw.get(key)
+    }
+
+
 def _mirror_weeks(
     engine: Engine,
     client: Any,
@@ -1891,7 +1921,12 @@ def _mirror_weeks(
         mine, remote = _week_prints(kind, want, row)
         link = links.get(external)
         restoring = False
-        if row is not None:
+        # The plan began earlier since the copy was made: this number is another week now.
+        apart = _weeks_apart(row, create["day"])
+        if apart and stopped:
+            out["held"].append(external)
+            continue
+        if row is not None and not apart:
             if kind == "week":
                 same_text = (row["description"] or "").strip() == want["description"]
                 same = same_text and (row["name"] or "").strip() == want["name"]
@@ -1946,7 +1981,7 @@ def _mirror_weeks(
                     client,
                     reason=why,
                     expected_version=version_token(row["updated"], row["raw"] or {}),
-                    changes=change,
+                    changes={**change, **_moved(row["raw"] or {}, apart)},
                     event_id=row["id"],
                     author=author,
                     mirror_run=run,

@@ -3,6 +3,7 @@
  "This makes your first plan: {weeks} weeks from {date}, with {sessions} sessions.": "Dit maakt je eerste schema: {weeks} weken vanaf {date}, met {sessions} trainingen.",
  "Your plan is ready. You find it in the calendar; your AI coach fine-tunes it next.": "Je schema staat klaar. Je vindt het in de kalender; je AI-coach verfijnt het hierna.",
  "Saved, but the plan builder could not build your plan: {error}": "Opgeslagen, maar je schema kon niet worden gemaakt: {error}",
+ "Nothing is planned between {start} and {day}. Ask your AI coach to fill the days between.": "Tussen {start} en {day} staat er niets in je schema. Vraag je AI-coach de dagen ertussen te vullen.",
  "Nothing is planned until {day}. Ask your AI coach to fill the days before it.": "Tot {day} staat er niets gepland. Vraag je AI-coach de dagen ervoor te vullen.",
  "Your race is further away than this plan is long. The first {n} weeks keep you at the plan's starting level; from {date} you build toward your race.": "Je wedstrijd is verder weg dan dit schema lang is. De eerste {n} weken houden je op het beginniveau; vanaf {date} bouw je op naar je wedstrijd.",
  "{complaint}: pain {n}/10. Weigh it before hard work. You decide.": "{complaint}: pijn {n}/10. Weeg dit mee voor zwaar werk. Jij beslist.",

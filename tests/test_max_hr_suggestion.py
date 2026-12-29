@@ -12,7 +12,7 @@ from vibesynergy.derive import unify
 from vibesynergy.model import Activity, Stream
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import hr_peak, thresholds
+from vibesynergy.query import activity_effort, hr_peak, thresholds
 
 WRITE = {"x-vibesynergy": "portal", "origin": "http://127.0.0.1:8447"}
 TODAY = date(2026, 11, 1)
@@ -27,8 +27,6 @@ def low_threshold(request):
 
 
 def test_ordinary_training_gives_no_maximum_until_a_maximal_effort(runtime) -> None:
-    from vibesynergy.query import activity_effort
-
     for index in range(4):
         _session(runtime, f"o{index}", 5 + index, "running", 157.0, _real(155.0))
     unify.rebuild(runtime.engine)
@@ -50,6 +48,14 @@ def test_ordinary_training_gives_no_maximum_until_a_maximal_effort(runtime) -> N
     assert _run_card(runtime)["derived"][0]["value"] == 155
     thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=149, today=TODAY)
     assert _run_card(runtime)["derived"] == [waiting]
+
+
+def test_ordinary_running_is_not_judged_by_the_bike_threshold(runtime) -> None:
+    for index in range(4):
+        _session(runtime, f"o{index}", 5 + index, "running", 160.0, _real(158.0))
+    unify.rebuild(runtime.engine)
+    thresholds.set_value(runtime.engine, sport="ride", metric="lthr", value=150, today=TODAY)
+    assert _run_card(runtime)["derived"][0]["value"] is None
 
 
 def _steady(n: int = 600, level: float = 150.0) -> list[float]:
@@ -287,6 +293,8 @@ def test_a_swim_suggestion_never_comes_from_a_run(runtime) -> None:
     for index, level in enumerate((160.0, 158.0, 150.0)):
         _session(runtime, f"s{index}", 6 + index * 9, "lap_swimming", level + 2, _real(level))
     unify.rebuild(runtime.engine)
+    own = thresholds._highest_hr(runtime.engine, "swim", TODAY, runtime.parquet)["activity_id"]
+    activity_effort.set_effort(runtime.engine, runtime.raw, own, rpe=10)  # a maximal swim
     swim = _run_card(runtime, "swim")["derived"][0]
     assert swim["value"] == 160 and "s0" in swim["activity_id"]
     assert _run_card(runtime, "run")["derived"][0]["value"] == 184

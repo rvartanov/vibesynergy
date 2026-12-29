@@ -135,6 +135,7 @@ function noticeText(item) {
     case "horizon_outdated":
       return t("Old version on your Garmin: {title} ({day}).", { title: item.title, day });
     case "horizon_behind":
+      if (item.resumes && item.through) return t("Nothing is planned between {start} and {day}. Ask your AI coach to fill the days between.", { start: longDate(item.through), day: longDate(item.resumes) });
       if (item.resumes) return t("Nothing is planned until {day}. Ask your AI coach to fill the days before it.", { day: longDate(item.resumes) });
       return t("Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.", { day, end: item.end ? longDate(item.end) : "" });
     case "coach_disagreement":

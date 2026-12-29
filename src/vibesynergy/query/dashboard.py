@@ -443,6 +443,13 @@ def _attention_block(
                 "level": "warn" if short else "warning",
                 "area": "plan",
                 "message": tr(
+                    "Nothing is planned between {start} and {day}. Ask your AI coach to fill the "
+                    "days between.",
+                    start=_shown_day(through),
+                    day=_shown_day(fill["resumes"]),
+                )
+                if fill.get("resumes") and through
+                else tr(
                     "Nothing is planned until {day}. Ask your AI coach to fill the days before it.",
                     day=_shown_day(fill["resumes"]),
                 )

@@ -234,6 +234,16 @@ def catalogue(
     return out
 
 
+def _calendar(engine: Engine, first: date, last: date, today: date) -> list[dict[str, Any]]:
+    """The calendar items of a span that can be longer than one read of the calendar."""
+    out: list[dict[str, Any]] = []
+    while first <= last:
+        until = min(last, first + timedelta(days=calendar_items.MAX_DAYS - 1))
+        out += calendar_items.items(engine, first, until, today)
+        first = until + timedelta(days=1)
+    return out
+
+
 def _notes(
     engine: Engine, today: date, choice: Choice, weeks: list[dict[str, Any]]
 ) -> list[list[dict[str, Any]]]:
@@ -248,7 +258,7 @@ def _notes(
     ]
     found += [
         {"kind": "event", "name": i["title"], "date": str(i["date"])[:10]}
-        for i in calendar_items.items(engine, first, last, today)
+        for i in _calendar(engine, first, last, today)
         if i["origin"] != "plan" and i["kind"] != races.RACE
     ]
     active = limits.active_rows(engine)
@@ -368,6 +378,7 @@ def apply(
         {"monday": monday, "phase": None, "kind": None, "hours": None, "note": None}
         for monday in _mondays_after(engine, None if new_plan else plan_id, end)
     ]
+    notes = _notes(engine, today, choice, weeks)
     done = plan_revision.apply(
         engine,
         plan_id=plan_id,
@@ -383,7 +394,6 @@ def apply(
         dry_run=dry_run,
         read_at=read_at,
     )
-    notes = _notes(engine, today, choice, weeks)
     return {
         "plan": plan["id"],
         "revision": done["revision"],
