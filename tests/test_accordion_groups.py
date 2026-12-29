@@ -47,6 +47,7 @@ UNGROUPED = {
     # ledger of sent activities (#559)
     "settings_system.js": 1,  # the custom parts inside the Localisation card
     "setup_guide.js": 1,
+    "workout_text.js": 1,  # "Zones and percentages" under one workout
     "sync_error.js": 1,
     "training_analysis.js": 1,
     "workout_gear.js": 1,  # the gear picker

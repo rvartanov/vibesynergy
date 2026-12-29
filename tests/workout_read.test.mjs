@@ -91,6 +91,12 @@ test("lengths and efforts keep their exact value", () => {
   assert.match(text(readHtml("- Build (steady, RPE 5–6.5) 5m\n- Tempo RPE 7/10 10m", "Run")), /Build \(steady\) Feel 5 to 6.5 of 10.*Tempo Feel 7 of 10/);
 });
 
+test("a swim that names its CSS pace gets no other pace beside it", () => {
+  set();
+  const swim = text(readHtml("Main set 8x\n- Hard (CSS pace) 100mtr Z3 Pace\n- 15s intensity=rest", "Swim"));
+  assert.equal(swim.trim(), "8 times 100 m Hard (CSS pace), then 15 s rest");
+});
+
 test("text from a workout is escaped", () => {
   set(OWN);
   assert.doesNotMatch(readHtml("<img src=x>\n\n- <b>go</b> 10m Z4 HR", "Run"), /<img|<b>go/);
