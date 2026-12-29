@@ -39,7 +39,7 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - After one or more empty weeks it starts lower and builds up again in a few weeks. A recovery week is then left out: the rest has been.
 - Who does most of a week can get the same week again. Who does more does not get more by itself, and a recovery week, peak week or taper never becomes heavier because of it.
 - Less than 48 hours before the race there is no hard work, no long day and no strength. That is the same room as between two hard days; it is our own choice.
-- A key session counts as done from 70% of its hard work. Running the time easily does not count, and the session comes back. The 70% is our own choice.
+- A key session counts as done from 70% of its hard work. Running the time easily does not count, and the session comes back. Whether it was hard shows in the recorded heart rate, or on the bike in the power. Heart rate lags; the app allows for that. When that is not known, the session counts as done: not knowing is not the same as not doing. The 70% is our own choice.
 - A long brick is a ride and right after it a run, both with race pace. Running first does not count, and neither do a few fast minutes in an easy ride and run.
 - Running often comes before running far. The long run takes at most half of the week, with 5 minutes of slack for rounding, and is never longer than the longest of the size, also for who once ran further. With two running days it is therefore at most 10 minutes longer than the other run; for a half marathon that is tight. Our own choice.
 - Who hardly runs builds up from twice 20 minutes a week. Fewer than two runs in a load week only happens for who has one running day. Our own choice.

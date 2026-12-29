@@ -170,6 +170,7 @@ again from scratch: that would forget the recovery weeks and shrink after every 
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
   session moves for it.
 - **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
+  When that cannot be known it counts as done.
 - **A brick counts when it was one**: first the ride, then the run, both with race pace. The
   sessions of a day are handed over in the order in which they were done.
 - **Nothing known** about a week, without a watch or a sync, is not the same as nothing done.
