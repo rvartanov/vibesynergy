@@ -257,11 +257,11 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=409, content={"error": exc.code})
 
     @router.post("/knowledge/proposal/approve")
-    def knowledge_approve(request: KnowledgeDecision, http: Request = None) -> dict[str, Any]:
+    def knowledge_approve(request: KnowledgeDecision, http: Request = None) -> dict[str, Any]:  # pyright: ignore[reportArgumentType]
         return _knowledge_decision(http, request.id, knowledge.approve_proposal)
 
     @router.post("/knowledge/proposal/reject")
-    def knowledge_reject(request: KnowledgeDecision, http: Request = None) -> dict[str, Any]:
+    def knowledge_reject(request: KnowledgeDecision, http: Request = None) -> dict[str, Any]:  # pyright: ignore[reportArgumentType]
         return _knowledge_decision(http, request.id, knowledge.reject_proposal)
 
     def _knowledge_write(write) -> Any:
