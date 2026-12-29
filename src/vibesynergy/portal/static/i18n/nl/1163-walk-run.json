@@ -1,0 +1,22 @@
+{
+ "Done with this plan": "Klaar met dit schema",
+ "On to week {n}": "Verder met week {n}",
+ "Week {n} again": "Week {n} nog een keer",
+ "Back to week {n}": "Terug naar week {n}",
+ "You did the last week: 30 minutes of running without a break. A plan for a next distance can follow now.": "Je hebt de laatste week gedaan: 30 minuten lopen achter elkaar. Nu kan een schema voor een volgende afstand volgen.",
+ "Week {n} of {total} is behind you. How do you want to go on?": "Week {n} van {total} zit erop. Hoe wil je verder?",
+ "You made it": "Het is je gelukt",
+ "Make a new plan": "Maak een nieuw schema",
+ "Doing a week again or going back is normal. Choose nothing and the plan simply goes on.": "Een week herhalen of teruggaan is heel gewoon. Kies je niets, dan gaat het schema gewoon verder.",
+ "Next week you do week {n}. Your plan now ends on {date}.": "Volgende week doe je week {n}. Je schema eindigt nu op {date}.",
+ "Next week you do week {n}.": "Volgende week doe je week {n}.",
+ "This week is no longer open to choose about.": "Over deze week kun je niet meer kiezen.",
+ "A run you planned or changed yourself made way for it. Undo brings it back.": "Een loop die je zelf had gepland of aangepast, heeft plaatsgemaakt. Met Ongedaan maken komt hij terug.",
+ "Well done.": "Goed gedaan.",
+ "Choose a start date: this plan does not build toward a race.": "Kies een startdatum: dit schema werkt niet naar een wedstrijd toe.",
+ "Needs {need} training days with a rest day in between.": "Heeft {need} trainingsdagen nodig met steeds een rustdag ertussen.",
+ "A week again": "Een week nog een keer",
+ "A week back": "Een week terug",
+ "The next week of walking and running": "De volgende week wandelen en lopen",
+ "Next week": "Volgende week"
+}

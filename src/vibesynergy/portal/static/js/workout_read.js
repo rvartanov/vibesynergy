@@ -261,13 +261,16 @@ function levelOf(step, sport) {
 // Rest between the work: standing still, or a recovery that is not itself worth a zone.
 const restful = (step, sport) => step.kind === "rest" || (step.kind === "recovery" && (levelOf(step, sport) || 0) <= 2);
 
-const EASY = /^(easy|light|relaxed|licht|rustig|los)$/i;
+const EASY = /^(easy|light|relaxed|licht|rustig|los)( (run|running|lopen))?$/i;
+// A walk is not an easy run: then the cue says what to do.
+const WALKING = /walk|wandel/i;
 
 // What to do, in a few words: the coach's own cue, else how hard with the sport's verb.
 function action(step, level, sport) {
   if (step.kind === "rest") return step.cue || t("rest");
   if (restful(step, sport)) return step.cue || { run: t("easy jogging"), bike: t("easy spinning"), swim: t("easy swimming") }[sport] || t("easy");
   if (level > 2) return inLanguage(reading.feel.words)[level - 1] || "";
+  if (sport === "run" && WALKING.test(step.cue || "")) return step.cue;
   if (step.kind === "warmup") return level ? { run: t("easy running to warm up"), bike: t("easy riding to warm up"), swim: t("easy swimming to warm up") }[sport] || t("easy warm-up") : step.cue || t("warm up");
   if (step.kind === "cooldown") return level ? { run: t("easy running to cool down"), bike: t("easy riding to cool down"), swim: t("easy swimming to cool down") }[sport] || t("easy cool-down") : step.cue || t("cool down");
   if (!level) return "";
