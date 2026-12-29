@@ -344,7 +344,9 @@ def test_a_refusal_puts_back_all_it_wrote_and_nothing_newer(tmp_path):
     from vibesynergy.portal import prefs
 
     goal = {"race": "race-a"}
-    prefs.save(tmp_path, {"plan_builder": {"goal": goal, "custom": {"run_km": 23.0}, "hours_max": 6}})
+    prefs.save(
+        tmp_path, {"plan_builder": {"goal": goal, "custom": {"run_km": 23.0}, "hours_max": 6}}
+    )
     change = {"goal": {"race": "race-b"}, "hours_max": 8}
     _, before, wrote = plan_changes.store_settings(tmp_path, change)
     assert "custom" not in wrote  # went along with the race it belonged to
