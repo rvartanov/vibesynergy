@@ -258,7 +258,9 @@ it did.
 - **A part is no new plan.** A replan of some days, or of one kind of session, is made by the
   builder of the whole plan and records nothing. When the choice for a template is taken back,
   the next whole rebuild goes to the week calculation and says so in the record; choosing it
-  again starts no template in the middle of that season.
+  again starts no template in the middle of that season. Taking it back is the builder setting
+  set to nothing (`null`), and like any other setting it is refused when the plan it leads to
+  would not hold the goal.
 - **Another date for the race** keeps the season: its first week, the athlete's start and what was
   done. Only the weeks to come are laid out towards the new day. After the race the same goal is a
   new season.

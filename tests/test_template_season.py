@@ -1174,3 +1174,34 @@ def test_the_hours_named_are_those_a_template_needs(runtime, on, seeded):
     assert found["blocked"], found["error"]
     enough = found["blocked"]["hours"]["high"]
     assert shown(enough)["glance"] and not shown(enough - 1)["glance"]
+
+
+def test_the_choice_for_a_template_can_be_taken_back(runtime, on, seeded, monkeypatch):
+    assert plan_builder.validate({"builder": None}, removals=True) == {"builder": None}
+    assert plan_builder.validate({"builder": None}) == {}
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    data_dir = runtime.settings.data_dir
+    edits = [{"subject": "settings", "settings": {"builder": None}}]
+    more = {"author": "portal", "builder_author": "athlete", "reason": "own change"}
+    done = plan_changes.commit(runtime, edits, today=LATER, **more)
+    assert done["error"] is None and done["revision"]
+    assert "builder" not in plan_builder.chosen_settings(data_dir)
+    # The rest of the season is the week calculation's; what was behind stays.
+    third = MONDAY + timedelta(weeks=2)
+    assert _made_by_template(runtime, third) == {False}
+    assert {template_season.MEASURED in _stamp(r) for r in _rows(runtime) if r["date"] < third} == {
+        True,
+        False,
+    }
+    record = _record(runtime)
+    assert record["kind"] == "weeks" and record["reasons"] == [template_season.NOT_CHOSEN]
+    # Chosen again: no template in the middle of the season.
+    edits = [{"subject": "settings", "settings": {"builder": "template"}}]
+    assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None
+    assert _answer(runtime, LATER).reasons == (template_season.RUNNING_PLAN,)
+    # Switched off there is no such setting to take back.
+    monkeypatch.delenv(template_season.ENV)
+    assert plan_builder.validate({"builder": None, "tests": False}, removals=True) == {
+        "tests": False
+    }

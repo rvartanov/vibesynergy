@@ -372,7 +372,8 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
     The rest days of before #339 become the training days (every other day). The choices no
     longer used since #339 (``UNUSED_SETTINGS``, and how often and when for mobility and
     core) still read, so nothing stored is refused; the builder ignores them. In a change
-    (``removals``) such a key set to None removes the stored value (``merge_settings``)."""
+    (``removals``) such a key, or ``builder``, set to None removes the stored value
+    (``merge_settings``)."""
     if not isinstance(value, dict):
         raise ValueError("plan_builder: an object")
     out: dict[str, Any] = {}
@@ -527,9 +528,9 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             from vibesynergy.query import template_season
 
             # The plan's own choice of builder; while plan templates are switched off it
-            # does not exist, so it is checked and not stored.
-            checked = template_season.setting(item)
-            if template_season.enabled():
+            # does not exist, so it is checked and not stored. None takes the choice back.
+            checked = None if item is None else template_season.setting(item)
+            if template_season.enabled() and (checked is not None or removals):
                 out[key] = checked
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
