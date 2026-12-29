@@ -221,14 +221,30 @@ it did.
   builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
   another language keeps the same blocks in the same measure, and a workout of the week
   calculation goes as before.
-- **A plan keeps its builder.** The revision that stores a plan records which builder made it and,
-  for a template, the method, goal, size, first week, measures and the athlete's start. A plan
-  that is under way is made again from that start, with the weeks behind the athlete as they were
-  really done; a week of which nothing is known counts as done as planned. Undoing the revision
-  takes the record with it.
+- **A plan keeps its builder.** The revision that stores a plan records, in the same transaction,
+  which builder made it and, for a template, the method, goal, size, first week, measures and the
+  athlete's start. A plan that is under way is made again from that start, with the weeks behind
+  the athlete as they were really done; a week of which nothing is known counts as done as
+  planned. Undoing the revision takes the record with it. A plan from before there were records
+  counts as made by the week calculation.
+- **A part is no new plan.** A replan of some days, or of one kind of session, is made by the
+  builder of the whole plan and records nothing. When the choice for a template is taken back,
+  the next whole rebuild goes to the week calculation and says so in the record; choosing it
+  again starts no template in the middle of that season.
+- **Another date for the race** keeps the season: its first week, the athlete's start and what was
+  done. Only the weeks to come are laid out towards the new day. After the race the same goal is a
+  new season.
 - **Whole or not.** When a plan from a template that is under way can no longer be held by a
-  template, it stays as it is and the athlete reads why. It is not made again by the other
-  builder.
+  template, or would not reach its goal any more, it stays as it is and the athlete reads why and
+  what helps. A setting that causes this is refused before it is saved. A race or an event is
+  saved, as always, and named at the next rebuild. A season that is tight is stored, and its notes
+  say what is short.
+- **A limit always holds.** It rebuilds the weeks after it step by step, whatever else is in the
+  way: what a template cannot hold is left out and named, also when the goal is out of reach. Only
+  when no template can be made at all does the week calculation make the weeks.
+- **Fewer hours under way**: the plan goes on in the biggest smaller size that stays within the
+  maximum. When none does, it takes the smallest that still reaches the goal and names the weeks
+  above the maximum. More hours later do not make it bigger by themselves.
 
 ## Building order
 
