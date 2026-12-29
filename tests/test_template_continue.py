@@ -160,7 +160,7 @@ def test_a_long_or_hard_day_can_have_been_any_day(goal, day):
 
 def _not_more(names, whole, after, count):
     for a, b in zip(_card(names, whole)[count:], _card(names, after)[count:], strict=True):
-        if b["kind"] in ("load", "peak"):
+        if b["kind"] == "load":
             continue
         parts = (
             [(a, b)] if "sports" not in a else [(a["sports"][s], b["sports"][s]) for s in SPORTS]
@@ -399,3 +399,119 @@ def test_the_plan_does_not_change_what_it_was_given():
     kept = copy.deepcopy(done)
     assert _season(FULL, 20, who, done)["weeks"][:5]
     assert done == kept
+
+
+# --- what a third review found ---------------------------------------------------------------
+
+
+def _loads(names, found):
+    return [r for r in _card(names, found) if r["kind"] == "load"]
+
+
+@pytest.mark.parametrize("weeks", [14, 24])
+@pytest.mark.parametrize(
+    "now", [(20, None), (25, 6), (30, 20), (10, None), (None, 5), (15, 15), (40, 10)]
+)
+@pytest.mark.parametrize("days", [(), ("sat", "sun"), ("mon", "wed", "fri")])
+def test_a_small_start_grows_with_more_than_one_run_a_week(weeks, now, days):
+    names = ("pyramidal", "10k", "small")
+    found = _season(names, weeks, Start(*now, days=days))
+    rows = _loads(names, found)
+    assert _faults(names, found) == []
+    assert all(r["sessions"] >= 2 for r in rows)
+    assert rows[0]["minutes"] <= 60
+    assert max(r["minutes"] for r in rows) >= (90 if days != ("sat", "sun") else 60)
+
+
+def test_the_check_sees_a_season_that_stands_still():
+    names = ("pyramidal", "10k", "small")
+    found = _season(names, 14, Start(30, 80))
+    for week in found["weeks"]:
+        week["sessions"] = [s for s in week["sessions"] if s["role"] == "long"]
+        for s in week["sessions"]:
+            s["params"]["minutes"] = 20
+    faults = _faults(names, found)
+    assert any("only 1 run" in f for f in faults)
+    assert "the weeks do not grow" in faults
+
+
+def test_one_missed_week_does_not_stop_the_growth():
+    days = ("mon", "tue", "thu", "fri", "sat", "sun")
+    start = Start(110, 226, days=days, long_day="sun", race_day="sat")
+    whole = _season(TEN, 23, start)
+    done = _done(TEN, start, whole, 4)
+    done[3] = []
+    after = _season(TEN, 23, start, done)
+    most = [max(r["minutes"] for r in _loads(TEN, f)) for f in (whole, after)]
+    assert _faults(TEN, after) == [] and most[1] >= 0.95 * most[0]
+
+
+@pytest.mark.parametrize("minutes", [1.0, 40.0])
+def test_a_little_race_pace_in_an_easy_ride_and_run_is_no_brick(minutes):
+    def easy(week):
+        out = []
+        for s in week:
+            plain = {"ride_brick": "ride_to_run", "run_brick_race": "run_brick"}
+            if s["template"] in plain:
+                part = {"pace": minutes, "work": minutes}
+                params = {"minutes": s["params"]["minutes"]}
+                s = {**s, "template": plain[s["template"]], "params": params}
+                s["did"] = {**_easy(s["did"]), **part}
+            out.append(s)
+        return out
+
+    assert _bricks(easy)[0] == 0
+
+
+@pytest.mark.parametrize("size", ["small", "middle"])
+@pytest.mark.parametrize("weeks", [16, 24])
+def test_doing_more_makes_no_heavier_peak_week_in_three_sports(size, weeks):
+    names = ("friel", "full", size)
+    sports = {"swim": Start(50, 100, 15), "ride": Start(120, 200, 20), "run": Start(55, 110, 20)}
+    who = Athlete(sports=sports)
+    whole = _season(names, weeks, who)
+    for count in (8, weeks - 4):
+        done = _done(names, who, whole, count, lambda n, s, x: {k: 1.25 * v for k, v in x.items()})
+        _not_more(names, whole, _season(names, weeks, who, done), count)
+
+
+@pytest.mark.parametrize(
+    ("names", "start"),
+    [
+        (("pyramidal", "half", "small"), Start(56, 154, days=("tue", "thu", "sun"))),
+        (("pyramidal", "10k", "small"), Start(30, 80, days=("tue", "sun"))),
+        (("pyramidal", "10k", "small"), Start(60, 120, 20, days=("wed", "sun"))),
+        (("pyramidal", "half", "small"), Start(70, 150, 20, days=("wed", "sun"))),
+    ],
+)
+def test_the_long_run_is_half_of_the_finished_week(names, start):
+    rules = _tools()[0]["rules"]
+    found = _season(names, None, start)
+    assert _faults(names, found) == []
+    for r in _card(names, found):
+        most = rules["long_week_share"] * r["minutes"] + rules["long_week_slack_minutes"]
+        assert r["long"] <= most + 1e-6
+
+
+def test_the_check_sees_a_long_run_that_is_too_long():
+    found = _season(TEN, None, Start(130, 400, 20))
+    week = _week(found, 5)
+    long = next(s for s in week["sessions"] if s["role"] == "long")
+    long["params"]["minutes"] = 90  # the size asks 80
+    assert any("longer than the 80 minutes" in f for f in _faults(TEN, found))
+    long["params"]["minutes"] = 80
+    kept = {"long", "key"}
+    week["sessions"] = [s for s in week["sessions"] if s["role"] in kept]
+    assert any("of the week" in f for f in _faults(TEN, found))
+
+
+@pytest.mark.parametrize("names", [TEN, FULL])
+@pytest.mark.parametrize("day", ["sat", "sun"])
+def test_the_check_sees_a_session_on_or_after_the_race(names, day):
+    start = Start(70, 260, 20, race_day="sat")
+    start = Athlete(sports=FIT, race_day="sat") if names is FULL else start
+    found = _season(names, 14, start)
+    assert _faults(names, found) == []
+    easy = {"day": day, "role": "easy", "rank": 3, "template": "run_easy", "sport": "run"}
+    _week(found, 0)["sessions"].append({**easy, "params": {"minutes": 30}})
+    assert any("on or after the race" in f for f in _faults(names, found))

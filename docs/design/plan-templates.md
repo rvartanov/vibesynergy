@@ -120,7 +120,8 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **Hard work** starts at the rung that follows on what they did. Who did nothing faster starts
   with three weeks of strides. That is asked, not guessed from the data.
 - **The long run fits the goal**, not the longest run ever: at most the longest of the size, and at
-  most half of the week, so that running often and the first strides have a place. It gets shorter
+  most half of the week as it comes out, so that running often and the first strides have a place.
+  Who hardly runs builds up from two short runs a week, and a season that stands still is a fault. It gets shorter
   before a load week holds fewer runs than a recovery week.
 - **A week that is too small** for its hard work gets less of it: first the second key session
   goes, then repeats. The easy share is never what gives.
@@ -161,8 +162,8 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   rest.
 - **Most of a week done** counts as that week: it may come again, so the plan does not shrink for
   who always skips one session.
-- **More done** is no reason for more: that is an offer. A recovery week, a taper and the race week
-  are never heavier than in the season from the start.
+- **More done** is no reason for more: that is an offer. A recovery week, a peak week, a taper
+  and the race week are never heavier than in the season from the start.
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
   session moves for it.
 - **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
