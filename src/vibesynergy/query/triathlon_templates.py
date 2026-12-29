@@ -438,6 +438,8 @@ class _Season:
         off = {(sport, *x) for sport in SPORTS for x in self.athlete.start(sport).off}
         gone = [s for s in sessions if (s["sport"], left, s["day"]) in off]
         kept = [s for s in sessions if s not in gone]
+        for s in gone:  # without its run a ride has no race pace and gets its cool-down back
+            kept = self._without(kept, s) if s["role"] == BRICK else kept
         if not any(s["role"] == "long" and s["sport"] == "ride" for s in kept):
             gone += [s for s in kept if s["role"] == BRICK]
             kept = [s for s in kept if s["role"] != BRICK]
@@ -706,10 +708,11 @@ class _Season:
             if kind == "race":
                 last = DAYS.index(self.athlete.race_day)
                 sessions = [s for s in sessions if DAYS.index(s["day"]) < last]
-            sessions, off = self.available(sessions, left)
             self.strides(sessions)
             self.blocks(sessions, left)
-            sessions = self.lighten(sessions)
+            # The whole week first: what a limit takes out makes the rest no heavier.
+            sessions, off = self.available(self.lighten(sessions), left)
+            sessions = self.lighten(sessions) if off else sessions
             if self.first_plan and kind != "load":
                 sessions = self.no_more(sessions, self.first_plan[len(out)])
             first = phase == "base" and len(out) < self.m["strength_start_weeks"]

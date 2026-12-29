@@ -732,11 +732,8 @@ def season(
         easy_only = on is None and kind != "race"
         if easy_only:  # no day has the room for a hard session: strides fit everywhere
             on = next(iter(now["easy"]), None)
-        gone = (left, on) in start.off
         if intro or easy_only:
             pass  # first some weeks with only strides, whatever kind of week it is
-        elif kind == "load" and gone:
-            pass  # the next rung waits until there is a day for it
         elif kind == "load":
             entry = ladder[phase].peek(turn)
         elif kind == "peak":
@@ -761,6 +758,7 @@ def season(
             blocks: list[int] | None,
             second: list[Any] | None,
             of: Any = (left, kind, long, wanted, room, low, top, on, role, short, to, now),
+            off: Any = start.off,
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             """The endurance sessions of this week, and those on a day without the sport."""
             left, kind, long, wanted, room, low, top, on, role, short, to, day = of
@@ -820,31 +818,48 @@ def season(
             if start.week and long and len(sessions) > 1:
                 _half(any_measure, sessions, rules, m["long_race_share"])
             return (
-                [s for s in sessions if (left, s["day"]) not in start.off],
-                [s for s in sessions if (left, s["day"]) in start.off],
+                [s for s in sessions if (left, s["day"]) not in off],
+                [s for s in sessions if (left, s["day"]) in off],
             )
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
-        for choice in _lighter(entry, blocks, second):
-            try:
-                sessions, lost = week(*choice)
-                found = [_session(any_measure, s) for s in sessions]
-            except ValueError:  # the blocks do not fit in the long session
-                continue
-            total = sum(x["minutes"] for x in found)
-            over = any(x["minutes"] > cap + 1e-6 for x in found)
-            if not strict and not over:
-                break  # the rest of it is what the check reads
-            over = over or (room and total > room + 1e-6)
-            over = over or any(
-                _too_much(m, s, x, total) for s, x in zip(sessions, found, strict=True)
-            )
-            above = sum(x["work"] for x in found)
-            most = min(hard_work.most(), limit["work"] if limit else math.inf)
-            hard = 100 * above > total * (100 - easy_share) or above > most + 1e-6
-            if not hard and not over:
-                break
+        choices = list(_lighter(entry, blocks, second))
+
+        def settle(
+            off: Any, laid: Any = None, of: Any = (week, choices, cap, room, hard_work, limit)
+        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+            """The heaviest choice that fits, without the days in ``off``. ``laid``: the week
+            on all its days with its choice; nothing gets heavier than it was in that."""
+            week, choices, cap, room, hard_work, limit = of
+            sessions, lost, at = [], [], 0
+            for at in range(laid[2] if laid else 0, len(choices)):
+                try:
+                    sessions, lost = week(*choices[at], off=off)
+                    if laid:
+                        _as_laid(sessions, laid[0])
+                    found = [_session(any_measure, s) for s in sessions]
+                except ValueError:  # the blocks do not fit in the long session
+                    continue
+                total = sum(x["minutes"] for x in found)
+                over = any(x["minutes"] > cap + 1e-6 for x in found)
+                if not strict and not over:
+                    break  # the rest of it is what the check reads
+                over = over or (room and total > room + 1e-6)
+                over = over or any(
+                    _too_much(m, s, x, total) for s, x in zip(sessions, found, strict=True)
+                )
+                above = sum(x["work"] for x in found)
+                most = min(
+                    hard_work.most(), limit["work" if laid else "laid"] if limit else math.inf
+                )
+                hard = 100 * above > total * (100 - easy_share) or above > most + 1e-6
+                if not hard and not over:
+                    break
+            return sessions, lost, at
+
+        free = {d for n, d in start.off if n == left}
+        sessions, lost, _ = settle(start.off, settle(frozenset()) if free else None)
         if limit and lost:
             _no_more(
                 any_measure, sessions, limit["kept"], min(low, rules["first_long_minutes"]), to
@@ -986,7 +1001,8 @@ def _demanding(rules: dict[str, Any], x: dict[str, float]) -> bool:
 def _week_limit(method: Method, week: dict[str, Any]) -> dict[str, float]:
     """What a week of the season from the start held, and is not to be more now. A week is
     laid out on all its days and then loses those without the sport, so its lengths count
-    with what fell on such a day; ``work`` and ``kept`` are what was left after that. The
+    with what fell on such a day, and ``laid`` is the hard work of those; ``work`` and ``kept``
+    are what was left after that. The
     minutes are never less than the sum of the rounded sessions, as the assembler counts."""
     runs = [s for s in week["sessions"] if s["role"] != STRENGTH]
     laid = [*runs, *week["off"]]
@@ -1000,8 +1016,20 @@ def _week_limit(method: Method, week: dict[str, Any]) -> dict[str, float]:
         "long": max((s["params"]["minutes"] for s in laid if s["role"] == "long"), default=0),
         "longest": max((x["minutes"] for x in found), default=0.0),
         "work": sum(x["work"] for x in found[: len(runs)]),
+        "laid": sum(x["work"] for x in found),
         "kept": max(sum(x["minutes"] for x in found[: len(runs)]), rounded(runs)),
     }
+
+
+def _as_laid(sessions: list[dict[str, Any]], laid: list[dict[str, Any]]) -> None:
+    """Makes no easy run longer than it is in the week on all its days, and adds none: what
+    falls on a day without the sport is not made up for by the others."""
+    was = {s["day"]: s["params"].get("minutes") for s in laid if s["role"] == "easy"}
+    days = {s["day"] for s in laid}
+    sessions[:] = [s for s in sessions if s["day"] in days]
+    for s in sessions:
+        if s["role"] == "easy" and was.get(s["day"]):
+            s["params"] = {"minutes": min(s["params"]["minutes"], was[s["day"]])}
 
 
 def _no_more(

@@ -291,6 +291,36 @@ def test_days_off_are_taken_out_of_a_lighter_week_once(who, days):
         assert [w["sessions"] for w in again[at:]] == [w["sessions"] for w in whole[at:]], left
 
 
+SOME_OFF = [("tue",), ("sat",), ("sun",), ("fri", "sat", "sun")]
+
+
+@pytest.mark.parametrize("who", [*HALF[::2], STARTER, TRIATHLETE], ids=lambda who: who[0][1])
+@pytest.mark.parametrize("days", SOME_OFF, ids="-".join)
+def test_a_limit_makes_nothing_heavier_than_it_was(who, days):
+    """Days without the sport in one week: what is left is what was planned, or less."""
+    names, weeks, start = who
+    player = replay.Replay(*_tools(), names)
+    whole = player.look(weeks, start, [])["weeks"]
+    for left in range(1, 12, 2):
+        off = frozenset((left, d) for d in days)
+        if player.three:
+            run = replace(start.start("run"), off=off)
+            own = replace(start, sports={**start.sports, "run": run})
+        else:
+            own = replace(start, off=off)
+        at = weeks - 1 - left
+        was = {(s["day"], s.get("sport")): player.session(s)[1] for s in _trainings(whole[at])}
+        for s in _trainings(player.look(weeks, own, [])["weeks"][at]):
+            if s["role"] == "test":
+                continue  # it moves to another day
+            x, y = player.session(s)[1], was[(s["day"], s.get("sport"))]
+            assert x["minutes"] <= y["minutes"] + 1 and x["work"] <= y["work"] + 1e-6, (left, s)
+
+
+def _trainings(week):
+    return [s for s in week["sessions"] if s["role"] != "strength"]
+
+
 @pytest.mark.parametrize("seed", range(6))
 def test_more_done_with_days_off_makes_no_lighter_week_heavier(seed):
     dice = random.Random(seed)

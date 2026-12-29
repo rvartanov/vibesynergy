@@ -130,7 +130,8 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   when it is one of those days.
 - **Room before the race**: the same 48 hours hold before the race, over the week boundary too, for
   every hard session, long day and strength. A key session moves to a day with room, or goes.
-- **Limits** that pause the sport take those days out; the next hard session waits. Limits on
+- **Limits** that pause the sport take those days out of the week as it was planned; the next hard
+  session waits. What is left gets no longer or harder for it, in that sport or another. Limits on
   exercises keep working in the workout library.
 - **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
   named as one the goal cannot do without. Variation swaps a session only for a form with about
