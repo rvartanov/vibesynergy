@@ -21,6 +21,7 @@ from vibesynergy.portal.api import (
     PlanWeekHoursChoice,
     PortalKit,
     ReadyPlanChoice,
+    ReadyWeekChoice,
     _date,
 )
 from vibesynergy.query import (
@@ -430,6 +431,44 @@ def register(kit: PortalKit) -> None:
 
         done = _ready(body, dry_run=False)
         plan_model.mirror_soon(rt.jobs)
+        return envelope(done)
+
+    def _ready_week_done() -> str | None:
+        from vibesynergy.portal import prefs
+
+        return prefs.load(settings.data_dir).get("ready_week_done")
+
+    @router.get("/plan/ready/week")
+    def ready_week() -> dict[str, Any]:
+        """The week of walking and running to choose about, or none."""
+        from vibesynergy.query import ready_steps
+
+        return envelope({"question": ready_steps.question(engine, today(), _ready_week_done())})
+
+    @router.post("/plan/ready/week")
+    def ready_week_choose(body: ReadyWeekChoice) -> dict[str, Any]:
+        """Go on, do the week again or go a week back; the last two are one plan revision."""
+        from vibesynergy.portal import prefs
+        from vibesynergy.query import plan_model, ready_steps
+
+        lang = "en" if body.lang == "en" else "nl"
+        done = ready_steps.choose(
+            engine,
+            settings.data_dir,
+            today(),
+            monday=body.monday,
+            choice=body.choice,
+            author="portal",
+            reason=translator(lang)(
+                "A week again" if body.choice == ready_steps.AGAIN else "A week back"
+            ),
+            lang=lang,
+            answered=_ready_week_done(),
+        )
+        if done["revision"] is None:
+            prefs.save(settings.data_dir, {"ready_week_done": done["monday"]})
+        else:
+            plan_model.mirror_soon(rt.jobs)
         return envelope(done)
 
     @router.get("/plan/builder/draft")

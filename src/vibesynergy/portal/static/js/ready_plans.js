@@ -12,6 +12,8 @@ const KINDS = { recovery: N("Recovery week"), taper: N("Taper"), race: N("Race w
 function reasonText(reason) {
   if (!reason) return "";
   const vars = { need: reason.need, have: reason.have };
+  if (reason.key === "no_race") return t("Choose a start date: this plan does not build toward a race.");
+  if (reason.key === "apart") return t("Needs {need} training days with a rest day in between.", vars);
   return reason.key === "weeks"
     ? t("Needs {need} weeks; there are {have} until the race.", vars)
     : t("Needs {need} training days; you chose {have}.", vars);

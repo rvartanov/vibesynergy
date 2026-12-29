@@ -20,36 +20,36 @@ adds a dependency or vendors/adapts outside code must update this file.**
 | Package | Version | License | Upstream |
 |---|---|---|---|
 | defusedxml | 0.7.1 | PSF-2.0 | https://github.com/tiran/defusedxml |
-| icalendar | 7.3.0 | BSD-2-Clause | https://github.com/collective/icalendar |
-| recurring-ical-events | 3.8.2 | LGPL-3.0-or-later | https://github.com/niccokunzmann/python-recurring-ical-events |
-| alembic | 1.20.0 | MIT | https://alembic.sqlalchemy.org |
-| fastapi | 0.141.1 | MIT | https://github.com/fastapi/fastapi |
+| icalendar | 7.3.3 | BSD-2-Clause | https://github.com/collective/icalendar |
+| recurring-ical-events | 3.10.3 | LGPL-3.0-or-later | https://github.com/niccokunzmann/python-recurring-ical-events |
+| alembic | 1.20.1 | MIT | https://alembic.sqlalchemy.org |
+| fastapi | 0.168.4 | MIT | https://github.com/fastapi/fastapi |
 | fido2 | 2.3.0 | BSD-2-Clause (bundles the Public Suffix List, MPL-2.0, used unmodified; a few files Apache-2.0) | https://github.com/Yubico/python-fido2 |
 | fitdecode | 0.11.0 | MIT | https://github.com/polyvertex/fitdecode |
-| mcp | 2.2.0 | MIT | https://github.com/modelcontextprotocol/python-sdk |
+| mcp | 2.4.1 | MIT | https://github.com/modelcontextprotocol/python-sdk |
 | garminconnect | 0.3.23 | MIT | https://github.com/cyberjunky/python-garminconnect |
 | pillow | 13.0.0 | MIT-CMU | https://github.com/python-pillow/Pillow |
-| pyarrow | 25.0.1 | Apache-2.0 | https://arrow.apache.org |
+| pyarrow | 27.0.0 | Apache-2.0 | https://arrow.apache.org |
 | requests | 2.34.2 | Apache-2.0 | https://requests.readthedocs.io |
-| python-ulid | 4.0.1 | MIT | https://github.com/mdomke/python-ulid |
+| python-ulid | 4.2.0 | MIT | https://github.com/mdomke/python-ulid |
 | rich | 15.0.0 | MIT | https://github.com/Textualize/rich |
-| sqlalchemy | 2.1.0 | MIT | https://www.sqlalchemy.org |
-| typer | 0.27.2 | MIT | https://github.com/fastapi/typer |
-| uvicorn | 0.53.0 | BSD-3-Clause | https://github.com/encode/uvicorn |
-| zstandard | 0.25.0 | BSD-3-Clause | https://github.com/indygreg/python-zstandard |
+| sqlalchemy | 2.1.10 | MIT | https://www.sqlalchemy.org |
+| typer | 0.29.5 | MIT | https://github.com/fastapi/typer |
+| uvicorn | 0.58.0 | BSD-3-Clause | https://github.com/encode/uvicorn |
+| zstandard | 0.26.0 | BSD-3-Clause | https://github.com/indygreg/python-zstandard |
 
-Pulled in by the above (not used directly): curl_cffi 0.16.3 (MIT; ships a
-libcurl-impersonate build, curl license), cffi 2.1.1 (MIT-0), pycparser 3.0 (BSD-3-Clause),
-ua-generator 2.1.6 (Apache-2.0), urllib3 2.8.0 (MIT),
-idna 3.20 (BSD-3-Clause), charset-normalizer 3.5.1 (MIT), certifi 2026.7.22 (MPL-2.0: used
+Pulled in by the above (not used directly): curl_cffi 0.17.1 (MIT; ships a
+libcurl-impersonate build, curl license), cffi 2.1.1 (MIT-0), pycparser 3.12 (BSD-3-Clause),
+ua-generator 2.1.11 (Apache-2.0), urllib3 2.8.1 (MIT),
+idna 3.22 (BSD-3-Clause), charset-normalizer 3.5.3 (MIT), certifi 2026.11.20 (MPL-2.0: used
 unmodified as a separate package, so no obligations beyond keeping its notice).
-starlette 1.7.0 (BSD-3-Clause), pydantic 2.13.5 and pydantic-core 2.46.5 (MIT),
-annotated-types 0.8.0 (MIT), typing-inspection 0.4.4 (MIT), anyio 4.15.1 (MIT),
-h11 0.16.0 (MIT), click 8.5.0 (BSD-3-Clause); via mcp: mcp-types 2.2.0 (MIT),
-httpx2 2.13.1 (BSD-3-Clause), jsonschema 4.26.0 + jsonschema-specifications, referencing,
-rpds-py, attrs (all MIT), opentelemetry-api 1.44.0 (Apache-2.0), pyjwt 2.15.0 (MIT),
-cryptography 50.0.1 (Apache-2.0 OR BSD-3-Clause), python-multipart 0.0.32 (Apache-2.0),
-sse-starlette 3.4.11 (BSD-3-Clause), typing-extensions 4.16.0 (PSF-2.0).
+starlette 1.11.2 (BSD-3-Clause), pydantic 2.14.4 and pydantic-core 2.50.5 (MIT),
+annotated-types 0.8.0 (MIT), typing-inspection 0.4.5 (MIT), anyio 4.16.0 (MIT),
+h11 0.16.0 (MIT), click 8.5.1 (BSD-3-Clause); via mcp: mcp-types 2.4.1 (MIT),
+httpx2 2.18.2 (BSD-3-Clause), jsonschema 4.26.0 + jsonschema-specifications, referencing,
+rpds-py, attrs (all MIT), opentelemetry-api 1.46.2 (Apache-2.0), pyjwt 2.15.1 (MIT),
+cryptography 51.0.1 (Apache-2.0 OR BSD-3-Clause), python-multipart 0.0.37 (Apache-2.0),
+sse-starlette 4.0.1 (BSD-3-Clause), typing-extensions 4.16.0 (PSF-2.0).
 garminconnect 0.3 no longer depends on garth.
 
 Notes:
