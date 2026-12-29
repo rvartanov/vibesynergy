@@ -146,3 +146,53 @@ def test_the_focus_stays_on_the_answer(portal, browser):
     page.keyboard.press("Enter")
     focused("[data-edit-checkin]")
     assert not errors
+
+
+def test_a_note_being_typed_is_left_alone(portal, browser):
+    """The quick log of a shared view has a note form. An answer that is saved while you type
+    does not take the note away, nor put your keys on an answer button."""
+    page, errors = _page(browser, width=390, height=844)
+    posts: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            posts.append(request.post_data or "")
+            if request.url.endswith("/diary/checkin")
+            else None
+        ),
+    )
+    page.goto(portal[0] + "/#/activities")
+    page.locator("#view h1").first.wait_for()
+    page.evaluate(
+        """async () => {
+          const api = performance.getEntriesByType('resource').map((r) => r.name)
+            .find((name) => /js\\/api\\.js/.test(name));
+          const { mountQuickLog } = await import(api.replace('api.js', 'quicklog.js'));
+          const { meta } = await import(api);
+          const box = document.createElement('div');
+          box.id = 'ql';
+          document.body.prepend(box);
+          await mountQuickLog(box, await meta(), () => false, { variant: 'page' });
+          const { fetch } = window;
+          window.fetch = async (url, options) => {
+            if (String(url).startsWith('api/diary?')) await new Promise((r) => setTimeout(r, 600));
+            return fetch(url, options);
+          };
+        }"""
+    )
+    note = page.locator("#ql [data-form=note] textarea")
+    with page.expect_response("**/api/diary?*"):
+        page.locator('#ql .ql-dot[data-field="mood"][data-value="4"]').click()
+        page.locator("#ql [data-open=note]").click()
+        page.keyboard.type("Legs felt heavy ")
+    page.wait_for_timeout(200)  # the answer that came back would be drawn by now
+    page.keyboard.type("1 2 3")
+    assert note.input_value() == "Legs felt heavy 1 2 3"
+    assert len(posts) == 1, posts
+    # Saved, the note is out of the way, and the keyboard is back on its button.
+    page.locator("#ql [data-form=note] [type=submit]").focus()
+    page.keyboard.press("Enter")
+    page.locator("#ql .ok-text", has_text="Note saved.").wait_for()
+    assert not note.is_visible() and note.input_value() == ""
+    page.wait_for_function("() => document.activeElement?.matches('#ql [data-open=note]')")
+    assert len(posts) == 1 and not errors

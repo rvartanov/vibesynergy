@@ -52,11 +52,14 @@ export async function call(method, path, doFetch) {
 }
 
 // Reads that are on their way, by address: parts of a page that ask for the same thing at the
-// same time share one request. Nothing is kept once it is answered.
+// same time share one request. Nothing is kept once it is answered, and one that takes longer
+// than this is not joined: it may hang, or be older than what the later one is about.
+const JOIN_MS = 2000;
 const running = new Map();
 
 /** Something changed on the server: a read from now on is a new request, never one that went
- * out before the change. Every write through this file does this itself. */
+ * out before the change. Every write through this file does this itself, and so does every
+ * page that is drawn (app.js): opening or refreshing a page reads afresh. */
 export function newReads() {
   running.clear();
 }
@@ -64,10 +67,10 @@ export function newReads() {
 // Each caller gets its own copy, so one that changes it does not change the others'.
 function shared(target) {
   let read = running.get(target);
-  if (read) {
+  if (read && Date.now() - read.at < JOIN_MS) {
     read.several = true;
   } else {
-    read = { several: false };
+    read = { several: false, at: Date.now() };
     running.set(target, read);
     read.reply = ask(target).finally(() => {
       if (running.get(target) === read) running.delete(target);

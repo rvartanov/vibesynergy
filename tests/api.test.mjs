@@ -2,7 +2,8 @@
 // share one request, a read after a write is always a new one, and a refusal is shown in the
 // reader's language. Made-up answers; no server.
 import assert from "node:assert/strict";
-import test, { beforeEach } from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
+import test, { beforeEach, mock } from "node:test";
 
 const { get, newReads, post } = await import("../src/vibesynergy/portal/static/js/api.js");
 const { setLanguage } = await import("../src/vibesynergy/portal/static/js/i18n.js");
@@ -84,4 +85,30 @@ test("a refusal is shown in the reader's language; the server's own text stays k
   sent[1].reply({ detail: [{ type: "string_too_short" }] }, 422);
   assert.equal(await bad, "Er klopt iets niet.");
   await setLanguage("en");
+});
+
+test("a read that hangs does not hold up a later one", async () => {
+  mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  try {
+    get("recovery").catch(() => {}); // never answered
+    mock.timers.tick(500);
+    get("recovery").catch(() => {}); // the same page, still loading: shares it
+    assert.equal(sent.length, 1);
+    mock.timers.tick(2_000);
+    const later = get("recovery");
+    assert.equal(sent.length, 2);
+    sent[1].reply({ data: "here" });
+    assert.equal((await later).data, "here");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("no screen recognises an error by its message, which is translated", () => {
+  const root = new URL("../src/vibesynergy/portal/static/js/", import.meta.url);
+  const byMessage = /\[\s*(?:error|problem|exc)\??\.message\s*\]|\b(?:error|problem|exc)\??\.message\s*[!=]==/;
+  const found = readdirSync(root, { recursive: true })
+    // speech_service.js: its own errors, never from a call to the server.
+    .filter((name) => name.endsWith(".js") && name !== "speech_service.js" && byMessage.test(readFileSync(new URL(name, root), "utf8")));
+  assert.deepEqual(found, [], "compare error.english instead");
 });
