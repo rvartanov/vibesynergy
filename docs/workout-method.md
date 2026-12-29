@@ -1345,6 +1345,40 @@ work = { hr_zone = [2] }
 stride = { seconds = 20, rpe = [8, 9], cue = { nl = "Versnelling: soepel snel", en = "Stride: smooth and fast" } }
 stride_rest = { seconds = 60, hr_zone = [1], cue = { nl = "Wandelen of uitdribbelen", en = "Walk or jog" } }
 
+# Instappen met wandelen en lopen (WALKRUN-1 tot en met WALKRUN-5, evidence-walk-run): op
+# gevoel, want wie begint heeft nog geen drempel. Voor en na 5 minuten wandelen.
+[run_walk]
+structure = "intervals"
+name = { nl = "Lopen en wandelen {reps}x{work_min}'", en = "Run and walk {reps}x{work_min}'" }
+purpose = { nl = "Wennen aan hardlopen, met wandelpauzes.", en = "Getting used to running, with walking breaks." }
+cue = { nl = "Loop zo rustig dat je nog hele zinnen kunt zeggen. Lukt dat niet, loop dan langzamer.", en = "Run so easily that you can still say whole sentences. If you cannot, slow down." }
+phases = ["base"]
+load = "easy"
+params = { reps = 8, work_min = 1, rest_min = 2 }
+kb_rules = ["WALKRUN-1", "WALKRUN-2"]
+
+[run_walk.steps]
+warmup = { minutes = 5, rpe = [1, 2], cue = { nl = "Stevig wandelen", en = "Brisk walk" } }
+work = { rpe = [3, 4], cue = { nl = "Rustig lopen", en = "Easy run" } }
+recovery = { rpe = [1, 2], cue = { nl = "Wandelen", en = "Walk" } }
+cooldown = { minutes = 5, rpe = [1, 2], cue = { nl = "Rustig uitwandelen", en = "Easy walk" } }
+
+[run_steady]
+structure = "test"
+name = { nl = "{minutes}' achter elkaar lopen", en = "Run {minutes}' without a break" }
+purpose = { nl = "Achter elkaar lopen zonder wandelpauze.", en = "Running without a walking break." }
+cue = { nl = "Begin heel rustig. Een korte wandelpauze mag altijd.", en = "Start very easily. A short walking break is always fine." }
+phases = ["base"]
+load = "easy"
+params = { minutes = 30 }
+easier = "run_walk"
+kb_rules = ["WALKRUN-1", "WALKRUN-2"]
+
+[run_steady.steps]
+warmup = { minutes = 5, rpe = [1, 2], cue = { nl = "Stevig wandelen", en = "Brisk walk" } }
+work = { rpe = [3, 4], cue = { nl = "Rustig lopen", en = "Easy run" } }
+cooldown = { minutes = 5, rpe = [1, 2], cue = { nl = "Rustig uitwandelen", en = "Easy walk" } }
+
 [run_tempo]
 structure = "endurance"
 name = { nl = "Tempoloop {minutes}'", en = "Tempo run {minutes}'" }

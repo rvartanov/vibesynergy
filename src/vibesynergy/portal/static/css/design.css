@@ -316,6 +316,8 @@ a.week-day:hover { background: var(--wash); }
 /* Today before anything is measured: one column, the check-in on top. */
 #view .first-days { display: flex; flex-direction: column; gap: var(--space-4); max-width: 46rem; }
 #view .first-days > * { order: 0; margin: 0; }
+.ready-week-ask .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ready-week-ask { margin-bottom: var(--space-4); }
 .next-workout > p { margin: 0; }
 .next-workout h2, .next-workout h3 { margin: var(--space-1) 0; }
 .next-workout details { margin-top: var(--space-2); }
