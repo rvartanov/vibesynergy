@@ -168,16 +168,18 @@ def validate(sport: str, metric: str, value: float) -> None:
     unit = unit_for(sport, metric)
     low, high = RANGES.get(metric, (0, math.inf))
     if not (isinstance(value, int | float) and math.isfinite(value) and low <= value <= high):
-        if metric in {"threshold_pace", "css"}:
-            least, most, shown = localisation.pace_limits(low, high, unit.removeprefix("s/"))
-        else:
-            least, most, shown = localisation.limits(low, high, unit)
+        pace = metric in {"threshold_pace", "css"}
         raise Refusal(
             "{name}: give a value from {low} to {high} {unit}.",
             name=ENGLISH(METRIC_NAMES.get(metric, metric)),
-            low=least,
-            high=most,
-            unit=shown,
+            low=f"{low:g}",
+            high=f"{high:g}",
+            unit=unit,
+            shown=lambda: (
+                localisation.pace_limits(low, high, unit.removeprefix("s/"))
+                if pace
+                else localisation.limits(low, high, unit)
+            ),
         )
 
 

@@ -227,6 +227,7 @@ def test_a_day_in_the_future_names_the_date_field(runtime) -> None:
 
 def test_the_limits_are_in_the_units_you_fill_in(runtime) -> None:
     from vibesynergy.portal import prefs
+    from vibesynergy.query import manual_entries, thresholds
 
     prefs.save(runtime.settings.data_dir, {"localisation": {"region": "us", "custom": {}}})
     client = TestClient(create_portal_app(runtime), base_url="http://localhost")
@@ -247,6 +248,11 @@ def test_the_limits_are_in_the_units_you_fill_in(runtime) -> None:
     assert refused("thresholds/set", pace) == (
         "Threshold pace: give a value from 3:14 to 24:08 min/mi."
     )
+    # A tool takes the stored unit, so what chat and MCP read says that one.
+    with pytest.raises(Refusal, match=r"from 20 to 400 kg\.$"):
+        manual_entries.add_weight(runtime, day="2026-01-05", clock=None, kg=900)
+    with pytest.raises(Refusal, match=r"from 120 to 900 s/km\.$"):
+        thresholds.validate("run", "threshold_pace", 20)
 
 
 NOT_HERE = {"error": "This activity is not here, or not any more.", "code": "no_activity"}

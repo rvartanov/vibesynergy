@@ -317,8 +317,8 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   );
   const noteForm = el.querySelector('[data-form="note"]');
   bindNoteForm(noteForm, {
-    onSaved: (message) => {
-      closeForm(el, noteForm);
+    onSaved: (message, _saved, { typedOn }) => {
+      if (!typedOn) closeForm(el, noteForm);
       refresh(message);
     },
   });
@@ -489,7 +489,8 @@ export function bindNoteForm(form, { onSaved } = {}) {
       const message = pain
         ? t("Note saved; pain {n}/10 is in your pain log.", { n: number(Number(field("pain").value)) })
         : t("Note saved.");
-      onSaved?.(message, saved.data);
+      // What was typed on while it was saved is not in the note yet.
+      onSaved?.(message, saved.data, { typedOn: field("text").value !== text });
     } catch (error) {
       status.textContent = error.message;
       status.classList.add("error-text");

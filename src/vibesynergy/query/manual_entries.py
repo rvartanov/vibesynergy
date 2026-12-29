@@ -92,22 +92,22 @@ def _number(
     except (TypeError, ValueError) as exc:
         raise Refusal("{name}: give a number.", at=at, name=label) from exc
     if not low <= number <= high:
-        least, most, shown = localisation.limits(low, high, unit or "")
-        if not shown:
+        if not unit:
             raise Refusal(
                 "{name}: give a number from {low} to {high}.",
                 at=at,
                 name=label,
-                low=least,
-                high=most,
+                low=f"{low:g}",
+                high=f"{high:g}",
             )
         raise Refusal(
             "{name}: give a number from {low} to {high} {unit}.",
             at=at,
+            shown=lambda: localisation.limits(low, high, unit),
             name=label,
-            low=least,
-            high=most,
-            unit=shown,
+            low=f"{low:g}",
+            high=f"{high:g}",
+            unit=unit,
         )
     return number
 

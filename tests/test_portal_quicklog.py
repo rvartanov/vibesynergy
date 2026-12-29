@@ -189,6 +189,24 @@ def test_a_note_being_typed_is_left_alone(portal, browser):
     page.keyboard.type("1 2 3")
     assert note.input_value() == "Legs felt heavy 1 2 3"
     assert len(posts) == 1, posts
+    # What is typed on while it is saved stays.
+    page.evaluate(
+        """() => {
+          const { fetch } = window;
+          window.fetch = async (url, options) => {
+            const slow = String(url).startsWith('api/diary/note');
+            if (slow) await new Promise((r) => setTimeout(r, 500));
+            return fetch(url, options);
+          };
+        }"""
+    )
+    page.locator("#ql [data-form=note] [type=submit]").click()
+    note.focus()
+    note.press("End")
+    page.keyboard.type(" and more")
+    page.locator("#ql .ok-text", has_text="Note saved.").wait_for()
+    assert note.is_visible() and note.input_value() == "Legs felt heavy 1 2 3 and more"
+    page.evaluate("() => document.querySelector('#ql [data-said]')?.remove()")
     # Saved, the note is out of the way, and the keyboard is back on its button.
     page.locator("#ql [data-form=note] [type=submit]").focus()
     page.keyboard.press("Enter")
