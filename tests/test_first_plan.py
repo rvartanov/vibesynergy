@@ -277,3 +277,32 @@ def test_the_changes_laid_over_a_plan_that_begins_later(runtime):
         (3, "2027-03-01"),
         (4, "2027-03-08"),
     ]
+
+
+def test_a_first_plan_in_numbers():
+    def week(day, hours, minutes, counted=None):
+        return {
+            "start": day,
+            "kind": "load",
+            "hours": hours,
+            "hours_detail": {"counted_min": counted or hours * 60},
+            "sessions": [{"sport": "Run", "minutes": minutes}],
+        }
+
+    season = {
+        "race_date": "2027-03-14",
+        "weeks": [
+            week("2027-03-01", 3.0, 60),
+            week("2027-03-08", 4.0, 80, counted=270),
+            week("2027-03-15", 6.0, 150),  # toward a later race
+        ],
+        "notes": [{"kind": "hours_cap", "over": ["2027-03-08", "2027-03-15"], "max": 4}],
+    }
+    assert plan_builder.glance(season) == {
+        "weeks": 2,
+        "race_date": "2027-03-14",
+        "first_hours": 3.0,
+        "peak_hours": 4.5,
+        "longest": {"run": 80},
+        "over_max": {"weeks": 1, "hours": 4},
+    }

@@ -8246,8 +8246,10 @@ def _beyond_note(
 
 def glance(season: dict[str, Any]) -> dict[str, Any]:
     """The season in a few numbers, for the athlete who chooses it: how long, the hours a
-    week it starts and peaks at, its longest ride and run, and what differs from a choice."""
-    weeks = season["weeks"]
+    week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
+    Weeks after the goal race (toward a later race) do not count."""
+    goal = season["race_date"]
+    weeks = [w for w in season["weeks"] if not goal or str(w["start"]) <= str(goal)]
     loads = [w for w in weeks if w["kind"] == "load"] or weeks
     longest: dict[str, int] = {}
     for w in weeks:
@@ -8255,16 +8257,21 @@ def glance(season: dict[str, Any]) -> dict[str, Any]:
             family = _family(s)
             if family in ("swim", "ride", "run") and s.get("minutes") and not s.get("fixed"):
                 longest[family] = max(longest.get(family, 0), int(s["minutes"]))
-    notes = {n["kind"]: n for n in season["notes"]}
-    over = notes.get("hours_cap") or {}
+    cap = next((n for n in season["notes"] if n["kind"] == "hours_cap"), None)
+    above = {str(day) for day in (cap or {}).get("over") or []}
+    over = [w for w in weeks if str(w["start"]) in above]
+    # Such a week's sessions take longer than the hours it was given.
+    peak = max(
+        [w["hours"] for w in loads]
+        + [round(w["hours_detail"]["counted_min"] / 60, 1) for w in over if w.get("hours_detail")]
+    )
     return {
         "weeks": len(weeks),
-        "race_date": season["race_date"],
+        "race_date": goal,
         "first_hours": loads[0]["hours"],
-        "peak_hours": max(w["hours"] for w in loads),
+        "peak_hours": peak,
         "longest": {k: longest[k] for k in ("ride", "run") if k in longest} or longest,
-        "moved": (notes.get("relocated") or {}).get("count") or 0,
-        "over_max": {"weeks": len(over["weeks"]), "hours": over["max"]} if over else None,
+        "over_max": {"weeks": len(over), "hours": cap["max"]} if cap and over else None,
     }
 
 
