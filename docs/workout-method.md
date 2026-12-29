@@ -175,7 +175,7 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   (1 tot en met 7) de inspanning van 1 tot 10, dezelfde schaal als na een training; `words` per
   taal het woord bij die zone en `talk` hoe goed je nog kunt praten. Een stap van minstens
   `other_from_s` seconden noemt naast zijn eigen doel ook de andere maten van die zone
-  (hartslag, tempo, vermogen); in een kortere stap loopt de hartslag achter. Onder de eerste
+  (hartslag, tempo; bij fietsen de hartslag bij het vermogen, volgens `[ride_power]`); in een kortere stap loopt de hartslag achter. Onder de eerste
   drempel kun je makkelijk praten, rond de eerste drempel twijfel je, boven de tweede gaat het
   niet meer (doi:10.1007/s40279-022-01690-3). Trainingen onder de eerste drempel krijgen
   meestal een 4 of lager, trainingen boven de tweede een 7 of hoger

@@ -27,10 +27,10 @@ def public(runtime):
 
 
 def test_link_life_cycle(runtime) -> None:
-    code, row = share.create(runtime.engine, "Coach Anna", ["training", "activities"])
+    code, row = share.create(runtime.engine, "person-a", ["training", "activities"])
     assert len(code) >= 43 and row["state"] == "active" and "token_hash" not in row
     link = share.resolve(runtime.engine, code)
-    assert link.title == "Coach Anna" and link.pages == ("activities", "training")
+    assert link.title == "person-a" and link.pages == ("activities", "training")
     assert share.list_links(runtime.engine)[0]["uses"] == 1
     later = utc_now() + timedelta(days=8)
     assert share.resolve(runtime.engine, code, now=later) is None  # expired after 7 days
@@ -44,7 +44,7 @@ def test_link_life_cycle(runtime) -> None:
 
 def test_shared_view_shows_only_its_pages(public) -> None:
     rt, client = public
-    code, _ = share.create(rt.engine, "Coach Anna", ["training"])
+    code, _ = share.create(rt.engine, "person-a", ["training"])
     base = f"/vibesynergy/share/{code}"
     first = client.get(base, follow_redirects=False)
     assert first.status_code == 307 and first.headers["location"] == f"{code}/"
@@ -57,7 +57,7 @@ def test_shared_view_shows_only_its_pages(public) -> None:
     assert client.get(f"{base}/static/js/app.js").status_code == 200
     meta = client.get(f"{base}/api/meta").json()["data"]
     assert meta["share"] == {
-        "title": "Coach Anna",
+        "title": "person-a",
         "pages": ["training"],
         "all": False,
         "can_write": False,
@@ -73,7 +73,7 @@ def test_a_shared_view_reads_workouts_without_the_athletes_own_values(public) ->
     """How a zone feels is coaching text; heart rate, pace and power stay with the athlete."""
     rt, client = public
     thresholds.set_value(rt.engine, sport="run", metric="lthr", value=160.0)
-    code, _ = share.create(rt.engine, "Coach Anna", [share.ALL])
+    code, _ = share.create(rt.engine, "person-a", [share.ALL])
     shown = client.get(f"/vibesynergy/share/{code}/api/meta").json()["data"]["workout_reading"]
     assert shown["feel"]["effort"] and shown["own"] == {}
     own = workout_reading.reading(rt.engine, shared=False)["own"]
@@ -84,8 +84,8 @@ def test_a_shared_view_reads_workouts_without_the_athletes_own_values(public) ->
 def test_the_best_efforts_follow_the_activities_page(public) -> None:
     rt, client = public
     path = "/api/activity-efforts?id=strava:1234567"
-    activities, _ = share.create(rt.engine, "Coach Anna", ["activities"])
-    training, _ = share.create(rt.engine, "Coach Anna", ["training"])
+    activities, _ = share.create(rt.engine, "person-a", ["activities"])
+    training, _ = share.create(rt.engine, "person-a", ["training"])
     # Allowed, but there is no such activity.
     assert client.get(f"/vibesynergy/share/{activities}{path}").status_code == 400
     assert client.get(f"/vibesynergy/share/{training}{path}").status_code == 403
@@ -145,7 +145,7 @@ def test_write_only_when_the_link_may(public) -> None:
 
 def test_revoked_link_stops_at_once(public) -> None:
     rt, client = public
-    code, row = share.create(rt.engine, "Coach Anna", ["training"])
+    code, row = share.create(rt.engine, "person-a", ["training"])
     assert client.get(f"/vibesynergy/share/{code}/api/meta").status_code == 200
     share.revoke(rt.engine, row["id"])
     assert client.get(f"/vibesynergy/share/{code}/api/meta").status_code == 404

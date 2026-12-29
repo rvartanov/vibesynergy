@@ -207,6 +207,21 @@ function pace(own, target, zone, sport) {
   return `${span(shown(fast), shown(slow))} ${unit}`;
 }
 
+// A ride's power as heart rate, with the method's own points: the two zone models differ.
+function rideHeart(target) {
+  const rule = reading.ride_power;
+  if (target.type !== "pct_ftp" || !rule || target.high > rule.above) return null;
+  const heart = (ftp) => {
+    const points = rule.heart_rate;
+    const x = Math.min(Math.max(ftp, points[0][0]), points.at(-1)[0]);
+    const i = points.findIndex(([top], n) => n && x <= top);
+    const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]];
+    return Math.round(y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
+  };
+  const low = target.low === target.high ? target.low - rule.band : target.low;
+  return { type: "pct_lthr", low: heart(low), high: heart(target.high) };
+}
+
 // The step's own measure first; a longer step of work names the zone's others too.
 function measures(step, zone, sport) {
   const own = reading.own?.[sport];
@@ -220,9 +235,9 @@ function measures(step, zone, sport) {
   // A target over several zones, or an effort of its own, has no other range beside it.
   const wide = ["hr", "pace"].includes(step.target.type) && step.target.low !== step.target.high;
   const more = !wide && !step.effort && ["work", "recovery"].includes(step.kind) && !restful(step, sport) && step.seconds >= reading.feel.other_from_s
-    ? ({ run: ["hr", "pace"], bike: ["power", "hr"] }[sport] || []).filter((kind) => kind !== main)
+    ? { run: ["hr", "pace"].filter((kind) => kind !== main).map((kind) => read[kind](null)), bike: [rideHeart(step.target)].map((target) => target && read.hr(target)) }[sport] || []
     : [];
-  return [read[main](step.target), ...more.map((kind) => read[kind](null))].filter(Boolean);
+  return [read[main](step.target), ...more].filter(Boolean);
 }
 
 export function lengthText(step) {
