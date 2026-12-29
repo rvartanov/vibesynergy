@@ -1195,7 +1195,7 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/coach/feed")
     def coach_feed_route(
-        lang: str | None = None, include_retracted: bool = False
+        http: Request, lang: str | None = None, include_retracted: bool = False
     ) -> dict[str, Any]:
         from vibesynergy import i18n
         from vibesynergy.query import advice_view, coach_replies
@@ -1225,4 +1225,4 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import change_entry
 
         change_entry.attach(engine, entries)
-        return envelope({"entries": entries})
+        return envelope(kit.shown(http, {"entries": entries}))

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from vibesynergy.api.app import create_app
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import share
-from vibesynergy.query import thresholds, workout_reading
+from vibesynergy.query import shared_view, thresholds, workout_reading
 from vibesynergy.runtime import Runtime
 
 PUBLIC = "server.example.ts.net"
@@ -261,3 +261,133 @@ def test_every_share_choice_has_its_own_label() -> None:
     names = dict(re.findall(r'^\s*"?([a-z*]+)"?: N\("([^"]+)"\)', js.read_text(), re.M))
     labels = [names[p] for p in share.CHOICES]
     assert len(labels) == len(set(labels)), labels
+
+
+def _owner_texts(rt) -> str:
+    """Every text of the owner's own coach settings, each with "made-up"; the own profile's
+    article."""
+    from vibesynergy.query import coach, coach_log, coach_profiles, kb_notes, kb_seeds, knowledge
+
+    kb_seeds.sync(rt.engine, create_only=True)
+    note = {"id": "a", "kind": "preference", "text": "made-up note"}
+    for kind, payload in (
+        ("policy", {"instructions": "made-up instruction"}),
+        ("context", {"constraints": [note]}),
+    ):
+        drafted = coach.save_draft(rt.engine, kind, payload, expected_version=0, actor="portal")
+        coach.activate(rt.engine, kind, expected_version=drafted["version"], actor="portal")
+    profile = coach_profiles.listing(rt.engine, "en")["profiles"][0]["slug"]
+    coach_profiles.save_custom(rt.engine, profile, "made-up profile")
+    own = coach_profiles.own_slug(profile)
+    cited = [{"citation": "made-up source"}]
+    knowledge.upsert_article(rt.engine, slug=own, author="user", sources=cited)
+    kb_notes.add_note(
+        rt.engine, own, "made-up remark", author="client:coach", reason="made-up reason"
+    )
+    assert "made-up note" in str(coach_log.diff(rt.engine, "context", "context", 1))
+    assert "made-up profile" in str(coach_log.diff(rt.engine, "article", own, 1))
+    return own
+
+
+@pytest.mark.parametrize("in_use", [True, False])
+def test_the_coach_settings_go_with_no_link(public, in_use) -> None:
+    """Instructions, memory and the own version of a coach profile stay with the owner, on
+    every address a link may read."""
+    from vibesynergy.query import coach_profiles
+
+    rt, client = public
+    own = _owner_texts(rt)
+    if not in_use:
+        coach_profiles.reset_custom(rt.engine, own.removeprefix(coach_profiles.OWN_PREFIX))
+    log = "/coach-log/diff"
+    asked = {
+        "/coach-log": [
+            "",
+            *(f"?kind={k}" for k in ("memory", "policy", "source", "article")),
+            f"?target={own}",
+        ],
+        log: [f"?kind={k}&target={k}&version={v}" for k in ("policy", "context") for v in (1, 2)]
+        + [f"?kind=article&target={own}&version=1"],
+        "/kb/article": [f"?slug={own}", f"?slug={own.removeprefix('own-')}"],
+        "/knowledge/article": [f"?slug={own}", f"?slug={own.removeprefix('own-')}"],
+        "/kb/search": ["?q=made", f"?q={own}"],
+        "/kb/list": [f"?tab={t}{a}" for t in ("methods", "articles") for a in ("", "&archived=1")],
+        "/coach/report/": ["1", "2", "3"],
+        "/coach/feed": ["", "?include_retracted=true"],
+    }
+    code, _ = share.create(rt.engine, "person-a", ["*"], can_write=True)
+    base = f"/vibesynergy/share/{code}/api"
+    routes = sorted({r for page in share.PAGES.values() for r in page["read"]})
+    assert set(asked) <= set(routes)
+    for route in routes:
+        for query in asked.get(route, [""]):
+            reply = client.get(f"{base}{route}{query}")
+            assert "made-up" not in reply.text, route + query
+            if route != "/kb/search":  # it says back what was asked
+                assert own not in reply.text, route + query
+    for query in asked[log]:
+        assert client.get(f"{base}{log}{query}").status_code == 404
+    for route in ("/kb/article", "/knowledge/article"):
+        assert client.get(f"{base}{route}?slug={own}").status_code == 404
+        assert client.get(f"{base}{route}?slug={own.removeprefix('own-')}").status_code == 200
+    assert client.get(f"{base}/coach-log?kind=article").json()["data"]["entries"]
+
+
+def test_a_link_opens_a_message_and_not_the_rest_of_the_log(public) -> None:
+    from sqlalchemy import insert
+
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.query import coach_workouts
+    from vibesynergy.store.schema import coach_decision_log
+
+    rt, client = public
+    said = coach_workouts.coach_write(
+        rt.engine,
+        entry_type="note",
+        summary="A made-up message.",
+        for_date=today_in(rt.settings.timezone),
+        author="client:coach",
+        idempotency_key="shared-note",
+    )
+    with rt.engine.begin() as conn:
+        other = conn.execute(
+            insert(coach_decision_log).values(
+                subject_id=1,
+                entry_type="memory",
+                kind="note",
+                meta={},
+                text="made-up",
+                author="x",
+                at=utc_now(),
+            )
+        ).inserted_primary_key[0]
+    code, _ = share.create(rt.engine, "person-a", ["coach"])
+    base = f"/vibesynergy/share/{code}/api/coach"
+    assert "A made-up message." in client.get(f"{base}/report/{said['id']}").text
+    assert client.get(f"{base}/report/{other}").status_code == 404
+    task = client.get(f"{base}/tasks").json()["data"]["tasks"][0]
+    assert set(task) == set(shared_view.TASK_FIELDS)
+
+
+def test_a_link_that_may_write_decides_only_on_what_it_shows(public) -> None:
+    from vibesynergy.query import kb_wiki, knowledge
+
+    rt, client = public
+    own = _owner_texts(rt)
+    article = kb_wiki.create_custom(
+        rt.engine, "articles", "Hills", "A made-up text.", author="user"
+    )
+    ordinary = article["slug"]
+    code, _ = share.create(rt.engine, "person-a", ["coach"], can_write=True)
+    base = f"/vibesynergy/share/{code}/api/knowledge"
+    for slug, status in ((own, 404), (ordinary, 200)):
+        waiting = knowledge.propose_change(
+            rt.engine,
+            kind="article",
+            target=slug,
+            rationale="A made-up reason to change this text.",
+            author="client:coach",
+            changes={"body_md": "Another made-up text."},
+        )
+        reply = client.post(f"{base}/proposal/reject", headers=WRITE, json={"id": waiting["id"]})
+        assert reply.status_code == status, reply.text
