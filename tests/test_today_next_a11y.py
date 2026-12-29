@@ -84,7 +84,7 @@ def test_today_works_before_a_source_is_connected(runtime) -> None:
             wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             assert wide <= 1, width
             # An opened part is remembered on the server, and may still be from the last width.
-            if following.locator("details").get_attribute("open") is None:
+            if following.locator("[data-next-steps]").get_attribute("open") is None:
                 following.locator("summary", has_text="Bekijk").click()
             assert "je kunt hele zinnen praten" in following.inner_text()
             assert not errors, errors
