@@ -10,6 +10,8 @@
  "Doing a week again or going back is normal. Choose nothing and the plan simply goes on.": "Een week herhalen of teruggaan is heel gewoon. Kies je niets, dan gaat het schema gewoon verder.",
  "Next week you do week {n}. Your plan now ends on {date}.": "Volgende week doe je week {n}. Je schema eindigt nu op {date}.",
  "Next week you do week {n}.": "Volgende week doe je week {n}.",
+ "This week is no longer open to choose about.": "Over deze week kun je niet meer kiezen.",
+ "A run you planned or changed yourself made way for it. Undo brings it back.": "Een loop die je zelf had gepland of aangepast, heeft plaatsgemaakt. Met Ongedaan maken komt hij terug.",
  "Well done.": "Goed gedaan.",
  "Choose a start date: this plan does not build toward a race.": "Kies een startdatum: dit schema werkt niet naar een wedstrijd toe.",
  "Needs {need} training days with a rest day in between.": "Heeft {need} trainingsdagen nodig met steeds een rustdag ertussen.",

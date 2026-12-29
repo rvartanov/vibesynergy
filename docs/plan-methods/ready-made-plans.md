@@ -43,7 +43,9 @@ the long sessions against the limits in `season-method`.
 - after a week's last session Today asks how to go on (`query/ready_steps.py`): `on`, `again`
   or `back`. `again` and `back` are one plan revision that puts the plan down from the next
   week on, so its end moves and undo brings the weeks back; `on` writes nothing in the plan.
-  The question goes away at the next week's first session.
+  The question goes away on the next week's first training day, and after a choice.
+  `again` and `back` replace this plan's own sessions; other training you planned stays. A run
+  of yours on a day the plan needs makes way, and the answer says so.
 
 ## Fitting
 

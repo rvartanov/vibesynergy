@@ -42,6 +42,12 @@ export async function mountReadyWeek(host, { stale, changed }) {
         if (stale() || !host.isConnected) return;
         done(host, q, data, { stale, changed });
       } catch (error) {
+        const now = await get("plan/ready/week").then((reply) => reply.data.question, () => q);
+        if (now?.monday !== q.monday) { // chosen in another window, or the week has begun
+          status(t("This week is no longer open to choose about."));
+          title.focus();
+          return;
+        }
         busy(false);
         status(t("Not saved: {error}", { error: error?.message || "" }));
         title.focus();
@@ -55,7 +61,8 @@ function done(host, q, data, ctx) {
   const said = data.revision
     ? t("Next week you do week {n}. Your plan now ends on {date}.", { n: week, date: userDate(data.end) })
     : q.last ? t("Well done.") : t("Next week you do week {n}.", { n: q.week + 1 });
-  host.querySelector("section").innerHTML = `<h2 id="ready-week-title" tabindex="-1">${esc(t("Next week"))}</h2><p>${esc(said)}</p>
+  const own = data.replaces_own ? `<p>${esc(t("A run you planned or changed yourself made way for it. Undo brings it back."))}</p>` : "";
+  host.querySelector("section").innerHTML = `<h2 id="ready-week-title" tabindex="-1">${esc(t("Next week"))}</h2><p>${esc(said)}</p>${own}
     ${data.revision ? `<p class="actions"><button class="btn" type="button" data-ready-step-undo>${esc(t("Undo"))}</button></p>` : ""}<p role="status" data-ready-step-status></p>`;
   host.querySelector("h2").focus();
   if (!data.revision) return;

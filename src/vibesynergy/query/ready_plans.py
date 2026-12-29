@@ -310,7 +310,12 @@ def _planned_after(engine: Engine, plan_id: str | None, today: date) -> list[Any
     with engine.connect() as conn:
         return list(
             conn.execute(
-                select(plan_session.c.id, plan_session.c.date, plan_session.c.workout).where(
+                select(
+                    plan_session.c.id,
+                    plan_session.c.date,
+                    plan_session.c.workout,
+                    plan_session.c.sport,
+                ).where(
                     plan_session.c.plan_id == plan_id,
                     plan_session.c.status == "planned",
                     plan_session.c.date > today,
@@ -370,6 +375,15 @@ def apply(
         and r.id not in linked
         and ((r.workout or {}).get("template") or {}).get("id") != "fixed"
     ]
+    own = 0
+    if at:  # a step within the plan: the athlete's own training stays, but one run a day
+        days = {s["date"] for w in weeks for s in w["sessions"]}
+        ours = f"{ORIGIN}{plan['id']}@"
+        made = [r for r in replaced if str((r.workout or {}).get("origin", "")).startswith(ours)]
+        runs = [
+            r for r in replaced if r not in made and r.date in days and family(r.sport) == "run"
+        ]
+        replaced, own = made + runs, len(runs)
     gone = [r.id for r in replaced]
     # What stays keeps its id, also when it was moved from the day the new plan wants.
     used = {r.id for r in before} - set(gone)
@@ -446,6 +460,7 @@ def apply(
         "start": first.isoformat(),
         "end": end.isoformat(),
         "replaces": len(replaced),
+        "replaces_own": own,
         # The weeks at the plan's first level before its own week 1 (a race further away).
         "lead": 0 if at else len(weeks) - plan["weeks"],
         "weeks": [

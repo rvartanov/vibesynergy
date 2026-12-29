@@ -1,9 +1,9 @@
 # Starting to run: alternating walking and running
 
 ## In short
-- Someone who does not run yet starts with short bits of running and walking breaks, three times a week with at least a day in between. In 9 to 14 weeks that grows to 30 minutes without a break.
+- Someone who does not run yet starts with short bits of running and walking breaks, three times a week with at least a day in between. In 9 to 13 weeks that grows to 30 minutes without a break.
 - The pace is your talking pace: you can still say whole sentences. Faster is not needed in these weeks.
-- Repeating a week or taking a step back is normal. Existing programmes advise it too.
+- Repeating a week or taking a step back is normal. The NHS advises repeating too.
 - A longer or shorter build-up gave just as many injuries in research. So do not promise that walking and running prevents injuries.
 - Start with walking when 30 minutes of brisk walking does not work yet.
 
@@ -14,10 +14,10 @@ Grades: A = systematic review or meta-analysis; B = randomised study or studies;
 |---|---|---|---|
 | GRONORUN, 13 weeks (Buist 2007) | 13 weeks, 3 times a week | 10 times 1 minute running, 1 minute walking | 30 minutes without a break |
 | Couch to 5K (NHS) | 9 weeks, 3 times a week | 8 times 1 minute running, 1.5 minutes walking | 30 minutes without a break |
-| Start to Run (Canadian defence) | every other day | 8 to 12 times 1 minute running, 3 minutes walking | running longer without a break |
+| Start to Run (Canadian defence) | 6 weeks, every other day | 8 to 12 times 1 minute running, 3 minutes walking | running longer without a break |
 
-- All three begin and end with walking; in GRONORUN and the NHS plan that is 5 minutes.
-- The running time first grows through longer bits, then through fewer breaks. GRONORUN has lighter weeks halfway.
+- GRONORUN and the NHS plan begin and end with 5 minutes of walking. The Canadian programme begins with an active warm-up, such as walking, and ends with stretching.
+- The running time first grows through longer bits, then through fewer breaks. In the 13-week GRONORUN programme you run a little more every week.
 
 ## Injuries
 - **Building up more slowly (B).** 13 weeks with small steps gave as many injuries as 8 weeks: 20.8 against 20.3 per cent (Buist 2008).

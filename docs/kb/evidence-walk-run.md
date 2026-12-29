@@ -2,9 +2,9 @@
 
 ## Kort
 - Wie nog niet loopt, begint met korte stukjes lopen en wandelpauzes, drie keer per week met
-  minstens een dag ertussen. In 9 tot 14 weken groeit dat naar 30 minuten achter elkaar.
+  minstens een dag ertussen. In 9 tot 13 weken groeit dat naar 30 minuten achter elkaar.
 - Het tempo is je praattempo: je kunt nog hele zinnen zeggen. Sneller hoeft in deze weken niet.
-- Een week herhalen of een stap terug is gewoon. Bestaande programma's raden dat ook aan.
+- Een week herhalen of een stap terug is gewoon. De NHS raadt herhalen ook aan.
 - Een langere of kortere opbouw gaf in onderzoek evenveel blessures. Beloof dus niet dat wandelen
   en lopen blessures voorkomt.
 - Begin met wandelen als 30 minuten stevig wandelen nog niet gaat.
@@ -18,11 +18,12 @@ volwassenen die nog niet of weinig liepen.
 |---|---|---|---|
 | GRONORUN, 13 weken (Buist 2007) | 13 weken, 3 keer per week | 10 keer 1 minuut lopen, 1 minuut wandelen | 30 minuten achter elkaar |
 | Couch to 5K (NHS) | 9 weken, 3 keer per week | 8 keer 1 minuut lopen, 1,5 minuut wandelen | 30 minuten achter elkaar |
-| Start to Run (Canadese defensie) | om de dag | 8 tot 12 keer 1 minuut lopen, 3 minuten wandelen | langer achter elkaar lopen |
+| Start to Run (Canadese defensie) | 6 weken, om de dag | 8 tot 12 keer 1 minuut lopen, 3 minuten wandelen | langer achter elkaar lopen |
 
-- Alle drie beginnen en eindigen met wandelen; bij GRONORUN en de NHS is dat 5 minuten.
-- De looptijd groeit eerst door langere stukjes, daarna door minder pauzes. GRONORUN heeft
-  halverwege lichtere weken.
+- GRONORUN en de NHS beginnen en eindigen met 5 minuten wandelen. Het Canadese programma begint met
+  een actieve warming-up, bijvoorbeeld wandelen, en eindigt met rekken.
+- De looptijd groeit eerst door langere stukjes, daarna door minder pauzes. In het
+  programma van 13 weken van GRONORUN loop je elke week iets meer.
 
 ## Blessures
 - **Langzamer opbouwen (B).** 13 weken met kleine stappen gaf evenveel blessures als 8 weken: 20,8

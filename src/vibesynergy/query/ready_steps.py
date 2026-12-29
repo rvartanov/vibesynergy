@@ -39,16 +39,25 @@ def _standing(engine: Engine, plan_id: str) -> dict[str, Any] | None:
 
 
 def _days(engine: Engine, plan_id: str, origin: str, monday: date) -> list[date]:
-    """The days of the plan's own sessions in a week, skipped ones too."""
+    """The days of the plan's sessions in a week, skipped ones too, and of the runs the
+    athlete planned or changed by hand (an edited session no longer carries the plan's name)."""
     with engine.connect() as conn:
         rows = conn.execute(
-            select(plan_session.c.date, plan_session.c.workout).where(
+            select(
+                plan_session.c.date,
+                plan_session.c.workout,
+                plan_session.c.sport,
+                plan_session.c.status,
+            ).where(
                 plan_session.c.plan_id == plan_id,
                 plan_session.c.date.between(monday, monday + timedelta(days=6)),
             )
         )
         return sorted(
-            r.date for r in rows if str((r.workout or {}).get("origin", "")).startswith(origin)
+            r.date
+            for r in rows
+            if str((r.workout or {}).get("origin", "")).startswith(origin)
+            or (r.status == "planned" and plan_q.family(r.sport) == "run")
         )
 
 
@@ -60,6 +69,19 @@ def _still_to_do(engine: Engine, today: date) -> bool:
         i["kind"] in plan_q.TRAINING_KINDS and i.get("status") == "today" and not i.get("done_by")
         for i in reply["items"]
     )
+
+
+def _ahead(engine: Engine, plan_id: str, origin: str, since: date) -> bool:
+    """Whether the plan still has sessions in the calendar from a day on."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.workout).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == "planned",
+                plan_session.c.date >= since,
+            )
+        ).scalars()
+        return any(str((w or {}).get("origin", "")).startswith(origin) for w in rows)
 
 
 def question(engine: Engine, today: date, answered: str | None = None) -> dict[str, Any] | None:
@@ -81,10 +103,18 @@ def question(engine: Engine, today: date, answered: str | None = None) -> dict[s
         monday -= timedelta(weeks=1)
         if not _days(engine, plan_id, origin, monday):
             return None
-    n = cause["week"] + (monday - date.fromisoformat(cause["monday"])).days // 7
-    if not 1 <= n <= plan["weeks"] or answered == monday.isoformat():
+        # The week again starts on its first weekday; from that day on it is under way.
+        usual = ready_plans.apart(tuple(cause["days"]), len(plan["week"][0]["sessions"]))
+        if today.weekday() >= usual[0]:
+            return None
+    # A week before the newest revision was chosen about already: that choice made it.
+    begun = date.fromisoformat(cause["monday"])
+    n = cause["week"] + (monday - begun).days // 7
+    if monday < begun or n > plan["weeks"] or answered == monday.isoformat():
         return None
     last = n == plan["weeks"]
+    if not _ahead(engine, plan_id, origin, monday if last else today):
+        return None  # another plan took its place
     return {
         "monday": monday.isoformat(),
         "week": n,
@@ -129,4 +159,10 @@ def choose(
         lang=lang,
         at=(date.fromisoformat(monday) + timedelta(weeks=1), week),
     )
-    return {"choice": choice, "monday": monday, "revision": done["revision"], "end": done["end"]}
+    return {
+        "choice": choice,
+        "monday": monday,
+        "revision": done["revision"],
+        "end": done["end"],
+        "replaces_own": done["replaces_own"],
+    }

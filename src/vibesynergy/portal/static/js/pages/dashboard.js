@@ -76,9 +76,9 @@ function dayHref(date, today) {
 }
 
 /** After a week of walking and running: go on, again or a week back. */
-async function askReadyWeek(view, stale) {
+async function askReadyWeek(view, stale, changed) {
   const host = view.querySelector("[data-ready-week]");
-  if (host) await mountReadyWeek(host, { stale });
+  if (host) await mountReadyWeek(host, { stale, changed });
 }
 
 export async function render(view, { args, query, meta, stale }) {
@@ -147,7 +147,8 @@ export async function render(view, { args, query, meta, stale }) {
       if (!stale()) view.querySelector('[data-tile="advice"] > summary')?.focus();
     };
     if (host) mountQuickLog(host, meta, stale, { variant: "dashboard", onCheckedIn: goOn, onInjuries: (found) => found.some((x) => x.status !== "resolved") && goOn() });
-    await Promise.all([askReadyWeek(view, stale), mountNextWorkout(view.querySelector("[data-next-workout]"), { today, stale })]);
+    const next = () => mountNextWorkout(view.querySelector("[data-next-workout]"), { today, stale });
+    await Promise.all([askReadyWeek(view, stale, next), next()]);
     restoreViewState(view, viewState);
     return;
   }
@@ -336,12 +337,12 @@ export async function render(view, { args, query, meta, stale }) {
         : `<h2 id="day-coaching">${t("Coaching")}</h2><p role="alert">${t("Morning and evening coaching is unavailable.")}</p>`;
     });
   }
-  const work = [askReadyWeek(view, stale)];
   // Nothing planned today: the next workout, whenever it is.
   let ahead7 = null; // one request for both blocks that look ahead
   const loadUpcoming = () => (ahead7 ??= get("upcoming"));
   const nextHost = view.querySelector("[data-next-workout]");
-  if (nextHost) work.push(mountNextWorkout(nextHost, { today, stale, card: false, load: loadUpcoming }));
+  const drawNext = () => nextHost && mountNextWorkout(nextHost, { today, stale, card: false, load: loadUpcoming });
+  const work = [drawNext()];
   // This week: the week view (#424 phase c), with the watch check and a group training
   // waiting for you in it.
   const weekHost = view.querySelector("[data-week-host]");
@@ -399,7 +400,8 @@ export async function render(view, { args, query, meta, stale }) {
     );
   }
   const upcoming = view.querySelector("[data-upcoming]");
-  if (upcoming) {
+  const drawUpcoming = () => {
+    if (!upcoming) return;
     // What the week view does not show: the days after this week's Sunday.
     mountUpcoming(upcoming, { load: loadUpcoming, today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard, after: addDays(today, 6 - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7)) })
       .then((line) => {
@@ -407,7 +409,13 @@ export async function render(view, { args, query, meta, stale }) {
         ahead.next = line;
         aheadLine();
       });
-  }
+  };
+  drawUpcoming();
+  work.push(askReadyWeek(view, stale, () => { // the plan ahead moved: read it again
+    ahead7 = null;
+    drawNext();
+    drawUpcoming();
+  }));
   const records = view.querySelector("[data-week-records]");
   if (records) work.push(mountWeekRecords(records, { today, stale, linkActivities: can("activities") }));
   await Promise.all(work);
