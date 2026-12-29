@@ -385,6 +385,11 @@ def _lighter(
             yield entry, blocks, None
 
 
+def early_race(race_day: str) -> bool:
+    """A race so early in its week that the long day of the week before is right in front."""
+    return DAYS.index(race_day) <= DAYS.index("wed")
+
+
 def _before_race(day: dict[str, Any], race_day: str, rules: dict[str, Any]) -> str | None:
     """The day of the last session with race pace: its own, or the last with enough room."""
     room = -(-rules["hours_between"] // 24)
@@ -542,6 +547,10 @@ def season(
             long = _round(longs.last * share, to)
             most = longs.recent.most()
             long = min(long, long if most is None else int((most + 1e-6) / to) * to)
+        if room is not None:  # who ran long once and little else starts with the week
+            long = min(long, int((room + 1e-6) / to) * to)
+        if left == 1 and early_race(start.race_day):
+            long = min(long, easy_minutes["race"][1])
         blocks = long_race[work.index(left)] if left in work and not intro else None
         most = longs.recent.most()
         cap = 1e9 if most is None else most  # no session is longer than what follows safely

@@ -540,7 +540,7 @@ other_share = 0.72
 # Wie al verder is, begint op hooguit dit deel van de langste sessie en groeit daar vandaan.
 start_share_max = 0.8
 # Zwemtechniek voor wie nog kort zwemt [oefeningen, keer 100 m], tot de maat hieronder.
-technique_steps = [[2, 2], [4, 3], [6, 4]]
+technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 # Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en een loop erachter.
 [goals.full.brick]
 last_weeks = 10

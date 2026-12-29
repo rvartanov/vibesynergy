@@ -7,7 +7,7 @@ from functools import cache
 import pytest
 import template_replay as replay
 
-from vibesynergy.query import plan_templates, workout_method
+from vibesynergy.query import plan_templates, triathlon_templates, workout_method
 from vibesynergy.query.plan_templates import Start
 from vibesynergy.query.triathlon_templates import Athlete
 
@@ -88,9 +88,90 @@ def test_who_does_more_gets_no_more(who):
 @pytest.mark.parametrize("seed", range(3))
 def test_an_irregular_athlete_never_gets_a_jump(who, seed):
     found = _replay(who, replay.now_and_then(seed, (0.5, 0.7, 0.85)[seed]))
+    # A triathlon week never holds less than a first week does, or a sport would leave it.
+    together = _tools()[0]["rules"]["by_sport"]["together"]
+    least = together["first_week_minutes"] if who is TRIATHLETE else 0
     for n, week in enumerate(found):
         assert week.faults == [], week.left
         last = found[max(n - 4, 0) : n]
         if len(last) == 4:
             did, asked = max(w.minutes for w in last), max(w.planned for w in last)
-            assert week.planned <= max(did * 1.2 + 45, asked) + 1
+            assert week.planned <= max(did * 1.2 + 45, asked, least) + 1
+
+
+# --- starts a review found ---------------------------------------------------------------------
+
+FIT = {
+    "swim": Start(longest=70, week=150, quality=15),
+    "ride": Start(longest=200, week=400, quality=40),
+    "run": Start(longest=100, week=240, quality=25),
+}
+
+
+def _triathlon(size: str, weeks: int, **who):
+    kb, base = _tools()
+    athlete = Athlete(**who)
+    found = triathlon_templates.season(
+        kb, base, "friel", "full", size, weeks=weeks, athlete=athlete
+    )
+    assert triathlon_templates.faults(kb, base, found) == []
+    state = triathlon_templates.outlook(kb, base, found)["state"]
+    return found, triathlon_templates.card(kb, base, found), state
+
+
+@pytest.mark.parametrize("size", ["middle", "large"])
+@pytest.mark.parametrize("swim", [30, 40, 50, 60, 70])
+def test_the_long_swim_keeps_growing(size, swim):
+    sports = {**FIT, "swim": Start(longest=swim, week=2 * swim)}
+    _, rows, state = _triathlon(size, 28, sports=sports)
+    assert state == "on_course"
+    assert max(r["continuous"] for r in rows) >= 3000
+
+
+@pytest.mark.parametrize("css", [120, 160, 190, 220, 250])
+def test_a_slow_swimmer_swims_every_week(css):
+    _, rows, _ = _triathlon("small", 28, css=css)
+    assert all(r["sports"]["swim"]["sessions"] for r in rows)
+
+
+def test_a_beginner_builds_the_long_run_from_the_start():
+    _, rows, state = _triathlon("small", 34)
+    assert state == "on_course"
+    assert rows[8]["sports"]["run"]["longest"] >= 55
+
+
+def test_hard_running_starts_with_shorter_blocks():
+    sports = {**FIT, "run": Start(longest=100, week=240, quality=0)}
+    found, _, _ = _triathlon("large", 28, sports=sports)
+    keys = [
+        w["to_race"]
+        for w in found["weeks"]
+        if any(s["role"] == "key" and s["sport"] == "run" for s in w["sessions"])
+    ]
+    assert keys[0] >= 20
+
+
+@pytest.mark.parametrize("size", ["middle", "large"])
+def test_own_days_for_a_sport_leave_a_day_without_training(size):
+    swim = Start(longest=70, week=150, quality=15, days=("mon", "fri", "sat", "sun"))
+    _triathlon(size, 28, sports={**FIT, "swim": swim})
+
+
+@pytest.mark.parametrize("goal", ["10k", "half"])
+@pytest.mark.parametrize(("longest", "week"), [(95, 60), (70, 40)])
+def test_one_long_run_and_little_else(goal, longest, week):
+    kb, base = _tools()
+    start = Start(longest=longest, week=week)
+    found = plan_templates.season(kb, base, "pyramidal", goal, "small", weeks=12, start=start)
+    assert plan_templates.faults(kb, base, found) == []
+
+
+def test_no_long_day_right_before_a_race_early_in_the_week():
+    kb, base = _tools()
+    start = Start(longest=60, week=220, quality=16, race_day="mon")
+    found = plan_templates.season(kb, base, "pyramidal", "10k", "middle", weeks=10, start=start)
+    last = {s["day"]: s["params"] for s in found["weeks"][-2]["sessions"]}
+    assert last["sun"]["minutes"] <= 25
+    made, _, _ = _triathlon("middle", 20, sports=FIT, race_day="mon")
+    weekend = [s for s in made["weeks"][-2]["sessions"] if s["day"] in ("sat", "sun")]
+    assert weekend and all(s["params"]["minutes"] <= 50 for s in weekend)
