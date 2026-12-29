@@ -1,0 +1,1 @@
+- Groundwork for plan templates: a new plan for a 10 km, a half marathon or a full-distance triathlon can be made from a plan template. It is switched off (`VIBESYNERGY_PLAN_TEMPLATES`), so plans are built as before (#1157).
