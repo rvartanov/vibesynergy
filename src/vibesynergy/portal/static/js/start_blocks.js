@@ -23,10 +23,10 @@ function dayName(date, today) {
 /** The next seven days of planned workouts and races. Resolves to the tile's closed line:
  * the next day with something on it. */
 // `skipToday`: the advice block already lists today's plan (each value once).
-export async function mountUpcoming(host, { today, stale, linkActivities = true, skipToday = false, after = "" }) {
+export async function mountUpcoming(host, { today, stale, linkActivities = true, skipToday = false, after = "", load = () => get("upcoming") }) {
   let data;
   try {
-    data = (await get("upcoming")).data;
+    data = (await load()).data;
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
     host.hidden = false;
@@ -52,24 +52,32 @@ export async function mountUpcoming(host, { today, stale, linkActivities = true,
   return upcomingLine(days[0], today);
 }
 
-/** The next workout to do, today or later: what and when, how it should feel, and the workout
- * itself behind a tap. `card` false: a part of today's advice, which already says today is
- * free. Stays hidden without a planned workout. */
-export async function mountNextWorkout(host, { today, stale, card = true }) {
-  const next = await get("upcoming").then((reply) => reply.data.next, () => null);
+/** The next day with something to do, today or later: what and when, how it should feel, and
+ * the workout itself behind a tap. `card` false: a part of today's advice, which already says
+ * today is free. Stays hidden without a planned workout or race. */
+export async function mountNextWorkout(host, { today, stale, card = true, load = () => get("upcoming") }) {
+  const data = await load().then((reply) => reply.data, () => null);
+  const next = data?.next;
   if (stale() || !host?.isConnected || !next) return;
   const isToday = next.date === today;
-  const name = plainName(next.title) || sportName(next.sport) || t("Workout");
-  const lead = isToday ? t("Today's workout:") : card ? t("Rest today. Next workout:") : t("Next workout:");
-  const title = isToday ? name : `${capitalise(next.date === addDays(today, 1) ? t("Tomorrow") : longDate(next.date))}: ${name}`;
-  const feel = hardestFeel(next.workout, next.sport);
-  const heading = card ? "h2" : "h3";
-  const steps = next.workout ? workoutHtml(next.workout, next.sport) : "";
+  const race = next.items[0].kind === "race";
+  const free = !data.days.some((day) => day.date === today && day.items.some((item) => item.kind !== "event"));
+  const lead = isToday ? (race ? t("Today:") : t("Today's workout:"))
+    : card && free ? (race ? t("Rest today. Next race:") : t("Rest today. Next workout:"))
+      : race ? t("Next race:") : t("Next workout:");
+  const when = isToday ? "" : `${capitalise(next.date === addDays(today, 1) ? t("Tomorrow") : longDate(next.date))}: `;
   host.innerHTML = `<div class="${card ? "card " : ""}next-workout"><p class="sub">${esc(lead)}</p>
-    <${heading}>${withSportIcon(next.sport, esc(title))}</${heading}>
-    ${feel ? `<p class="sub">${esc(feel)}</p>` : ""}
-    ${steps ? `<details data-next-steps><summary class="btn">${esc(t("Show the workout"))}</summary>${steps}</details>` : ""}</div>`;
+    ${next.items.map((item, i) => nextItemHtml(item, i ? "" : when, card ? "h2" : "h3")).join("")}</div>`;
   host.hidden = false;
+}
+
+function nextItemHtml(item, when, heading) {
+  const name = plainName(item.title) || sportName(item.sport) || t("Workout");
+  const feel = hardestFeel(item.workout, item.sport);
+  const steps = item.workout ? workoutHtml(item.workout, item.sport) : "";
+  return `<${heading}>${withSportIcon(item.sport, esc(when + name))}</${heading}>
+    ${feel ? `<p class="sub">${esc(feel)}</p>` : ""}
+    ${steps ? `<details data-next-steps><summary class="btn" aria-label="${esc(`${t("Show the workout")}: ${name}`)}">${esc(t("Show the workout"))}</summary>${steps}</details>` : ""}`;
 }
 
 /** One day of Coming up as a line: "Tomorrow: Long run, Swim". */

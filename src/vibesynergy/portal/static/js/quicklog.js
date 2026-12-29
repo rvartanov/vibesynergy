@@ -107,6 +107,13 @@ function keepSayFocus(el) {
   };
 }
 
+// Words not sent yet, or an open card, in the say-it box: the page waits until they are done.
+function sayingSomething(el) {
+  const box = el._say;
+  if (!box) return false;
+  return Boolean(box.querySelector("textarea[name=text]")?.value.trim()) || box.querySelectorAll("form").length > 1;
+}
+
 function bindFlashUndo(el, undo, refresh) {
   el.querySelector("[data-flash-undo]")?.addEventListener("click", async () => {
     try {
@@ -143,7 +150,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       draw(el, reply.data, today, stale, message, variant, undoNow);
       refocus();
       const now = reply.data.checkins.find((c) => c.date === today) || {};
-      if (!answered && questions.every(([field]) => now[field] != null)) el._onCheckedIn?.();
+      if (questions.every(([field]) => now[field] != null) && !sayingSomething(el)) el._onCheckedIn?.();
     }
     if (said) el._onInjuries?.(reply.data.injuries);
   };

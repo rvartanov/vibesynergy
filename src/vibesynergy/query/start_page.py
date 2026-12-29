@@ -137,7 +137,7 @@ def _shown(item: dict[str, Any]) -> dict[str, Any] | None:
 
 def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str, Any]:
     """Planned workouts and races from today through the next ``days - 1`` days, per day, and
-    ``next``: the first workout still to do, today or later (``None`` without one).
+    ``next``: the first day with a workout or race still to do (``None`` without one).
     Personal calendar appointments stay out: the start page shows training, not the diary."""
     window = Window(today, today + timedelta(days=days - 1))
     reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
@@ -154,28 +154,37 @@ def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str
         "start": str(window.start),
         "end": str(window.end),
         "days": [{"date": d, "items": items} for d, items in by_day.items()],
-        "next": _to_do(reply["items"]) or _next_after(engine, today, window.end),
+        "next": _to_do(reply["items"], today) or _next_after(engine, today, window.end),
     }
 
 
-def _to_do(items: list[dict[str, Any]]) -> dict[str, Any] | None:
-    for item in sorted(items, key=lambda i: str(i["date"])):
-        if item["kind"] in plan_q.TRAINING_KINDS and item.get("status") in ("today", "upcoming"):
-            return {"date": str(item["date"]), **(_shown(item) or {})}
-    return None
+def _to_do(items: list[dict[str, Any]], today: date) -> dict[str, Any] | None:
+    """The first day with a workout or race still to do, and what is on it."""
+    days: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        shown = _shown(item)
+        if shown is None or shown["kind"] == "event":
+            continue
+        day = max(str(item["date"]), str(today))  # an event of several days that began earlier
+        status = item.get("status")
+        # A sport that cannot be matched with an activity stays "uncertain" all day.
+        open_today = status == "uncertain" and not item["completion_match"]["candidates"]
+        if item.get("done_by") or not (status in ("today", "upcoming") or open_today):
+            continue
+        if open_today and day != str(today):
+            continue
+        days.setdefault(day, []).append(shown)
+    if not days:
+        return None
+    first = min(days)
+    return {"date": first, "items": days[first]}
 
 
 def _next_after(engine: Engine, today: date, end: date) -> dict[str, Any] | None:
-    """The first workout after ``end``: a plan can start weeks from now."""
-    while end < today + timedelta(days=NEXT_DAYS):
-        window = Window(end + timedelta(days=1), end + timedelta(days=14))
-        reply = plan_q.plan(
-            engine, window, today, include_calendar=False, include_sync_status=False
-        )
-        if found := _to_do(reply["items"]):
-            return found
-        end = window.end
-    return None
+    """The first of them after ``end``: a plan can start weeks from now."""
+    window = Window(end + timedelta(days=1), today + timedelta(days=NEXT_DAYS))
+    reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
+    return _to_do(reply["items"], today)
 
 
 # Best running efforts --------------------------------------------------------------------------

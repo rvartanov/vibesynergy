@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from tests_helpers import add_race
 
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.portal import prefs, share
@@ -225,12 +226,26 @@ def test_upcoming_names_the_next_workout_to_do(runtime) -> None:
     today = date(2026, 11, 1)
     assert start_page.upcoming(runtime.engine, today)["next"] is None
     _planned(runtime, "far", today + timedelta(days=30), "workout", "Long run", sport="running")
-    found = start_page.upcoming(runtime.engine, today)["next"]
-    assert found["title"] == "Long run" and found["date"] == str(today + timedelta(days=30))
+
+    def up_next() -> tuple[str, list[str]]:
+        found = start_page.upcoming(runtime.engine, today)["next"]
+        return found["date"], [i["title"] for i in found["items"]]
+
+    far = str(today + timedelta(days=30)), ["Long run"]
+    assert up_next() == far
     _planned(runtime, "w1", today, "workout", "Easy run", sport="running")
-    assert start_page.upcoming(runtime.engine, today)["next"]["title"] == "Easy run"
+    assert up_next() == (str(today), ["Easy run"])
     _activity(runtime, "g:done", today)  # done: the next one is up
-    assert start_page.upcoming(runtime.engine, today)["next"]["title"] == "Long run"
+    assert up_next() == far
+    # A sport that is never matched with an activity is still something to do today, and so is
+    # a race; everything of that day is named.
+    _planned(runtime, "w2", today, "workout", "Rowing", sport="rowing")
+    assert up_next() == (str(today), ["Rowing"])
+    race = today + timedelta(days=1)
+    add_race(runtime.engine, "Synthetic 10K", race, "B", kind="race", sport="run")
+    _planned(runtime, "w3", race, "workout", "Easy swim", sport="swimming")
+    titles = [i["title"] for i in start_page.upcoming(runtime.engine, race)["next"]["items"]]
+    assert sorted(titles) == ["Easy swim", "Synthetic 10K"]
 
 
 def test_upcoming_api(client) -> None:

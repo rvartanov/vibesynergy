@@ -115,10 +115,10 @@ export async function render(view, { args, query, meta, stale }) {
   const guide = setupGuideHtml(setup, { open: !narrow || Boolean(d.onboarding) });
   const canDiary = isToday && (!share || (share.has("diary") && meta.data.share.can_write));
   const filled = canDiary && checkinComplete(dayReply?.data.day?.journal?.checkin);
-  if (d.onboarding || (d.nothing_measured && setup && !setup.steps.source && !filled)) {
+  if (d.onboarding || (d.nothing_measured && setup && !setup.steps.source && !filled && !d.injuries?.length)) {
     // Nothing connected and nothing measured yet: the check-in and the next workout work
-    // without a source, so they come first; the steps to set up follow. After the check-in
-    // the page shows the advice it gives.
+    // without a source, so they come first; the steps to set up follow. After the check-in,
+    // or once a complaint is open, the page shows the advice that goes with it.
     view.innerHTML = `
       ${headerHtml(d, zone, { date, today, showBoard: false })}
       <div class="first-days" data-first-days>
@@ -133,7 +133,12 @@ export async function render(view, { args, query, meta, stale }) {
     bindSetupGuide(view, () => !stale() && render(view, { args, query, meta, stale }));
     bindDayPicker(view, today);
     const host = view.querySelector("[data-dash-checkin]");
-    if (host) mountQuickLog(host, meta, stale, { variant: "dashboard", onCheckedIn: () => !stale() && render(view, { args, query, meta, stale }) });
+    const goOn = async () => {
+      if (stale()) return;
+      await render(view, { args, query, meta, stale });
+      if (!stale()) view.querySelector('[data-tile="advice"] > summary')?.focus();
+    };
+    if (host) mountQuickLog(host, meta, stale, { variant: "dashboard", onCheckedIn: goOn, onInjuries: (found) => found.some((x) => x.status !== "resolved") && goOn() });
     await mountNextWorkout(view.querySelector("[data-next-workout]"), { today, stale });
     restoreViewState(view, viewState);
     return;
@@ -324,8 +329,10 @@ export async function render(view, { args, query, meta, stale }) {
   }
   const work = [];
   // Nothing planned today: the next workout, whenever it is.
+  let ahead7 = null; // one request for both blocks that look ahead
+  const loadUpcoming = () => (ahead7 ??= get("upcoming"));
   const nextHost = view.querySelector("[data-next-workout]");
-  if (nextHost) work.push(mountNextWorkout(nextHost, { today, stale, card: false }));
+  if (nextHost) work.push(mountNextWorkout(nextHost, { today, stale, card: false, load: loadUpcoming }));
   // This week: the week view (#424 phase c), with the watch check and a group training
   // waiting for you in it.
   const weekHost = view.querySelector("[data-week-host]");
@@ -385,7 +392,7 @@ export async function render(view, { args, query, meta, stale }) {
   const upcoming = view.querySelector("[data-upcoming]");
   if (upcoming) {
     // What the week view does not show: the days after this week's Sunday.
-    mountUpcoming(upcoming, { today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard, after: addDays(today, 6 - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7)) })
+    mountUpcoming(upcoming, { load: loadUpcoming, today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard, after: addDays(today, 6 - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7)) })
       .then((line) => {
         if (stale()) return;
         ahead.next = line;
