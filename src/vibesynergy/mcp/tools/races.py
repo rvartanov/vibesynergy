@@ -434,7 +434,7 @@ def register(kit: ToolKit) -> None:
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
         kit_before = stored.get("equipment") or {}
-        saved = plan_changes.save_settings(rt.settings.data_dir, checked)
+        saved, before, wrote = plan_changes.store_settings(rt.settings.data_dir, checked)
         followed = plan_changes.follow(
             rt,
             settings=saved["changed"],
@@ -443,7 +443,12 @@ def register(kit: ToolKit) -> None:
             request=request,
             equipment_before=kit_before if "equipment" in saved["changed"] else None,
             agreements_before=agreements_before if "agreements" in saved["changed"] else None,
+            agreements_after=wrote.get("agreements") if "agreements" in saved["changed"] else None,
         )
+        try:
+            plan_changes.take_back(rt.settings.data_dir, before, wrote, followed)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
         out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}
         if shown["preferences_unused"]:

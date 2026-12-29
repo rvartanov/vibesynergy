@@ -662,9 +662,10 @@ def switch_core(data_dir: Any, on: bool) -> dict[str, Any]:
     ``switch_mobility``. Returns the stored core setting."""
     from vibesynergy.portal import prefs
 
-    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
-    chosen["core"] = {**(chosen.get("core") or {}), "on": bool(on)}
-    prefs.save(data_dir, {"plan_builder": chosen})
+    with prefs.LOCK:
+        chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+        chosen["core"] = {**(chosen.get("core") or {}), "on": bool(on)}
+        prefs.save(data_dir, {"plan_builder": chosen})
     return chosen["core"]
 
 
@@ -675,9 +676,10 @@ def switch_mobility(data_dir: Any, on: bool) -> dict[str, Any]:
     mobility setting. Nothing is built here: the next revision applies it."""
     from vibesynergy.portal import prefs
 
-    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
-    chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
-    prefs.save(data_dir, {"plan_builder": chosen})
+    with prefs.LOCK:
+        chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+        chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
+        prefs.save(data_dir, {"plan_builder": chosen})
     return chosen["mobility"]
 
 
@@ -7555,22 +7557,18 @@ def _sport_family(sport: str | None) -> str | None:
 def _whole_groups(
     protected: list[dict[str, Any]], replaceable: dict[str, dict[str, Any]]
 ) -> list[tuple[dict[str, Any], str]]:
-    """The replaceable parts of a planned multisport (#806, ``multisport.slot_part``) with a
-    protected part on the same day, each with the reason ``multisport``: the group is one
-    workout, so a rebuild replaces all of it or none."""
-    from vibesynergy.query import multisport
+    """The replaceable parts of a combined workout (``plan_guard.together``: a planned
+    multisport, #806, or the ride and the run of a brick) with a protected part on the same
+    day, each with the reason ``multisport``: the group is one workout, so a rebuild replaces
+    all of it or none."""
+    from vibesynergy.query import plan_guard
 
-    held = set()
-    for row in protected:
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and row["status"] == "planned":
-            held.add((row["date"], part[0]))
-    out = []
-    for row in replaceable.values():
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and (row["date"], part[0]) in held:
-            out.append((row, "multisport"))
-    return out
+    held = [row for row in protected if row["status"] == "planned"]
+    return [
+        (row, "multisport")
+        for row in replaceable.values()
+        if any(plan_guard.together(row, other) for other in held)
+    ]
 
 
 def _row_family(sport: str | None, slot: str | None) -> str | None:
@@ -7727,7 +7725,7 @@ def merge(
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
     is recomputed inside the window only."""
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     from vibesynergy.query import (
         chat_approval,
@@ -7777,19 +7775,18 @@ def merge(
                 )
             ).mappings()
         ]
-        # A session moved to a day after the window keeps the id of its first day: that id
-        # is not free for a new session inside the window.
-        later: list[dict[str, Any]] = []
-        if until is not None:
-            later = [
-                dict(r)
-                for r in conn.execute(
-                    select(plan_session).where(
-                        plan_session.c.plan_id == plan_id,
-                        plan_session.c.date > last,
-                    )
-                ).mappings()
-            ]
+        # A session moved to a day before or after the window keeps the id of its first day:
+        # that id is not free for a new session inside the window.
+        outside = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    or_(plan_session.c.date > last, plan_session.c.date < first_monday),
+                )
+            ).mappings()
+        ]
+    later = [r for r in outside if until is not None and r["date"] > last]
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
@@ -7868,7 +7865,14 @@ def merge(
         for r in protected
         if r["status"] == "planned"
     }
-    protected_ids = {r["id"] for r in protected} | {r["id"] for r in later}
+    protected_ids = {r["id"] for r in (*protected, *outside)}
+    # The days of the first week before ``first`` are not built again either.
+    early = [r for r in current if r["date"] < first]
+    protected_ids |= {r["id"] for r in early}
+    # Moved to a day that is not built again: the week each of these is in now. Within its own
+    # week that session is still the one the season means. In another week it is not, so its
+    # first day gets a session of its own, under the next free id.
+    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early)}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
@@ -7916,14 +7920,15 @@ def merge(
                 ]
                 stored = _filled_for(filled.get(day, []), s.get("moment"), others)
             slot, k = s["sport"], 2
-            while f"{plan_id}:{day.isoformat()}:{slot}" in ids | reserved:
-                slot, k = f"{s['sport']}-{k}", k + 1
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
+            while ident in ids | reserved or away.get(ident, _monday(day)) != _monday(day):
+                slot, k = f"{s['sport']}-{k}", k + 1
+                ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:
                 ident, slot = stored["id"], stored["slot"]
+            ids.add(ident)  # also when it stays as it is: the day's next one is another
             if ident in protected_ids:
                 continue
-            ids.add(ident)
             # A fixed moment is the season's own too (#249): a next revision may replace it.
             # Its id is no template, so a re-render leaves it as it is.
             stamp: dict[str, Any] | None = {
@@ -8235,11 +8240,12 @@ def apply(
     ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
     comes no further from the goal than the plan there is. A limit always applies.
     ``judge``: False only for the plan audit, which reads plans that fall short too."""
-    from vibesynergy.query import horizon, plan_goal, plan_model, plan_revision
+    from vibesynergy.query import horizon, plan_goal, plan_guard, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
+    read_at = plan_model.version_now(engine, plan_id)  # all that follows rests on this plan
     season = _season(engine, data_dir, today, from_day)
     first = from_day or date.fromisoformat(season["start"])
     found = merge(
@@ -8275,6 +8281,8 @@ def apply(
         "language": language,
     }
     tried = plan_revision.apply(engine, dry_run=True, **revision)
+    if tried["faults"]:  # a preview says so too, before anything of the change is saved
+        raise plan_guard.Broken(tried["faults"])
     if judge and "limit" not in ((cause or {}).get("kinds") or [(cause or {}).get("kind")]):
         plan_goal.refuse(
             engine,
@@ -8298,12 +8306,13 @@ def apply(
             sessions=found["sessions"],
             notes=season["notes"],
             language=language,
+            read_at=read_at,
         )
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         return out
-    out = tried if dry_run else plan_revision.apply(engine, **revision)
+    out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}

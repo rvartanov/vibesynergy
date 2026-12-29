@@ -52,8 +52,13 @@ def _follows(run: dict[str, Any], ride: dict[str, Any]) -> bool:
     a, b = multisport.slot_part(ride.get("slot")), multisport.slot_part(run.get("slot"))
     if a is not None or b is not None:
         return a is not None and b is not None and a[0] == b[0] and b[1] > a[1]
-    times = {ride.get("time"), run.get("time")} - {None}
-    return len(times) < 2
+    return same_time(ride.get("time"), run.get("time"))
+
+
+def same_time(a: Any, b: Any) -> bool:
+    """Whether two sessions of one day can be one brick by their times of day: the same time,
+    or one of them names none."""
+    return len({a, b} - {None, ""}) < 2
 
 
 def _own_part(session: dict[str, Any]) -> bool:

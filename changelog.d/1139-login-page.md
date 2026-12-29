@@ -1,0 +1,1 @@
+- After logging in, the page you came for opens only when it is a page of your portal (#1139).
