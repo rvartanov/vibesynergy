@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
 
+import pytest
 from fastapi.testclient import TestClient
 
 from vibesynergy.portal.app import create_portal_app
@@ -52,6 +54,61 @@ def test_portal_endpoints(runtime) -> None:
     assert version["version"] == data["version"]
 
 
+def _no_answer_yet() -> dict:
+    return {"at": 0.0, "value": None, "failed_at": None, "running": None}
+
+
+def test_no_answer_from_github_is_remembered(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
+    monkeypatch.setattr(about, "_ask", lambda: calls.append("asked"))
+    assert about.updates(now=10_000.0) is None
+    assert about.updates(now=10_100.0) is None and len(calls) == 1
+    assert about.updates(now=10_100.0, fresh=True) is None and len(calls) == 2  # the button
+    assert about.updates(now=10_100.0 + about.NO_ANSWER_SECONDS) is None and len(calls) == 3
+
+
+def test_a_page_never_waits_for_the_update_check(runtime, monkeypatch) -> None:
+    """GitHub hangs: pages answer at once and start one check together; its answer shows on
+    the next page."""
+    asked, answer = threading.Event(), threading.Event()
+    calls, threads = [], []
+
+    def slow():
+        calls.append("asked")
+        asked.set()
+        assert answer.wait(10)
+        return {"behind": 1, "titles": ["Example"], "checked_at": ""}
+
+    def in_background(check):
+        threads.append(threading.Thread(target=check, daemon=True))
+        threads[-1].start()
+
+    monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
+    monkeypatch.setattr(about, "_ask", slow)
+    monkeypatch.setattr(about, "_in_background", in_background)
+    assert about.about(runtime)["updates"] is None
+    assert asked.wait(10)
+    assert about.about(runtime)["updates"] is None  # still hanging: answers all the same
+    answer.set()
+    for thread in threads:
+        thread.join(10)
+    assert len(calls) == 1
+    assert about.about(runtime)["updates"]["behind"] == 1
+
+
+def test_the_newest_migration_is_looked_up_once(monkeypatch) -> None:
+    from alembic.script import ScriptDirectory
+
+    from vibesynergy.store import db
+
+    newest = db.head_revision()
+    monkeypatch.setattr(
+        ScriptDirectory, "from_config", lambda *a: pytest.fail("reads every migration again")
+    )
+    assert newest and db.head_revision() == newest
+
+
 def test_updates_counts_commits_and_lists_pr_titles(monkeypatch) -> None:
     """phase 2: how far main is ahead, cached for an hour."""
     from vibesynergy.query import about
@@ -67,7 +124,7 @@ def test_updates_counts_commits_and_lists_pr_titles(monkeypatch) -> None:
         return ""
 
     monkeypatch.setattr(about, "_git", fake_git)
-    about._UPDATES.update(at=0.0, value=None)
+    monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
     out = about.updates(now=10_000.0)
     assert out and out["behind"] == 5
     assert out["titles"] == ["Plan model: tables", "Garmin: swim"]
@@ -80,8 +137,6 @@ def test_updates_counts_commits_and_lists_pr_titles(monkeypatch) -> None:
 
 def test_update_now_starts_the_unit_only_when_it_may(runtime, monkeypatch) -> None:
     """phase 3: the unit, not the service, runs the deploy; refusals first."""
-    import pytest
-
     state = {"LoadState": "loaded", "ActiveState": "inactive", "Result": "success"}
     started: list[tuple] = []
 
