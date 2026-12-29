@@ -702,7 +702,7 @@ DATASETS: list[GarminDataset] = [
         keep_history=True,
         min_age_minutes=DAY_MINUTES,
     ),
-    # Not collected yet. garminconnect 0.3.22 has methods for power curve and readiness
+    # Not collected yet. garminconnect 0.3.23 has methods for power curve and readiness
     # range. Still without a method: energy balance, activity FIT messages, Garmin
     # Coach workouts, training-plan workouts, respiration trend, stats range, HRV trend,
     # VO2max trend, training-load trend. The endpoints that do exist are the datasets above
