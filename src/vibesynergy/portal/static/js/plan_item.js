@@ -15,6 +15,7 @@ import { esc, hoursMinutes, isNum, km, shortDay } from "./format.js";
 import { t } from "./i18n.js";
 import { keyIcon } from "./calendar_icons.js";
 import { sportIconHtml, sportName } from "./calendar_sport.js";
+import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { mountSessionRoute } from "./session_route.js";
 import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
@@ -46,7 +47,7 @@ function sheetHtml(item, today) {
   return `<form class="item-sheet-form" novalidate data-plan-item="${esc(item.id)}" aria-labelledby="item-sheet-title">
     <div class="item-head">
       <button class="item-round" type="button" data-item-close aria-label="${esc(t("Close without saving"))}">✕</button>
-      <h2 id="item-sheet-title">${esc(item.title || sportName(item.sport))}</h2>
+      <h2 id="item-sheet-title">${esc(plainName(item.title) || sportName(item.sport))}</h2>
       <button class="item-round item-ok" type="submit" aria-label="${esc(t("Save"))}"${canMove ? "" : " disabled"}>✓</button>
     </div>
     <div class="notice item-leave" data-item-leave role="group" aria-labelledby="item-leave-text" hidden>
@@ -60,8 +61,8 @@ function sheetHtml(item, today) {
     </div>
     <p class="item-eff item-pad">${esc(canMove ? t("Changes go through your plan: the calendar, intervals.icu and Garmin follow within minutes.") : t("A past day stays as it was."))}</p>
     <div class="item-block item-workout-main" data-workout-box>
-      <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([w.name, facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
-      ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description)}</div>` : ""}
+      <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([plainName(w.name), facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
+      ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description, item.sport)}</div>` : ""}
       ${w.session_id && w.description ? libraryBoxHtml(w.session_id) : ""}
     </div>
     ${w.session_id ? `<div class="item-block" data-session-route role="group" aria-labelledby="session-route-title" hidden></div>` : ""}

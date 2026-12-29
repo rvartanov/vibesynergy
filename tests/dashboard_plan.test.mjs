@@ -25,7 +25,7 @@ test("a planned workout with a description opens like in This week", () => {
     null,
   );
   assert.match(html, /<details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>/);
-  assert.match(html, /Korte duurloop 40&#39;/);
+  assert.match(html, /Korte duurloop 40 min/);
   assert.match(html, /25m|25 min/);
   // Without a description it stays a plain line.
   assert.equal((html.match(/dash-workout"/g) || []).length, 1);
@@ -77,7 +77,7 @@ test("a done or changed workout shows Planned and Done, the reason on top (#116)
   const planned = html.indexOf("Planned:");
   const done = html.indexOf("Done:");
   assert.ok(why > 0 && why < planned && planned < done, html);
-  assert.match(html, /Zwemmen duur 40&#39; — 3x300 Middel/);
+  assert.match(html, /Zwemmen duur 40 min — 3x300 Middel/);
   assert.match(html, /Swimming 2,?500 m, 68&#39; — 5x50 \+ 3x100 · RPE 3/);
   assert.match(deviationText({ kind: "structure", planned: "25' Z2", done: "4x5'" }), /Another workout than planned: 4x5' instead of 25' Z2\./);
   assert.match(deviationText({ kind: "structure", planned: "4x5' Z4", done_shape: "steady" }), /steady instead of 4x5' Z4/);

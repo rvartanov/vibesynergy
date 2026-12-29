@@ -264,7 +264,14 @@ Details: [SOURCES.md](SOURCES.md).
 ## The day and the start page
 
 - **Planned workouts open on the start page**: click one under Planned to fold open its
-  steps, as in This week. A workout marked "changed" says why underneath (harder, longer,
+  steps, as in This week.
+- **Reading a workout**: everywhere a planned workout opens, it says in plain words what to do,
+  with a bar of its blocks to scale and per block how it should feel, from 1 to 10 and in how
+  well you can talk. With your zones set, your own heart rate, pace or power stands beside it;
+  without them only the feel shows, and a shared view never shows your own values. The zones
+  and percentages the plan is written in are behind "Zones and percentages". The feel of each
+  zone comes from the `[feel]` table of the knowledge base article `workout-method`.
+- **Changed workouts**: a workout marked "changed" says why underneath (harder, longer,
   shorter, another distance or intensity, or another workout than planned).
 - **Planned against done**: under each done or changed workout on the start page, the day
   view and in This week, two lines: "Planned:" with the planned main set (3x300 Middel,

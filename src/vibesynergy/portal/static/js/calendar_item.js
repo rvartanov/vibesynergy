@@ -182,7 +182,7 @@ function raceBlockHtml(v) {
 
 /** The linked workout's steps, with an explicit-Save editor for its name and steps. */
 function linkedWorkoutHtml(session) {
-  return `<div class="item-workout-text" data-workout-steps>${workoutHtml(session.description || "")}</div>
+  return `<div class="item-workout-text" data-workout-steps>${workoutHtml(session.description || "", session.sport)}</div>
       <div class="item-row"><button class="btn small" type="button" data-workout-edit aria-expanded="false" aria-controls="item-wedit">${esc(t("Edit the workout"))}</button></div>
       <div class="item-more" id="item-wedit" data-workout-editor hidden>
         <div class="item-row"><label class="item-k" for="item-wedit-name">${esc(t("Workout name"))}</label><input id="item-wedit-name" data-wedit-name maxlength="200" autocomplete="off" value="${esc(session.name || "")}"></div>
@@ -1003,7 +1003,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     try {
       await post(`races/${encodeURIComponent(item.id)}/workout`, { name, description });
       const fresh = (await get(`races/${encodeURIComponent(item.id)}`)).data.session || {};
-      form.querySelector("[data-workout-steps]").innerHTML = workoutHtml(fresh.description || description);
+      form.querySelector("[data-workout-steps]").innerHTML = workoutHtml(fresh.description || description, fresh.sport);
       box.querySelector("[data-wedit-steps]").value = fresh.description || description;
       box.querySelector("[data-wedit-name]").value = fresh.name || name;
       show(t("Workout saved. It goes to your watch with the plan."));

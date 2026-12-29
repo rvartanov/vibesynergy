@@ -31,6 +31,7 @@ import { titleOf, trendHtml } from "../complaint_parts.js";
 import { groupWaitingHtml } from "../group_training.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { weatherHtml } from "../weather_day.js";
+import { plainName } from "../workout_read.js";
 import { workoutHtml } from "../workout_text.js";
 
 const PHASES = { build: N("Build"), peak: N("Peak"), taper: N("Taper"), race_week: N("Race week"), recovery: N("Recovery") };
@@ -746,7 +747,7 @@ export function planHtml(sessions, shared) {
   const ride = run && (rides.find((x) => (x.extra || {}).brick_part === "fiets") || rides[0]);
   if (run && ride) linked.push([ride, run]);
   const one = (session) => {
-    const title = session.title || sportName(session.sport) || t("Workout");
+    const title = plainName(session.title) || sportName(session.sport) || t("Workout");
     const [tone, label] = CHIP[session.status] || ["", ""];
     const word = label ? statusWord(session.status, session.comparison, t(label)) : "";
     const chip = word && session.status !== "upcoming" && session.status !== "today"
@@ -769,7 +770,7 @@ export function planHtml(sessions, shared) {
     });
     // Click a planned workout to open what it is, as in "This week" (18-11-2026).
     if (session.description) {
-      return `<li><details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>${withSportIcon(session.sport, esc(title))}${mark ? ` ${mark}` : ""}${chip} ${summarySpan(workoutLine(session.description))}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
+      return `<li><details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>${withSportIcon(session.sport, esc(title))}${mark ? ` ${mark}` : ""}${chip} ${summarySpan(workoutLine(session.description, session.sport))}</summary>${workoutHtml(session.description, session.sport)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
     }
     return `<li>${withSportIcon(session.sport, esc(title))}${mark ? ` ${mark}` : ""}${chip}${link}${reason}</li>`;
   };
