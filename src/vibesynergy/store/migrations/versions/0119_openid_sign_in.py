@@ -1,7 +1,8 @@
 """Log in with your own sign-in service (#1139).
 
 ``auth_openid``: which person at the service an account is connected to. ``auth_openid_request``:
-a sign-in on its way to the service and back. Three columns on ``auth_session`` for a session that
+a sign-in on its way to the service and back. ``auth_openid_ended``: a sign-in the service
+ended. Four columns on ``auth_session`` for a session that
 came through the service. The downgrade ends those sessions: without the columns nothing would
 limit them.
 
@@ -20,7 +21,13 @@ branch_labels = None
 depends_on = None
 
 LINK, REQUEST, SESSION = "auth_openid", "auth_openid_request", "auth_session"
-COLUMNS = ("openid_grant", "openid_sid", "openid_until")
+ENDED = "auth_openid_ended"
+COLUMNS = {
+    "openid_grant": sa.String(),
+    "openid_sid": sa.String(),
+    "openid_at": sa.Integer(),
+    "openid_until": UTCDateTime(),
+}
 
 
 def _columns() -> set[str]:
@@ -63,11 +70,18 @@ def upgrade() -> None:
             sa.Column("expires_at", UTCDateTime(), nullable=False),
             sa.PrimaryKeyConstraint("id", name="pk_auth_openid_request"),
         )
+    if ENDED not in there:
+        op.create_table(
+            ENDED,
+            sa.Column("id", sa.String(), nullable=False),
+            sa.Column("at", sa.Integer(), nullable=False),
+            sa.Column("expires_at", UTCDateTime(), nullable=False),
+            sa.PrimaryKeyConstraint("id", name="pk_auth_openid_ended"),
+        )
     # Plain ADD COLUMN, never a batch rebuild of a table others may point at.
     have = _columns()
-    for name in COLUMNS:
+    for name, kind in COLUMNS.items():
         if name not in have:
-            kind = UTCDateTime() if name == "openid_until" else sa.String()
             op.add_column(SESSION, sa.Column(name, kind))
 
 
@@ -79,6 +93,6 @@ def downgrade() -> None:
         if name in have:
             op.execute(f"ALTER TABLE {SESSION} DROP COLUMN {name}")
     there = sa.inspect(op.get_bind()).get_table_names()
-    for table in (REQUEST, LINK):
+    for table in (ENDED, REQUEST, LINK):
         if table in there:
             op.drop_table(table)

@@ -98,7 +98,7 @@ function serviceHtml(a) {
     return `${head}
       <p>${esc(s.waiting.name ? t("{service} says you are {name}. Connect this to your VibeSynergy account?", { service: s.name, name: s.waiting.name }) : t("Connect the account you just used at {service} to your VibeSynergy account?", { service: s.name }))}</p>
       <div class="settings-save">
-        <button class="btn primary" type="button" data-service="confirm">${esc(t("Connect"))}</button>
+        <button class="btn primary" type="button" data-service="confirm" data-waiting="${esc(s.waiting.id)}">${esc(t("Connect"))}</button>
         <button class="btn" type="button" data-service="cancel">${esc(t("Cancel"))}</button>
       </div>${status}`;
   }
@@ -306,7 +306,7 @@ function bindButtons(host) {
         sayMfa(host, "The code by mail is off.");
       } else if (button.dataset.service) {
         try {
-          await call("POST", `/auth/openid/connect/${button.dataset.service}`);
+          await call("POST", `/auth/openid/connect/${button.dataset.service}`, { id: button.dataset.waiting || "" });
         } catch (error) {
           await redraw();
           sayService(host, error.message, true);

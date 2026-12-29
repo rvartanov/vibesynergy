@@ -1855,9 +1855,11 @@ def _account_post(
         result = auth_api.check_code(rt, request, token, value("code"))
         if isinstance(result, auth_api.Refusal):
             return refused(result)
-        return _signed_in(
-            request, request_id, auth_api.start_session(rt, request, result, pending_token=token)
-        )
+        try:
+            step = auth_api.start_session(rt, request, result, pending_token=token)
+        except auth.AuthError as exc:  # ended while the code was checked
+            return refused(auth_api.Refusal(str(exc), 401))
+        return _signed_in(request, request_id, step)
     if action == "link":
         back = f"{provider.issuer}/approve?" + urlencode({"request": request_id})
         auth_api.send_login_link(rt, request, value("email"), lambda t: f"{back}#link={t}")

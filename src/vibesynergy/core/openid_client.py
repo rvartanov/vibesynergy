@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import jwt
 import requests
+from urllib3.exceptions import HTTPError, NewConnectionError
 
 log = logging.getLogger(__name__)
 
@@ -29,16 +31,24 @@ KEY_AGAIN = 60.0  # an unknown key is looked up at most this often
 PAUSE = 5.0  # after a failure, no new attempt to read them for this long
 TIMEOUT = (4, 6)  # seconds to connect, and between two parts of the answer
 LONGEST = 10.0  # seconds for a whole answer
+MOST_ASKING = 8  # questions to a service at the same time
 MOST = 256 * 1024
 MOST_TOKEN = 16 * 1024
 LEEWAY = 60  # two machines, two clocks
 LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
+# An address as it is written, so that no two readers can disagree about its host.
+ADDRESS = re.compile(
+    r"(https?://(?:[A-Za-z0-9.-]+|\[::1\])(?::\d{1,5})?)((?:/[A-Za-z0-9._~!$&'()*+,;=:%/?-]*)?)"
+)
+
+_asking = threading.BoundedSemaphore(MOST_ASKING)
 
 
 class ServiceError(Exception):
-    """``kind``: ``unavailable`` (no usable answer), ``refused`` (an answer that does not
-    pass the checks) or ``ended`` (the service says this sign-in is over)."""
+    """``kind``: ``unavailable`` (the service did not take the question), ``unknown`` (it may
+    have, but no usable answer came: what was sent may be spent), ``refused`` (an answer that
+    does not pass the checks) or ``ended`` (the service says this sign-in is over)."""
 
     def __init__(self, kind: str, reason: str) -> None:
         super().__init__(reason)  # a fixed word for the log, never anything from a token
@@ -54,6 +64,7 @@ class Proven:
     sid: str | None
     signed_in_at: int | None
     strong: bool
+    issued_at: int  # on the service's clock, as in ``Ended``
     expires_at: int
     refresh_token: str | None = field(repr=False)
 
@@ -64,6 +75,7 @@ class Ended:
 
     subject: str | None
     sid: str | None
+    at: int
 
 
 def clean_issuer(value: str) -> str:
@@ -75,7 +87,8 @@ def clean_issuer(value: str) -> str:
     except ValueError:
         host = ""
     if (
-        not host
+        not ADDRESS.fullmatch(issuer)
+        or not host
         or parts.scheme not in ("https", "http")
         or (parts.scheme == "http" and host not in LOCAL)
         or parts.username
@@ -92,9 +105,19 @@ def challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
-def _origin(url: str) -> tuple[str, str, int | None]:
-    parts = urlsplit(url)
-    return parts.scheme, (parts.hostname or "").lower(), parts.port
+def same_origin(url: object, issuer: str) -> bool:
+    """Is this address on the issuer's own origin, letter for letter?"""
+    asked = ADDRESS.fullmatch(url) if isinstance(url, str) else None
+    own = ADDRESS.fullmatch(issuer)
+    return bool(asked and own and asked[2] and asked[1].lower() == own[1].lower())
+
+
+def _not_sent(exc: BaseException) -> bool:
+    """No connection was made, so the service cannot have acted on the question."""
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return True
+    cause = exc.args[0] if exc.args else None
+    return isinstance(getattr(cause, "reason", None), NewConnectionError)
 
 
 def _text(claims: dict[str, Any], name: str) -> str | None:
@@ -122,6 +145,34 @@ class Provider:
     # --- asking -------------------------------------------------------------------------------
 
     def _ask(self, url: str, form: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
+        """``_send`` within ``LONGEST``, whatever the service does: the time limits of a
+        connection count per part, so a service that drips would hold the caller for ever. A
+        few at a time, on threads of their own."""
+        if not _asking.acquire(blocking=False):
+            raise ServiceError("unavailable", "busy")
+        box: list[tuple[int, dict[str, Any]] | ServiceError] = []
+
+        def run() -> None:
+            try:
+                box.append(self._send(url, form))
+            except ServiceError as exc:
+                box.append(exc)
+            finally:
+                _asking.release()
+
+        thread = threading.Thread(target=run, name="sign-in-service", daemon=True)
+        try:
+            thread.start()
+        except RuntimeError:
+            _asking.release()
+            raise ServiceError("unavailable", "busy") from None
+        thread.join(LONGEST)
+        result = box[0] if box else ServiceError("unknown", "too slow")
+        if isinstance(result, ServiceError):
+            raise result
+        return result
+
+    def _send(self, url: str, form: dict[str, str] | None) -> tuple[int, dict[str, Any]]:
         # Form-encoded first, as RFC 6749 (2.3.1) asks.
         login = (quote(self.client_id, safe=""), quote(self._secret, safe=""))
         until = time.monotonic() + LONGEST
@@ -140,7 +191,7 @@ class Provider:
                 ) as answer,
             ):
                 raw = b""
-                for part in answer.iter_content(16 * 1024):
+                while part := answer.raw.read1(16 * 1024, decode_content=True):
                     raw += part
                     if len(raw) > MOST or time.monotonic() > until:
                         raise ValueError("too much or too slow")
@@ -148,9 +199,9 @@ class Provider:
                 status = answer.status_code
             if not isinstance(value, dict):
                 raise ValueError("not an object")
-        except (requests.RequestException, ValueError, RecursionError) as exc:
+        except (requests.RequestException, HTTPError, OSError, ValueError, RecursionError) as exc:
             log.warning("The sign-in service gives no usable answer: %s", type(exc).__name__)
-            raise ServiceError("unavailable", "answer") from None
+            raise ServiceError("unavailable" if _not_sent(exc) else "unknown", "answer") from None
         return status, value
 
     def _read(self, url: str) -> dict[str, Any]:
@@ -161,9 +212,9 @@ class Provider:
             status, value = self._ask(url)
             if status != 200:
                 raise ServiceError("unavailable", f"status {status}")
-        except ServiceError:
+        except ServiceError as exc:
             self._failed = time.monotonic()
-            raise
+            raise ServiceError("unavailable", str(exc)) from None  # reading spends nothing
         return value
 
     def _address(self, name: str) -> str:
@@ -178,11 +229,7 @@ class Provider:
                 raise ServiceError("unavailable", "issuer")
             self._facts = (now, value)
         address = self._facts[1].get(name)
-        try:
-            same = isinstance(address, str) and _origin(address) == _origin(self.issuer)
-        except ValueError:
-            same = False
-        if not same:
+        if not same_origin(address, self.issuer):
             log.warning("The sign-in service gives no usable %s", name)
             raise ServiceError("unavailable", name)
         return str(address)
@@ -252,7 +299,9 @@ class Provider:
         if subject is None:
             raise ServiceError("refused", "sub")
         at = claims.get("auth_time")
-        if at is not None and type(at) is not int:
+        if at is not None and (
+            type(at) is not int or at > min(time.time(), int(claims["iat"])) + LEEWAY
+        ):
             raise ServiceError("refused", "auth_time")
         refresh = given.get("refresh_token")
         name = claims.get("name")
@@ -262,6 +311,7 @@ class Provider:
             sid=_text(claims, "sid"),
             signed_in_at=at,
             strong=isinstance(claims.get("acr"), str) and claims["acr"] in self._strong,
+            issued_at=int(claims["iat"]),
             expires_at=int(claims["exp"]),
             refresh_token=refresh if isinstance(refresh, str) and refresh else None,
         )
@@ -293,9 +343,11 @@ class Provider:
             return given
         if status == 400 and given.get("error") == "invalid_grant":
             raise ServiceError("ended", "invalid_grant")
-        # Anything else is about this app (a wrong secret) or the service, not the person.
+        # Anything else is about this app (a wrong secret) or the service, not the person. Only
+        # after a plain refusal is it sure that the service did not act on the question.
         log.warning("The sign-in service answers with status %d", status)
-        raise ServiceError("unavailable", f"status {status}")
+        sure = 400 <= status < 500 or status == 503
+        raise ServiceError("unavailable" if sure else "unknown", f"status {status}")
 
     def exchange(self, code: str, callback: str, verifier: str, nonce: str) -> Proven:
         form = {
@@ -307,8 +359,13 @@ class Provider:
         return self._proven(self._token(form), nonce)
 
     def renew(self, refresh_token: str) -> Proven:
-        form = {"grant_type": "refresh_token", "refresh_token": refresh_token}
-        return self._proven(self._token(form), None)
+        """Asks with a token that works once: after ``unknown`` it must not be sent again."""
+        given = self._token({"grant_type": "refresh_token", "refresh_token": refresh_token})
+        try:
+            return self._proven(given, None)
+        except ServiceError as exc:
+            kind = "unknown" if exc.kind == "unavailable" else exc.kind  # it is spent by now
+            raise ServiceError(kind, str(exc)) from None
 
     def ended(self, logout_token: str) -> Ended:
         claims = self._open(logout_token, ("logout+jwt",))
@@ -316,6 +373,6 @@ class Provider:
         if not isinstance(events, dict) or not isinstance(events.get(LOGOUT_EVENT), dict):
             raise ServiceError("refused", "events")
         subject, sid = _text(claims, "sub"), _text(claims, "sid")
-        if "nonce" in claims or (subject is None and sid is None):
+        if "nonce" in claims or not _text(claims, "jti") or (subject is None and sid is None):
             raise ServiceError("refused", "logout")
-        return Ended(subject, sid)
+        return Ended(subject, sid, int(claims["iat"]))

@@ -25,12 +25,13 @@ import hmac
 import secrets
 import struct
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, insert, select, update
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from vibesynergy.core.client_ip import count_key
 from vibesynergy.core.timeutil import utc_now
@@ -511,10 +512,10 @@ def mail_allowed(engine: Engine, purpose: str, client: str) -> bool:
 MAX_CEREMONIES_CLIENT = 30
 
 
-def ceremony_allowed(engine: Engine, client: str) -> bool:
-    """May this visitor start another passkey sign-in now? Counts it when it may: a few
+def ceremony_allowed(engine: Engine, client: str, way: str = "passkey") -> bool:
+    """May this visitor start another sign-in of this kind now? Counts it when it may: a few
     dozen per quarter of an hour, so nobody can flood out other people's ceremonies (#405)."""
-    key, now = f"passkey:{count_key(client)}", utc_now()
+    key, now = f"{way}:{count_key(client)}", utc_now()
     with engine.begin() as conn:  # count and record in one transaction
         started = conn.execute(
             select(func.count())
@@ -549,9 +550,12 @@ def new_session(
     client: str = "",
     agent: str = "",
     openid: dict[str, Any] | None = None,
+    still: Callable[[Connection], None] | None = None,
 ) -> str:
     """A fresh session; the cookie gets the returned value, the database only its hash.
-    ``openid``: the columns of a session that came through your own sign-in service."""
+    ``openid``: the columns of a session that came through your own sign-in service. ``still``
+    raises when the session may not come any more; it looks inside the same transaction, so
+    nothing can end a sign-in between that look and the session."""
     token = _token()
     now = utc_now()
     with engine.begin() as conn:
@@ -568,6 +572,8 @@ def new_session(
                 **(openid or {}),
             )
         )
+        if still:
+            still(conn)
     return token
 
 
@@ -607,17 +613,40 @@ def session_revoked(engine: Engine, token: str | None) -> bool:
 
 
 def complete_mfa(engine: Engine, token: str, *, client: str = "", agent: str = "") -> str:
-    """The second factor passed: the waiting session is replaced by a full one."""
-    current = session(engine, token, touch=False)
-    if current is None:
-        raise AuthError("The login has expired. Start again.")
-    with engine.connect() as conn:
-        row = conn.execute(select(auth_session).where(auth_session.c.id == current.id)).mappings()
-        openid = {k: v for r in row for k, v in r.items() if k.startswith("openid_")}
-    end_session(engine, token)
-    return new_session(
-        engine, current.account_id, mfa_ok=True, client=client, agent=agent, openid=openid
-    )
+    """The second factor passed: the waiting session is replaced by a full one. In one step:
+    a session that was ended meanwhile does not come back, and none is used twice."""
+    now, fresh = utc_now(), _token()
+    with engine.begin() as conn:
+        row = (
+            conn.execute(
+                delete(auth_session)
+                .where(auth_session.c.id == _hash(token), auth_session.c.mfa_ok.is_(False))
+                .returning(*auth_session.c)
+            )
+            .mappings()
+            .first()
+        )
+        if (
+            row is None
+            or row["expires_at"] <= now
+            or (row["openid_until"] is not None and row["openid_until"] <= now)
+        ):
+            raise AuthError("The login has expired. Start again.")
+        conn.execute(
+            insert(auth_session).values(
+                {
+                    **row,
+                    "id": _hash(fresh),
+                    "created_at": now,
+                    "last_seen": now,
+                    "expires_at": now + SESSION_MAX,
+                    "mfa_ok": True,
+                    "client": client[:64],
+                    "agent": agent[:200],
+                }
+            )
+        )
+    return fresh
 
 
 def end_session(engine: Engine, token: str | None) -> None:

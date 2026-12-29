@@ -2089,6 +2089,7 @@ auth_session = Table(
     # service's last answer counts.
     Column("openid_grant", String),
     Column("openid_sid", String),
+    Column("openid_at", Integer),
     Column("openid_until", UTCDateTime),
 )
 
@@ -2177,6 +2178,16 @@ auth_openid_request = Table(
     Column("subject", String),  # confirm: who the service said it is
     Column("name", String),
     Column("created_at", UTCDateTime, nullable=False),
+    Column("expires_at", UTCDateTime, nullable=False),
+)
+
+# A sign-in the service ended (openid_sign_in), kept for a day: a sign-in that was on its way at
+# that moment must not become a session after all. The id is a hash, ``at`` the service's clock.
+auth_openid_ended = Table(
+    "auth_openid_ended",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("at", Integer, nullable=False),
     Column("expires_at", UTCDateTime, nullable=False),
 )
 

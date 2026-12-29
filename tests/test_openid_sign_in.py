@@ -66,13 +66,28 @@ def password_login(portal):
     assert post(portal, "/auth/login", {"email": EMAIL, "password": GOOD}).status_code == 200
 
 
+def confirm(portal, shown=None):
+    """The yes to the name the page shows (or showed)."""
+    waiting = portal.get("/auth/account").json()["service"]["waiting"]
+    return post(
+        portal, "/auth/openid/connect/confirm", {"id": shown or (waiting or {}).get("id", "x")}
+    )
+
+
+def ask_to_connect(portal, outside):
+    start = post(portal, "/auth/openid/connect/start", {"current": GOOD})
+    assert start.status_code == 200, start.text
+    portal.get(go(outside, start.json()["url"]))
+    return portal.get("/auth/account").json()["service"]["waiting"]
+
+
 def connect(portal, outside):
     password_login(portal)
     start = post(portal, "/auth/openid/connect/start", {"current": GOOD})
     assert start.status_code == 200, start.text
     back = portal.get(go(outside, start.json()["url"]))
     assert back.headers["location"] == "/#/settings/account"
-    assert post(portal, "/auth/openid/connect/confirm").status_code == 200
+    assert confirm(portal).status_code == 200
     portal.cookies.clear()
 
 
@@ -101,9 +116,13 @@ def test_off_by_default(runtime):
     auth.create_account(runtime.engine, EMAIL)
     portal = TestClient(create_portal_app(runtime), base_url=BASE, follow_redirects=False)
     assert portal.get("/auth/state").json()["service"] is None
-    assert post(portal, "/auth/openid/start").status_code == 404
+    for _ in range(auth.MAX_CEREMONIES_CLIENT + 1):  # and does not count as another way in
+        assert post(portal, "/auth/openid/start").status_code == 404
+    assert auth.ceremony_allowed(runtime.engine, "testclient")
+    before = len(rows(runtime, audit_log))
     back = portal.get(openid_sign_in.CALLBACK_PATH + "?code=x&state=y")
     assert back.headers["location"].startswith("/login?service=off")
+    assert len(rows(runtime, audit_log)) == before
     assert portal.post(openid_sign_in.LOGOUT_PATH, data={"logout_token": "x"}).status_code == 400
 
 
@@ -155,6 +174,7 @@ def test_refused_at_the_service(portal, outside):
         {"iat": 4_000_000_000},
         {"sub": None},
         {"exp": None},
+        {"auth_time": 4_000_000_000},
     ],
 )
 def test_a_wrong_token_is_refused(rt, portal, outside, claims):
@@ -199,8 +219,12 @@ def test_state_belongs_to_the_browser_and_works_once(rt, portal, outside):
     assert "service=expired" in stranger.get(url).headers["location"]
     portal.cookies.clear()
     url = go(outside, post(portal, "/auth/openid/start").json()["url"])
-    wrong = url.replace("state=", "state=x")
-    assert "service=refused" in portal.get(wrong).headers["location"]
+    # The answer to another request, from an older tab or a stranger's link: this one goes on.
+    before = len(rows(rt, audit_log))
+    for other in (url.replace("state=", "state=x"), openid_sign_in.CALLBACK_PATH):
+        assert "service=expired" in portal.get(other).headers["location"]
+    assert len(rows(rt, audit_log)) == before
+    assert portal.get(url).headers["location"] == "/"
     assert "service=expired" in portal.get(url).headers["location"]  # spent
 
 
@@ -234,7 +258,7 @@ def test_a_session_goes_on_only_while_the_service_agrees(rt, portal, outside):
         assert portal.get("/api/dashboard").status_code == 200
     assert outside.renewals == 2
     # No answer: closed, but not ended; it goes on when the service answers again.
-    outside.status = 500
+    outside.status = 503
     lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
     assert portal.get("/api/dashboard").status_code == 401
     outside.status = None
@@ -299,6 +323,7 @@ def test_sign_out_at_the_service(rt, portal, outside):
         outside.logout_token(events={}),
         outside.logout_token(aud="client-b"),
         outside.logout_token(sub=None, sid=None),
+        outside.logout_token(jti=None),
         outside.logout_token(exp=1_000_000_000),
         outside.id_token(),
         "rubbish",
@@ -306,6 +331,7 @@ def test_sign_out_at_the_service(rt, portal, outside):
         assert tell(bad) == 400
     assert tell(outside.logout_token(sid="another")) == 200 and logged_in(portal)
     assert tell(outside.logout_token()) == 200 and not logged_in(portal)
+    outside.sid = "sid-2"
     sign_in(portal, outside)
     assert tell(outside.logout_token(sid=None)) == 200 and not logged_in(portal)
     assert logged_in(own)  # from the app's own sign-in: goes on
@@ -321,15 +347,15 @@ def test_connecting_asks_the_password_and_a_yes(rt, portal, outside):
     assert post(portal, "/auth/openid/connect/start", {"current": "wrong"}).status_code == 400
     start = post(portal, "/auth/openid/connect/start", {"current": GOOD})
     portal.get(go(outside, start.json()["url"]))
-    assert portal.get("/auth/account").json()["service"]["waiting"] == {"name": "Person A"}
+    assert portal.get("/auth/account").json()["service"]["waiting"]["name"] == "Person A"
     assert rows(rt, auth_openid) == []  # not before the yes
     # Another session of the same account cannot say yes to it.
     other = TestClient(portal.app, base_url=BASE, follow_redirects=False)
     password_login(other)
     assert other.get("/auth/account").json()["service"]["waiting"] is None
-    assert post(other, "/auth/openid/connect/confirm").status_code == 400
+    assert confirm(other).status_code == 400
     assert post(portal, "/auth/openid/connect/cancel").status_code == 200
-    assert post(portal, "/auth/openid/connect/confirm").status_code == 400
+    assert confirm(portal).status_code == 400
     assert rows(rt, auth_openid) == [] and rows(rt, auth_openid_request) == []
 
 
@@ -397,19 +423,51 @@ def test_the_page_after_signing_in_is_on_this_portal(path):
 
 
 @pytest.mark.parametrize(
-    "value", ["http://login.example.test", "login.example.test", "https://a:b@x.test", "https://"]
+    "value",
+    [
+        "http://login.example.test",
+        "login.example.test",
+        "https://a:b@x.test",
+        "https://",
+        "https://a.test\\@b.test",
+    ],
 )
 def test_the_service_needs_a_safe_address(value):
     with pytest.raises(ValueError):
         openid_client.clean_issuer(value)
 
 
-def test_the_secret_goes_only_to_the_service_itself(outside, monkeypatch):
+@pytest.mark.parametrize(
+    "elsewhere",
+    [
+        "https://evil.example/token",
+        "https://login.example.test.evil.example/token",
+        "https://login.example.test@evil.example/token",
+        "https://evil.example\\@login.example.test/token",
+        "https://login.example.test\\@evil.example/token",
+        "https://login.example.test/token#part",
+        "https://login.example.test/to ken",
+        "https://login.example.test:444/token",
+        "http://login.example.test/token",
+        "//login.example.test/token",
+        "https://login.example.test",
+        None,
+    ],
+)
+def test_only_an_address_on_the_very_same_origin(elsewhere):
+    assert not openid_client.same_origin(elsewhere, "https://login.example.test/base")
+    assert openid_client.same_origin(
+        "https://login.example.test/token?a=1", "https://login.example.test/base"
+    )
+
+
+@pytest.mark.parametrize("elsewhere", ["https://evil.example/token", None])
+def test_the_secret_goes_only_to_the_service_itself(outside, monkeypatch, elsewhere):
     provider = openid_client.Provider(outside.issuer, CLIENT, SECRET)
     monkeypatch.setattr(
         provider,
         "_read",
-        lambda url: {"issuer": outside.issuer, "token_endpoint": "https://evil.example/token"},
+        lambda url: {"issuer": outside.issuer, "token_endpoint": elsewhere},
     )
     with pytest.raises(openid_client.ServiceError):
         provider.address("token_endpoint")
@@ -455,3 +513,278 @@ def test_the_audit_log_names_every_step(rt, portal, outside):
     sign_in(portal, outside)
     actions = {r["action"] for r in rows(rt, audit_log)}
     assert {"auth.service.add", "auth.login.service"} <= actions
+
+
+# --- what ends while something is on its way ---------------------------------------------------
+
+
+def between(monkeypatch, target, name, action):
+    """Do ``action`` right before ``target.name`` runs, once."""
+    real, left = getattr(target, name), [action]
+
+    def wrapped(*args, **kwargs):
+        if left:
+            left.pop()()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(target, name, wrapped)
+
+
+def tell(rt, outside, **changes):
+    """The service's own message that a sign-in ended, without a browser."""
+    found = openid_sign_in.service(rt.settings)
+    ended = found.provider.ended(outside.logout_token(**changes))
+    return openid_sign_in.signed_out(rt.engine, rt.settings, found, ended)
+
+
+ENDINGS = {
+    "this sign-in": lambda rt, outside: tell(rt, outside),
+    "all of the person": lambda rt, outside: tell(rt, outside, sid=None),
+    "disconnected": lambda rt, outside: openid_sign_in.disconnect(
+        rt.engine, rt.settings, auth.account(rt.engine)["id"]
+    ),
+    "switched off": lambda rt, outside: openid_sign_in.switch_off(rt.engine, rt.settings),
+}
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_a_sign_in_that_ended_on_its_way_gives_no_session(rt, portal, outside, monkeypatch, ending):
+    connect(portal, outside)
+    password_login(portal)
+    [own] = [
+        r["id"]
+        for r in rows(rt, auth_session)
+        if r["id"] == auth._hash(portal.cookies["vs_session"])
+    ]
+    between(monkeypatch, auth, "new_session", lambda: ENDINGS[ending](rt, outside))
+    assert "/login?service=" in sign_in(portal, outside).headers["location"]
+    assert not [r for r in rows(rt, auth_session) if r["openid_until"]]
+    assert own in [r["id"] for r in rows(rt, auth_session)]  # what the browser had stays
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_a_sign_in_that_ended_during_the_second_step_gives_no_session(
+    rt, portal, outside, monkeypatch, ending
+):
+    connect(portal, outside)
+    auth._set_mfa(rt.engine, auth.account(rt.engine)["id"], totp=True)
+    outside.acr = "example:link"
+    sign_in(portal, outside)
+    monkeypatch.setattr(auth, "check_second_factor", lambda *a: True)
+    between(monkeypatch, auth, "complete_mfa", lambda: ENDINGS[ending](rt, outside))
+    assert post(portal, "/auth/mfa", {"code": "123456"}).status_code >= 400
+    assert not [r for r in rows(rt, auth_session) if r["openid_until"]]
+    assert portal.get("/api/dashboard").status_code == 401
+
+
+def test_a_waiting_session_becomes_a_full_one_once(rt):
+    pending = auth.new_session(rt.engine, auth.account(rt.engine)["id"], mfa_ok=False)
+    full = auth.complete_mfa(rt.engine, pending)
+    for spent in (pending, full):
+        with pytest.raises(auth.AuthError):
+            auth.complete_mfa(rt.engine, spent)
+    assert auth.session(rt.engine, full).mfa_ok
+
+
+def test_a_repeated_sign_out_leaves_a_later_sign_in(rt, portal, outside):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    found = openid_sign_in.service(rt.settings)
+    ended = found.provider.ended(outside.logout_token(sid=None))
+    assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 1
+    now = int(utc_now().timestamp())
+    outside.claims = {"iat": now + 5, "auth_time": now + 5}
+    assert sign_in(portal, outside).headers["location"] == "/"
+    assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 0
+    assert logged_in(portal)
+
+
+def test_a_yes_is_only_for_the_name_that_was_shown(rt, portal, outside):
+    password_login(portal)
+    first = ask_to_connect(portal, outside)
+    outside.person = {"sub": "subject-b", "name": "Person B"}
+    second = ask_to_connect(portal, outside)
+    assert confirm(portal, first["id"]).status_code == 400
+    assert rows(rt, auth_openid) == []
+    assert second["name"] == "Person B" and confirm(portal, second["id"]).status_code == 200
+
+
+def test_disconnecting_ends_every_request_to_connect(rt, portal, outside, monkeypatch):
+    other = TestClient(portal.app, base_url=BASE, follow_redirects=False)
+    for browser in (portal, other):
+        password_login(browser)
+    late = ask_to_connect(other, outside)
+    on_its_way = go(
+        outside, post(portal, "/auth/openid/connect/start", {"current": GOOD}).json()["url"]
+    )
+    account_id = auth.account(rt.engine)["id"]
+    between(
+        monkeypatch,
+        openid_sign_in,
+        "hold",
+        lambda: openid_sign_in.disconnect(rt.engine, rt.settings, account_id),
+    )
+    assert "service=expired" in portal.get(on_its_way).headers["location"]
+    assert confirm(other, late["id"]).status_code == 400
+    assert rows(rt, auth_openid) == [] and rows(rt, auth_openid_request) == []
+
+
+def test_a_new_renewal_token_survives_a_clean_up(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    between(monkeypatch, auth, "new_session", lambda: openid_sign_in.prune(rt.engine, rt.settings))
+    sign_in(portal, outside)
+    openid_sign_in.prune(rt.engine, rt.settings)
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    assert portal.get("/api/dashboard").status_code == 200 and outside.renewals == 1
+
+
+# --- a service that is slow or loses its answer --------------------------------------------------
+
+
+def test_a_renewal_token_is_never_sent_twice(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    real, sent = openid_client.Provider._send, []
+
+    def lost(self, url, form):
+        answer = real(self, url, form)
+        if form and form["grant_type"] == "refresh_token":
+            sent.append(form["refresh_token"])
+            raise openid_client.ServiceError("unknown", "answer")
+        return answer
+
+    monkeypatch.setattr(openid_client.Provider, "_send", lost)
+    lapse(rt, openid_until=utc_now() + timedelta(minutes=5))
+    assert portal.get("/api/dashboard").status_code == 200  # the last answer still counts
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    for _ in range(3):
+        openid_sign_in._no_answer.clear()
+        assert portal.get("/api/dashboard").status_code == 401
+    assert len(sent) == 1 and outside.renewals == 1
+
+
+def test_a_service_that_cannot_be_reached_took_nothing():
+    provider = openid_client.Provider("http://127.0.0.1:9", CLIENT, SECRET)
+    with pytest.raises(openid_client.ServiceError) as caught:
+        provider._ask("http://127.0.0.1:9/token", {"grant_type": "refresh_token"})
+    assert caught.value.kind == "unavailable"
+
+
+def test_a_dripping_answer_ends_in_time(monkeypatch):
+    import socketserver
+    import threading
+    import time
+
+    stop = threading.Event()
+
+    class Drip(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.request.recv(4096)
+            self.request.sendall(b"HTTP/1.1 200 OK\r\ncontent-length: 100000\r\n\r\n")
+            while not stop.wait(0.05):
+                try:
+                    self.request.sendall(b" ")
+                except OSError:
+                    return
+
+    monkeypatch.setattr(openid_client, "LONGEST", 0.5)
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Drip) as server:
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        started = time.monotonic()
+        with pytest.raises(openid_client.ServiceError) as caught:
+            openid_client.Provider(base, CLIENT, SECRET)._ask(base + "/x")
+        assert caught.value.kind == "unknown" and time.monotonic() - started < 3
+        stop.set()
+        server.shutdown()
+
+
+def test_a_slow_service_does_not_hold_the_portal(rt, outside, monkeypatch):
+    """More sign-out messages than the portal has threads, at a service that does not answer."""
+    import threading
+    import time
+
+    import requests
+    from browser_helpers import portal_server
+
+    answer, asked = threading.Event(), threading.Event()
+
+    def silent(self, kid):
+        asked.set()
+        answer.wait(20)
+        raise openid_client.ServiceError("unavailable", "answer")
+
+    monkeypatch.setattr(openid_client.Provider, "_key", silent)
+    message = {"logout_token": outside.logout_token()}
+    with portal_server(create_portal_app(rt)) as base:
+        send = [
+            threading.Thread(
+                target=requests.post,
+                args=(base + openid_sign_in.LOGOUT_PATH, message),
+                kwargs={"timeout": 30},
+            )
+            for _ in range(60)
+        ]
+        for one in send:
+            one.start()
+        try:
+            assert asked.wait(10)
+            time.sleep(0.5)
+            assert requests.get(base + "/auth/state", timeout=5).status_code == 200
+        finally:
+            answer.set()
+            for one in send:
+                one.join()
+
+
+def test_other_ways_in_never_wait_for_the_service(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+
+    def never(*args):
+        raise AssertionError("asked the service")
+
+    monkeypatch.setattr(openid_sign_in, "renew_if_due", never)
+    assert not logged_in(portal)
+    post(portal, "/auth/passkey/signin/start")
+    post(portal, "/auth/link/use", {"token": "x"})
+    password_login(portal)
+    assert logged_in(portal) and post(portal, "/auth/logout").status_code == 200
+
+
+def test_every_route_for_somebody_logged_in_renews(rt):
+    """A route that asks for a session must be on the gate's list, or it stops after an hour."""
+    import inspect
+
+    from vibesynergy.portal import auth_api, auth_gate
+
+    source = inspect.getsource(auth_api)
+    for part in source.split("@router.")[1:]:
+        path = part.split('"')[1]
+        if "= me(request)" in part:
+            assert path.startswith(auth_gate.LOGGED_IN), path
+
+
+def test_the_migration_there_and_back(tmp_path):
+    from sqlalchemy import inspect as look
+
+    from vibesynergy.store import db
+
+    engine = db.create_db_engine(tmp_path / "a.db")
+    db.upgrade(engine)
+    acc = auth.create_account(engine, EMAIL)
+    own = auth.new_session(engine, acc["id"], mfa_ok=True)
+    through = {"openid_grant": "g", "openid_sid": "s", "openid_at": 1}
+    until = {"openid_until": utc_now() + timedelta(hours=1)}
+    outside = auth.new_session(engine, acc["id"], mfa_ok=True, openid={**through, **until})
+    from alembic import command
+
+    config = db._alembic_config()
+    with engine.begin() as conn:
+        config.attributes["connection"] = conn
+        command.downgrade(config, "0118")
+    assert not [t for t in look(engine).get_table_names() if t.startswith("auth_openid")]
+    db.upgrade(engine)
+    assert auth.session(engine, own) and auth.session(engine, outside) is None

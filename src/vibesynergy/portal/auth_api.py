@@ -11,13 +11,15 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 from urllib.parse import urlencode
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict
-from starlette.concurrency import run_in_threadpool
+from sqlalchemy.engine import Connection
 
 from vibesynergy.portal.auth_gate import COOKIE, auth_required, cookie_value
 from vibesynergy.query import auth, openid_sign_in, passkey
@@ -78,6 +80,10 @@ class PasskeyNew(_Body):
 
 class PasskeyId(_Body):
     id: int
+
+
+class Shown(_Body):
+    id: str
 
 
 class SignInStart(_Body):
@@ -390,31 +396,32 @@ def start_session(
     reset_hash: str | None = None,
     passkey: bool = False,
     service: openid_sign_in.Grant | None = None,
+    still: Callable[[Connection], None] | None = None,
     strong: bool = False,
 ) -> Step:
     """A password, link or code passed: a full session, or a wait for the second factor.
     Always a new token, never the one the browser brought (no session fixation). A passkey
     replaces the second step (#405): it is something you have, unlocked by something you
     are or know. ``service``: it came through your own sign-in service (#1139), which replaces
-    the second step only when it says the sign-in was a ``strong`` one."""
+    the second step only when it says the sign-in was a ``strong`` one. ``still`` may refuse at
+    the last moment (``auth.new_session``); then the session the browser had stays."""
     engine = rt.engine
-    openid = (
-        {
-            "openid_grant": service.id,
-            "openid_sid": service.sid,
-            "openid_until": service.until,
-        }
-        if service
-        else None
-    )
+    openid = service.columns() if service else None
+    before = cookie_value(request.scope)
     acc = auth.account(engine)
     assert acc is not None
     client, agent = _client(request, rt), request.headers.get("user-agent", "")
     if pending_token is None and auth.methods(acc) and not (passkey or (service and strong)):
-        auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(
-            engine, account_id, mfa_ok=False, client=client, agent=agent, openid=openid
+            engine,
+            account_id,
+            mfa_ok=False,
+            client=client,
+            agent=agent,
+            openid=openid,
+            still=still,
         )
+        auth.end_session(engine, before)
         if reset_hash is not None:
             auth.hold_reset(rt.settings, token, reset_hash)
         # The app is asked for first; the mail code goes out only when it is the one to
@@ -426,10 +433,16 @@ def start_session(
         auth.finish_reset(engine, rt.settings, pending_token)  # a reset waiting for this factor
         token = auth.complete_mfa(engine, pending_token, client=client, agent=agent)
     else:
-        auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(
-            engine, account_id, mfa_ok=True, client=client, agent=agent, openid=openid
+            engine,
+            account_id,
+            mfa_ok=True,
+            client=client,
+            agent=agent,
+            openid=openid,
+            still=still,
         )
+        auth.end_session(engine, before)
     way = ".passkey" if passkey else ".service" if service else ""
     audit_event(rt, f"auth.login{way}", request)
     _send(rt, request, "new_login", acc["email"], client=client)
@@ -728,7 +741,9 @@ def build_auth_router(rt) -> APIRouter:
                 "connected": {"name": link["name"], "at": link["connected_at"].isoformat()}
                 if link
                 else None,
-                "waiting": {"name": waiting["name"]} if waiting and not link else None,
+                "waiting": {"name": waiting["name"], "id": waiting["state"]}
+                if waiting and not link
+                else None,
             }
             if outside
             else None,
@@ -903,19 +918,23 @@ def build_auth_router(rt) -> APIRouter:
 
     # --- your own sign-in service (#1139, query/openid_sign_in.py) ---------------------------
 
+    # Whatever waits for the service does so on threads of its own: when it is slow, every other
+    # way in and the rest of the portal go on. The sign-out messages apart: anybody can send them.
+    browsers, messages = CapacityLimiter(8), CapacityLimiter(4)
+
     def openid_start(
         request: Request, purpose: str, *, next_page: str = "/", session_id: str | None = None
     ) -> JSONResponse:
-        client = _client(request, rt)
-        if auth.lock_reason(engine, "", client) == "client" or not auth.ceremony_allowed(
-            engine, client
-        ):
-            return JSONResponse({"error": _LOCKED["client"]}, 429)
         found = openid_sign_in.service(rt.settings)
         if found is None:
             return JSONResponse({"error": _OPENID["off"]}, 404)
         if blocker := openid_blocker(found, request):
             return JSONResponse({"error": blocker}, 400)
+        client = _client(request, rt)
+        if auth.lock_reason(engine, "", client) == "client" or not auth.ceremony_allowed(
+            engine, client, "openid"
+        ):
+            return JSONResponse({"error": _LOCKED["client"]}, 429)
         try:
             cookie, url = openid_sign_in.begin(
                 engine, found, purpose, next_page=next_page, session_id=session_id
@@ -939,25 +958,33 @@ def build_auth_router(rt) -> APIRouter:
         return response
 
     @router.post("/auth/openid/start")
-    def openid_signin_start(body: SignInStart, request: Request) -> JSONResponse:
-        return openid_start(request, "signin", next_page=body.next)
+    async def openid_signin_start(body: SignInStart, request: Request) -> JSONResponse:
+        start = partial(openid_start, request, "signin", next_page=body.next)
+        return await to_thread.run_sync(start, limiter=browsers)
 
     @router.get(openid_sign_in.CALLBACK_PATH)
-    def openid_callback(request: Request) -> Response:
+    async def openid_callback(request: Request) -> Response:
+        return await to_thread.run_sync(openid_back, request, limiter=browsers)
+
+    def openid_back(request: Request) -> Response:
         """The browser comes back from the service. Always a redirect to a page of the
-        portal, with a fixed word when it did not work."""
+        portal, with a fixed word when it did not work. An answer nobody here waits for leaves
+        no trace: the sign-in on its way and its cookie stay, and the log does not grow."""
         client = _client(request, rt)
         row: dict[str, Any] | None = None
         cookie = request.cookies.get(OPENID_COOKIE)
 
         def back(kind: str) -> Response:
-            audit("auth.login.service" if not connecting() else "auth.service.add", request, kind)
+            if row:
+                way = "auth.service.add" if connecting() else "auth.login.service"
+                audit(way, request, kind)
             if connecting():
                 url = f"/?{urlencode({'service': kind})}#/settings/account"
             else:
                 asked = {"service": kind, "next": row["next"] if row else "/"}
                 url = f"/login?{urlencode(asked)}"
-            return openid_done(RedirectResponse(url, status_code=303))
+            response = RedirectResponse(url, status_code=303)
+            return openid_done(response) if row else response
 
         def connecting() -> bool:
             return bool(row and row["purpose"] == "connect")
@@ -968,21 +995,30 @@ def build_auth_router(rt) -> APIRouter:
         try:
             if found is None:
                 raise openid_sign_in.SignInError("off")
-            row = openid_sign_in.take(engine, found, cookie)
-            proven = openid_sign_in.answer(found, row, dict(request.query_params))
+            params = dict(request.query_params)
+            row = openid_sign_in.take(engine, found, cookie, params.get("state", ""))
+            proven = openid_sign_in.answer(found, row, params)
             if connecting():
                 current = auth.session(engine, cookie_value(request.scope), touch=False)
                 session_id = current.id if current and current.mfa_ok else None
-                openid_sign_in.hold(engine, cookie or "", row, session_id, proven)
+                openid_sign_in.hold(engine, row, session_id, proven)
                 return RedirectResponse("/#/settings/account", status_code=303)
             account_id = openid_sign_in.account_of(engine, found, proven.subject)
+            grant = openid_sign_in.new_grant(proven)
+            step = start_session(
+                rt,
+                request,
+                account_id,
+                service=grant,
+                still=openid_sign_in.still_allowed(found, account_id, proven),
+                strong=proven.strong,
+            )
         except openid_sign_in.SignInError as exc:
             if exc.kind == "refused":
                 auth.note_client_attempt(engine, client, False)
             return back(exc.kind)
         auth.note_client_attempt(engine, client, True)
-        grant = openid_sign_in.new_grant(rt.settings, proven)
-        step = start_session(rt, request, account_id, service=grant, strong=proven.strong)
+        openid_sign_in.keep(engine, rt.settings, grant.id, grant.refresh_token)
         wanted = openid_sign_in.safe_next(row["next"])
         if step.next != "done":  # the login page asks for the second step
             wanted = f"/login?{urlencode({'next': wanted})}"
@@ -1016,12 +1052,15 @@ def build_auth_router(rt) -> APIRouter:
                 audit("auth.logout.service", request)
             return 200
 
-        status = await run_in_threadpool(end)
+        status = await to_thread.run_sync(end, limiter=messages)
         body = {"ok": True} if status == 200 else {"error": "invalid_request"}
         return JSONResponse(body, status, headers=headers)
 
     @router.post("/auth/openid/connect/start")
-    def openid_connect_start(body: Recheck, request: Request) -> JSONResponse:
+    async def openid_connect_start(body: Recheck, request: Request) -> JSONResponse:
+        return await to_thread.run_sync(openid_connecting, body, request, limiter=browsers)
+
+    def openid_connecting(body: Recheck, request: Request) -> JSONResponse:
         """Connecting: only in a full session and with the password, like every change to how
         you log in; and only with a password on the account, so there is another way in."""
         _, current = me(request)
@@ -1035,18 +1074,23 @@ def build_auth_router(rt) -> APIRouter:
         return openid_start(request, "connect", session_id=current.id)
 
     @router.post("/auth/openid/connect/confirm")
-    def openid_connect_confirm(request: Request) -> Response:
+    def openid_connect_confirm(body: Shown, request: Request) -> Response:
         _, current = me(request)
         found = openid_sign_in.service(rt.settings)
         if found is None:
             return JSONResponse({"error": _OPENID["off"]}, 404)
         try:
             openid_sign_in.connect(
-                engine, found, request.cookies.get(OPENID_COOKIE), current.id, current.account_id
+                engine,
+                found,
+                request.cookies.get(OPENID_COOKIE),
+                current.id,
+                current.account_id,
+                body.id,
             )
         except openid_sign_in.SignInError as exc:
             audit("auth.service.add", request, exc.kind)
-            return openid_done(JSONResponse({"error": _OPENID[exc.kind]}, 400))
+            return JSONResponse({"error": _OPENID[exc.kind]}, 400)  # what waits may still go on
         audit("auth.service.add", request)
         security_mail(request, "service_added", found.name)
         return openid_done(JSONResponse({"ok": True}))

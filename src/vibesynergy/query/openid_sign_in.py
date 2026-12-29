@@ -11,6 +11,8 @@ keeps the state around the protocol (``core.openid_client``):
   signing in never connects or makes an account.
 - A session that came through the service counts for at most an hour on one answer. Then the
   service is asked again (``renew_if_due``): a no ends it, no answer keeps it closed.
+- Ending a connection or a sign-in also ends what is still on its way: a session comes only
+  while the connection is there and the service has not ended the sign-in (``still_allowed``).
 """
 
 from __future__ import annotations
@@ -21,18 +23,24 @@ import logging
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import delete, func, insert, select, update
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.openid_client import LEEWAY, Ended, Proven, Provider, ServiceError
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.store.schema import auth_openid, auth_openid_request, auth_session
+from vibesynergy.store.schema import (
+    auth_openid,
+    auth_openid_ended,
+    auth_openid_request,
+    auth_session,
+)
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +53,8 @@ MAX_REQUESTS = 200  # on their way at most: a flood cannot fill the table
 LONGEST = timedelta(hours=1)  # how long one answer of the service counts at most
 RENEW_BEFORE = timedelta(minutes=10)
 RETRY = 15.0  # seconds before a renewal that got no answer is tried again
+ASKING = 25.0  # seconds a request waits at most for a renewal another one is doing
+ENDED_KEPT = timedelta(days=1)  # longer than any sign-in can be on its way
 
 
 class SignInError(ValueError):
@@ -71,7 +81,17 @@ class Grant:
 
     id: str
     sid: str | None
+    at: int  # when the service signed it, on its own clock
     until: datetime
+    refresh_token: str | None = field(repr=False)
+
+    def columns(self) -> dict[str, Any]:
+        return {
+            "openid_grant": self.id,
+            "openid_sid": self.sid,
+            "openid_at": self.at,
+            "openid_until": self.until,
+        }
 
 
 def _hash(value: str) -> str:
@@ -221,17 +241,27 @@ def begin(
     return cookie, url
 
 
-def take(engine: Engine, found: Service, cookie: str | None) -> dict[str, Any]:
+def take(engine: Engine, found: Service, cookie: str | None, state: str) -> dict[str, Any]:
     """The sign-in this browser started, spent: a second use, an expired one, one for another
-    service or from another browser is refused."""
+    service or from another browser is refused. An answer to another request (an older tab)
+    leaves this one as it is. A request to connect stays, as ``asked``: disconnecting removes
+    it, and then there is nothing left to say yes to."""
     table = auth_openid_request
     with engine.begin() as conn:
         row = (
             conn.execute(select(table).where(table.c.id == _hash(cookie or ""))).mappings().first()
         )
-        if row is None or row["purpose"] not in ("signin", "connect"):
+        if (
+            row is None
+            or row["purpose"] not in ("signin", "connect")
+            or not hmac.compare_digest(state.encode(), row["state"].encode())
+        ):
             raise SignInError("expired")
-        spent = conn.execute(delete(table).where(table.c.id == row["id"])).rowcount
+        same = (table.c.id == row["id"], table.c.purpose == row["purpose"])
+        if row["purpose"] == "connect":
+            spent = conn.execute(update(table).where(*same).values(purpose="asked")).rowcount
+        else:
+            spent = conn.execute(delete(table).where(*same)).rowcount
     if (
         not spent
         or row["expires_at"] <= utc_now()
@@ -243,8 +273,6 @@ def take(engine: Engine, found: Service, cookie: str | None) -> dict[str, Any]:
 
 def answer(found: Service, row: dict[str, Any], params: dict[str, str]) -> Proven:
     """What the service says, checked: the browser came back with ``params``."""
-    if not hmac.compare_digest(params.get("state", "").encode(), row["state"].encode()):
-        raise SignInError("refused")
     if params.get("iss", found.issuer) != found.issuer:  # RFC 9207
         raise SignInError("refused")
     if error := params.get("error"):
@@ -257,7 +285,7 @@ def answer(found: Service, row: dict[str, Any], params: dict[str, str]) -> Prove
         )
     except ServiceError as exc:
         log.warning("A sign-in through the service failed: %s", exc)
-        kind = "unavailable" if exc.kind == "unavailable" else "refused"
+        kind = "unavailable" if exc.kind in ("unavailable", "unknown") else "refused"
         raise SignInError(kind) from exc
 
 
@@ -294,20 +322,86 @@ def account_of(engine: Engine, found: Service, subject: str) -> int:
     return int(account_id)
 
 
+def _ended_id(found: Service, kind: str, value: str) -> str:
+    return _hash("\n".join((found.issuer, found.client_id, kind, value)))
+
+
+def still_allowed(found: Service, account_id: int, proven: Proven) -> Callable[[Connection], None]:
+    """For ``auth.new_session``: the account may have been disconnected, or the sign-in ended at
+    the service, while the browser was on its way back."""
+
+    def check(conn: Connection) -> None:
+        link = conn.execute(
+            select(auth_openid.c.account_id).where(
+                auth_openid.c.account_id == account_id,
+                auth_openid.c.issuer == found.issuer,
+                auth_openid.c.client_id == found.client_id,
+                auth_openid.c.subject == proven.subject,
+            )
+        ).first()
+        if link is None:
+            raise SignInError("not_connected")
+        ended = select(auth_openid_ended.c.at)
+        everywhere = conn.execute(
+            ended.where(auth_openid_ended.c.id == _ended_id(found, "sub", proven.subject))
+        ).scalar()
+        this_one = (
+            proven.sid is not None
+            and conn.execute(
+                ended.where(auth_openid_ended.c.id == _ended_id(found, "sid", proven.sid))
+            ).first()
+        )
+        if this_one or (everywhere is not None and proven.issued_at <= everywhere):
+            raise SignInError("expired")
+
+    return check
+
+
 def _until(proven: Proven) -> datetime:
     return min(datetime.fromtimestamp(proven.expires_at, UTC), utc_now() + LONGEST)
 
 
-def new_grant(settings: Any, proven: Proven) -> Grant:
-    """Keep what renews the session, encrypted, under a key only the session's row names."""
-    grant = Grant(secrets.token_urlsafe(24), proven.sid, _until(proven))
-    if proven.refresh_token:
-        store = _store(settings)
-        with store.lock(SESSIONS_DOC):
-            store.set(
-                SESSIONS_DOC, {**(store.get(SESSIONS_DOC) or {}), grant.id: proven.refresh_token}
-            )
-    return grant
+def new_grant(proven: Proven) -> Grant:
+    return Grant(
+        secrets.token_urlsafe(24),
+        proven.sid,
+        proven.issued_at,
+        _until(proven),
+        proven.refresh_token,
+    )
+
+
+def keep(engine: Engine, settings: Any, grant: str, refresh_token: str | None) -> None:
+    """Keep what renews a session, encrypted, under a key only the session's row names. After
+    the row is there: ``prune`` drops what no session names."""
+    if not refresh_token:
+        return
+    store = _store(settings)
+    with store.lock(SESSIONS_DOC):
+        if grant in _live(engine):
+            store.set(SESSIONS_DOC, {**(store.get(SESSIONS_DOC) or {}), grant: refresh_token})
+
+
+def _spend(settings: Any, grant: str) -> str | None:
+    store = _store(settings)
+    with store.lock(SESSIONS_DOC):
+        kept = dict(store.get(SESSIONS_DOC) or {})
+        refresh = kept.pop(grant, None)
+        if refresh:
+            store.set(SESSIONS_DOC, kept)
+    return refresh
+
+
+def _live(engine: Engine) -> set[str]:
+    with engine.connect() as conn:
+        return set(
+            conn.execute(
+                select(auth_session.c.openid_grant).where(
+                    auth_session.c.openid_grant.is_not(None),
+                    auth_session.c.expires_at > utc_now(),
+                )
+            ).scalars()
+        )
 
 
 def prune(engine: Engine, settings: Any) -> None:
@@ -316,16 +410,7 @@ def prune(engine: Engine, settings: Any) -> None:
     if not store.get(SESSIONS_DOC):
         return
     with store.lock(SESSIONS_DOC):
-        kept = dict(store.get(SESSIONS_DOC) or {})
-        with engine.connect() as conn:
-            live = set(
-                conn.execute(
-                    select(auth_session.c.openid_grant).where(
-                        auth_session.c.openid_grant.is_not(None),
-                        auth_session.c.expires_at > utc_now(),
-                    )
-                ).scalars()
-            )
+        kept, live = dict(store.get(SESSIONS_DOC) or {}), _live(engine)
         if left := {k: v for k, v in kept.items() if k in live}:
             if left != kept:
                 store.set(SESSIONS_DOC, left)
@@ -336,7 +421,8 @@ def prune(engine: Engine, settings: Any) -> None:
 # --- keeping a session ------------------------------------------------------------------------
 
 _no_answer: dict[str, float] = {}  # session -> when its last renewal got no answer
-_renewing = threading.Lock()
+_renewing: dict[str, threading.Event] = {}  # session -> set when its renewal is done
+_guard = threading.Lock()
 
 
 def _due(engine: Engine, session_id: str) -> tuple[dict[str, Any], bool] | None:
@@ -362,68 +448,76 @@ def _due(engine: Engine, session_id: str) -> tuple[dict[str, Any], bool] | None:
     return dict(row), row["openid_until"] > now
 
 
-def _just_tried(session_id: str) -> bool:
-    return time.monotonic() - _no_answer.get(session_id, float("-inf")) < RETRY
-
-
 def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
     """Ask the service whether the session behind this cookie may go on, when its last answer
-    is about to run out or did. One at a time: a renewal token works once."""
+    is about to run out or did. Once at a time for a session: a renewal token works once."""
     if not token:
         return
     session_id = _hash(token)
     found = _due(engine, session_id)
     if found is None:
         return
-    _, counts = found
-    if _just_tried(session_id):
-        return
-    # A session that still counts does not wait for a renewal another request is doing.
-    if not _renewing.acquire(blocking=not counts):
+    done = threading.Event()
+    with _guard:
+        busy = _renewing.get(session_id)
+        if busy is None:
+            if time.monotonic() - _no_answer.get(session_id, float("-inf")) < RETRY:
+                return
+            _renewing[session_id] = done
+    if busy is not None:
+        # A session that still counts does not wait for the renewal another request is doing.
+        if not found[1]:
+            busy.wait(ASKING)
         return
     try:
-        store = _store(settings)
-        with store.lock(SESSIONS_DOC):  # also across processes
-            again = _due(engine, session_id)
-            # Whoever waited here does not ask a silent service once more, one after another.
-            if again is not None and not _just_tried(session_id):
-                _renew(engine, settings, store, again[0])
+        again = _due(engine, session_id)  # it may have been renewed since the first look
+        if again is not None:
+            _renew(engine, settings, again[0])
     finally:
-        _renewing.release()
+        with _guard:
+            _renewing.pop(session_id, None)
+        done.set()
 
 
-def _renew(engine: Engine, settings: Any, store: Any, row: dict[str, Any]) -> None:
-    """Call with the lock on ``SESSIONS_DOC`` held."""
+def _renew(engine: Engine, settings: Any, row: dict[str, Any]) -> None:
+    """The renewal token leaves the store before it is sent and comes back only when it was
+    surely not used: a service may take a second use for theft and end the whole sign-in. No
+    lock is held while the service thinks."""
     session_id, grant = row["id"], row["openid_grant"]
-    tokens = dict(store.get(SESSIONS_DOC) or {})
     current = service(settings)
     link = connected(engine, row["account_id"], current) if current else None
-    refresh = tokens.get(grant)
+    refresh = _spend(settings, grant) if current and link else None
     if current is None or link is None or not refresh:
         return  # nothing to ask with: the session stops when its last answer runs out
-    ends = False
     try:
         proven = current.provider.renew(refresh)
         if proven.subject != link["subject"]:
             raise ServiceError("refused", "sub")
     except ServiceError as exc:
         if exc.kind == "unavailable":
-            if len(_no_answer) > 1000:
-                _no_answer.clear()
-            _no_answer[session_id] = time.monotonic()
-            return
-        log.info("A session through the sign-in service is over: %s", exc)
-        ends, proven = True, None
-    _no_answer.pop(session_id, None)
-    if ends or proven is None:
-        tokens.pop(grant, None)
-        # Expired, not deleted: a missing row means "revoked" and drops the browser's drafts.
-        values: dict[str, Any] = {"expires_at": utc_now()}
-    else:
-        tokens[grant] = proven.refresh_token or refresh
-        values = {"openid_until": _until(proven), "openid_sid": proven.sid or row["openid_sid"]}
-    # The new token first: when the process stops in between, the old one would end the sign-in.
-    store.set(SESSIONS_DOC, tokens)
+            with _guard:
+                if len(_no_answer) > 1000:
+                    _no_answer.clear()
+                _no_answer[session_id] = time.monotonic()
+            keep(engine, settings, grant, refresh)
+        elif exc.kind == "unknown":
+            log.warning("A renewal got no usable answer; the session stops at its end: %s", exc)
+        else:
+            log.info("A session through the sign-in service is over: %s", exc)
+            # Expired, not deleted: a missing row means "revoked" and drops the browser's drafts.
+            _change(engine, session_id, expires_at=utc_now())
+        return
+    # A service that does not rotate gives no new token: then the old one goes on.
+    keep(engine, settings, grant, proven.refresh_token or refresh)
+    _change(
+        engine,
+        session_id,
+        openid_until=_until(proven),
+        openid_sid=proven.sid or row["openid_sid"],
+    )
+
+
+def _change(engine: Engine, session_id: str, **values: Any) -> None:
     with engine.begin() as conn:
         conn.execute(update(auth_session).where(auth_session.c.id == session_id).values(**values))
 
@@ -436,8 +530,20 @@ def _end_sessions(conn: Any, *where: Any) -> int:
 
 def signed_out(engine: Engine, settings: Any, found: Service, ended: Ended) -> int:
     """The service says a sign-in ended: the sessions from it end, or without a session id
-    all that came through the service for that person. Other sessions go on."""
+    all that came through the service for that person until then: the service may repeat the
+    message, and that must not end a later sign-in. Other sessions go on."""
+    kind, value = ("sid", ended.sid) if ended.sid is not None else ("sub", ended.subject or "")
+    table, now = auth_openid_ended, utc_now()
     with engine.begin() as conn:
+        conn.execute(delete(table).where(table.c.expires_at <= now))
+        values = {"at": ended.at, "expires_at": now + ENDED_KEPT}
+        key = _ended_id(found, kind, value)
+        if not conn.execute(
+            update(table)
+            .where(table.c.id == key)
+            .values(expires_at=values["expires_at"], at=func.max(table.c.at, ended.at))
+        ).rowcount:
+            conn.execute(insert(table).values(id=key, **values))
         if ended.sid is not None:
             gone = _end_sessions(conn, auth_session.c.openid_sid == ended.sid)
         else:
@@ -446,7 +552,11 @@ def signed_out(engine: Engine, settings: Any, found: Service, ended: Ended) -> i
                 auth_openid.c.client_id == found.client_id,
                 auth_openid.c.subject == ended.subject,
             )
-            gone = _end_sessions(conn, auth_session.c.account_id.in_(account))
+            gone = _end_sessions(
+                conn,
+                auth_session.c.account_id.in_(account),
+                func.coalesce(auth_session.c.openid_at, 0) <= ended.at,
+            )
     if gone:
         prune(engine, settings)
     return gone
@@ -455,9 +565,7 @@ def signed_out(engine: Engine, settings: Any, found: Service, ended: Ended) -> i
 # --- connecting -------------------------------------------------------------------------------
 
 
-def hold(
-    engine: Engine, cookie: str, row: dict[str, Any], session_id: str | None, proven: Proven
-) -> None:
+def hold(engine: Engine, row: dict[str, Any], session_id: str | None, proven: Proven) -> None:
     """The service answered a request to connect: keep who it is until the person says yes."""
     if not session_id or row["session_id"] != session_id:
         raise SignInError("expired")
@@ -465,15 +573,21 @@ def hold(
     started = row["created_at"].timestamp()
     if proven.signed_in_at is None or proven.signed_in_at < started - LEEWAY:
         raise SignInError("refused")
-    values = {
-        **row,
-        "purpose": "confirm",
-        "subject": proven.subject,
-        "name": proven.name,
-        "expires_at": utc_now() + REQUEST_TTL,
-    }
+    table = auth_openid_request
     with engine.begin() as conn:
-        conn.execute(insert(auth_openid_request).values(**{**values, "id": _hash(cookie)}))
+        waiting = conn.execute(
+            update(table)
+            .where(table.c.id == row["id"], table.c.purpose == "asked")
+            .values(
+                purpose="confirm",
+                state=secrets.token_urlsafe(32),  # from here on: which name the page showed
+                subject=proven.subject,
+                name=proven.name,
+                expires_at=utc_now() + REQUEST_TTL,
+            )
+        ).rowcount
+    if not waiting:
+        raise SignInError("expired")
 
 
 def held(engine: Engine, found: Service, session_id: str) -> dict[str, Any] | None:
@@ -502,17 +616,52 @@ def drop_held(engine: Engine, session_id: str) -> None:
         )
 
 
+def _drop_requests(conn: Connection, account_id: int) -> None:
+    """No request to connect outlives a change of the connection, from whichever session."""
+    own = select(auth_session.c.id).where(auth_session.c.account_id == account_id)
+    conn.execute(delete(auth_openid_request).where(auth_openid_request.c.session_id.in_(own)))
+
+
 def connect(
-    engine: Engine, found: Service, cookie: str | None, session_id: str, account_id: int
+    engine: Engine,
+    found: Service,
+    cookie: str | None,
+    session_id: str,
+    account_id: int,
+    shown: str,
 ) -> str:
-    """The yes: the account and the person at the service belong together. Returns the name."""
-    row = held(engine, found, session_id)
-    if row is None or not cookie or row["id"] != _hash(cookie):
-        raise SignInError("expired")
+    """The yes: the account and the person at the service belong together. Returns the name.
+    ``shown``: the ``state`` of the request whose name the page showed, so that a yes in one tab
+    is never a yes to what another tab asked."""
+    table, now = auth_openid_request, utc_now()
     try:
         with engine.begin() as conn:
-            table = auth_openid_request
-            if not conn.execute(delete(table).where(table.c.id == row["id"])).rowcount:
+            row = (
+                conn.execute(
+                    delete(table)
+                    .where(
+                        table.c.id == _hash(cookie or ""),
+                        table.c.state == shown,
+                        table.c.session_id == session_id,
+                        table.c.purpose == "confirm",
+                        table.c.issuer == found.issuer,
+                        table.c.client_id == found.client_id,
+                        table.c.expires_at > now,
+                    )
+                    .returning(*table.c)
+                )
+                .mappings()
+                .first()
+            )
+            session = conn.execute(
+                select(auth_session.c.id).where(
+                    auth_session.c.id == session_id,
+                    auth_session.c.account_id == account_id,
+                    auth_session.c.mfa_ok.is_(True),
+                    auth_session.c.expires_at > now,
+                )
+            ).first()
+            if row is None or session is None:
                 raise SignInError("expired")
             conn.execute(
                 insert(auth_openid).values(
@@ -521,20 +670,23 @@ def connect(
                     client_id=row["client_id"],
                     subject=row["subject"],
                     name=row["name"] or "",
-                    connected_at=utc_now(),
+                    connected_at=now,
                 )
             )
+            _drop_requests(conn, account_id)
     except IntegrityError:
         raise SignInError("taken") from None
     return row["name"] or ""
 
 
 def disconnect(engine: Engine, settings: Any, account_id: int) -> bool:
-    """Forget the connection; the sessions that came through it end."""
+    """Forget the connection; the sessions that came through it end, and so do requests to
+    connect that are still on their way."""
     with engine.begin() as conn:
         gone = conn.execute(
             delete(auth_openid).where(auth_openid.c.account_id == account_id)
         ).rowcount
+        _drop_requests(conn, account_id)
         _end_sessions(conn, auth_session.c.account_id == account_id)
     prune(engine, settings)
     return bool(gone)

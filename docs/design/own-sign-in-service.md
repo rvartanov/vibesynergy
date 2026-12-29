@@ -24,9 +24,17 @@ default: an install without such a service sees no change.
   `acr` values mean that is part of the set-up (`--strong`); by default none does. After any
   other sign-in the second step is asked as usual.
 - **How long**: at most an hour on one answer of the service. VibeSynergy then asks the service
-  again (a refresh). A no ends the session. No answer keeps it closed until the service answers.
+  again (a refresh). A no ends the session. When the service cannot be reached, the session stays
+  closed until it can. When the question may have arrived but the answer was lost, it is not
+  asked again: a renewal token works once, and a second use can look like theft. The person then
+  signs in again.
 - **Sign-out at the service** ends the sessions that came through it (back-channel logout).
   Sessions from the other ways go on. Connected AI apps keep their own access.
+- **Ended is ended**: disconnecting, switching off and a sign-out at the service also stop a
+  sign-in that is on its way or waits for its second step. A repeated sign-out message leaves a
+  later sign-in alone.
+- **A slow service costs nobody else**: questions to it have a total time limit and threads of
+  their own, and the other ways in never ask it anything.
 - **What someone may do** is decided by VibeSynergy, not by the service.
 - **Setting it up** is a command on the machine (`vibesynergy sign-in-service`), not a screen:
   it decides who can get in, and the secret goes straight into the encrypted store.
@@ -37,5 +45,5 @@ default: an install without such a service sees no change.
 Authorization code with PKCE (`S256`), a new `state` and `nonce` each time, bound to the browser
 by a short-lived cookie and used once. A maintained library (PyJWT) checks the signature, `iss`,
 `aud`, `exp` and `iat`. Connecting uses `prompt=login`, must come back in the same session, and
-`auth_time` must be of that moment. Every address of the service must be on the issuer's own
+`auth_time` must be of that moment. The yes counts only for the name the page showed. Every address of the service must be on the issuer's own
 origin, over https; redirects are not followed.
