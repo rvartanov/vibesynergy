@@ -333,6 +333,7 @@ function summaryText(data) {
 
 function bodyHtml(data) {
   if (data.blocked) return blockedHtml(data.blocked);
+  if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
@@ -358,6 +359,7 @@ function dialog() {
 /** The error a change call gave, in words for the page (a race error keeps its code). */
 export function changeProblem(error) {
   if (error?.code === "not_whole") return t("Your current plan stays as it is: with this change it would not fit your goal.");
+  if (error?.code === "template_stays" && error.values?.text) return error.values.text;
   if (error?.code === "duplicate") {
     return t("{name} on {date} is already in your races and events. Change that one instead.", {
       name: error.values?.name || "",
@@ -393,7 +395,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(t("Carry out"))}</button>
+      <button class="btn primary" type="button" data-preview-apply${data.blocked || data.stays ? " disabled" : ""}>${esc(t("Carry out"))}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
       <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
     </p>`;
@@ -433,7 +435,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
         current = next;
         shown = fresh;
         el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
-        el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked);
+        el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked || shown.stays);
         const draft = el.querySelector("[data-preview-draft]");
         if (draft) draft.hidden = current.length !== 1;
         status(t("The preview now includes your choice."));
@@ -451,7 +453,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       if (!reply?.data?.changed) return false;
       shown = reply.data.preview;
       el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
-      el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked);
+      el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked || shown.stays);
       status(t("The plan changed since you looked. This is what would change now; carry it out again if that is fine."));
       el.querySelector("#plan-preview-title").focus();
       return true;

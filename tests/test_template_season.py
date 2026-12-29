@@ -688,6 +688,46 @@ def test_a_limit_a_template_cannot_follow_at_all(runtime, on, seeded, monkeypatc
     )
 
 
+SETTINGS_REFUSED: dict[str, tuple[dict[str, Any], str]] = {
+    "mobility": ({"mobility": {"on": True}}, "mobility sessions"),
+    "equipment": ({"equipment": {"off": ["bands"]}}, "equipment or a pool"),
+    "calm_start": ({"calm_start": True}, "a calm start"),
+}
+
+
+@pytest.mark.parametrize("name", list(SETTINGS_REFUSED))
+def test_a_setting_the_template_cannot_hold_is_refused_before_it_is_saved(runtime, on, name):
+    values, words = SETTINGS_REFUSED[name]
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    before = (_plan(runtime), plan_builder.chosen_settings(runtime.settings.data_dir))
+    edits = [{"subject": "settings", "settings": values}]
+    asked = (runtime.engine, runtime.settings.data_dir, LATER)
+    assert words in plan_changes.preview(*asked, edits)["error"]
+    with pytest.raises(plan_changes.ChangeError, match=words) as refused:
+        plan_changes.commit(
+            runtime,
+            edits,
+            author="portal",
+            builder_author="athlete",
+            today=LATER,
+            reason="own change",
+        )
+    assert refused.value.code == "template_stays"
+    assert "Je schema blijft zoals het is" in refused.value.values["text"]
+    after = (_plan(runtime), plan_builder.chosen_settings(runtime.settings.data_dir))
+    assert after == before
+
+
+def test_equipment_is_saved_when_only_something_else_stands_in_the_way(runtime, on):
+    race = _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
+    edits = [{"subject": "settings", "settings": {"equipment": {"off": []}}}]
+    asked = (runtime.engine, runtime.settings.data_dir, LATER)
+    plan_changes.refuse_half(*asked, edits)  # it does not raise
+
+
 @pytest.mark.parametrize("days", [-7, -1, 1, 7])
 def test_another_date_for_the_race_keeps_the_season(runtime, on, days):
     _trained(runtime)

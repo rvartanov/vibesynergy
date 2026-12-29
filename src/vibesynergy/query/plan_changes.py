@@ -830,6 +830,11 @@ def preview(
             out["error"] = str(exc)
             if isinstance(exc, plan_goal.NotWhole):
                 out["blocked"] = exc.public()
+            if isinstance(exc, plan_builder.Stays):  # a plan template cannot hold it
+                out["stays"] = {
+                    "text": exc.said(plan_language(data_dir)),
+                    "reasons": exc.flag["reasons"],
+                }
             out["broken"] = isinstance(exc, plan_guard.Broken)
             return out
         now = plan_builder.chosen_settings(data_dir)
@@ -904,15 +909,34 @@ def stale(
 
 def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]) -> None:
     """Refuse, before anything is saved, a settings change whose plan would not hold what
-    the goal asks (``plan_goal``): the settings and the plan stay as they are. Races and
-    events do not rebuild the plan, so they always go in."""
-    from vibesynergy.query import equipment_plan, plan_guard, plan_model, standing_agreements
+    the goal asks (``plan_goal``), or that the template of the plan under way cannot hold
+    (``template_season``): the settings and the plan stay as they are. Races and events do
+    not rebuild the plan, so they always go in."""
+    from vibesynergy.query import (
+        equipment_plan,
+        plan_builder,
+        plan_guard,
+        plan_model,
+        standing_agreements,
+        template_season,
+    )
 
-    local = {equipment_plan.KEY, standing_agreements.KEY}
+    local = {
+        equipment_plan.KEY: template_season.EQUIPMENT,
+        standing_agreements.KEY: template_season.AGREEMENTS,
+    }
     keys = {k for e in edits if e.get("subject") == SETTINGS for k in e.get("settings") or {}}
-    if keys <= local or plan_model.current_plan_id(engine) is None:
+    if not keys or plan_model.current_plan_id(engine) is None:
+        return
+    small = keys <= set(local)  # these do not build the season again
+    if small and not template_season.in_use(engine):
         return
     found = preview(engine, data_dir, today, edits)
+    stays = found.get("stays")
+    if stays and (not small or {local[k] for k in keys} & set(stays["reasons"])):
+        raise ChangeError(found["error"], code=plan_builder.Stays.code, values=stays)
+    if small:
+        return
     if found["blocked"]:
         raise ChangeError(found["error"], code="not_whole", values=found["blocked"])
     if found["broken"]:
@@ -962,7 +986,9 @@ def take_back(
     the plan, and the caller hears why. ``wrote``: the settings as this change saved them."""
     if followed.get("refused"):
         put_back(data_dir, before, wrote)
-        raise ChangeError(str(followed["error"]), code=followed["refused"])
+        raise ChangeError(
+            str(followed["error"]), code=followed["refused"], values=followed.get("stays")
+        )
 
 
 def save_settings(
@@ -1420,8 +1446,11 @@ def follow(
                 done = built()
         except ValueError as exc:  # no race chosen yet: the change is saved all the same
             out["error"] = str(exc)
-            if isinstance(exc, (plan_model.PlanMoved, plan_guard.Broken, plan_goal.NotWhole)):
+            refusals = (plan_guard.Broken, plan_goal.NotWhole, plan_builder.Stays)
+            if isinstance(exc, (plan_model.PlanMoved, *refusals)):
                 out["refused"] = getattr(exc, "code", "plan_moved")
+            if isinstance(exc, plan_builder.Stays):
+                out["stays"] = {"text": exc.said(plan_language(data_dir))}
         else:
             out["revision"] = done.get("revision")
             out["counts"] = done.get("counts")

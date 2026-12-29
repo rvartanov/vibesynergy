@@ -352,8 +352,12 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         text = getattr(exc, "text", None)
         if isinstance(text, str):  # a refusal with a catalogue sentence (plan_builder.InputError)
             from vibesynergy.i18n import translator
+            from vibesynergy.query.plan_builder import Stays
 
-            message = str(translator(request_language(request))(text, **getattr(exc, "values", {})))
+            language = request_language(request)
+            message = str(translator(language)(text, **getattr(exc, "values", {})))
+            if isinstance(exc, Stays):  # its sentence is put together per language
+                message = exc.said(language)
         return JSONResponse({"error": message}, status_code=400)
 
     app.include_router(build_router(rt), prefix="/api")
