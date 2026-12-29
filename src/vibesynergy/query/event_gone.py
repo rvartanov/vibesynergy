@@ -268,6 +268,12 @@ def sync(
     from vibesynergy.query import plan_changes
 
     language = plan_changes.plan_language(settings.data_dir) if settings is not None else "en"
+
+    def still(conn: Any, _revision: int) -> None:
+        """Nobody else writes from here on: an event that came back since keeps its session."""
+        if {s["id"] for s in found} - {s["id"] for s in gone(engine, today, plan_id)}:
+            raise plan_model.PlanMoved("an event came back in the meantime")
+
     try:
         done = plan_revision.apply(
             engine,
@@ -282,6 +288,7 @@ def sync(
             sessions=[{"id": s["id"], "remove": True} for s in found],
             language=language,
             read_at=read_at,
+            within=still,
         )
     except (LookupError, ValueError) as exc:
         if again and isinstance(exc, plan_model.PlanMoved):

@@ -1142,3 +1142,57 @@ def test_the_check_says_when_the_plan_would_refuse_the_concept(
     assert (
         "half a workout" in plan_concepts.check(runtime.engine, folder, ident, **given)["refused"]
     )
+
+
+@pytest.mark.parametrize("nothing", [False, True])
+def test_a_concept_written_while_it_is_submitted_stays_open(
+    runtime, frozen, monkeypatch, nothing
+) -> None:
+    _plan(runtime)
+    call = _mcp(runtime)
+    ident = _open(call)
+    _write_run(call, ident)
+    real, left = plan_concepts._inputs, [True]
+
+    def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        found = real(*args, **kwargs)
+        if left:
+            left.pop()
+            _write_run(call, ident, days=4)
+        return {**found, "sessions": [], "weeks": [], "targets": []} if nothing else found
+
+    monkeypatch.setattr(plan_concepts, "_inputs", meanwhile)
+    before = _versions(runtime)
+    with pytest.raises(plan_concepts.ConceptChanged):
+        plan_concepts.submit(
+            runtime.engine, ident, reason="go", author="portal", today=TODAY,
+            horizon_end=TODAY + timedelta(days=8), own=True,
+        )  # fmt: skip
+    assert _versions(runtime) == before
+    assert plan_concepts.get(runtime.engine, ident)["status"] == plan_concepts.OPEN
+
+
+def test_a_proposal_is_made_on_the_plan_it_shows(runtime, frozen, monkeypatch) -> None:
+    from vibesynergy.query import plan_proposals
+
+    _plan(runtime)
+    easy = next(i for i, name in _planned(runtime).items() if name.startswith("Easy"))
+    real, tries = plan_proposals._adjust, []
+
+    def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        found = real(*args, **kwargs)
+        tries.append(1)
+        if len(tries) == 1:
+            plan_model.set_session(
+                runtime.engine, session_id=easy, day=MONDAY + timedelta(days=5), name="My own run",
+                sport="Run", description="- 40m Z2 HR", reason="mine", author="athlete",
+            )  # fmt: skip
+        return found
+
+    monkeypatch.setattr(plan_proposals, "_adjust", meanwhile)
+    made = plan_proposals.propose_adjustment(
+        runtime, reason="Rest", cause={"kind": "x", "text": "x"}, weeks=None, targets=None,
+        sessions=[{"session_id": easy, "remove": True}], author="agent-a",
+    )  # fmt: skip
+    assert len(tries) == 2
+    assert [i["name"] for i in made["summary"]["items"]] == ["My own run"]

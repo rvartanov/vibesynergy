@@ -935,9 +935,18 @@ def propose_adjustment(
         "cause": cause or {"kind": "replan"},
         "plan_id": plan_model.current_plan_id(engine),
     }
-    tried = _adjust(
-        engine, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt, dry_run=True
-    )
+    for again in (True, False):
+        read_at = plan_model.version_now(engine, arguments["plan_id"])
+        tried = _adjust(
+            engine, arguments, author=author, reason=reason, data_dir=data_dir, rt=rt, dry_run=True
+        )
+        arguments["versions"] = _versions(engine, arguments)
+        # The versions are those of the plan the preview shows.
+        if plan_model.version_now(engine, arguments["plan_id"]) == read_at:
+            break
+        if not again:
+            raise plan_model.PlanMoved("the plan changed in the meantime: nothing was proposed")
+        del arguments["versions"]
     items = [
         {"what": what, **{k: line.get(k) for k in ("name", "date", "from") if line.get(k)}}
         for week in tried["weeks"]
@@ -949,7 +958,6 @@ def propose_adjustment(
     ]
     if not (items or changed_weeks):
         raise ValueError("this changes nothing in the plan")
-    arguments["versions"] = _versions(engine, arguments)
     summary = {
         "action": "adjust",
         "cause": (cause or {}).get("text") or "",

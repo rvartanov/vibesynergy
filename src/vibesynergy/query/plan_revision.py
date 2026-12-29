@@ -1133,6 +1133,9 @@ def _held_groups(conn: Any, revision: Any, today: date) -> set[tuple[str, str]]:
     # newer version came or changed since, also when it was fine-tuned elsewhere after that.
     mine = {str(i["id"]) for i in revision["changes"]["sessions"]}
     while True:
+        # A session that stays keeps both its days: where it is and where it came from.
+        while more := {g for i in items if _group_days(i) & held for g in _group_days(i)} - held:
+            held |= more
         back = {"sessions": [_back(i) for i in items if not _group_days(i) & held]}
         rows = plan_guard.rows_on(conn, plan_id, plan_guard.days_of(back))
         later = {

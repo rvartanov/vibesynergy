@@ -288,10 +288,27 @@ def apply(
         new_plan = {"name": plan["name"][lang], "start": first, "end": end}
     read_at = plan_model.version_now(engine, plan_id)
     origin = f"{ORIGIN}{plan['id']}@{plan['version']}"
+    before = _planned_after(engine, None if new_plan else plan_id, today)
+    # Calendar items stay as they are: a fixed moment's session and one an item points to.
+    with engine.connect() as conn:
+        items = conn.execute(select(calendar_item)).mappings()
+        linked = calendar_items.linked_sessions([dict(r) for r in items if not r["deleted_at"]])
+    replaced = [
+        r
+        for r in before
+        if r.date >= first
+        and r.id not in linked
+        and ((r.workout or {}).get("template") or {}).get("id") != "fixed"
+    ]
+    gone = [r.id for r in replaced]
+    # What stays keeps its id, also when it was moved from the day the new plan wants.
+    used = {r.id for r in before} - set(gone)
     sessions: list[dict[str, Any]] = []
     for week in weeks:
         for s in week["sessions"]:
-            slot = s["sport"].lower()
+            slot, k = s["sport"].lower(), 2
+            while f"{plan_id}:{s['date'].isoformat()}:{slot}" in used:
+                slot, k = f"{s['sport'].lower()}-{k}", k + 1
             sessions.append(
                 {
                     **{k: s[k] for k in ("date", "name", "sport", "description", "template")},
@@ -302,18 +319,6 @@ def apply(
                 }
             )
     ids = {s["id"] for s in sessions}
-    # Calendar items stay as they are: a fixed moment's session and one an item points to.
-    with engine.connect() as conn:
-        items = conn.execute(select(calendar_item)).mappings()
-        linked = calendar_items.linked_sessions([dict(r) for r in items if not r["deleted_at"]])
-    replaced = [
-        r
-        for r in _planned_after(engine, None if new_plan else plan_id, today)
-        if r.date >= first
-        and r.id not in linked
-        and ((r.workout or {}).get("template") or {}).get("id") != "fixed"
-    ]
-    gone = [r.id for r in replaced]
     # A swim left out for want of a pool (#256) does not come back in the new plan.
     gone += plan_revision.left_out_ids(
         engine, None if new_plan else plan_id, max(first, today + timedelta(days=1))

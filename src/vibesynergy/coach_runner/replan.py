@@ -1388,7 +1388,8 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
             language=_plan_language(rt.settings.data_dir),
             data_dir=rt.settings.data_dir,
         )
-        out["revision"] = out["revision"] or out["limits"].get("revision")
+        # Its own when the run's was undone meanwhile.
+        out["revision"] = out["limits"].get("revision") or out["revision"]
     if "rerender" in actions and first is None and plan_model.current_plan_id(rt.engine):
         # New values, same structure (#259): the planned sessions built again from their
         # templates; hand edits and agreements stay. The builder's replan would do it too.

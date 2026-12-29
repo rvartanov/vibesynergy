@@ -7865,7 +7865,9 @@ def merge(
         for r in protected
         if r["status"] == "planned"
     }
-    protected_ids = {r["id"] for r in protected} | {r["id"] for r in outside}
+    protected_ids = {r["id"] for r in (*protected, *outside)}
+    # The days of the first week before ``first`` are not built again either.
+    protected_ids |= {r["id"] for r in current if r["date"] < first}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.

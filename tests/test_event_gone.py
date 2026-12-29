@@ -226,3 +226,21 @@ def test_a_workout_put_in_the_place_of_the_events_stays(rt, monkeypatch) -> None
     assert seen == [True]
     assert done["revision"] and "error" not in done
     assert status[mine] == "planned" and status[made[days[2]]] == "skipped"
+
+
+def test_an_event_that_comes_back_meanwhile_keeps_its_session(rt, monkeypatch) -> None:
+    ident, days, made = _setup(rt)
+    gone = race_events.delete(rt.engine, ident, reason="gone", author="athlete", scope="all")
+    real, seen = event_gone.gone, []
+
+    def back_after(engine, today, plan_id):
+        found = real(engine, today, plan_id)
+        if not seen:
+            seen.append(len(found))
+            race_events.revert(rt.engine, gone["audit_id"], reason="undo", author="athlete")
+        return found
+
+    monkeypatch.setattr(event_gone, "gone", back_after)
+    done = event_gone.sync(rt.engine, _today(rt))
+    assert seen[0] and done["revision"] is None
+    assert _status(rt)[made[days[1]]] == "planned"

@@ -3,6 +3,7 @@ workouts, no blocks that are only in the name, and never over a plan that moved.
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date, timedelta
 
 import pytest
@@ -468,3 +469,39 @@ def test_a_rebuild_keeps_both_halves_of_a_brick():
     ride, run = _brick("morning", None)
     kept = plan_builder._whole_groups([ride], {"b": run})
     assert kept == [(run, "multisport")]
+
+
+def test_an_undo_holds_both_days_of_a_part_that_stays(runtime):
+    engine = runtime.engine
+    _plan(engine)
+    ids, sunday = _ids(engine), DAY + timedelta(days=1)
+    ride = {**_item("ms2-ride", "Ride", ident=ids["ms2-ride"]), "date": sunday}
+    swim = {**_item("ms1-swim", "Swim"), "date": sunday}
+    gone = [{"id": ids[slot], "remove": True} for slot in ("ms1-swim", "ms3-run")]
+    done = _apply(engine, [ride, swim, *gone])["revision"]
+    plan_model.set_session(  # the place of the first day's swim is taken since
+        engine,
+        session_id=ids["ms1-swim"],
+        day=DAY,
+        slot="ms1-swim",
+        sport="Swim",
+        description="Main set\n- 50m free",
+        name="Another swim",
+        author="athlete",
+        reason="test",
+    )
+    before = _on(engine, sunday)
+    assert len(before) == 2
+    with contextlib.suppress(ValueError):
+        plan_revision.revert(engine, done, author="athlete", today=TODAY)
+    assert _on(engine, sunday) == before
+
+
+def _on(engine, day) -> set[str]:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_session
+
+    c = plan_session.c
+    with engine.connect() as conn:
+        return set(conn.scalars(select(c.slot).where(c.date == day, c.status == "planned")))

@@ -1477,9 +1477,11 @@ def submit(
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
     read_at = plan_model.version_now(engine, found["plan_id"])
-    seen = None
+    seen = version(found)
     if expected is not None:
-        seen, _, plan_seen = expected.partition(".")
+        shown, _, plan_seen = expected.partition(".")
+        if shown != seen:
+            raise ConceptChanged(f"concept {concept_id} changed after it was shown")
         if not plan_seen.isdigit() or int(plan_seen) != read_at:
             raise ConceptChanged("the plan changed after this preview was shown: nothing changed")
     inputs = _inputs(engine, found, today)
@@ -1496,6 +1498,9 @@ def submit(
                 continue  # a swim left out already that will not come back (#256)
             if _item_key(kind, item) in held_keys:
                 held[kind].append(item)
+    if held["sessions"]:  # what waits for the athlete's yes is not in the plan yet
+        rest = [i for i in diff["changes"]["sessions"] if i not in held["sessions"]]
+        _refuse_half(engine, data_dir, found, {**diff["changes"], "sessions": rest}, today)
     held_ids = {i["id"] for i in held["sessions"]}
     held_weeks = {i["monday"] for i in held["weeks"]}
     held_targets = {(i["monday"], i["sport"]) for i in held["targets"]}
@@ -1514,16 +1519,13 @@ def submit(
     }
 
     def mark(conn: Any, revision_id: int | None, result: dict[str, Any]) -> None:
-        if seen is not None:
-            row = (
-                conn.execute(select(plan_concept).where(plan_concept.c.id == int(concept_id)))
-                .mappings()
-                .first()
-            )
-            if row is None or version(_row(row)) != seen:
-                raise ConceptChanged(
-                    f"concept {concept_id} changed after it was shown: nothing changed"
-                )
+        row = (
+            conn.execute(select(plan_concept).where(plan_concept.c.id == int(concept_id)))
+            .mappings()
+            .first()
+        )
+        if row is not None and row["status"] == OPEN and version(_row(row)) != seen:
+            raise ConceptChanged(f"concept {concept_id} changed meanwhile: nothing changed")
         now = utc_now()
         done = conn.execute(
             update(plan_concept)
@@ -1603,6 +1605,8 @@ def submit(
     )
     if applied["revision"] is None:  # nothing to change: the concept is done all the same
         with engine.begin() as conn:
+            if found["plan_version"] is not None:
+                plan_model.hold(conn, found["plan_id"], read_at)
             mark(
                 conn,
                 None,

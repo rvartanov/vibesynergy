@@ -338,3 +338,106 @@ def test_only_a_swim_the_plan_itself_leaves_out_counts_as_reached(runtime):
     with pytest.raises(plan_goal.NotWhole):
         refuse(gone)
     refuse({**gone, "left_out": {"item": "pool", "hours_s": 3600, "target_s": 3600}})
+
+
+def test_a_refusal_puts_back_all_it_wrote_and_nothing_newer(tmp_path):
+    from vibesynergy.portal import prefs
+
+    goal = {"race": "race-a"}
+    prefs.save(tmp_path, {"plan_builder": {"goal": goal, "custom": {"run_km": 23.0}, "hours_max": 6}})
+    change = {"goal": {"race": "race-b"}, "hours_max": 8}
+    _, before, wrote = plan_changes.store_settings(tmp_path, change)
+    assert "custom" not in wrote  # went along with the race it belonged to
+    now = plan_builder.chosen_settings(tmp_path)
+    prefs.save(tmp_path, {"plan_builder": {**now, "hours_max": 9}})
+    plan_changes.put_back(tmp_path, before, wrote)
+    assert plan_builder.chosen_settings(tmp_path) == {
+        "goal": goal, "custom": {"run_km": 23.0}, "hours_max": 9,
+    }  # fmt: skip
+
+
+def test_a_race_that_is_refused_leaves_the_settings(runtime, monkeypatch):
+    from vibesynergy.query import race_events
+
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    chosen = plan_builder.chosen_settings(rt.settings.data_dir)
+
+    def taken(*args, **kwargs):
+        raise race_events.RaceError("there is one like it")
+
+    monkeypatch.setattr(race_events, "add", taken)
+    with pytest.raises(plan_changes.ChangeError):
+        _commit_all(rt, list(reversed(_both(rt))))
+    assert plan_builder.chosen_settings(rt.settings.data_dir) == chosen
+
+
+def test_an_agreement_waits_for_the_season_it_goes_with(runtime, monkeypatch):
+    from vibesynergy.query import standing_agreements
+
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    fitted = []
+    monkeypatch.setattr(
+        standing_agreements,
+        "fit",
+        lambda *a, **k: fitted.append(k["revision"]) or {"revision": k["revision"], "changed": 0},
+    )
+    keys = ["agreements", "hours_max"]
+    given = {"settings": keys, "author": "athlete", "today": _today(rt)}
+    with monkeypatch.context() as refusing:
+        _moves(refusing)
+        assert plan_changes.follow(rt, **given)["refused"] and not fitted
+    done = plan_changes.follow(rt, **given)
+    assert fitted == [done["revision"]]
+
+
+def test_a_rebuild_from_midweek_leaves_what_came_before_it(runtime, monkeypatch):
+    from datetime import timedelta
+
+    from vibesynergy.store.schema import plan_session
+
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    today = _today(rt)
+    monday = today - timedelta(days=today.weekday()) + timedelta(weeks=3)
+    s = plan_session.c
+    with rt.engine.connect() as conn:
+        row = conn.execute(
+            select(s.id, s.date, s.name, s.sport, s.workout, s.slot)
+            .where(
+                s.status == "planned",
+                s.sport == "Run",
+                s.date >= monday + timedelta(days=3),
+                s.date <= monday + timedelta(days=6),
+            )
+            .order_by(s.date.desc())
+        ).first()
+        busy = set(conn.scalars(select(s.date).where(s.date >= monday, s.sport == "Run")))
+    early = next(d for n in range(3) if (d := monday + timedelta(days=n)) not in busy)
+    # The app itself moved it: nothing makes it the athlete's own.
+    item = {
+        "id": row.id, "date": early, "name": row.name, "sport": row.sport, "slot": row.slot,
+        "description": plan_model.session_text({"workout": row.workout}),
+        "template": row.workout["template"], "layer": row.workout.get("layer"),
+    }  # fmt: skip
+    given = {"reason": "x", "author": "builder", "horizon_end": today + timedelta(days=8)}
+    plan_revision.apply(rt.engine, cause={"kind": "build"}, today=today, sessions=[item], **given)
+    plan_builder.apply(
+        rt.engine, rt.settings.data_dir, today, from_day=monday + timedelta(days=3), **given
+    )
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(s.date).where(s.id == row.id)).scalar_one() == early
+
+
+def test_a_long_session_after_the_race_does_not_count():
+    from datetime import date
+
+    row = {"sport": "Swim", "duration_s": 3900, "workout": {}, "slot": "swim", "id": "a"}
+    race = "2027-03-07"
+    for when, short in ((date(2027, 3, 3), False), (date(2027, 4, 4), True)):
+        found = plan_goal._reached([], [{**row, "date": when}], {"swim": 60}, None, race)
+        assert bool(found) is short
