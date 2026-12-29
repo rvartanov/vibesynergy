@@ -117,3 +117,32 @@ def test_empty_checkin_and_stale_flash(portal, browser):
     page.locator("#view [data-say-status]", has_text="few words").wait_for()
     assert not posts
     assert not errors
+
+
+def test_the_focus_stays_on_the_answer(portal, browser):
+    """Every answer redraws the card: the keyboard stays on the answer just given, goes
+    to the advice once all are given, and moves along with Edit check-in and Done editing."""
+
+    def focused(what: str) -> None:
+        page.wait_for_function("(what) => document.activeElement?.matches(what)", arg=what)
+
+    page, errors = _page(browser, width=390, height=844)
+    page.goto(portal[0] + "/#/dashboard")
+    page.locator("[data-dash-checkin] .ql-dot").first.wait_for()
+    for field in ("sleep_quality", "soreness", "mood", "stress", "motivation"):
+        dot = f'.ql-dot[data-field="{field}"][data-value="4"]'
+        page.locator(dot).focus()
+        page.keyboard.press("Enter")
+        if field != "motivation":
+            page.locator(f'{dot}[aria-pressed="true"]').wait_for()
+            focused(dot)
+    page.locator(".checkin-done").wait_for()
+    focused("[data-tile=advice] > summary")
+    page.locator("details:has([data-edit-checkin]) > summary").click()
+    page.locator("[data-edit-checkin]").focus()
+    page.keyboard.press("Enter")
+    focused(".ql-dot")
+    page.locator("[data-checkin-done]").focus()
+    page.keyboard.press("Enter")
+    focused("[data-edit-checkin]")
+    assert not errors

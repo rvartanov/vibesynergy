@@ -107,6 +107,23 @@ function keepSayFocus(el) {
   };
 }
 
+// A redraw replaces the button that has the focus: call before the redraw, and the result
+// after it. The focus goes to the same answer again; where that is folded away or was another
+// button, to the button that opens the answers, else to the first answer button.
+function keepFocus(el) {
+  const active = document.activeElement;
+  if (!el.contains(active)) return () => {};
+  if (el._say?.contains(active)) return keepSayFocus(el);
+  const { field, value, pain } = active.dataset;
+  const same = field
+    ? `.ql-dot[data-field="${field}"][data-value="${value}"]`
+    : pain && `[data-pain="${CSS.escape(pain)}"]`;
+  return () => {
+    const next = (same && el.querySelector(same)) || el.querySelector("[data-edit-checkin]") || el.querySelector(".ql-dot");
+    next?.focus({ preventScroll: true });
+  };
+}
+
 // Words not sent yet, or an open card, in the say-it box: the page waits until they are done.
 function sayingSomething(el) {
   const box = el._say;
@@ -146,7 +163,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
     // An answer given while this loaded is newer than what came back: its own reply draws.
     if (press === el._press) {
       if (dashboard && !keep) delete el.dataset.editing;
-      const refocus = keepSayFocus(el);
+      const refocus = keepFocus(el);
       draw(el, reply.data, today, stale, message, variant, undoNow);
       refocus();
       const now = reply.data.checkins.find((c) => c.date === today) || {};
@@ -159,7 +176,9 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       <div data-say-slot></div>`;
     el.querySelector("[data-edit-checkin]").addEventListener("click", () => {
       el.dataset.editing = "1";
+      const refocus = keepFocus(el);
       draw(el, diary, today, stale, "", variant);
+      refocus();
     });
     bindFlashUndo(el, undo, refresh);
     saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow, true));
@@ -219,7 +238,9 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   }
   el.querySelector("[data-checkin-done]")?.addEventListener("click", () => {
     delete el.dataset.editing;
+    const refocus = keepFocus(el);
     draw(el, diary, today, stale, "", variant);
+    refocus();
   });
   el.querySelectorAll(".ql-dot").forEach((button) =>
     button.addEventListener("click", async () => {
