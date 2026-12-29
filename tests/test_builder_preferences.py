@@ -431,3 +431,31 @@ def test_every_shipped_method_puts_its_brick_on_the_long_ride_day() -> None:
         assert longs == {day}, (found.id, day, sorted(longs))
         checked += 1
     assert checked >= 5
+
+
+def test_another_setting_does_not_carry_the_agreements(rt, monkeypatch) -> None:
+    """A change that waits would else claim agreements made since, and its undo drop them."""
+    from vibesynergy.mcp import roles
+    from vibesynergy.query import plan_changes
+
+    _season(rt)
+    plan_changes.save_settings(
+        rt.settings.data_dir, {"agreements": {"vary": {"core": "2031-01-01"}}}
+    )
+    roles.set_role(rt.engine, "oa-coach", roles.PRIMARY)
+    given: list[dict[str, Any]] = []
+    follow = plan_changes.follow
+    monkeypatch.setattr(
+        plan_changes, "follow", lambda *a, **kw: given.append(kw) or follow(*a, **kw)
+    )
+    out = _mcp(
+        rt,
+        "oa-coach",
+        "vibesynergy_plan_settings_set",
+        reason="made-up",
+        preferences={"long_run_days": [5]},
+        requested_by_athlete=True,
+        request_ref="made-up",
+    )
+    assert out["data"]["written"] is True and len(given) == 1
+    assert given[0]["agreements_before"] is None and given[0]["agreements_after"] is None

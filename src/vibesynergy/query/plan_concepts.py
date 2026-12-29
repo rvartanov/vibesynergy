@@ -41,7 +41,7 @@ from typing import Any
 from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import plan_model, plan_revision, strength_fill
+from vibesynergy.query import plan_guard, plan_model, plan_revision, strength_fill
 from vibesynergy.store.schema import (
     audit_log,
     plan,
@@ -91,6 +91,12 @@ def version(concept: dict[str, Any]) -> str:
         default=str,
     )
     return hashlib.sha256(body.encode()).hexdigest()[:16]
+
+
+def shown_stamp(engine: Engine, concept: dict[str, Any]) -> str:
+    """The stamp of a preview: the concept's ``version`` and that of the plan it was laid over.
+    Read it before the preview; ``submit`` takes it as ``expected``."""
+    return f"{version(concept)}.{plan_model.version_now(engine, concept['plan_id'])}"
 
 
 def _empty_items() -> dict[str, list[dict[str, Any]]]:
@@ -1174,7 +1180,8 @@ def preview(
     flags its entry would carry, the changes that touch agreements or the athlete's own
     sessions (``ownership``), what changed in the plan since the concept was opened
     (``changed_since_open``), the items left out because they moved into the past
-    (``left_out``), and the plan of the range as it would be (``plan``). ``full``: every
+    (``left_out``), what would break a part of the plan so that it is refused (``faults``,
+    ``plan_guard``), and the plan of the range as it would be (``plan``). ``full``: every
     change with its state before and after too. Nothing is written."""
     found = get(engine, concept_id)
     out: dict[str, Any] = {"concept": {k: v for k, v in found.items() if k != "items"}}
@@ -1187,6 +1194,7 @@ def preview(
         counts=diff["counts"],
         weeks=diff["weeks"],
         flags=diff["flags"],
+        faults=diff["faults"],
         ownership=ownership(engine, found["plan_id"], diff["changes"]),
         changed_since_open=changed_since_open(engine, found, diff["changes"], inputs["kept"]),
         left_out=inputs["left_out"],
@@ -1202,7 +1210,8 @@ def check(
     engine: Engine, data_dir: Any, concept_id: int, *, today: date, horizon_end: date
 ) -> dict[str, Any]:
     """The plan checks on the plan as it would be once the concept is applied, in the
-    concept's weeks (and season-wide): findings to weigh, never a refusal."""
+    concept's weeks (and season-wide): findings to weigh. ``refused`` says why the plan would
+    not take the concept as it is (``plan_guard``, ``plan_goal``), None when it would."""
     from vibesynergy.query import plan_checks
 
     found = _open(engine, concept_id)
@@ -1226,6 +1235,7 @@ def check(
         "counts_changed": diff["counts"],
         "left_out": inputs["left_out"],
         **out,
+        "refused": _refusal(engine, data_dir, found, diff, today),
         "findings": findings,
         "fixed": gone,
         "verdict": verdict(findings),
@@ -1394,6 +1404,19 @@ def proposal_calls(changes: dict[str, list[dict[str, Any]]]) -> list[tuple[str, 
     return out
 
 
+def _refusal(
+    engine: Engine, data_dir: Any, concept: dict[str, Any], diff: dict[str, Any], today: date
+) -> str | None:
+    """Why ``submit`` would refuse the concept as it is, or None."""
+    if diff["faults"]:
+        return str(plan_guard.Broken(diff["faults"]))
+    try:
+        _refuse_half(engine, data_dir, concept, diff["changes"], today)
+    except ConceptError as exc:
+        return str(exc)
+    return None
+
+
 def _refuse_half(
     engine: Engine, data_dir: Any, concept: dict[str, Any], changes: dict[str, Any], today: date
 ) -> None:
@@ -1448,11 +1471,19 @@ def submit(
     (``{"action", "client_id", "detail"}``) is written there: both only when the revision
     is really applied. ``request_ref`` (an athlete's message that carries this submit,
     ``request_usable``) is recorded as used there as well, once. ``expected``: the
-    ``version`` the caller showed; when the concept holds another one in that transaction
-    nothing changes (``ConceptChanged``)."""
+    ``shown_stamp`` of the preview the caller showed; when the concept or the plan is another
+    one in that transaction nothing changes (``ConceptChanged``)."""
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
+    read_at = plan_model.version_now(engine, found["plan_id"])
+    seen = version(found)
+    if expected is not None:
+        shown, _, plan_seen = expected.partition(".")
+        if shown != seen:
+            raise ConceptChanged(f"concept {concept_id} changed after it was shown")
+        if not plan_seen.isdigit() or int(plan_seen) != read_at:
+            raise ConceptChanged("the plan changed after this preview was shown: nothing changed")
     inputs = _inputs(engine, found, today)
     diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     _refuse_half(engine, data_dir, found, diff["changes"], today)
@@ -1467,6 +1498,9 @@ def submit(
                 continue  # a swim left out already that will not come back (#256)
             if _item_key(kind, item) in held_keys:
                 held[kind].append(item)
+    if any(held.values()):  # what waits for the athlete's yes is not in the plan yet
+        rest = {k: [i for i in diff["changes"][k] if i not in v] for k, v in held.items()}
+        _refuse_half(engine, data_dir, found, {**diff["changes"], **rest}, today)
     held_ids = {i["id"] for i in held["sessions"]}
     held_weeks = {i["monday"] for i in held["weeks"]}
     held_targets = {(i["monday"], i["sport"]) for i in held["targets"]}
@@ -1485,16 +1519,13 @@ def submit(
     }
 
     def mark(conn: Any, revision_id: int | None, result: dict[str, Any]) -> None:
-        if expected is not None:
-            row = (
-                conn.execute(select(plan_concept).where(plan_concept.c.id == int(concept_id)))
-                .mappings()
-                .first()
-            )
-            if row is None or version(_row(row)) != expected:
-                raise ConceptChanged(
-                    f"concept {concept_id} changed after it was shown: nothing changed"
-                )
+        row = (
+            conn.execute(select(plan_concept).where(plan_concept.c.id == int(concept_id)))
+            .mappings()
+            .first()
+        )
+        if row is not None and row["status"] == OPEN and version(_row(row)) != seen:
+            raise ConceptChanged(f"concept {concept_id} changed meanwhile: nothing changed")
         now = utc_now()
         done = conn.execute(
             update(plan_concept)
@@ -1568,11 +1599,14 @@ def submit(
         sessions=sessions,
         plan_id=found["plan_id"],
         new_plan=_new_plan(engine, found),
+        read_at=read_at,
         within=within,
         language=language,
     )
     if applied["revision"] is None:  # nothing to change: the concept is done all the same
         with engine.begin() as conn:
+            if found["plan_version"] is not None:
+                plan_model.hold(conn, found["plan_id"], read_at)
             mark(
                 conn,
                 None,

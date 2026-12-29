@@ -1386,19 +1386,38 @@ def checked_at(version: int) -> Iterator[None]:
         _checked_at.reset(token)
 
 
+def hold(conn: Any, plan_id: str, read_at: int | None = None) -> None:
+    """Keep every other writer out from here to the end of the transaction, whose first
+    statement this must be: what is read after it is what is written over. Raise ``PlanMoved``
+    when the plan changed since ``read_at``."""
+    same = [] if read_at is None else [plan.c.current_version == read_at]
+    kept = conn.execute(
+        update(plan)
+        .where(plan.c.id == plan_id, *same)
+        .values(current_version=plan.c.current_version)
+    ).rowcount
+    if read_at is not None and not kept:
+        raise PlanMoved("the plan changed in the meantime: nothing was changed")
+
+
 def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[str, Any]) -> int:
     """A new plan version for one change; returns its number."""
     if not (reason or "").strip():
         raise ValueError("a reason is required")
-    current = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
-    if not current:
-        raise ValueError(f"no plan {plan_id!r}")
     expected = _checked_at.get()
+    same = [] if expected is None else [plan.c.current_version == expected]
+    n = conn.execute(  # one statement: two changes at once never get the same number
+        update(plan)
+        .where(plan.c.id == plan_id, *same)
+        .values(current_version=plan.c.current_version + 1)
+        .returning(plan.c.current_version)
+    ).scalar()
+    if n is None:
+        if conn.execute(select(plan.c.id).where(plan.c.id == plan_id)).first() is None:
+            raise ValueError(f"no plan {plan_id!r}")
+        raise PlanMoved("the plan changed in the meantime: nothing was changed")
     if expected is not None:
-        if current["current_version"] != expected:
-            raise PlanMoved("the plan changed in the meantime: nothing was changed")
         _checked_at.set(None)
-    n = current["current_version"] + 1
     conn.execute(
         insert(plan_version).values(
             plan_id=plan_id,
@@ -1409,7 +1428,6 @@ def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[st
             summary=summary,
         )
     )
-    conn.execute(update(plan).where(plan.c.id == plan_id).values(current_version=n))
     return n
 
 

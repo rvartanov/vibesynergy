@@ -153,3 +153,26 @@ def test_a_fixed_moment_stays(engine):
     )["session_id"]
     ready_plans.apply(engine, None, TODAY, "ride-base", choice, author="portal", reason="b")
     assert kept in planned(engine)
+
+
+def test_a_session_that_stays_keeps_its_id(engine):
+    choice = ready_plans.Choice(days=DAYS, long_day=5)
+    ready_plans.apply(engine, None, TODAY, "run-10k", choice, author="portal", reason="a")
+    from_day = NEXT_MONDAY + timedelta(days=5)
+    wanted = next(i for i in planned(engine) if f":{from_day.isoformat()}:run" in i)
+    # Linked to the calendar (a fixed moment), and moved from the day the new plan wants.
+    plan_model.set_session(
+        engine,
+        session_id=wanted,
+        day=NEXT_MONDAY + timedelta(days=1),
+        name="Club run",
+        sport="Run",
+        description="- 45m Z2 HR",
+        template={"id": "fixed"},
+        reason="t",
+        author="portal",
+    )
+    ready_plans.apply(engine, None, TODAY, "run-half", choice, author="portal", reason="b")
+    after = planned(engine)
+    assert after[wanted] == "Club run"
+    assert f"{wanted}-2" in after

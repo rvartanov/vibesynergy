@@ -39,6 +39,16 @@ from vibesynergy.store.schema import plan_revision as revision_table
 log = logging.getLogger(__name__)
 
 MAX_FINDINGS = 12
+# The first finding of a concept the plan would not take as it is (``plan_concepts.check``).
+REFUSED = {
+    "found": {
+        "en": "This concept cannot be carried out as it is: the plan would no longer be complete.",
+        "nl": "Dit concept kan zo niet worden doorgevoerd: je schema zou dan niet compleet zijn.",
+    },
+    "severity": "likely a problem",
+    "where": {},
+    "status": plan_concepts.OPEN_FINDING,
+}
 KEEP = "plan.concept.keep"  # the athlete kept a concept made in the chat
 
 
@@ -176,7 +186,7 @@ def concept_card(
         "request": concept["request"],
         "start": concept["start"],
         "end": concept["end"],
-        "version": version(concept),
+        "version": plan_concepts.shown_stamp(engine, concept),
         "kept": is_kept(engine, concept["id"]),
     }
     if concept["status"] == plan_concepts.SUBMITTED:
@@ -238,6 +248,8 @@ def concept_card(
             engine, data_dir, concept_id, today=today, horizon_end=horizon_end
         )
         findings = checked.get("findings") or []
+        if checked.get("refused"):
+            findings = [REFUSED, *findings]
         card["findings"] = [
             {
                 k: f.get(k)
@@ -279,7 +291,7 @@ def apply(
         raise ResultError(
             "The AI coach is still working on this concept: wait for its answer.", "busy"
         )
-    if not shown or shown != version(concept):
+    if not shown or shown != plan_concepts.shown_stamp(rt.engine, concept):
         raise ResultError(
             "This concept changed after its preview was shown: look at it again.", "changed"
         )
@@ -308,7 +320,7 @@ def apply(
             language=plan_changes.plan_language(rt.settings.data_dir),
             data_dir=rt.settings.data_dir,
         )
-    except plan_concepts.ConceptChanged as exc:
+    except (plan_concepts.ConceptChanged, plan_model.PlanMoved) as exc:
         raise ResultError(
             "This concept changed after its preview was shown: look at it again.", "changed"
         ) from exc
