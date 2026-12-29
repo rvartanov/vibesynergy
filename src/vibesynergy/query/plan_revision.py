@@ -33,7 +33,6 @@ from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import (
     change_entry,
-    multisport,
     plan_guard,
     plan_lint,
     plan_model,
@@ -821,6 +820,8 @@ def apply(
     within: Callable[[Any, int], None] | None = None,
     language: str = "nl",
     own: bool = False,
+    read_at: int | None = None,
+    limit: bool = False,
 ) -> dict[str, Any]:
     """Apply one revision at once, in one plan version.
 
@@ -836,8 +837,11 @@ def apply(
     takes the target out). ``sessions``: ``{"id"?, "date", "name", "sport", "description",
     "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out
     (``_prepare_sessions`` for ``left_out`` and ``put_back``).
-    The changes are checked first (``plan_guard``, a ``ValueError``), and they are not written
-    over a plan that changed since they were worked out (``plan_model.PlanMoved``).
+    The changes are checked first (``plan_guard``, a ``ValueError``; a dry run gives what it
+    found as ``faults``), and they are not written over a plan that changed since they were
+    worked out (``plan_model.PlanMoved``): ``read_at`` is the plan's version when the caller
+    began to read it. ``limit``: these are the sessions a limit of the athlete changes, which
+    holds at once, so they are not checked.
 
     ``cause``: ``{"kind": "race" | "event" | "injury" | "disruption" | "settings" |
     "build" | …, "text"?, …}``. ``notes``: chosen settings that did not fit, each
@@ -850,7 +854,10 @@ def apply(
     if not (reason or "").strip():
         raise ValueError("a reason is required")
     cause = dict(cause or {})
-    read_at = None if new_plan is not None else plan_model.version_now(engine, plan_id)
+    if new_plan is not None:
+        read_at = None  # there is no plan yet to have moved
+    elif read_at is None:
+        read_at = plan_model.version_now(engine, plan_id)
     changes = _diff(
         engine,
         plan_id,
@@ -875,11 +882,15 @@ def apply(
         "dry_run": dry_run,
     }
     if dry_run or not any(counts.values()):
+        if dry_run:
+            with engine.connect() as conn:
+                out["faults"] = plan_guard.check(engine, conn, plan_id, changes)
         return out
     now = utc_now()
     with engine.begin() as conn:
-        plan_model.same_version(conn, plan_id, read_at)
-        plan_guard.refuse(conn, plan_id, changes, cause)
+        plan_model.hold(conn, plan_id, read_at)
+        if not limit:
+            plan_guard.refuse(engine, conn, plan_id, changes)
         if new_plan is not None:
             plan_model.insert_plan(
                 conn,
@@ -1093,33 +1104,53 @@ def _kept_reason(
 def _group_days(item: dict[str, Any]) -> set[tuple[str, str]]:
     """The combined workouts (day, group) a changed session is or was a part of."""
     return {
-        (state["date"], part[0])
+        (str(state["date"])[:10], part[0])
         for state in (item["before"], item["after"])
-        if state and (part := multisport.slot_part(state["slot"])) is not None
+        if state and (part := plan_guard.part(state)) is not None
     }
 
 
-def _held_groups(
-    conn: Any, plan_id: str, items: list[dict[str, Any]], today: date
-) -> set[tuple[str, str]]:
-    """The combined workouts with a part that an undo has to leave as it is: the other parts
-    stay too, so an undo never leaves half of one."""
-    return {
-        group
-        for item in items
-        if _group_days(item) and _kept_reason(conn, plan_id, "sessions", item, today)
-        for group in _group_days(item)
-    }
+def _back(item: dict[str, Any]) -> dict[str, Any]:
+    return {**item, "before": item["after"], "after": item["before"]}
+
+
+def _held_groups(conn: Any, revision: Any, today: date) -> set[tuple[str, str]]:
+    """The combined workouts an undo has to leave as they are, so that it never leaves half of
+    one: with a part that cannot go back, or with one that came or changed after this
+    revision and would stay behind alone."""
+    plan_id = revision["plan_id"]
+    items = [i for i in revision["changes"]["sessions"] if _group_days(i)]
+    kept = {i["id"] for i in items if _kept_reason(conn, plan_id, "sessions", i, today)}
+    held = {group for i in items if i["id"] in kept for group in _group_days(i)}
+    last = max([revision["version"], *(t["version"] for t in revision["tuning"] or [])])
+    while True:
+        back = {"sessions": [_back(i) for i in items if not _group_days(i) & held]}
+        rows = plan_guard.rows_on(conn, plan_id, plan_guard.days_of(back))
+        later = {str(r["id"]) for r in rows if r["version"] > last}
+        left = plan_guard.half_groups(
+            rows, plan_guard.after_changes(rows, back), {str(i["id"]) for i in back["sessions"]}
+        )
+        more = {(f["date"], f["group"]) for f in left if later & set(f["sessions"])} - held
+        if not more:
+            return held
+        held |= more
 
 
 def undo_check(conn: Any, revision: Any, today: date) -> dict[str, Any]:
     """Whether any part of this revision can still be undone."""
     if revision["status"] != APPLIED:
         return {"available": False, "why": revision["status"]}
+    grouped = []
     for kind in ("weeks", "targets", "sessions"):
         for item in revision["changes"][kind]:
-            if _kept_reason(conn, revision["plan_id"], kind, item, today) is None:
+            if kind == "sessions" and _group_days(item):
+                grouped.append(item)
+            elif _kept_reason(conn, revision["plan_id"], kind, item, today) is None:
                 return {"available": True}
+    if grouped:
+        held = _held_groups(conn, revision, today)
+        if any(not _group_days(item) & held for item in grouped):
+            return {"available": True}
     return {"available": False, "why": "past_or_changed"}
 
 
@@ -1147,7 +1178,6 @@ def revert(
     if row["status"] != APPLIED:
         raise ValueError(f"plan revision {revision_id} is {row['status']}: nothing to undo")
     plan_id = row["plan_id"]
-    changes = row["changes"]
     why = (reason or "").strip() or i18n.translator(language)(
         "Plan revision {n} undone", n=revision_id
     )
@@ -1155,7 +1185,16 @@ def revert(
     restored: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     kept: list[dict[str, Any]] = []
     with engine.begin() as conn:
-        held = _held_groups(conn, plan_id, changes["sessions"], today)
+        plan_model.hold(conn, plan_id)
+        row = (
+            conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
+            .mappings()
+            .one()
+        )
+        if row["status"] != APPLIED:
+            raise ValueError(f"plan revision {revision_id} is {row['status']}: nothing to undo")
+        changes = row["changes"]  # as it is now: it may have been fine-tuned meanwhile
+        held = _held_groups(conn, row, today)
         for kind in ("weeks", "targets", "sessions"):
             for item in changes[kind]:
                 kept_reason = _kept_reason(conn, plan_id, kind, item, today)
@@ -1164,7 +1203,7 @@ def revert(
                 if kept_reason:
                     kept.append({"kind": kind, **_label(kind, item), "why": kept_reason})
                     continue
-                restored[kind].append({**item, "before": item["after"], "after": item["before"]})
+                restored[kind].append(_back(item))
         counts = {k: len(v) for k, v in restored.items()}
         if not any(counts.values()):
             raise ValueError(
@@ -1459,6 +1498,8 @@ def amend(
     equipment: dict[str, Any] | None = None,
     agreements: dict[str, Any] | None = None,
     own: bool = False,
+    read_at: int | None = None,
+    limit: bool = False,
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
     ``notes``: what the builder must name when it rebuilt part of the season inside the run
@@ -1478,19 +1519,23 @@ def amend(
 
     if not (reason or "").strip():
         raise ValueError("a reason is required")
+    # The version first, then the revision: undoing or tuning it makes a new version, so it is
+    # still this one when the version is (``plan_model.hold``).
     with engine.connect() as conn:
+        own_plan = select(plan_revision.c.plan_id).where(plan_revision.c.id == int(revision_id))
+        plan_id = conn.execute(own_plan).scalar()
+        if plan_id is None:
+            raise LookupError(f"no plan revision {revision_id}")
+        if read_at is None:
+            read_at = plan_model.version_now(engine, plan_id)
         row = (
             conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
             .mappings()
-            .first()
+            .one()
         )
-    if row is None:
-        raise LookupError(f"no plan revision {revision_id}")
     if row["status"] != APPLIED:
         raise ValueError(f"plan revision {revision_id} is {row['status']}: not changed")
     revision = dict(row)
-    plan_id = revision["plan_id"]
-    read_at = plan_model.version_now(engine, plan_id)
     changes = _diff(
         engine,
         plan_id,
@@ -1531,8 +1576,9 @@ def amend(
         cause = {**(cause or {}), "agreements": kit}
     now = utc_now()
     with engine.begin() as conn:
-        plan_model.same_version(conn, plan_id, read_at)
-        plan_guard.refuse(conn, plan_id, changes, cause)
+        plan_model.hold(conn, plan_id, read_at)
+        if not limit:
+            plan_guard.refuse(engine, conn, plan_id, changes)
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
             conn,
             plan_id,

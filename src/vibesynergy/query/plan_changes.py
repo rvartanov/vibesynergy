@@ -757,7 +757,14 @@ def preview(
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
     the edits applied in memory. Nothing is written."""
-    from vibesynergy.query import horizon, plan_builder, plan_goal, plan_model, races
+    from vibesynergy.query import (
+        horizon,
+        plan_builder,
+        plan_goal,
+        plan_guard,
+        plan_model,
+        races,
+    )
 
     checked = check_all(engine, edits)
     check_choices(engine, data_dir, today, checked)
@@ -773,6 +780,7 @@ def preview(
         "error": None,
         # What falls short of the goal (``plan_goal``): such a change is not carried out.
         "blocked": None,
+        "broken": False,  # the build would leave a part of the plan broken (``plan_guard``)
         "from_day": None,
         "counts": {"weeks": 0, "targets": 0, "sessions": 0},
         "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
@@ -820,6 +828,7 @@ def preview(
             out["error"] = str(exc)
             if isinstance(exc, plan_goal.NotWhole):
                 out["blocked"] = exc.public()
+            out["broken"] = isinstance(exc, plan_guard.Broken)
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
@@ -895,7 +904,7 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
     """Refuse, before anything is saved, a settings change whose plan would not hold what
     the goal asks (``plan_goal``): the settings and the plan stay as they are. Races and
     events do not rebuild the plan, so they always go in."""
-    from vibesynergy.query import equipment_plan, plan_model, standing_agreements
+    from vibesynergy.query import equipment_plan, plan_guard, plan_model, standing_agreements
 
     local = {equipment_plan.KEY, standing_agreements.KEY}
     keys = {k for e in edits if e.get("subject") == SETTINGS for k in e.get("settings") or {}}
@@ -904,6 +913,26 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
     found = preview(engine, data_dir, today, edits)
     if found["blocked"]:
         raise ChangeError(found["error"], code="not_whole", values=found["blocked"])
+    if found["broken"]:
+        raise ChangeError(found["error"], code=plan_guard.Broken.code)
+
+
+def take_back(
+    data_dir: Any, before: dict[str, Any], keys: list[str], followed: dict[str, Any]
+) -> None:
+    """The plan did not take a settings change after all (``follow``'s ``refused``: it moved
+    just then): ``keys`` get their value from ``before`` again, so the settings never say
+    something else than the plan, and the caller hears why."""
+    if not followed.get("refused"):
+        return
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+
+    now = plan_builder.chosen_settings(data_dir)
+    kept = {k: v for k, v in now.items() if k not in keys}
+    back = {k: before[k] for k in keys if k in before}
+    prefs.save(data_dir, {"plan_builder": {**kept, **back}})
+    raise ChangeError(str(followed["error"]), code=followed["refused"])
 
 
 def save_settings(
@@ -1031,15 +1060,18 @@ def limit_sessions(
     rebuilt_from: date | None = None,
     language: str = "nl",
     data_dir: Any = None,
+    again: bool = True,
 ) -> dict[str, Any]:
     """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
     tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
     entry, one undo), else as a revision of their own with ``cause``. Returns
     ``{"revision", "rebuilt", "taken_out", "emptied"}``, with ``error`` when it could not be
-    written."""
+    written. A limit holds at once: when the plan moves just then, it is worked out again."""
     from vibesynergy import i18n
-    from vibesynergy.query import limits, plan_revision
+    from vibesynergy.query import limits, plan_model, plan_revision
 
+    asked = reason
+    read_at = plan_model.version_now(engine, plan_model.current_plan_id(engine))
     found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir)
     out: dict[str, Any] = {
         "revision": None,
@@ -1067,6 +1099,8 @@ def limit_sessions(
                 horizon_end=horizon_end,
                 sessions=found["sessions"],
                 language=language,
+                read_at=read_at,
+                limit=True,
             )
             out["revision"] = int(revision)
         else:
@@ -1079,9 +1113,25 @@ def limit_sessions(
                 horizon_end=horizon_end,
                 sessions=found["sessions"],
                 language=language,
+                read_at=read_at,
+                limit=True,
             )
             out["revision"] = done.get("revision")
     except (LookupError, ValueError) as exc:
+        if again and isinstance(exc, plan_model.PlanMoved):
+            return limit_sessions(
+                engine,
+                today,
+                reason=asked,
+                author=author,
+                cause=cause,
+                horizon_end=horizon_end,
+                revision=revision,
+                rebuilt_from=rebuilt_from,
+                language=language,
+                data_dir=data_dir,
+                again=False,
+            )
         out["error"] = str(exc)
     return out
 
@@ -1127,6 +1177,8 @@ def follow(
         event_gone,
         horizon,
         plan_builder,
+        plan_goal,
+        plan_guard,
         plan_model,
         race_events,
         standing_agreements,
@@ -1282,8 +1334,9 @@ def follow(
     build = bool(races or settings) or reshape
     rebuilt_from = None
     if plan_model.current_plan_id(engine) and build:
-        try:
-            done = plan_builder.apply(
+
+        def built() -> dict[str, Any]:
+            return plan_builder.apply(
                 engine,
                 data_dir,
                 today,
@@ -1294,8 +1347,16 @@ def follow(
                 horizon_end=horizon_end,
                 into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
             )
+
+        try:
+            try:
+                done = built()
+            except plan_model.PlanMoved:  # somebody else's change came first: build on that
+                done = built()
         except ValueError as exc:  # no race chosen yet: the change is saved all the same
             out["error"] = str(exc)
+            if isinstance(exc, (plan_model.PlanMoved, plan_guard.Broken, plan_goal.NotWhole)):
+                out["refused"] = getattr(exc, "code", "plan_moved")
         else:
             out["revision"] = done.get("revision")
             out["counts"] = done.get("counts")
@@ -1325,7 +1386,7 @@ def follow(
     jobs = getattr(rt, "jobs", None)
     if limits and out["revision"] and jobs is not None:
         plan_model.mirror_soon(jobs)  # the changed sessions to intervals.icu and Garmin
-    if in_replan:
+    if in_replan or (out.get("refused") and not limits):
         return out
     out["queued"] = replan.queue_now(
         rt, revision=out["revision"], request=request, interrupted=interrupted
@@ -1399,6 +1460,9 @@ def commit(
         for e in checked
         if e["subject"] == RACE and e["action"] != "add"
     }
+    from vibesynergy.query import plan_builder
+
+    chosen_before = plan_builder.chosen_settings(rt.settings.data_dir)
     saved = _save(engine, rt.settings.data_dir, checked, author=author, reason=reason)
     races: list[tuple[str, dict[str, Any] | None]] = []
     keys: list[str] = []
@@ -1416,6 +1480,8 @@ def commit(
         today=today,
         interrupted=interrupted,
     )
+    if not races:  # a race stays: it is on the calendar, whatever the plan does
+        take_back(rt.settings.data_dir, chosen_before, keys, followed)
     jobs = getattr(rt, "jobs", None)
     if jobs is not None and races:
         plan_model.mirror_soon(jobs)  # the races' own copies in intervals.icu

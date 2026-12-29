@@ -1417,6 +1417,7 @@ def _rerender(
     from vibesynergy.store.schema import plan_session
 
     plan_id = plan_model.current_plan_id(rt.engine)
+    read_at = plan_model.version_now(rt.engine, plan_id)
     try:
         found = workout_rerender.changes(
             rt.engine, today + timedelta(days=1), today, data_dir=rt.settings.data_dir
@@ -1465,6 +1466,7 @@ def _rerender(
                 horizon_end=horizon_end,
                 sessions=items,
                 language=_plan_language(rt.settings.data_dir),
+                read_at=read_at,
             )
             out["revision"] = int(revision)
         else:
@@ -1477,6 +1479,7 @@ def _rerender(
                 horizon_end=horizon_end,
                 sessions=items,
                 language=_plan_language(rt.settings.data_dir),
+                read_at=read_at,
             )
             out["revision"] = done.get("revision")
     except (LookupError, ValueError) as exc:

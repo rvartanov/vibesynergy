@@ -20,21 +20,44 @@ def _ride(blocks: int, minutes: int = 45, reps: int = 2) -> dict:
     return {"workout": {"steps": steps, "template": {"id": "ride_brick", "params": params}}}
 
 
+def _changes(*items) -> dict:
+    return {"sessions": [{"id": i, "before": b, "after": a} for i, b, a in items]}
+
+
+def _row(ident: str, slot: str, sport: str, template: str | None = None, **more) -> dict:
+    stamp = {"template": {"id": template, "params": {}}} if template else {}
+    return {
+        "id": ident,
+        "date": DAY.isoformat(),
+        "slot": slot,
+        "sport": sport,
+        "name": ident,
+        "status": "planned",
+        "workout": stamp,
+        **more,
+    }
+
+
+def _lost(row: dict) -> str | None:
+    found = plan_guard.lack(row)
+    return found[1] if found else None
+
+
 def test_blocks_that_are_only_in_the_name_are_found():
-    assert plan_guard.lost_stimulus(_ride(2)) is None
-    assert plan_guard.lost_stimulus(_ride(0)) == "0 of 2 blocks of 45 min"
-    assert plan_guard.lost_stimulus(_ride(2, minutes=60, reps=3)) == "2 of 3 blocks of 60 min"
+    assert _lost(_ride(2)) is None
+    assert _lost(_ride(0)) == "0 of 2 blocks of 45 min"
+    assert _lost(_ride(2, minutes=30, reps=3)) == "2 of 3 blocks of 30 min"
     repeat = {"kind": "repeat", "times": 4, "steps": [{"kind": "work", "duration_s": 480}]}
     params = {"reps": 4, "work_min": 8}
     row = {"workout": {"steps": [repeat], "template": {"id": "run_threshold", "params": params}}}
-    assert plan_guard.lost_stimulus(row) is None
+    assert _lost(row) is None
 
 
 def test_a_session_without_blocks_or_template_promises_nothing():
     steps = [{"kind": "work", "duration_s": 3600}]
-    assert plan_guard.lost_stimulus({"workout": {"steps": steps}}) is None
+    assert _lost({"workout": {"steps": steps}}) is None
     stamp = {"id": "run_easy", "params": {"minutes": 60}}
-    assert plan_guard.lost_stimulus({"workout": {"steps": steps, "template": stamp}}) is None
+    assert _lost({"workout": {"steps": steps, "template": stamp}}) is None
 
 
 def _plan(engine) -> None:
@@ -99,7 +122,7 @@ def test_it_can_go_as_a_whole_or_give_way_to_a_limit(runtime):
     engine = runtime.engine
     _plan(engine)
     ids = _ids(engine)
-    _apply(engine, [{"id": ids["ms3-run"], "remove": True}], cause={"kind": "limit"})
+    _apply(engine, [{"id": ids["ms3-run"], "remove": True}], limit=True)
     assert "ms3-run" not in _ids(engine)
     _apply(engine, [{"id": i, "remove": True} for i in _ids(engine).values()])
     assert _ids(engine) == {}
@@ -139,9 +162,196 @@ def test_an_undo_never_leaves_half_a_group(runtime):
         author="athlete",
         reason="test",
     )
+    assert _undoable(engine, done["revision"]) is False  # and the button says so (one rule)
     with pytest.raises(ValueError, match="nothing of plan revision"):
         plan_revision.revert(engine, done["revision"], author="athlete", today=TODAY)
     assert set(_ids(engine)) == {"ms2-ride"}
+
+
+def _undoable(engine, revision: int) -> bool:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_revision as table
+
+    with engine.connect() as conn:
+        row = conn.execute(select(table).where(table.c.id == revision)).mappings().one()
+        return plan_revision.undo_check(conn, row, TODAY)["available"]
+
+
+def _item(slot: str, sport: str, minutes: int = 30, ident: str | None = None) -> dict:
+    out = {"date": DAY, "slot": slot, "sport": sport, "name": f"Part {sport}"}
+    text = f"Main set\n- {minutes}m free"
+    return {**out, "description": text, **({"id": ident} if ident else {})}
+
+
+def test_an_undo_never_leaves_a_leg_added_later_alone(runtime):
+    engine = runtime.engine
+    plan_model.create_plan(
+        engine,
+        name="Season",
+        start=TODAY,
+        end=TODAY + timedelta(weeks=8),
+        reason="test",
+        author="athlete",
+    )
+    made = _apply(engine, [_item("ms1-swim", "Swim"), _item("ms2-ride", "Ride")])
+    assert _undoable(engine, made["revision"])
+    plan_model.set_session(
+        engine,
+        session_id=None,
+        day=DAY,
+        slot="ms3-run",
+        sport="Run",
+        description="Main set\n- 20m free",
+        name="Own run",
+        author="athlete",
+        reason="test",
+    )
+    assert _undoable(engine, made["revision"]) is False
+    with pytest.raises(ValueError, match="nothing of plan revision"):
+        plan_revision.revert(engine, made["revision"], author="athlete", today=TODAY)
+    assert set(_ids(engine)) == {"ms1-swim", "ms2-ride", "ms3-run"}
+
+
+def _amend(engine, revision, sessions, **more):
+    return plan_revision.amend(
+        engine,
+        revision,
+        reason="made-up tuning",
+        author="agent-a",
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=14),
+        sessions=sessions,
+        **more,
+    )
+
+
+def test_a_limit_holds_at_once_and_gives_no_way_out_to_a_later_change(runtime):
+    engine = runtime.engine
+    _plan(engine)
+    ids = _ids(engine)
+    run = {**_item("run", "Run"), "date": DAY + timedelta(days=2)}
+    made = _apply(engine, [run])["revision"]
+    _amend(engine, made, [{"id": ids["ms3-run"], "remove": True}], limit=True)
+    assert "ms3-run" not in _ids(engine)
+    limited = _apply(engine, [{**run, "slot": "run-2"}], cause={"kind": "limit"})["revision"]
+    with pytest.raises(plan_guard.Broken):
+        _amend(engine, limited, [{"id": ids["ms1-swim"], "remove": True}])
+
+
+def test_a_revision_undone_meanwhile_is_not_tuned(runtime, monkeypatch):
+    engine = runtime.engine
+    _plan(engine)
+    run = {**_item("run", "Run"), "date": DAY + timedelta(days=2)}
+    made = _apply(engine, [run])["revision"]
+    real = plan_revision.flags
+
+    def meanwhile(*args, **kwargs):
+        monkeypatch.setattr(plan_revision, "flags", real)
+        plan_revision.revert(engine, made, author="athlete", today=TODAY)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(plan_revision, "flags", meanwhile)
+    with pytest.raises(plan_model.PlanMoved):
+        _amend(engine, made, [{**run, "slot": "run-2"}])
+    assert not {"run", "run-2"} & set(_ids(engine))
+
+
+def test_a_plan_read_before_an_edit_is_not_written_over(runtime):
+    engine = runtime.engine
+    _plan(engine)
+    read_at = plan_model.version_now(engine, plan_model.current_plan_id(engine))
+    ids = _ids(engine)
+    plan_model.set_session(  # the athlete's own edit, after the caller read the plan
+        engine,
+        session_id=ids["ms3-run"],
+        day=DAY,
+        slot="ms3-run",
+        sport="Run",
+        description="Main set\n- 45m free",
+        name="Own run",
+        author="athlete",
+        reason="test",
+    )
+    with pytest.raises(plan_model.PlanMoved):
+        _apply(engine, [_item("ms3-run", "Run", ident=ids["ms3-run"])], read_at=read_at)
+
+
+def test_two_versions_at_once_never_get_one_number(runtime):
+    engine = runtime.engine
+    _plan(engine)
+    plan_id = plan_model.current_plan_id(engine)
+    now = plan_model.version_now(engine, plan_id)
+    with (
+        plan_model.checked_at(now - 1),
+        pytest.raises(plan_model.PlanMoved),
+        engine.begin() as conn,
+    ):
+        plan_model._bump(conn, plan_id, author="athlete", reason="test", summary={})
+    assert plan_model.version_now(engine, plan_id) == now
+
+
+def test_an_incomplete_group_from_before_blocks_no_other_change(runtime):
+    engine = runtime.engine
+    _plan(engine)
+    ids = _ids(engine)
+    _apply(engine, [{"id": ids["ms1-swim"], "remove": True}], limit=True)
+    assert _apply(engine, [_item("ms2-ride", "Ride", 50, ids["ms2-ride"])])["revision"]
+
+
+def test_a_dry_run_says_what_it_would_break(runtime):
+    engine = runtime.engine
+    _plan(engine)
+    found = _apply(engine, [{"id": _ids(engine)["ms3-run"], "remove": True}], dry_run=True)
+    assert [f["kind"] for f in found["faults"]] == [plan_guard.GROUP]
+
+
+def test_the_builders_brick_is_one_workout_too():
+    ride = _row("a", "ride", "Ride", "ride_brick")
+    run = _row("b", "run", "Run", "run_brick")
+    alone = plan_guard.faults([ride, run], _changes(("b", run, None)))
+    assert [f["kind"] for f in alone] == [plan_guard.GROUP]
+    assert plan_guard.faults([ride, run], _changes(("a", ride, None), ("b", run, None))) == []
+
+
+def test_two_parts_never_get_one_place():
+    rows = [_row("a", "ms1-swim", "Swim"), _row("b", "ms2-ride", "Ride")]
+    twice = _changes(("c", None, _row("c", "ms2-run", "Run")))
+    assert "two parts in one place" in plan_guard.faults(rows, twice)[0]["text"]
+
+
+def test_a_worse_loss_is_not_excused_by_an_earlier_one():
+    def ride(blocks: int) -> dict:
+        return _row("a", "ride", "Ride", **_ride(blocks, minutes=20, reps=3))
+
+    assert plan_guard.faults([], _changes(("a", ride(2), ride(2)))) == []
+    assert plan_guard.faults([], _changes(("a", ride(1), ride(2)))) == []
+    assert plan_guard.faults([], _changes(("a", ride(2), ride(0))))
+
+
+def test_a_brick_too_short_for_blocks_promises_none():
+    from vibesynergy.query import workout_library
+
+    params = {"minutes": 105, "reps": 2, "work_min": 30}
+    steps = workout_library.steps_of("ride_brick", params)
+    stamp = {"id": "ride_brick", "params": params}
+    assert _lost({"workout": {"steps": steps, "template": stamp}}) is None
+
+
+def test_a_swim_is_compared_in_the_lengths_of_its_pool():
+    def swim(times: int) -> dict:
+        one = {"kind": "work", "distance_m": 99.99}
+        steps = [{"kind": "repeat", "times": times, "steps": [one]}]
+        params = {"reps": 6, "metres": 100}
+        return {
+            "workout": {
+                "steps": steps,
+                "template": {"id": "no_such_swim", "params": params, "pool_m": 33.33},
+            }
+        }
+
+    assert _lost(swim(6)) is None
+    assert _lost(swim(2))
 
 
 def test_a_plan_that_moved_is_not_written_over(runtime, monkeypatch):

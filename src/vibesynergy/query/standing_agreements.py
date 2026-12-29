@@ -665,6 +665,7 @@ def fit(
     choice = chosen(data_dir)
     out: dict[str, Any] = {"revision": revision, "changed": 0}
     plan_id = plan_model.current_plan_id(engine)
+    read_at = plan_model.version_now(engine, plan_id)
     found = changes(engine, data_dir, today, choice, before or {})
     if not plan_id or not found:
         return out
@@ -676,6 +677,7 @@ def fit(
         "horizon_end": horizon.window(data_dir, today)[1],
         "sessions": _items(found),
         "language": plan_changes.plan_language(data_dir),
+        "read_at": read_at,
     }
     if revision:
         plan_revision.amend(engine, int(revision), agreements=kit, **shared)

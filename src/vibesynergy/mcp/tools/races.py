@@ -444,6 +444,10 @@ def register(kit: ToolKit) -> None:
             equipment_before=kit_before if "equipment" in saved["changed"] else None,
             agreements_before=agreements_before if "agreements" in saved["changed"] else None,
         )
+        try:
+            plan_changes.take_back(rt.settings.data_dir, stored, saved["changed"], followed)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
         out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}
         if shown["preferences_unused"]:

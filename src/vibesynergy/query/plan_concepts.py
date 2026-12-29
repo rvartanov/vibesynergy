@@ -1453,6 +1453,7 @@ def submit(
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
+    read_at = plan_model.version_now(engine, found["plan_id"])
     inputs = _inputs(engine, found, today)
     diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     _refuse_half(engine, data_dir, found, diff["changes"], today)
@@ -1568,6 +1569,7 @@ def submit(
         sessions=sessions,
         plan_id=found["plan_id"],
         new_plan=_new_plan(engine, found),
+        read_at=read_at,
         within=within,
         language=language,
     )

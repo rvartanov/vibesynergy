@@ -8,7 +8,15 @@ import pytest
 from sqlalchemy import func, select
 from test_plan_preview import _season, _today
 
-from vibesynergy.query import plan_builder, plan_changes, plan_goal, plan_replan
+from vibesynergy.query import (
+    plan_builder,
+    plan_changes,
+    plan_goal,
+    plan_guard,
+    plan_model,
+    plan_replan,
+    plan_revision,
+)
 from vibesynergy.store.schema import plan_revision as revision_table
 
 HOURS = {"subject": "settings", "settings": {"hours_min": 2, "hours_max": 3}}
@@ -137,3 +145,51 @@ def test_a_limit_always_applies(runtime):
             cause={"kind": "limit", "kinds": ["limit"]},
         )
     assert done["revision"]
+
+
+def test_a_pool_that_is_closed_for_a_while_excuses_only_the_swims_it_takes():
+    weeks = [_long("swim", 30, "2027-03-01"), _long("swim", 30, "2027-03-08")]
+    weeks[1]["left_out"] = [{"sport": "swim", "minutes": 30}]
+    assert plan_goal.gaps(weeks, {"swim": 60})[0]["reached"] == 30
+    weeks[1]["left_out"] = [{"sport": "swim", "minutes": 60}]
+    assert plan_goal.gaps(weeks, {"swim": 60}) == []
+
+
+def _commit(rt, edit):
+    return plan_changes.commit(
+        rt, [edit], author="portal", builder_author="athlete", today=_today(rt), reason="test"
+    )
+
+
+def test_a_broken_plan_is_refused_before_the_settings_are_saved(runtime, monkeypatch):
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    before, chosen = _revisions(rt), plan_builder.chosen_settings(rt.settings.data_dir)
+    fault = {"kind": "group", "date": "2027-03-01", "sessions": [], "text": "half a workout"}
+    monkeypatch.setattr(plan_guard, "check", lambda *args: [fault])
+    with pytest.raises(plan_changes.ChangeError, match="half a workout") as refused:
+        _commit(rt, HOURS)
+    assert refused.value.code == "plan_broken"
+    assert _revisions(rt) == before
+    assert plan_builder.chosen_settings(rt.settings.data_dir) == chosen
+
+
+def test_settings_the_plan_does_not_take_after_all_go_back(runtime, monkeypatch):
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    before, chosen = _revisions(rt), plan_builder.chosen_settings(rt.settings.data_dir)
+    real = plan_revision.apply
+
+    def moves(*args, **kwargs):  # every time somebody else is just ahead
+        if kwargs.get("dry_run"):
+            return real(*args, **kwargs)
+        raise plan_model.PlanMoved("the plan changed in the meantime: nothing was changed")
+
+    monkeypatch.setattr(plan_revision, "apply", moves)
+    with pytest.raises(plan_changes.ChangeError) as refused:
+        _commit(rt, HOURS)
+    assert refused.value.code == "plan_moved"
+    assert _revisions(rt) == before
+    assert plan_builder.chosen_settings(rt.settings.data_dir) == chosen

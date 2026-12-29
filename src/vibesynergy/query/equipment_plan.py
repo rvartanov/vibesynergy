@@ -588,6 +588,7 @@ def fit(
     out: dict[str, Any] = {"revision": revision}
     out |= {"changed": 0, "dropped": 0, "back": 0, "by_hand": 0}
     plan_id = plan_model.current_plan_id(engine)
+    read_at = plan_model.version_now(engine, plan_id)
     if not plan_id:
         return out
     first, last = today + timedelta(days=1), today + timedelta(days=DAYS)
@@ -690,6 +691,7 @@ def fit(
         "sessions": sessions,
         **(_pool_weeks(engine, plan_id, dropped, back, undone) if dropped or back else {}),
         "language": plan_changes.plan_language(data_dir),
+        "read_at": read_at,
     }
     if revision:
         plan_revision.amend(engine, int(revision), equipment=kit, **shared)

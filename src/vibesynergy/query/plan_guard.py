@@ -8,20 +8,27 @@ breaks without anyone meaning to:
 - **a lost stimulus**: a session whose name and template promise blocks its steps do not have.
 
 It guards the work of the app, not the athlete: only what this change breaks counts, never
-what was there before. A limit applies at once, so its changes pass. A smaller group on
-purpose is possible: then the change holds the parts that stay as well.
+what was there before. A limit applies at once: a part of a paused sport may always go. A
+smaller group on purpose is possible: then the change holds the parts that stay as well.
 Whether the plan still holds what the goal asks is ``plan_goal``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import date
 from typing import Any
+
+from sqlalchemy import Engine
 
 from vibesynergy.query import multisport
 
 GROUP = "group"
 STIMULUS = "stimulus"
 PLANNED = "planned"
+# The two sessions of a brick the builder writes in the ride's and the run's own slots.
+PAIR = "brick pair"
+PAIR_PARTS = {"ride_brick": 1, "run_brick": 2}
 
 
 class Broken(ValueError):
@@ -62,66 +69,115 @@ def promised(params: dict[str, Any]) -> tuple[int, str, float] | None:
     return None
 
 
-def lost_stimulus(session: dict[str, Any]) -> str | None:
-    """What a stored session promises and its steps lack, in words, or None. A swim fitted to
-    a pool of another length has its own metres and is not compared."""
+def _count_blocks(steps: list[dict[str, Any]], field: str, size: float) -> int:
+    return sum(
+        times
+        for step, times in _leaves(steps)
+        if step.get("kind") == "work" and abs(_count(step.get(field)) - size) < 1
+    )
+
+
+def lack(session: dict[str, Any], method: Any = None) -> tuple[float, str] | None:
+    """How much of its promised blocks a stored session lacks, as a share and in words. A
+    template may leave its blocks out itself (a brick ride too short for them): what it would
+    write now with these parameters is the most a session can lack."""
+    from vibesynergy.query import equipment, workout_library
+
     workout = session.get("workout") or {}
     stamp = workout.get("template")
     steps = workout.get("steps") or []
-    if not isinstance(stamp, dict) or not steps or stamp.get("pool_m"):
+    if not isinstance(stamp, dict) or not steps:
         return None
     asked = promised(stamp.get("params") or {})
     if asked is None:
         return None
     reps, field, size = asked
-    made = sum(
-        times
-        for step, times in _leaves(steps)
-        if step.get("kind") == "work" and abs(_count(step.get(field)) - size) < 1
-    )
+    if field == "distance_m" and (pool := _count(stamp.get("pool_m"))):
+        size = equipment.whole_lengths(size, pool)  # whole lengths of the athlete's pool
+    # A test keeps its own metres in any pool.
+    made = max(_count_blocks(steps, field, x) for x in (size, asked[2]))
     if made >= reps:
         return None
+    own = workout_library.steps_of(str(stamp.get("id")), stamp.get("params") or {}, method)
+    if own is not None and made >= _count_blocks(own, field, asked[2]):
+        return None
     unit = f"{size / 60:g} min" if field == "duration_s" else f"{size:g} m"
-    return f"{made} of {reps} blocks of {unit}"
+    return 1 - made / reps, f"{made} of {reps} blocks of {unit}"
 
 
-def _groups(rows: list[dict[str, Any]]) -> dict[tuple[str, str], dict[int, str]]:
-    """Per day and group of a combined workout its parts: order and session id."""
-    out: dict[tuple[str, str], dict[int, str]] = {}
+def part(row: dict[str, Any]) -> tuple[str, int] | None:
+    """The combined workout a session is a part of, and its place in it: by its slot, or as
+    the ride or the run of a brick the builder wrote as two sessions of one day."""
+    found = multisport.slot_part(row.get("slot"))
+    if found is not None:
+        return found
+    stamp = (row.get("workout") or {}).get("template")
+    if not isinstance(stamp, dict):
+        return None
+    order = PAIR_PARTS.get(str(stamp.get("id")))
+    return (f"{PAIR} {stamp.get('time') or ''}".strip(), order) if order else None
+
+
+Member = tuple[int, str, str]  # its place, session id and sport
+
+
+def _groups(rows: list[dict[str, Any]]) -> dict[tuple[str, str], list[Member]]:
+    """Per day and combined workout its parts."""
+    out: dict[tuple[str, str], list[Member]] = {}
     for row in rows:
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and row.get("status", PLANNED) == PLANNED:
-            out.setdefault((str(row["date"])[:10], part[0]), {})[part[1]] = str(row["id"])
+        found = part(row)
+        if found is not None and row.get("status", PLANNED) == PLANNED:
+            out.setdefault((str(row["date"])[:10], found[0]), []).append(
+                (found[1], str(row["id"]), str(row.get("sport") or ""))
+            )
     return out
 
 
+def _gaps(places: set[int]) -> set[int]:
+    return set(range(1, max(places, default=0) + 1)) - places
+
+
 def half_groups(
-    before: list[dict[str, Any]], after: list[dict[str, Any]], touched: set[str]
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+    touched: set[str],
+    may_go: Callable[[str, str], bool] | None = None,
 ) -> list[dict[str, Any]]:
-    """The combined workouts that lose a part while every part left is untouched, and new
-    ones with a hole in their order. ``touched``: the ids of the sessions that change."""
+    """The combined workouts this change breaks: one that loses a part while every part left
+    is untouched, one that gets a new hole in its order, and one with two parts in one place.
+    ``touched``: the ids of the sessions that change. ``may_go(day, sport)``: whether a part of
+    that sport may go all the same (a limit of the athlete pauses it)."""
     old, new = _groups(before), _groups(after)
     out = []
     for (day, group), parts in sorted(new.items()):
-        had = old.get((day, group), {})
-        lost = sorted(set(had) - set(parts))
-        whole = sorted(parts) == list(range(1, len(parts) + 1))
-        halved = bool(lost) and len(had) > 1 and not touched & set(parts.values())
-        hole = not whole and bool(touched & set(parts.values()))
-        if halved or hole:
+        had = old.get((day, group), [])
+        places = [p[0] for p in parts]
+        free = {p[0] for p in had if may_go and may_go(day, p[2])}
+        lost = {p[0] for p in had} - set(places) - free
+        halved = bool(lost) and len(had) > 1 and not touched & {p[1] for p in parts}
+        # A brick of two sessions has no order of its own to break.
+        hole = not group.startswith(PAIR) and _gaps(set(places)) - _gaps({p[0] for p in had}) - free
+        had_twice = len(had) - len({p[0] for p in had})
+        twice = len(places) - len(set(places)) > had_twice
+        if halved or hole or twice:
+            text = f"the combined workout on {day} would lose a part"
+            if halved:
+                text += "; to make it smaller, change the parts that stay too"
+            elif twice:
+                text = f"the combined workout on {day} would have two parts in one place"
             out.append(
                 {
                     "kind": GROUP,
                     "date": day,
-                    "sessions": sorted(parts.values()),
-                    "text": f"the combined workout on {day} would lose a part"
-                    + ("; to make it smaller, change the parts that stay too" if halved else ""),
+                    "group": group,
+                    "sessions": sorted(p[1] for p in parts),
+                    "text": text,
                 }
             )
     return out
 
 
-def _after(rows: list[dict[str, Any]], changes: dict[str, Any]) -> list[dict[str, Any]]:
+def after_changes(rows: list[dict[str, Any]], changes: dict[str, Any]) -> list[dict[str, Any]]:
     by_id = {str(r["id"]): r for r in rows}
     for item in changes.get("sessions") or []:
         ident = str(item["id"])
@@ -132,17 +188,14 @@ def _after(rows: list[dict[str, Any]], changes: dict[str, Any]) -> list[dict[str
     return list(by_id.values())
 
 
-def _by_limit(cause: dict[str, Any] | None) -> bool:
-    cause = cause or {}
-    return "limit" in (cause.get("kinds") or [cause.get("kind")])
-
-
 def faults(
-    rows: list[dict[str, Any]], changes: dict[str, Any], cause: dict[str, Any] | None = None
+    rows: list[dict[str, Any]],
+    changes: dict[str, Any],
+    *,
+    may_go: Callable[[str, str], bool] | None = None,
+    method: Any = None,
 ) -> list[dict[str, Any]]:
     """What ``changes`` break in the plan whose sessions are ``rows``."""
-    if _by_limit(cause):
-        return []
     items = changes.get("sessions") or []
     touched = {str(item["id"]) for item in items}
     # Parts left out for want of equipment are the athlete's own choice.
@@ -154,48 +207,75 @@ def faults(
         if ((item["after"] or {}).get("workout") or {}).get(plan_revision.LEFT_OUT)
     }
     before = [r for r in rows if str(r["id"]) not in left_out]
-    out = half_groups(before, _after(before, changes), touched)
+    out = half_groups(before, after_changes(before, changes), touched, may_go)
     for item in items:
         after, was = item["after"], item["before"]
         if after is None or after.get("status", PLANNED) != PLANNED:
             continue
-        lacks = lost_stimulus(after)
-        if lacks and not (was and lost_stimulus(was)):
+        lacks = lack(after, method)
+        had = lack(was, method) if lacks and was else None
+        if lacks and not (had and had[0] >= lacks[0]):
             out.append(
                 {
                     "kind": STIMULUS,
                     "date": str(after["date"])[:10],
                     "sessions": [str(item["id"])],
-                    "text": f"{after['name']} on {str(after['date'])[:10]} has {lacks}",
+                    "text": f"{after['name']} on {str(after['date'])[:10]} has {lacks[1]}",
                 }
             )
     return out
 
 
-def refuse(
-    conn: Any, plan_id: str, changes: dict[str, Any], cause: dict[str, Any] | None = None
-) -> None:
-    """Raise ``Broken`` when ``changes`` would break the stored plan."""
+def rows_on(conn: Any, plan_id: str, days: set[str]) -> list[dict[str, Any]]:
+    """The stored sessions of these days, as this check reads them."""
     from sqlalchemy import select
 
     from vibesynergy.store.schema import plan_session
 
     s = plan_session.c
-    days = {
+    return [
+        dict(r)
+        for r in conn.execute(
+            select(s.id, s.date, s.slot, s.sport, s.status, s.version, s.workout).where(
+                s.plan_id == plan_id, s.date.in_([date.fromisoformat(d) for d in sorted(days)])
+            )
+        ).mappings()
+    ]
+
+
+def days_of(changes: dict[str, Any]) -> set[str]:
+    return {
         str(state["date"])[:10]
         for item in changes.get("sessions") or []
         for state in (item["before"], item["after"])
         if state
     }
+
+
+def check(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> list[dict[str, Any]]:
+    """What ``changes`` would break in the stored plan. A part of a sport that a limit of the
+    athlete pauses that day may always go, whatever the change is for: a limit holds at once."""
+    from vibesynergy.query import limits, workout_method
+    from vibesynergy.query.plan import family
+
+    days = days_of(changes)
     if not days:
-        return
-    rows = [
-        dict(r)
-        for r in conn.execute(
-            select(s.id, s.date, s.slot, s.status).where(s.plan_id == plan_id)
-        ).mappings()
-        if r["date"].isoformat() in days
-    ]
-    found = faults(rows, changes, cause)
+        return []
+    active = limits.active_rows(engine)
+
+    def paused(day: str, sport: str) -> bool:
+        return family(sport) in limits.paused_sports(active, date.fromisoformat(day))
+
+    rows = rows_on(conn, plan_id, days)
+    found = faults(rows, changes, may_go=paused)
+    if any(f["kind"] == STIMULUS for f in found):
+        # Only then the athlete's own method matters: reading it takes a while.
+        found = faults(rows, changes, may_go=paused, method=workout_method.load(engine))
+    return found
+
+
+def refuse(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> None:
+    """Raise ``Broken`` when ``changes`` would break the stored plan."""
+    found = check(engine, conn, plan_id, changes)
     if found:
         raise Broken(found)

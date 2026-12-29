@@ -8235,11 +8235,12 @@ def apply(
     ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
     comes no further from the goal than the plan there is. A limit always applies.
     ``judge``: False only for the plan audit, which reads plans that fall short too."""
-    from vibesynergy.query import horizon, plan_goal, plan_model, plan_revision
+    from vibesynergy.query import horizon, plan_goal, plan_guard, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
+    read_at = plan_model.version_now(engine, plan_id)  # all that follows rests on this plan
     season = _season(engine, data_dir, today, from_day)
     first = from_day or date.fromisoformat(season["start"])
     found = merge(
@@ -8275,6 +8276,8 @@ def apply(
         "language": language,
     }
     tried = plan_revision.apply(engine, dry_run=True, **revision)
+    if tried["faults"]:  # a preview says so too, before anything of the change is saved
+        raise plan_guard.Broken(tried["faults"])
     if judge and "limit" not in ((cause or {}).get("kinds") or [(cause or {}).get("kind")]):
         plan_goal.refuse(
             engine,
@@ -8298,12 +8301,13 @@ def apply(
             sessions=found["sessions"],
             notes=season["notes"],
             language=language,
+            read_at=read_at,
         )
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         return out
-    out = tried if dry_run else plan_revision.apply(engine, **revision)
+    out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
