@@ -1,2 +1,0 @@
-- Skipping a workout takes its route off Garmin, and putting it back sends the route again (#1125).
-- A route made for another sport than the workout has now does not go to Garmin; the route says why (#1125).

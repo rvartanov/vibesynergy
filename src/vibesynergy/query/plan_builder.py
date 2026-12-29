@@ -6325,6 +6325,48 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     return found
 
 
+_HOURS_TRIES = 10  # hours above the athlete's maximum that are looked at
+_HOURS_TOP = 30
+
+
+def enough_hours(
+    engine: Any, data_dir: Any, today: date, begin_at: date | None
+) -> dict[str, float] | None:
+    """The fewest weekly hours, in whole hours above the athlete's own, with which the season
+    holds what the goal asks (``plan_goal``), the spread between least and most kept; None when
+    no number looked at is enough. Read only: a way out to name, never a setting to change."""
+    from vibesynergy.query import limits, plan_goal
+
+    now = settings(engine, data_dir, today)["settings"]
+    chosen = chosen_settings(data_dir)
+    high = high_hours(now)
+    spread = max(high - float(now.get("hours_min") or high), 0.0)
+    paused = limits.paused_sports(limits.active_rows(engine), today)
+
+    def whole(top: float) -> bool:
+        with pending({**chosen, "hours_min": top - spread, "hours_max": top}):
+            try:
+                found = _season_at(engine, data_dir, today, begin_at)["goal"]["gaps"]
+            except ValueError:
+                return False
+        return not plan_goal.unpaused(found, paused)
+
+    tops = [math.floor(high) + n for n in range(1, _HOURS_TRIES + 1)]
+    tops = [float(top) for top in tops if top <= _HOURS_TOP]
+    # Halved, not counted up: every step builds whole seasons and the athlete waits for it.
+    enough = next((n for n in (len(tops) - 1, len(tops) // 2) if n >= 0 and whole(tops[n])), None)
+    if enough is None:
+        return None
+    short = -1  # the last step known to be too few; -1 is the athlete's own maximum
+    while enough - short > 1:
+        middle = (enough + short) // 2
+        if whole(tops[middle]):
+            enough = middle
+        else:
+            short = middle
+    return {"low": tops[enough] - spread, "high": tops[enough]}
+
+
 def _closer(new: list[dict[str, Any]], old: list[dict[str, Any]]) -> bool:
     """Whether ``new`` lacks less than ``old`` and nothing more than it did."""
     from vibesynergy.query import plan_goal
@@ -7300,6 +7342,7 @@ def _season_once(
     )
     return {
         "race_date": race.isoformat(),
+        "race_name": goal_name,
         "end_date": (frame_end(frame) or race).isoformat(),
         # The athlete's maximum and what it covers: the agreed weeks are compared with it (#731).
         "hours_cap": {"max": high_hours(current), "covers": plan_week_hours.covers_of(current)},
@@ -8201,6 +8244,37 @@ def _beyond_note(
     )
 
 
+def glance(season: dict[str, Any]) -> dict[str, Any]:
+    """The season in a few numbers, for the athlete who chooses it: how long, the hours a
+    week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
+    Weeks after the goal race (toward a later race) do not count."""
+    goal = season["race_date"]
+    weeks = [w for w in season["weeks"] if not goal or str(w["start"]) <= str(goal)]
+    loads = [w for w in weeks if w["kind"] == "load"] or weeks
+    longest: dict[str, int] = {}
+    for w in weeks:
+        for s in w["sessions"]:
+            family = _family(s)
+            if family in ("swim", "ride", "run") and s.get("minutes") and not s.get("fixed"):
+                longest[family] = max(longest.get(family, 0), int(s["minutes"]))
+    cap = next((n for n in season["notes"] if n["kind"] == "hours_cap"), None)
+    above = {str(day) for day in (cap or {}).get("over") or []}
+    over = [w for w in weeks if str(w["start"]) in above]
+    # Such a week's sessions take longer than the hours it was given.
+    peak = max(
+        [w["hours"] for w in loads]
+        + [round(w["hours_detail"]["counted_min"] / 60, 1) for w in over if w.get("hours_detail")]
+    )
+    return {
+        "weeks": len(weeks),
+        "race_date": goal,
+        "first_hours": loads[0]["hours"],
+        "peak_hours": peak,
+        "longest": {k: longest[k] for k in ("ride", "run") if k in longest} or longest,
+        "over_max": {"weeks": len(over), "hours": cap["max"]} if cap and over else None,
+    }
+
+
 # What a revision's result carries of the season it was built from.
 SEASON_KEYS = ("start", "race_date", "end_date", "method", "start_point", "blocks", "block_methods")
 
@@ -8221,6 +8295,7 @@ def apply(
     until: date | None = None,
     whole: bool = False,
     judge: bool = True,
+    create: bool = False,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8239,14 +8314,25 @@ def apply(
     A plan that is not whole is not stored (``plan_goal.refuse``, a ``ValueError``): with
     ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
     comes no further from the goal than the plan there is. A limit always applies.
-    ``judge``: False only for the plan audit, which reads plans that fall short too."""
+    ``judge``: False only for the plan audit, which reads plans that fall short too.
+    ``create``: without a plan yet, make it in the same transaction (the athlete chose the
+    settings to build from); else that is an error."""
     from vibesynergy.query import horizon, plan_goal, plan_guard, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
-    if plan_id is None:
+    if plan_id is None and not create:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     read_at = plan_model.version_now(engine, plan_id)  # all that follows rests on this plan
     season = _season(engine, data_dir, today, from_day)
+    new_plan = None
+    if plan_id is None:
+        plan_id = f"season-{season['race_date'][:4]}"
+        new_plan = {
+            "name": season["race_name"] or plan_id,
+            "start": date.fromisoformat(season["start"]),
+            "end": date.fromisoformat(season["end_date"]),
+        }
+        into_revision = None
     first = from_day or date.fromisoformat(season["start"])
     found = merge(
         engine,
@@ -8254,7 +8340,7 @@ def apply(
         season,
         first=first,
         today=today,
-        only=local_slots(cause),
+        only=None if new_plan else local_slots(cause),
         release_agreed=release_agreed,
         until=until,
     )
@@ -8278,6 +8364,7 @@ def apply(
         "sessions": found["sessions"],
         "notes": season["notes"],
         "plan_id": plan_id,
+        "new_plan": new_plan,
         "language": language,
     }
     tried = plan_revision.apply(engine, dry_run=True, **revision)
@@ -8316,4 +8403,6 @@ def apply(
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
+    if dry_run:
+        out["season"]["glance"] = glance(season)
     return out

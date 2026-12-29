@@ -11,14 +11,18 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
+from urllib.parse import urlencode
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.engine import Connection
 
 from vibesynergy.portal.auth_gate import COOKIE, auth_required, cookie_value
-from vibesynergy.query import auth, passkey
+from vibesynergy.query import auth, openid_sign_in, passkey
 
 
 class _Body(BaseModel):
@@ -78,8 +82,29 @@ class PasskeyId(_Body):
     id: int
 
 
+class Shown(_Body):
+    id: str
+
+
+class SignInStart(_Body):
+    next: str = "/"
+
+
 PASSKEY_COOKIE = "vs_passkey"
 PASSKEY_PATH = "/auth/passkey"
+OPENID_COOKIE = "vs_openid"
+OPENID_PATH = "/auth/openid"
+MAX_LOGOUT_MESSAGE = 32 * 1024
+
+# What a refused sign-in through your own service says (static/i18n/nl/1139-sign-in-service.json).
+_OPENID = {
+    "off": "This way to log in is off.",
+    "unavailable": "The sign-in service does not answer. Log in another way.",
+    "expired": "This took too long or was started elsewhere. Try again.",
+    "taken": "Your account is already connected.",
+    "address": "This works only on the portal's own address.",
+    "password": "Choose a password for VibeSynergy first, so you always have another way in.",
+}
 
 # What a refused attempt says: this address is locked, or the email asks for a short wait.
 _LOCKED = {
@@ -226,6 +251,34 @@ TEXT = {
             "password and log out everywhere (Settings → Account).",
         ),
     },
+    "service_added": {
+        "nl": (
+            "Inlogdienst gekoppeld aan VibeSynergy",
+            "Je VibeSynergy-account is net gekoppeld aan {name}. Bron: {client}. Daarmee kun je "
+            "inloggen zonder je wachtwoord van VibeSynergy.\n\nWas jij dit niet? Ontkoppel in "
+            "Instellingen → Account, kies een nieuw wachtwoord en log overal uit.",
+        ),
+        "en": (
+            "Sign-in service connected to VibeSynergy",
+            "Your VibeSynergy account was just connected to {name}. Source: {client}. It logs in "
+            "without your VibeSynergy password.\n\nWasn't this you? Disconnect it in Settings → "
+            "Account, choose a new password and log out everywhere.",
+        ),
+    },
+    "service_removed": {
+        "nl": (
+            "Inlogdienst ontkoppeld van VibeSynergy",
+            "Je VibeSynergy-account is net ontkoppeld van {name}. Bron: {client}. Je wachtwoord "
+            "werkt gewoon.\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Sign-in service disconnected from VibeSynergy",
+            "Your VibeSynergy account was just disconnected from {name}. Source: {client}. Your "
+            "password keeps working.\n\nWasn't this you? Choose a new password and log out "
+            "everywhere (Settings → Account).",
+        ),
+    },
     "mfa_totp_added": {
         "nl": (
             "Authenticator-app aangezet bij VibeSynergy",
@@ -342,18 +395,33 @@ def start_session(
     pending_token: str | None = None,
     reset_hash: str | None = None,
     passkey: bool = False,
+    service: openid_sign_in.Grant | None = None,
+    still: Callable[[Connection], None] | None = None,
+    strong: bool = False,
 ) -> Step:
     """A password, link or code passed: a full session, or a wait for the second factor.
     Always a new token, never the one the browser brought (no session fixation). A passkey
     replaces the second step (#405): it is something you have, unlocked by something you
-    are or know."""
+    are or know. ``service``: it came through your own sign-in service (#1139), which replaces
+    the second step only when it says the sign-in was a ``strong`` one. ``still`` may refuse at
+    the last moment (``auth.new_session``); then the session the browser had stays."""
     engine = rt.engine
+    openid = service.columns() if service else None
+    before = cookie_value(request.scope)
     acc = auth.account(engine)
     assert acc is not None
     client, agent = _client(request, rt), request.headers.get("user-agent", "")
-    if pending_token is None and auth.methods(acc) and not passkey:
-        auth.end_session(engine, cookie_value(request.scope))
-        token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
+    if pending_token is None and auth.methods(acc) and not (passkey or (service and strong)):
+        token = auth.new_session(
+            engine,
+            account_id,
+            mfa_ok=False,
+            client=client,
+            agent=agent,
+            openid=openid,
+            still=still,
+        )
+        auth.end_session(engine, before)
         if reset_hash is not None:
             auth.hold_reset(rt.settings, token, reset_hash)
         # The app is asked for first; the mail code goes out only when it is the one to
@@ -365,9 +433,18 @@ def start_session(
         auth.finish_reset(engine, rt.settings, pending_token)  # a reset waiting for this factor
         token = auth.complete_mfa(engine, pending_token, client=client, agent=agent)
     else:
-        auth.end_session(engine, cookie_value(request.scope))
-        token = auth.new_session(engine, account_id, mfa_ok=True, client=client, agent=agent)
-    audit_event(rt, "auth.login.passkey" if passkey else "auth.login", request)
+        token = auth.new_session(
+            engine,
+            account_id,
+            mfa_ok=True,
+            client=client,
+            agent=agent,
+            openid=openid,
+            still=still,
+        )
+        auth.end_session(engine, before)
+    way = ".passkey" if passkey else ".service" if service else ""
+    audit_event(rt, f"auth.login{way}", request)
     _send(rt, request, "new_login", acc["email"], client=client)
     return Step("password" if not acc["password_hash"] else "done", token)
 
@@ -486,6 +563,11 @@ def build_auth_router(rt) -> APIRouter:
             body["methods"] = list(step.methods)
         return _with_session(request, body, step.token)
 
+    def openid_blocker(found: openid_sign_in.Service, request: Request) -> str | None:
+        if openid_sign_in.on_own_address(found, request.headers.get("host")):
+            return None
+        return _OPENID["address"]
+
     def refused(result: Refusal) -> JSONResponse:
         return JSONResponse({"error": result.error}, result.status)
 
@@ -496,7 +578,11 @@ def build_auth_router(rt) -> APIRouter:
     def state(request: Request) -> dict[str, Any]:
         acc = auth.account(engine)
         current = auth.session(engine, cookie_value(request.scope), touch=False)
+        found = openid_sign_in.service(rt.settings)
         return {
+            "service": {"name": found.name, "blocker": openid_blocker(found, request)}
+            if found
+            else None,
             "required": auth_required(rt.settings),
             "account": acc is not None,
             "logged_in": bool(current and current.mfa_ok),
@@ -590,7 +676,7 @@ def build_auth_router(rt) -> APIRouter:
 
     def me(request: Request) -> tuple[str, auth.Session]:
         token = cookie_value(request.scope)
-        current = auth.session(engine, token, touch=False)
+        current = auth.session(engine, token)
         if current is None or not current.mfa_ok or token is None:
             raise HTTPException(status_code=401, detail="Log in first.")
         return token, current
@@ -612,6 +698,7 @@ def build_auth_router(rt) -> APIRouter:
     @router.post("/auth/logout")
     def logout(request: Request) -> JSONResponse:
         auth.end_session(engine, cookie_value(request.scope))
+        openid_sign_in.prune(engine, rt.settings)
         return _cleared({"ok": True})
 
     @router.post("/auth/logout-all")
@@ -629,6 +716,9 @@ def build_auth_router(rt) -> APIRouter:
         from vibesynergy import mailer
 
         found = auth.pending_totp(rt.settings, current.id)
+        outside = openid_sign_in.service(rt.settings)
+        link = openid_sign_in.connected(engine, acc["id"], outside) if outside else None
+        waiting = openid_sign_in.held(engine, outside, current.id) if outside else None
         return {
             "email": acc["email"],
             "mfa": auth.methods(acc),
@@ -645,6 +735,18 @@ def build_auth_router(rt) -> APIRouter:
             "mail_configured": mailer.configured(rt.settings),
             "sessions": auth.sessions(engine, current.account_id, token),
             "passkeys": passkey.passkeys(engine, current.account_id),
+            "service": {
+                "name": outside.name,
+                "blocker": openid_blocker(outside, request),
+                "connected": {"name": link["name"], "at": link["connected_at"].isoformat()}
+                if link
+                else None,
+                "waiting": {"name": waiting["name"], "id": waiting["state"]}
+                if waiting and not link
+                else None,
+            }
+            if outside
+            else None,
         }
 
     @router.post("/auth/totp/start")
@@ -813,5 +915,197 @@ def build_auth_router(rt) -> APIRouter:
             audit("auth.passkey.remove", request)
             security_mail(request, "passkey_removed", name)
         return {"removed": removed}
+
+    # --- your own sign-in service (#1139, query/openid_sign_in.py) ---------------------------
+
+    # Whatever waits for the service does so on threads of its own: when it is slow, every other
+    # way in and the rest of the portal go on. The sign-out messages apart: anybody can send them.
+    browsers, messages = CapacityLimiter(8), CapacityLimiter(4)
+
+    def openid_start(
+        request: Request, purpose: str, *, next_page: str = "/", session_id: str | None = None
+    ) -> JSONResponse:
+        found = openid_sign_in.service(rt.settings)
+        if found is None:
+            return JSONResponse({"error": _OPENID["off"]}, 404)
+        if blocker := openid_blocker(found, request):
+            return JSONResponse({"error": blocker}, 400)
+        client = _client(request, rt)
+        if auth.lock_reason(engine, "", client) == "client" or not auth.ceremony_allowed(
+            engine, client, "openid"
+        ):
+            return JSONResponse({"error": _LOCKED["client"]}, 429)
+        try:
+            cookie, url = openid_sign_in.begin(
+                engine, found, purpose, next_page=next_page, session_id=session_id
+            )
+        except openid_sign_in.SignInError as exc:
+            return JSONResponse({"error": _OPENID[exc.kind]}, 503)
+        response = JSONResponse({"url": url})
+        response.set_cookie(
+            OPENID_COOKIE,
+            cookie,
+            max_age=int(openid_sign_in.REQUEST_TTL.total_seconds()),
+            httponly=True,
+            secure=_secure(request),
+            samesite="lax",  # the browser comes back from another site
+            path=OPENID_PATH,
+        )
+        return response
+
+    @router.post("/auth/openid/start")
+    async def openid_signin_start(body: SignInStart, request: Request) -> JSONResponse:
+        start = partial(openid_start, request, "signin", next_page=body.next)
+        return await to_thread.run_sync(start, limiter=browsers)
+
+    @router.get(openid_sign_in.CALLBACK_PATH)
+    async def openid_callback(request: Request) -> Response:
+        return await to_thread.run_sync(openid_back, request, limiter=browsers)
+
+    def openid_back(request: Request) -> Response:
+        """The browser comes back from the service. Always a redirect to a page of the
+        portal, with a fixed word when it did not work. An answer nobody here waits for leaves
+        no trace: the sign-in on its way stays, and the log does not grow. The cookie is never
+        taken away: it may by now belong to a newer sign-in, and a spent one opens nothing."""
+        client = _client(request, rt)
+        row: dict[str, Any] | None = None
+        cookie = request.cookies.get(OPENID_COOKIE)
+
+        def back(kind: str) -> Response:
+            if row:
+                way = "auth.service.add" if connecting() else "auth.login.service"
+                audit(way, request, kind)
+            if connecting():
+                url = f"/?{urlencode({'service': kind})}#/settings/account"
+            else:
+                asked = {"service": kind, "next": row["next"] if row else "/"}
+                url = f"/login?{urlencode(asked)}"
+            return RedirectResponse(url, status_code=303)
+
+        def connecting() -> bool:
+            return bool(row and row["purpose"] == "connect")
+
+        if auth.lock_reason(engine, "", client) == "client":
+            return back("locked")
+        found = openid_sign_in.service(rt.settings)
+        try:
+            if found is None:
+                raise openid_sign_in.SignInError("off")
+            params = dict(request.query_params)
+            row = openid_sign_in.take(engine, found, cookie, params.get("state", ""))
+            proven = openid_sign_in.answer(found, row, params)
+            if connecting():
+                current = auth.session(engine, cookie_value(request.scope), touch=False)
+                session_id = current.id if current and current.mfa_ok else None
+                openid_sign_in.hold(engine, row, session_id, proven)
+                return RedirectResponse("/#/settings/account", status_code=303)
+            account_id = openid_sign_in.account_of(engine, found, proven.subject)
+            grant = openid_sign_in.new_grant(proven)
+            step = start_session(
+                rt,
+                request,
+                account_id,
+                service=grant,
+                still=openid_sign_in.still_allowed(found, account_id, proven, row["turn"]),
+                strong=proven.strong,
+            )
+        except openid_sign_in.SignInError as exc:
+            if exc.kind == "refused":
+                auth.note_client_attempt(engine, client, False)
+            return back(exc.kind)
+        auth.note_client_attempt(engine, client, True)
+        openid_sign_in.keep(engine, rt.settings, grant.id, grant.refresh_token)
+        wanted = openid_sign_in.safe_next(row["next"])
+        if step.next != "done":  # the login page asks for the second step
+            wanted = f"/login?{urlencode({'next': wanted})}"
+        response = RedirectResponse(wanted, status_code=303)
+        set_session_cookie(response, request, step.token)
+        return response
+
+    @router.post(openid_sign_in.LOGOUT_PATH)
+    async def openid_logout(request: Request) -> JSONResponse:
+        """The service says a sign-in ended (OpenID Connect Back-Channel Logout). Not from a
+        page, so without the portal header: the signed token is the proof."""
+        from urllib.parse import parse_qs
+
+        headers = {"cache-control": "no-store"}
+        raw = b""
+        async for part in request.stream():
+            raw += part
+            if len(raw) > MAX_LOGOUT_MESSAGE:
+                return JSONResponse({"error": "invalid_request"}, 400, headers=headers)
+        tokens = parse_qs(raw.decode("latin-1")).get("logout_token", [])
+
+        def end() -> int:
+            found = openid_sign_in.service(rt.settings)
+            if found is None or len(tokens) != 1:
+                return 400
+            try:
+                ended = found.provider.ended(tokens[0])
+            except openid_sign_in.ServiceError as exc:
+                return 503 if exc.kind == "unavailable" else 400
+            if openid_sign_in.signed_out(engine, rt.settings, found, ended):
+                audit("auth.logout.service", request)
+            return 200
+
+        status = await to_thread.run_sync(end, limiter=messages)
+        body = {"ok": True} if status == 200 else {"error": "invalid_request"}
+        return JSONResponse(body, status, headers=headers)
+
+    @router.post("/auth/openid/connect/start")
+    async def openid_connect_start(body: Recheck, request: Request) -> JSONResponse:
+        return await to_thread.run_sync(openid_connecting, body, request, limiter=browsers)
+
+    def openid_connecting(body: Recheck, request: Request) -> JSONResponse:
+        """Connecting: only in a full session and with the password, like every change to how
+        you log in; and only with a password on the account, so there is another way in."""
+        _, current = me(request)
+        acc = auth.account(engine)
+        if acc is None or not acc["password_hash"]:
+            return JSONResponse({"error": _OPENID["password"]}, 400)
+        recheck(request, body.current)
+        found = openid_sign_in.service(rt.settings)
+        if found and openid_sign_in.connected(engine, current.account_id, found):
+            return JSONResponse({"error": _OPENID["taken"]}, 400)
+        return openid_start(request, "connect", session_id=current.id)
+
+    @router.post("/auth/openid/connect/confirm")
+    def openid_connect_confirm(body: Shown, request: Request) -> Response:
+        _, current = me(request)
+        found = openid_sign_in.service(rt.settings)
+        if found is None:
+            return JSONResponse({"error": _OPENID["off"]}, 404)
+        try:
+            openid_sign_in.connect(
+                engine,
+                found,
+                request.cookies.get(OPENID_COOKIE),
+                current.id,
+                current.account_id,
+                body.id,
+            )
+        except openid_sign_in.SignInError as exc:
+            audit("auth.service.add", request, exc.kind)
+            return JSONResponse({"error": _OPENID[exc.kind]}, 400)  # what waits may still go on
+        audit("auth.service.add", request)
+        security_mail(request, "service_added", found.name)
+        return JSONResponse({"ok": True})
+
+    @router.post("/auth/openid/connect/cancel")
+    def openid_connect_cancel(request: Request) -> Response:
+        _, current = me(request)
+        openid_sign_in.drop_held(engine, current.id)
+        return JSONResponse({"ok": True})
+
+    @router.post("/auth/openid/disconnect")
+    def openid_disconnect(body: Recheck, request: Request) -> dict[str, Any]:
+        """The sessions that came through the service end too, this one included."""
+        token, current = me(request)
+        recheck(request, body.current)
+        found = openid_sign_in.service(rt.settings)
+        if openid_sign_in.disconnect(engine, rt.settings, current.account_id):
+            audit("auth.service.remove", request)
+            security_mail(request, "service_removed", found.name if found else "")
+        return {"logged_in": auth.session(engine, token, touch=False) is not None}
 
     return router

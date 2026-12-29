@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { glanceText } from "../src/vibesynergy/portal/static/js/plan_preview.js";
+
+const GLANCE = { weeks: 29, race_date: "2027-07-25", first_hours: 5.5, peak_hours: 8, longest: { ride: 180, run: 75 }, over_max: null };
+const said = (glance, start_point = null) => glanceText({ glance: { ...GLANCE, ...glance }, start_point }).join(" ");
+
+test("a first plan in three sentences", () => {
+  assert.match(
+    said({}, { used: true, average: 5.6 }),
+    /^29 weeks to your race on .*25-07-2027\. You start with 5\.5 hours a week, which is about what you do now, and grow to 8\. Your longest ride gets to 3 h, your longest run to 1 h 15 min\.$/,
+  );
+});
+
+test("it says when the start differs from what you do now, and nothing about history without any", () => {
+  assert.match(said({}, { used: true, average: 3 }), /You start with 5\.5 hours a week; lately you did 3, and grow to 8\./);
+  assert.match(said({}, { used: false, reason: "no_history" }), /You start with 5\.5 hours a week, and grow to 8\./);
+  assert.match(said({ peak_hours: 5.7, longest: { run: 60 } }), /You start with 5\.5 hours a week\. Your longest run gets to 1 h\.$/);
+});
+
+test("one week, and a plan without a race", () => {
+  assert.match(said({ weeks: 1 }), /^1 week to your race on /);
+  assert.match(said({ race_date: null }), /^Your plan takes 29 weeks\. /);
+});

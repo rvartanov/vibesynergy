@@ -3,6 +3,7 @@
 // where they don't, for every named group inside `root`. Bound once per root.
 
 import { esc } from "./format.js";
+import { readLine } from "./workout_read.js";
 
 // The one-line summary of a closed row (#334): a muted line after its title.
 // The first words of a longer text, for a summary line.
@@ -12,7 +13,9 @@ export function shortText(text, max = 60) {
 }
 
 // A workout description in one line: its first lines, for the closed "Workout details".
-export function workoutLine(description) {
+export function workoutLine(description, sport) {
+  const plain = readLine(description, sport);
+  if (plain) return shortText(plain);
   const lines = String(description ?? "").split("\n").map((l) => l.replace(/^[-*•\s]+/, "").trim()).filter(Boolean);
   return shortText(lines.slice(0, 3).join(" · "));
 }

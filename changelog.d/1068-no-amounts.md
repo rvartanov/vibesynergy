@@ -1,1 +1,0 @@
-- The app no longer shows what your AI coach costs: with a subscription those amounts were wrong. The monthly limit stays, folded in, only for use on an API key (#1068).

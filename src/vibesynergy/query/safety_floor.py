@@ -301,9 +301,9 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
             notes.append(
                 {
                     "rule": "injury_open",
-                    "key": "Pain {n}/10 with an open complaint: weigh it before hard work. "
-                    "You decide.",
+                    "key": "{complaint}: pain {n}/10. Weigh it before hard work. You decide.",
                     "values": {"n": found["pain"]},
+                    "complaint": {k: item.get(k) for k in ("title", "body_part", "side")},
                 }
             )
 

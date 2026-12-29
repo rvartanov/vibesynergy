@@ -1,3 +1,0 @@
-- You decide about your plan. A complaint or illness you log is a diary entry: the plan stays as it is. After a complaint, missed weeks or poor recovery for days the AI coach may make one proposal under Waiting for you, with its reason, and you approve it or leave your plan as it is. A limit you set still changes your sessions at once.
-- An open complaint no longer slows the build of a new plan. The plan builder offers "Build up more calmly in the first weeks" while one is open, off until you choose it.
-- A mild, steady complaint no longer makes the day's advice stricter: it is named as something to weigh, and you decide. A complaint that gets worse, high pain and illness still give clear advice.

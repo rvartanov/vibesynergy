@@ -1,1 +1,0 @@
-- On a computer the window to change a race, a workout or a starting weight opens above the chat instead of behind it, and unsaved changes under What you can use come back (#1049).

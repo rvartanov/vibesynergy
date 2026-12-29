@@ -1,1 +1,0 @@
-- Speech in the chat can use OpenAI for listening and reading aloud, with your own key (paid, chosen per device). Listening then also works in the app on a phone's home screen.
