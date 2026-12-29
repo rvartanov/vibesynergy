@@ -795,7 +795,11 @@ Details: [SOURCES.md](SOURCES.md).
   reason. The preview shows the weeks, the sessions and what else is in them (races,
   calendar items, limits). **Put in calendar** is one plan revision: it replaces the planned
   sessions from week 1 on and can be undone. See
-  [ready-made-plans.md](plan-methods/ready-made-plans.md).
+  [ready-made-plans.md](plan-methods/ready-made-plans.md). **Start with walking and running** is
+  for someone who does not run yet: 14 weeks, three times a week with a rest day in between, by
+  feel, ending at 30 minutes without a break. After each week Today asks how to go on: to the
+  next week, the same week again or a week back. The last two move the rest of the plan along,
+  with undo; without an answer the plan goes on.
 - **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,
   with "Carry out all drafts together"; a race draft is edited on Races), then
   closed rows with a one-line summary, one open at a time: the latest plan revisions with

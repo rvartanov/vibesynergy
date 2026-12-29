@@ -4,6 +4,7 @@
 // accordion (dash_tile.js, #168): closed, its title and one line of key figures; one open at
 // a time, today's advice when the page opens.
 // #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
+import { mountReadyWeek } from "../ready_week.js";
 import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
@@ -74,6 +75,12 @@ function dayHref(date, today) {
   return date === today ? "#/dashboard" : `#/dashboard/${date}`;
 }
 
+/** After a week of walking and running: go on, again or a week back. */
+async function askReadyWeek(view, stale) {
+  const host = view.querySelector("[data-ready-week]");
+  if (host) await mountReadyWeek(host, { stale });
+}
+
 export async function render(view, { args, query, meta, stale }) {
   const today = meta.data.today;
   // Any day opens: a past one with what happened, a coming one with what is planned (#8).
@@ -122,6 +129,7 @@ export async function render(view, { args, query, meta, stale }) {
     view.innerHTML = `
       ${headerHtml(d, zone, { date, today, showBoard: false })}
       <div class="first-days" data-first-days>
+      ${share || !isToday ? "" : "<div data-ready-week hidden></div>"}
       ${canDiary ? `<section class="card dash-checkin" aria-labelledby="dash-checkin-title"><h2 id="dash-checkin-title">${esc(t("How do you feel?"))}</h2>
         <p class="sub">${esc(t("A few taps, then the advice fits today."))}</p><div data-dash-checkin></div></section>` : ""}
       <div data-next-workout hidden></div>
@@ -139,7 +147,7 @@ export async function render(view, { args, query, meta, stale }) {
       if (!stale()) view.querySelector('[data-tile="advice"] > summary')?.focus();
     };
     if (host) mountQuickLog(host, meta, stale, { variant: "dashboard", onCheckedIn: goOn, onInjuries: (found) => found.some((x) => x.status !== "resolved") && goOn() });
-    await mountNextWorkout(view.querySelector("[data-next-workout]"), { today, stale });
+    await Promise.all([askReadyWeek(view, stale), mountNextWorkout(view.querySelector("[data-next-workout]"), { today, stale })]);
     restoreViewState(view, viewState);
     return;
   }
@@ -260,6 +268,7 @@ export async function render(view, { args, query, meta, stale }) {
   const openTile = openTileId({ section: query?.get?.("section"), previous: previousTile, shown: [...shownIds] });
   view.innerHTML = `
     ${headerHtml(d, zone, { date, today, showBoard })}
+    ${share || !isToday ? "" : "<div data-ready-week hidden></div>"}
     <div class="dash-blocks" data-dash-blocks>${layoutHtml(blocks, html)}</div>
     ${narrow ? "" : guide}
     <p class="sub dash-nodata" data-dash-nodata hidden></p>
@@ -327,7 +336,7 @@ export async function render(view, { args, query, meta, stale }) {
         : `<h2 id="day-coaching">${t("Coaching")}</h2><p role="alert">${t("Morning and evening coaching is unavailable.")}</p>`;
     });
   }
-  const work = [];
+  const work = [askReadyWeek(view, stale)];
   // Nothing planned today: the next workout, whenever it is.
   let ahead7 = null; // one request for both blocks that look ahead
   const loadUpcoming = () => (ahead7 ??= get("upcoming"));

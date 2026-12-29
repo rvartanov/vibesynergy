@@ -1664,6 +1664,73 @@ doi = "10.1136/bjsports-2021-103994"
 url = "https://doi.org/10.1136/bjsports-2021-103994"
 
 [[article]]
+slug = "evidence-walk-run"
+file = "kb/evidence-walk-run.md"
+file_en = "kb/en/evidence-walk-run.md"
+title = "Beginnen met hardlopen: wandelen en lopen afwisselen"
+topic = "training"
+used_for = "Leesstof voor de AI-coach bij iemand die begint met hardlopen; de onderbouwing van het instapschema (ready_plans/run-start.toml) en van run_walk en run_steady in workout-method."
+grade = "B"
+
+[[article.rules]]
+id = "WALKRUN-1"
+grade = "B"
+text = "Drie keer per week, met minstens een dag ertussen."
+
+[[article.rules]]
+id = "WALKRUN-2"
+grade = "C"
+text = "Praattempo in elke loopstap; stuur op gevoel, niet op snelheid of hartslag."
+
+[[article.rules]]
+id = "WALKRUN-3"
+grade = "C"
+text = "Een week opnieuw of een week terug is een gewone keuze van de loper, geen fout."
+
+[[article.rules]]
+id = "WALKRUN-4"
+grade = "B"
+text = "Beloof niet dat deze opbouw blessures voorkomt: 13 weken gaf evenveel blessures als 8 weken."
+
+[[article.rules]]
+id = "WALKRUN-5"
+grade = "C"
+text = "Kan iemand nog geen 30 minuten stevig wandelen, begin dan met wandelen. Bij pijn op de borst, flauwvallen of een bekende hartziekte: eerst naar de huisarts."
+
+[[article.sources]]
+id = "kbsrc_01MB1AW62YV2S1P34JVMF21E4N"
+citation = "Buist I, Bredeweg SW, Lemmink KA, et al. The GRONORUN study: is a graded training program for novice runners effective in preventing running related injuries? Design of a randomized controlled trial. BMC Musculoskelet Disord 2007;8:24."
+doi = "10.1186/1471-2474-8-24"
+url = "https://doi.org/10.1186/1471-2474-8-24"
+
+[[article.sources]]
+id = "kbsrc_01MB1AW62Y08FEH9B30XQP71VB"
+citation = "Buist I et al. No effect of a graded training program on the number of running-related injuries in novice runners. Am J Sports Med 2008;36:33–39."
+doi = "10.1177/0363546507307505"
+url = "https://doi.org/10.1177/0363546507307505"
+
+[[article.sources]]
+id = "kbsrc_01MB1AW62YT2N1M324A0VRPZNA"
+citation = "Bredeweg SW et al. Br J Sports Med 2012;46:865–870."
+doi = "10.1136/bjsports-2012-091397"
+url = "https://doi.org/10.1136/bjsports-2012-091397"
+
+[[article.sources]]
+id = "kbsrc_01MB1AW62YVPQFW3FRKBEWY86H"
+citation = "NHS. Couch to 5K running plan."
+url = "https://www.nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan"
+
+[[article.sources]]
+id = "kbsrc_01MB1AW62YXYA5ZSBZVK8VNDJW"
+citation = "Government of Canada. Start to Run programs."
+url = "https://www.canada.ca/en/department-national-defence/services/benefits-military/health-support/staying-healthy-active/injury-prevention/start-to-run-programs.html"
+
+[[article.sources]]
+id = "kbsrc_01MB1AW62YCVC91RNT2S9DGCZ0"
+citation = "American Family Physician 2004: advice for beginning runners."
+url = "https://www.aafp.org/afp/2004/0401/p1781"
+
+[[article]]
 slug = "evidence-exercise-variation"
 file = "kb/evidence-exercise-variation.md"
 file_en = "kb/en/evidence-exercise-variation.md"
