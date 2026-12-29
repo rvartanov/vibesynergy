@@ -41,6 +41,8 @@ def reading(engine: Engine, *, shared: bool) -> dict[str, Any]:
     out: dict[str, Any] = {
         "feel": settings.get(workout_method.FEEL),
         "upper_pct": upper_pct(),
+        # A ride's power as heart rate: the points the method converts with.
+        "ride_power": settings.get(workout_method.RIDE_POWER),
         "own": {},
     }
     if shared:

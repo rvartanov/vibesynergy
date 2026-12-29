@@ -85,6 +85,13 @@ test("a hard step in a warm-up, or a recovery with a target, is not called easy"
   assert.match(text(readHtml("- 30m Z1 HR", "Walk")), /30 min Easy Feel 2 of 10/);
 });
 
+test("a ride's power as heart rate follows the method's own points", () => {
+  setReading({ feel: FEEL, upper_pct: UPPER, own: { bike: { lthr: 160, power: 200, zones: {} } }, ride_power: { heart_rate: [[45, 55], [55, 68], [75, 83], [90, 94], [105, 105]], above: 105, band: 5 } });
+  assert.match(text(readHtml("- 60m 60%", "Ride")), /120 watts · 109 to 115 beats a minute/);
+  assert.doesNotMatch(readHtml("- 5m 110%", "Ride"), /beats/);
+  assert.doesNotMatch(readHtml("- 60m Z2 HR", "Ride"), /watts/);
+});
+
 test("lengths and efforts keep their exact value", () => {
   set();
   assert.equal(readLine("- 3m20s Z4 HR\n- 1h59m40s Z2 HR", "Run"), "3 min 20 s firm · 2 h easy running");
