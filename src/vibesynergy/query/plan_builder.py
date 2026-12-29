@@ -91,8 +91,18 @@ def chosen_settings(data_dir: Any) -> dict[str, Any]:
 
     found = _PENDING.get()
     if found is not None:
-        return _migrated(dict(found))
-    return _migrated(dict(prefs.load(data_dir).get("plan_builder") or {}))
+        return _migrated(_known(dict(found)))
+    return _migrated(_known(dict(prefs.load(data_dir).get("plan_builder") or {})))
+
+
+def _known(chosen: dict[str, Any]) -> dict[str, Any]:
+    """The settings without the choice of builder while plan templates are switched off
+    (``template_season``): the setting does not exist then."""
+    from vibesynergy.query import template_season
+
+    if template_season.SETTING in chosen and not template_season.enabled():
+        del chosen[template_season.SETTING]
+    return chosen
 
 
 def _migrated(chosen: dict[str, Any]) -> dict[str, Any]:
@@ -490,6 +500,13 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if not 1 <= weeks <= 4:
                 raise ValueError("plan_builder.taper_weeks: 1 to 4")
             out[key] = weeks
+        elif key == "builder":
+            from vibesynergy.query import template_season
+
+            # The plan's own choice of builder; while plan templates are switched off it
+            # does not exist, so it is not stored.
+            if template_season.enabled():
+                out[key] = template_season.setting(item)
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):
@@ -6285,7 +6302,27 @@ def _season(
     next Monday and the build goes on from the recent training, the season starts in its week,
     so the rhythm and the phases continue from the weeks before it that stay as stored
     (``recent_start`` walks back from there). Without recent training the build is the same
-    from any day, so a replan changes nothing it need not."""
+    from any day, so a replan changes nothing it need not.
+
+    Behind a switch that is off (``template_season``) a plan template is asked first: it gives
+    the season, or the reasons why no template fits, and then the weeks are calculated here."""
+    from vibesynergy.query import template_season
+
+    if not template_season.enabled():
+        return _season_weeks(engine, data_dir, today, from_day)
+    asked = template_season.answer(engine, data_dir, today, from_day)
+    if asked.season is not None:
+        return asked.season
+    found = _season_weeks(engine, data_dir, today, from_day)
+    if asked.record is not None:
+        found[template_season.RECORD] = asked.record
+    return found
+
+
+def _season_weeks(
+    engine: Any, data_dir: Any, today: date, from_day: date | None = None
+) -> dict[str, Any]:
+    """The season by the week calculation (``_season``)."""
     found = _season_at(engine, data_dir, today, None)
     if from_day is None or not (found.get("start_point") or {}).get("used"):
         return found
@@ -7950,6 +7987,9 @@ def merge(
                     method,
                     season.get("language") or "nl",
                 )
+                if s.get("measured"):
+                    # A plan template's workout: how it was made (``template_season``).
+                    stamp["measured"] = dict(s["measured"])
                 if s.get("instead_of"):
                     stamp["instead_of"] = s["instead_of"]  # the FTP test it stands in for (#256)
                 if s.get("optional"):
@@ -8267,10 +8307,12 @@ def apply(
     from vibesynergy.query import plan_changes
 
     language = plan_changes.plan_language(data_dir)
+    # Which builder made the plan, kept with the revision (``template_season``).
+    made_by = {"builder": season["builder"]} if season.get("builder") else {}
     revision: dict[str, Any] = {
         "reason": reason,
         "author": author,
-        "cause": cause or {"kind": "build"},
+        "cause": {**(cause or {"kind": "build"}), **made_by},
         "today": today,
         "horizon_end": horizon_end,
         "weeks": found["weeks"],
@@ -8308,6 +8350,10 @@ def apply(
             language=language,
             read_at=read_at,
         )
+        if made_by and out.get("version") is not None:
+            from vibesynergy.query import template_season
+
+            template_season.remember(engine, into_revision, season["builder"])
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}

@@ -200,6 +200,36 @@ split, growth and room, the athlete's days and limits, nothing changed outside t
 the goal (on course, tight, or not reachable like this). It guards what the app makes. What the
 athlete does by hand is stored, with its cost named once.
 
+## A plan from a template
+
+`query/template_season.py` connects the templates to the plan builder. It is behind a switch that
+is off: the environment variable `VIBESYNERGY_PLAN_TEMPLATES=1` and the builder setting
+`builder = "template"`. With the switch off the setting does not exist and the builder does what
+it did.
+
+- **Asked first.** The builder asks for a season from a template and gets one in its own shape,
+  or the reasons why no template fits; then the week calculation builds the plan. The size is the
+  biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
+  goes the one route of check and store.
+- **When in doubt no template.** Another goal, method or road type than there is a template for,
+  another race of the athlete, an event or a fixed moment in the season, race blocks, own
+  agreements about exercises, mobility or core, equipment that is not there, another rhythm or
+  taper than the template's, a calm start, too few hours for the smallest size, a template with
+  faults or one that does not reach the goal: each has a code and none is half supported.
+- **A workout remembers how it was made.** Its stamp holds the sport, the measure, the race and
+  the shift of race pace. `method_for` gives the workout method for a stamp, and everything that
+  builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
+  another language keeps the same blocks in the same measure, and a workout of the week
+  calculation goes as before.
+- **A plan keeps its builder.** The revision that stores a plan records which builder made it and,
+  for a template, the method, goal, size, first week, measures and the athlete's start. A plan
+  that is under way is made again from that start, with the weeks behind the athlete as they were
+  really done; a week of which nothing is known counts as done as planned. Undoing the revision
+  takes the record with it.
+- **Whole or not.** When a plan from a template that is under way can no longer be held by a
+  template, it stays as it is and the athlete reads why. It is not made again by the other
+  builder.
+
 ## Building order
 
 | Step | What | Done when |

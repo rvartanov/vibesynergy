@@ -5,7 +5,8 @@ The rule is data in the season method, ``[brick_pair.<distance>]``: ``last_weeks
 window before the A race), ``count_min`` and ``count_max``, ``ride_min`` and ``ride_max``
 (minutes), ``run_min`` and ``run_max``, ``days_before_race`` (the last pair is at least that
 many days before the race) and ``ride_templates`` (the ride templates with race-pace blocks
-and no cool-down, BRICK-4). :func:`count` counts only pairs that meet every part and names
+and no cool-down, BRICK-4). A rule of a plan template (``template_season``) may name its
+brick runs too (``run_templates``). :func:`count` counts only pairs that meet every part and names
 the constraint that most often blocks a missing one. A ride and a run the athlete or the AI
 coach wrote as parts of one multisport (a race simulation) have no template: together they are
 a pair on their minutes and day.
@@ -109,7 +110,9 @@ def count(season: dict[str, Any], r: dict[str, Any]) -> tuple[int, str | None]:
             if s.get("sport") == "ride":
                 slot["ride"].append(s)
             elif s.get("sport") == "run" and (
-                s.get("role") == "brick" or s.get("template") == "run_brick" or _own_part(s)
+                s.get("role") == "brick"
+                or s.get("template") in ("run_brick", *(r.get("run_templates") or ()))
+                or _own_part(s)
             ):
                 slot["run"].append(s)
     valid = 0

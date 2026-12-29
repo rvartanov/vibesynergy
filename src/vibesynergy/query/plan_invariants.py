@@ -3136,7 +3136,7 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
         )
     if sport == "swim":
         out += _name_metres(case, s, parsed.steps, where)
-    structure = ctx.workout.values(s.get("template") or "").get("structure")
+    structure = _method_of(ctx, s).values(s.get("template") or "").get("structure")
     out += _structure(case, s, parsed.steps, where, strides=structure == "strides")
     out += _reps(ctx, case, s, parsed.steps, where)
     out += _targets(case, sport, parsed.steps, where)
@@ -3299,13 +3299,10 @@ def _reps(
 
     out: list[Failure] = []
     template = s.get("template")
-    if (
-        not template
-        or template == "fixed"
-        or workout_library.template(template, ctx.workout) is None
-    ):
+    method = _method_of(ctx, s)
+    if not template or template == "fixed" or workout_library.template(template, method) is None:
         return out
-    values = ctx.workout.values(template)
+    values = method.values(template)
     scale = values.get("scale") if isinstance(values.get("scale"), dict) else None
     params = values.get("params") or {}
     repeats = [st for st in steps if st["kind"] == "repeat"]
@@ -3327,7 +3324,7 @@ def _reps(
                 _fail("workout.reps_sane", case, where, f"{n} repeats, template {params['reps']}")
             )
     try:
-        own = workout_library.render(template, "nl", ctx.workout)
+        own = workout_library.render(template, "nl", method)
     except ValueError:
         return out
     ref = _ratio(workout_model.parse_intervals(own["text"]).steps, s["sport"])
@@ -3459,20 +3456,25 @@ def _watch(ctx: Context, case: Any, s: dict[str, Any], parsed: Any, where: str) 
     return []
 
 
+def _method_of(ctx: Context, s: dict[str, Any]) -> Any:
+    """The workout method that made a session: a plan template's workout has its own
+    (``template_season.method_for``)."""
+    from vibesynergy.query import template_season
+
+    return template_season.method_for(s, ctx.workout)
+
+
 def _texts(ctx: Context, case: Any, s: dict[str, Any], where: str) -> list[Failure]:
     """The same session rendered in English: a name, no placeholders, the same steps."""
     from vibesynergy.query import workout_library, workout_model
 
     template = s.get("template")
-    if (
-        not template
-        or template == "fixed"
-        or workout_library.template(template, ctx.workout) is None
-    ):
+    method = _method_of(ctx, s)
+    if not template or template == "fixed" or workout_library.template(template, method) is None:
         return []
     params = dict(s.get("params") or {})
     try:
-        en = workout_library.render(template, "en", ctx.workout, **params)
+        en = workout_library.render(template, "en", method, **params)
     except ValueError as exc:
         return [_fail("workout.texts", case, where, f"no English text: {exc}"[:200])]
     for lang, name in (("nl", s.get("name") or ""), ("en", en["name"])):

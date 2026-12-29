@@ -1339,17 +1339,22 @@ def touched(text: str | None) -> bool:
 
 
 def apply_week(
-    sessions: list[dict[str, Any]], rows: list[dict[str, Any]], method: Any
+    sessions: list[dict[str, Any]],
+    rows: list[dict[str, Any]],
+    method: Any,
+    by_stamp: Any = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, int]], dict[str, int]]:
     """A week of the season builder with the limits applied: a session of a paused sport
     left out, a strength, mobility or core session built again without the excluded
     exercises (its notes say why). Returns the sessions, per limit how many it left out
     (``dropped``) and changed (``changed``), and per sport the minutes left out. Fixed
-    moments stay as they are."""
-    from vibesynergy.query import workout_library
+    moments stay as they are. A plan template's workout is built with the method it was made
+    with (``template_season.method_for``)."""
+    from vibesynergy.query import template_season, workout_library
 
     if not rows:
         return sessions, {}, {}
+    base, by_stamp = method, by_stamp or template_season.Methods()
     counts: dict[str, dict[str, int]] = {}
     cut: dict[str, int] = {}
     out = []
@@ -1362,6 +1367,7 @@ def apply_week(
             cut[str(family)] = cut.get(str(family), 0) + int(s.get("minutes") or 0)
             continue
         rules = exercise_rules(rows, day)
+        method = by_stamp(s, base)
         template = workout_library.template(str(s.get("template") or ""), method)
         if (
             s.get("fixed")
