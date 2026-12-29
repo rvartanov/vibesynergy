@@ -643,7 +643,6 @@
  "Work": "Actief",
  "Type": "Type",
  "Pace / speed": "Tempo / snelheid",
- "Page not found.": "Pagina niet gevonden.",
  "Page refresh": "Pagina's verversen",
  "Pages": "Pagina's",
  "Pages with data reload by themselves while open, so a finished sync shows up. Pages with forms (Settings, Diary, SQL) never do.": "Pagina's met gegevens laden zichzelf opnieuw terwijl ze openstaan, zodat een afgeronde synchronisatie verschijnt. Pagina's met formulieren (Instellingen, Dagboek, SQL) doen dat nooit.",

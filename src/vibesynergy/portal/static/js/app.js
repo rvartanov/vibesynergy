@@ -385,7 +385,7 @@ async function render() {
   else if (gear) gear.removeAttribute("aria-current");
   const loader = PAGE_LOADERS[name];
   if (!loader) {
-    view.innerHTML = `<div class="card empty">${esc(t("Page not found."))} <a href="#/dashboard">${esc(t("Go to the Dashboard"))}</a></div>`;
+    view.innerHTML = `<h1>${esc(t("Page not found"))}</h1><div class="card empty">${esc(t("This address does not lead to a page."))} <a href="#/dashboard">${esc(t("Go to the Dashboard"))}</a></div>`;
     document.title = "VibeSynergy";
     return;
   }

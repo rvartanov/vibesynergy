@@ -283,10 +283,19 @@ def register(kit: PortalKit) -> None:
         return reply
 
     @router.get("/activity")
-    def activity_page(id: str, max_points: int = 1500) -> dict[str, Any]:
+    def activity_page(id: str, max_points: int = 1500) -> Any:
         """One activity: the merged summary, each source's copy, laps, zones, and its
         streams (averaged into at most max_points samples) for the map and charts."""
-        detail = views.activity_detail(engine, rt.parquet, id)
+        try:
+            detail = views.activity_detail(engine, rt.parquet, id)
+        except views.NoActivity:
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "error": "This activity is not here, or not any more.",
+                    "code": "no_activity",
+                },
+            )
         streams = None
         if detail["streams"]:
             streams = views.activity_streams(
