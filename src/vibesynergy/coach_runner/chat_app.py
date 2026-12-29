@@ -180,6 +180,17 @@ ACTIONS: dict[str, Action] = {
         "A ready-made plan",
         **_PLAN,
     ),
+    "ready_week_read": Action(
+        "/plan/ready/week",
+        "the week of his walk and run plan to choose about, with its Monday, or none",
+        method="GET",
+    ),
+    "ready_week_choose": Action(
+        "/plan/ready/week",
+        "after that week: on, again (the same week once more) or back (a week back)",
+        "The next week of walking and running",
+        **_PLAN,
+    ),
     "agreements_read": Action(
         "/plan/agreements",
         "his standing agreements about exercises, with the workouts and what can replace what",

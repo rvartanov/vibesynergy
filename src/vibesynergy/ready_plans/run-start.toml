@@ -1,0 +1,142 @@
+# A ready-made plan (#430, docs/plan-methods/ready-made-plans.md) for someone who does not run
+# yet: walking and running by feel (evidence-walk-run). The steps lie between the published
+# programmes; week 8 is a lighter one. `steps = true`: after each week the athlete chooses to
+# go on, to do the week again or to go a week back.
+[plan]
+id = "run-start"
+version = 1
+sport = "run"
+goal = "start"
+weeks = 14
+min_days = 3
+steps = true
+method = "stayfit"
+sources = ["evidence-walk-run", "Buist et al. 2007, doi:10.1186/1471-2474-8-24", "Buist et al. 2008, doi:10.1177/0363546507307505", "NHS Couch to 5K"]
+name = { nl = "Beginnen met wandelen en lopen", en = "Start with walking and running" }
+summary = { nl = "Voor wie nog niet hardloopt en 30 minuten stevig kan wandelen. Je begint met 1 minuut lopen en 2 minuten wandelen en eindigt bij 30 minuten achter elkaar. Na elke week kies je: verder, nog een keer of een week terug.", en = "For anyone who does not run yet and can walk briskly for 30 minutes. You start with 1 minute of running and 2 minutes of walking and end at 30 minutes without a break. After each week you choose: on, again or a week back." }
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 8, work_min = 1, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 8, work_min = 1, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 8, work_min = 1, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 10, work_min = 1, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 10, work_min = 1, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 10, work_min = 1, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 5, work_min = 2, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 5, work_min = 2, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 5, work_min = 2, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 6, work_min = 2, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 6, work_min = 2, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 6, work_min = 2, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 5, work_min = 3, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 5, work_min = 3, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 5, work_min = 3, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 4, work_min = 4, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 4, work_min = 4, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 4, work_min = 4, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 4, work_min = 5, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 4, work_min = 5, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 4, work_min = 5, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "recovery"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 3, work_min = 6, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 3, work_min = 6, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 3, work_min = 6, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 3, work_min = 7, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 3, work_min = 7, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 3, work_min = 7, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 3, work_min = 8, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 3, work_min = 8, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 3, work_min = 8, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 2, work_min = 12, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 2, work_min = 12, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 2, work_min = 12, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_walk", params = { reps = 2, work_min = 14, rest_min = 2 } },
+  { role = "easy", priority = 2, template = "run_walk", params = { reps = 2, work_min = 14, rest_min = 2 } },
+  { role = "easy", priority = 3, template = "run_walk", params = { reps = 2, work_min = 14, rest_min = 2 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_steady", params = { minutes = 25 } },
+  { role = "easy", priority = 2, template = "run_steady", params = { minutes = 25 } },
+  { role = "easy", priority = 3, template = "run_steady", params = { minutes = 25 } },
+]
+
+[[week]]
+phase = "base"
+kind = "load"
+sessions = [
+  { role = "easy", priority = 1, template = "run_steady", params = { minutes = 30 } },
+  { role = "easy", priority = 2, template = "run_steady", params = { minutes = 30 } },
+  { role = "easy", priority = 3, template = "run_steady", params = { minutes = 30 } },
+]
