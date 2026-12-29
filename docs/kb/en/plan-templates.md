@@ -36,3 +36,5 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - What is not known starts with the first steps of a beginner, per sport.
 - In a short week every sport stays in. The long ride and the long run then wait with growing.
 - Hard work grows in small steps per week. A missed key session moves on to the next week.
+- After one or more empty weeks it starts lower and builds up again in a few weeks. A recovery week is then left out: the rest has been.
+- Who does most of a week can get the same week again. Who does more does not get more by itself.

@@ -36,6 +36,8 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
+- Na een of meer lege weken begint het lager en bouwt het in een paar weken weer op. Een herstelweek vervalt dan: de rust is al geweest.
+- Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer.
 
 ```toml
 # Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
@@ -390,6 +392,12 @@ week_growth = 0.10
 week_step_minutes = 15
 # Na een maand zonder lopen: verder op dit deel van de langste loop en de week ervoor.
 after_break_share = 0.5
+# Na één, twee of drie weken met (bijna) niets: hooguit dit deel van wat het was, en elke week
+# daarna zoveel meer. Oordeel.
+after_gap_shares = [0.75, 0.65, 0.55]
+after_gap_step = 0.15
+# Wie minstens dit deel van een week deed, kan dezelfde week nog eens krijgen. Oordeel.
+held_share = 0.7
 # Is er niets bekend, of deed iemand niets: de langste sessie en de week om vandaan te groeien.
 # Ook na een maand stilstand mag er altijd weer zoveel. Oordeel.
 first_long_minutes = 20

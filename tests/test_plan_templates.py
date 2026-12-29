@@ -240,7 +240,8 @@ def test_after_a_month_without_running_it_starts_low(kb, base):
     found = _own(kb, base, 16, longest=70, week=250, quality=20, off=_all_days(12, 11, 10, 9))
     longs = {left: s["params"]["minutes"] for left, s in _of(found, "long")}
     assert longs[13] == 80 and longs[8] == 40
-    assert not [left for left, _ in _of(found, "key") if 5 <= left <= 8]
+    # Three weeks with strides; the recovery week of that month is a week of building again.
+    assert next(left for left, _ in _of(found, "key") if left <= 8) == 5
     assert plan_templates.outlook(kb, base, found)["state"] == "not_enough"
 
 
@@ -535,7 +536,12 @@ def test_a_missed_key_session_comes_back(kb, base):
         ]
 
     whole = keys(99)
-    assert keys(10) == whole[: len(keys(10))] and len(keys(10)) == len(whole) - 1
+    missed = keys(10)
+    # The recovery week after it is one of building again, so no session is lost.
+    assert len(missed) == len(whole) and missed[:2] == whole[:2]
+    # The first one after the missed week is a lighter form of the one it is time for.
+    assert missed[2][0] < whole[2][0] and missed[2][1] == whole[2][1]
+    assert missed[-1] == whole[-1]
 
 
 def test_the_check_reads_the_steps_and_not_the_name(kb, base, half):

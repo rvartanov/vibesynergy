@@ -1,0 +1,1 @@
+- Groundwork for plan templates: a season follows what you really did. After an illness it builds up again step by step, and who does the plan keeps it as it was. Plans in the app do not use it yet.

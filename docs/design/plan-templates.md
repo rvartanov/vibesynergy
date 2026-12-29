@@ -141,6 +141,25 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 Not yet: other races during the season, fixed moments in the week, run-walk sessions for who
 cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
 
+## A season that is under way
+
+The season is looked at again from what was really done: the weeks behind the athlete hold their
+own sessions, and the weeks to come follow from those and from the same season. It is never made
+again from scratch: that would forget the recovery weeks and shrink after every missed week.
+
+- **Who does the plan keeps the plan**, session for session.
+- **After a gap** of one to three weeks the first week holds a share of what it was, and a step
+  more each week after it. A recovery week right after a gap becomes a load week: the gap was the
+  rest.
+- **Most of a week done** counts as that week: it may come again, so the plan does not shrink for
+  who always skips one session.
+- **More done** is no reason for more: that is an offer.
+- **Nothing known** about a week, without a watch or a sync, is not the same as nothing done.
+  Whoever hands over the weeks says which of the two it is.
+
+`tests/template_replay.py` replays whole seasons with made-up athletes who are ill, skip sessions,
+come irregularly or do more. Whether a changed season is offered, and when, is step 6.
+
 ## A season with three sports
 
 - **Start, growth and hard work are kept per sport.** A strong rider who hardly runs starts late on

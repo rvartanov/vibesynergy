@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from itertools import pairwise
@@ -42,6 +42,7 @@ THRESHOLD = {
 }
 TARGET = {"pace": "pct_pace", "heart_rate": "pct_lthr", "power": "pct_ftp"}
 STRENGTH = "strength"
+Past = Sequence[list[dict[str, Any]]]
 
 
 class Unknown(LookupError):
@@ -173,6 +174,29 @@ def _kinds(m: dict[str, Any], taper_weeks: int, weeks: int) -> list[tuple[int, s
     return out
 
 
+def after_gap(found: list[float], rules: dict[str, Any]) -> tuple[float, float]:
+    """After some weeks with (nearly) nothing: which share fits of what it was, and what it
+    was. The share is smaller the longer the gap, and a step more each week after it; it is
+    endless when there is no gap to come back from."""
+    was = share = math.inf
+    kept: list[float] = []
+    gap = since = 0
+    for x in found:
+        usual = max(kept[-rules["long_window_weeks"] :], default=0)
+        if x < rules["missed_share"] * usual:
+            was = was if gap else usual
+            gap, since = gap + 1, 0
+        else:
+            kept.append(x)
+            since += 1
+        if gap:
+            shares = rules["after_gap_shares"]
+            share = shares[min(gap, len(shares)) - 1] + since * rules["after_gap_step"]
+            if share >= 1:
+                gap, share = 0, math.inf
+    return share, was
+
+
 class _Recent:
     """What the last weeks held of a length, and how much follows safely on it. A month
     without it starts again on a share of what it was."""
@@ -183,6 +207,7 @@ class _Recent:
         self.found: list[float] = [] if start is None else [start]
         self.known, self.growth, self.step, self.rules = start or 0.0, growth, step, r
         self.first = first
+        self.asked: list[float] = [0.0] * len(self.found)
 
     @property
     def broken(self) -> bool:
@@ -196,11 +221,25 @@ class _Recent:
             # Never so little that nothing fits any more: then it could not start again.
             again = min(self.known + self.step, self.first)
             return max(self.known * self.rules["after_break_share"], again)
-        return safe(max(self.found[-self.rules["long_window_weeks"] :]), self.growth, self.step)
+        weeks = self.rules["long_window_weeks"]
+        most = safe(max(self.found[-weeks:]), self.growth, self.step)
+        # Who does most of a week can get that week again, or the plan would shrink for ever.
+        again = max(self.asked[-weeks:])
+        share, was = after_gap(self.found, self.rules)
+        # Never less than somebody starts with, once they did that: a sport would stay away.
+        least = min(self.first, max(self.found))
+        return max(min(max(most, again), was * share), least)
 
-    def add(self, done: float) -> None:
+    def add(self, done: float, asked: float = 0.0) -> None:
+        """``asked``: what the plan held, for a week that is behind the athlete."""
         self.known = done or self.known
         self.found.append(done)
+        self.asked.append(asked if done >= self.rules["held_share"] * asked else 0.0)
+
+
+def rested(found: list[float], rules: dict[str, Any]) -> bool:
+    """Whether the athlete is still coming back from a gap: then a recovery week has no use."""
+    return after_gap(found, rules)[0] < 1
 
 
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Recent:
@@ -215,6 +254,7 @@ class _Hard:
     def __init__(self, rules: dict[str, Any], start: float | None) -> None:
         self.found: list[float] = [] if start is None else [start]
         self.rules, self.known = rules, start or 0.0
+        self.weeks: list[float] = []  # all the training, to know a gap from an easy week
 
     def most(self) -> float:
         r = self.rules
@@ -223,9 +263,13 @@ class _Hard:
         # After some weeks without it, on a share of what it was: it never has to start over.
         window = max(self.found[-r["long_window_weeks"] :])
         more = window + r["hard_step_minutes"] if window else self.known * r["after_break_share"]
-        return max(more, r["hard_first_minutes"])
+        return max(
+            min(more, window * after_gap(self.weeks, r)[0] if window else more),
+            r["hard_first_minutes"],
+        )
 
-    def add(self, done: float) -> None:
+    def add(self, done: float, week: float) -> None:
+        self.weeks.append(week)
         self.known = done or self.known
         self.found.append(done)
 
@@ -434,10 +478,13 @@ def season(
     *,
     weeks: int | None = None,
     start: Start | None = None,
+    done: Past = (),
 ) -> dict[str, Any]:
     """The template: its weeks with their sessions, the first week first. Each session has
     its day, role, rank (1 matters most), workout and parameters. ``start`` fits it to an
-    athlete; without it this is the template itself."""
+    athlete; without it this is the template itself. ``done``: the first weeks as they really
+    went, a list of sessions with what each held (``did``). The weeks after them follow from
+    that and from the same season, so who did what was planned keeps every week as it was."""
     check_weeks(weeks)
     try:
         m, g = kb["methods"][method], kb["goals"][goal]
@@ -476,6 +523,8 @@ def season(
     busy = max((start.week or 0) / high, 1.0)  # who already runs more than this size keeps it
     seconds, turn, out = 0, 0, []
     for left, kind, phase in kinds:
+        if kind == "recovery" and rested(weekly.recent.found, rules):
+            kind = "load"  # the gap was the rest
         to, room = rules["round_minutes"], weekly.recent.most()
         back = longs.recent.broken or weekly.recent.broken
         if back:
@@ -600,19 +649,23 @@ def season(
             if not hard and not over:
                 break
 
+        asked = 0.0
+        if past := len(out) < len(done):
+            asked = sum(_session(any_measure, s)["minutes"] for s in sessions)
+            sessions, lost = list(done[len(out)]), []
         starts = phase == "base" and len(out) < m["strength_start_weeks"]
         names = m["strength_templates"].get("start" if starts else phase) or []
         n = m["strength"][f"load_{phase}" if kind == "load" else kind]
         n = min(n, len(day["strength"]), n if start.strength is None else start.strength)
-        for i in range(n):
+        for i in range(0 if past else n):
             place = 5 if i == 0 else 7
             sessions.append(_row(day["strength"][i], STRENGTH, place, names[i % len(names)], {}))
         sessions.sort(key=lambda s: (DAYS.index(s["day"]), s["role"] == STRENGTH))
         runs = [s for s in sessions if s["role"] != STRENGTH]
         found = [_session(any_measure, s) for s in runs]
         longs.recent.add(max((x["minutes"] for x in found), default=0))
-        weekly.recent.add(sum(x["minutes"] for x in found))
-        hard_work.add(sum(x["work"] for x in found))
+        weekly.recent.add(sum(x["minutes"] for x in found), asked)
+        hard_work.add(sum(x["work"] for x in found), sum(x["minutes"] for x in found))
         if kind == "load":
             ranks = {s["rank"] for s in runs if s["role"] == "key"}
             if 2 in ranks:
@@ -622,7 +675,15 @@ def season(
             if any(x["strides"] for x in found):
                 intro = max(intro - 1, 0)
         out.append(
-            {"to_race": left, "kind": kind, "phase": phase, "sessions": sessions, "off": lost}
+            {
+                "to_race": left,
+                "kind": kind,
+                "phase": phase,
+                "sessions": sessions,
+                "off": lost,
+                "past": past,
+                "asked": asked,
+            }
         )
     return {
         "method": method,
@@ -663,7 +724,10 @@ def _pieces(
 
 def _session(method: Method, s: dict[str, Any], css: float | None = None) -> dict[str, float]:
     """What a session holds, read from its steps and never from its name. ``strides``: how
-    many; ``metres``: the longest swim without a rest."""
+    many; ``metres``: the longest swim without a rest. A session that is behind the athlete
+    holds what was really done (``did``)."""
+    if "did" in s:
+        return s["did"]
     total = work = load = strides = metres = 0.0
     counts = {"threshold": 0.0, "race": 0.0, "above": 0.0, "pace": 0.0}
     known = method.settings[EFFORT]
@@ -749,8 +813,8 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
         }
         rows.append(row)
         longs.add(row["longest"])
-        weekly.add(minutes)
-        hard_work.add(work)
+        weekly.add(minutes, week["asked"])
+        hard_work.add(work, minutes)
         most = max(most, minutes)
         before = minutes if week["kind"] == "load" else before
     return rows
@@ -767,6 +831,10 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     idle = 0
     for week, row in zip(template["weeks"], rows, strict=True):
         name = f"{row['to_race']} weeks to go"
+        if week["past"]:  # the athlete's own, and never a fault of the plan
+            intro = max(intro - 1, 0) if row["kind"] == "load" and row["strides"] else intro
+            idle = 0 if row["minutes"] else idle + 1
+            continue
         if row["easy_share"] < m["easy_share_week"]:
             out.append(f"{name}: only {row['easy_share']:.0f}% easy")
         if len(row["hard_days"]) > m["hard_days_max"]:
@@ -816,14 +884,15 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         for n, row in enumerate(rows)
         for d in sorted({*row["hard_days"], *row["long_days"]})
     ]
+    past = 7 * sum(week["past"] for week in template["weeks"])
     for a, b in pairwise(hard):
-        if 24 * (b - a) < rules["hours_between"]:
+        if b >= past and 24 * (b - a) < rules["hours_between"]:
             out.append(f"hard days {24 * (b - a)} hours apart in week {b // 7 + 1}")
     for phase in ("base", "build"):
         found = [r for r in rows if r["phase"] == phase]
         minutes = sum(r["minutes"] for r in found)
         share = 100 * (1 - sum(r["work"] for r in found) / minutes) if minutes else 100
-        if share < m["easy_share_phase"]:
+        if share < m["easy_share_phase"] and not past:
             out.append(f"{phase}: only {share:.0f}% easy")
     if start is None and max(r["long"] for r in rows) < size["long_to"]:
         out.append(f"the longest session is not {size['long_to']} minutes")
