@@ -14,6 +14,7 @@ from sqlalchemy import select
 from tests_helpers import add_race
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.model import Stream
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     garmin_endurance,
@@ -124,9 +125,17 @@ def _stamp(row: dict[str, Any]) -> dict[str, Any]:
     return row["workout"]["template"]
 
 
-def _activity(rt, day: date, sport: str, minutes: float, at: datetime | None = None) -> None:
-    """``at``: when it began."""
+def _activity(
+    rt, day: date, sport: str, minutes: float, at: datetime | None = None, **recorded: Any
+) -> None:
+    """``at``: when it began; ``recorded``: per column a value for every second."""
     now, ident = utc_now(), f"act-{next(_IDS)}"
+    key = None
+    if recorded:
+        key, first = f"fit-{ident}", at or datetime.combine(day, time(8), UTC)
+        seconds = len(next(iter(recorded.values())))
+        times = [first + timedelta(seconds=n) for n in range(seconds)]
+        rt.parquet.write_stream(Stream(key, {"t": times, **recorded}))
     with rt.engine.begin() as conn:
         conn.execute(
             activity_unified.insert(),
@@ -134,6 +143,7 @@ def _activity(rt, day: date, sport: str, minutes: float, at: datetime | None = N
                 "group_id": ident,
                 "subject_id": 1,
                 "start_utc": at or now,
+                "stream_key": key,
                 "local_date": day,
                 "sport": sport,
                 "name": "Training",
@@ -1013,27 +1023,6 @@ def test_an_irregular_athlete_gets_no_jump(runtime, on):
     assert 0 < now <= 1.2 * 1.2 * max(did[8], did[9]) + 45
 
 
-@pytest.mark.parametrize(("ride", "run", "brick"), [(8, 14, True), (14, 6, False)])
-def test_a_brick_is_first_the_ride(runtime, on, ride, run, brick):
-    _thresholds(runtime)
-    _settings(runtime, **FULL)
-    _apply(runtime)
-    rows = _rows(runtime)
-    race_runs = [r for r in rows if r["sport"] == "Run" and _stamp(r)["id"] == "run_brick_race"]
-    day = race_runs[-1]["date"]
-    today = day + timedelta(days=8 - day.weekday())
-    sports = {"Run": ("running", run), "Ride": ("cycling", ride), "Swim": ("swimming", 5)}
-    for row in rows:
-        if row["date"] < today and row["sport"] in sports:
-            sport, hour = sports[row["sport"]]
-            at = datetime.combine(row["date"], time(hour if row["date"] == day else 8), UTC)
-            _activity(runtime, row["date"], sport, row["duration_s"] / 60, at)
-    maker, was, _ = _held(runtime, today)
-    season = maker._template(maker.origin["size"], maker._athlete(), was)
-    week = (day - MONDAY).days // 7
-    assert triathlon_templates.card(maker.kb, maker.base, season)[week]["brick"] is brick
-
-
 # --- a limit in a lighter week --------------------------------------------------------------
 
 
@@ -1060,3 +1049,110 @@ def test_a_limit_in_a_lighter_week_takes_only_its_own_days(runtime, on, week):
     assert done["error"] is None
     free = [d for d in was if "run" not in limits.paused_sports(active, d)]
     assert free and set(runs()) == set(free)
+
+
+# --- what a key session held ----------------------------------------------------------------
+
+HARD, EASY = 160.0, 125.0  # heart rates, with a threshold of 165
+
+
+def _keys(rt) -> list[dict[str, Any]]:
+    rows = [r for r in _rows(rt) if r["sport"] == "Run"]
+    return [r for r in rows if _stamp(r)[template_season.MEASURED]["role"] == "key"]
+
+
+def _key_done(rt, **recorded: Any) -> tuple[bool, dict[str, float]]:
+    """Whether the first key session counts, run for its full time with this recording."""
+    _trained(rt, (1, 50), (3, 50), (5, 40), (6, 80))
+    _settings(rt, **HALF)
+    _apply(rt)
+    key = _keys(rt)[0]
+    minutes = key["duration_s"] / 60
+    values = {k: make(int(key["duration_s"])) for k, make in recorded.items()}
+    _activity(rt, key["date"], "running", minutes, **values)
+    week = (key["date"] - MONDAY).days // 7
+    maker, was, _ = _held(rt, MONDAY + timedelta(weeks=week + 1, days=1))
+    held = next(s for s in was[week] if s["role"] == "key")
+    assert held["did"]["minutes"] == pytest.approx(minutes)
+    rules = maker.kb["rules"]
+    return plan_templates.achieved(maker.plain["run"], held, "work", rules), held["did"]
+
+
+def _steady(value: float):
+    return lambda seconds: [value] * seconds
+
+
+def _blocks(high: float, low: float):
+    """The second half hard: more than the work of any of these sessions."""
+    return lambda seconds: [low] * (seconds // 2) + [high] * (seconds - seconds // 2)
+
+
+RECORDINGS: dict[str, tuple[dict[str, Any], bool]] = {
+    "easy": ({"hr": _steady(EASY)}, False),
+    "easy with speed": ({"hr": _steady(EASY), "speed": _steady(2.5)}, False),
+    "hard": ({"hr": _blocks(HARD, EASY)}, True),
+    "heart rate lags or fails, the speed was there": (
+        {"hr": _steady(EASY), "speed": _blocks(3.4, 2.5)},
+        True,
+    ),
+    "speed alone says nothing": ({"speed": _steady(2.5)}, True),
+    "no recording": ({}, True),
+    "hardly recorded": ({"hr": lambda n: [EASY] * (n // 5)}, True),
+}
+
+
+@pytest.mark.parametrize("name", list(RECORDINGS))
+def test_a_key_session_counts_unless_the_recording_says_it_was_easy(runtime, on, name):
+    _thresholds(runtime)
+    recorded, counts = RECORDINGS[name]
+    found, did = _key_done(runtime, **recorded)
+    assert found is counts
+    assert (did["work"] > 1) is counts
+
+
+def test_without_a_threshold_an_easy_key_session_is_not_judged(runtime, on):
+    assert _key_done(runtime, hr=_steady(EASY))[0]
+
+
+def test_easy_key_sessions_lead_to_no_harder_ones(runtime, on):
+    _thresholds(runtime)
+    _trained(runtime, (1, 50), (3, 50), (5, 40), (6, 80))
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    keys = _keys(runtime)
+    done = {k["date"] for k in keys[:3]}
+    today = keys[2]["date"] + timedelta(days=7 - keys[2]["date"].weekday())
+    for row in _rows(runtime):
+        if row["date"] < today and row["sport"] == "Run":
+            easy = {"hr": [EASY] * int(row["duration_s"])} if row["date"] in done else {}
+            _activity(runtime, row["date"], "running", row["duration_s"] / 60, **easy)
+    _apply(runtime, today, whole=True)
+
+    def work(row: dict[str, Any]) -> float:
+        return _stamp(row)["params"]["reps"] * _stamp(row)["params"]["work_min"]
+
+    monday = today + timedelta(weeks=1)
+    after = next(k for k in _keys(runtime) if k["date"] >= monday)
+    planned = next(k for k in keys if k["date"] >= monday)
+    assert work(after) <= work(keys[0]) < work(planned)
+
+
+@pytest.mark.parametrize(("ride", "run", "brick"), [(8, 14, True), (14, 6, False)])
+def test_a_brick_is_first_the_ride(runtime, on, ride, run, brick):
+    _thresholds(runtime)
+    _settings(runtime, **FULL)
+    _apply(runtime)
+    rows = _rows(runtime)
+    race_runs = [r for r in rows if r["sport"] == "Run" and _stamp(r)["id"] == "run_brick_race"]
+    day = race_runs[-1]["date"]
+    today = day + timedelta(days=8 - day.weekday())
+    sports = {"Run": ("running", run), "Ride": ("cycling", ride), "Swim": ("swimming", 5)}
+    for row in rows:
+        if row["date"] < today and row["sport"] in sports:
+            sport, hour = sports[row["sport"]]
+            at = datetime.combine(row["date"], time(hour if row["date"] == day else 8), UTC)
+            _activity(runtime, row["date"], sport, row["duration_s"] / 60, at)
+    maker, was, _ = _held(runtime, today)
+    season = maker._template(maker.origin["size"], maker._athlete(), was)
+    week = (day - MONDAY).days // 7
+    assert triathlon_templates.card(maker.kb, maker.base, season)[week]["brick"] is brick

@@ -245,6 +245,12 @@ it did.
   the athlete as they were really done; a week of which nothing is known counts as done as
   planned. Undoing the revision takes the record with it. A plan from before there were records
   counts as made by the week calculation.
+- **Hard work is read from the recording**: the minutes above easy, by the heart rate or, on the
+  bike, the power, against the athlete's own threshold of that day. Heart rate lags, so its
+  minutes count for a little more (`heart_rate_shows`). Speed can only add to that,
+  for a hill makes it low. Minutes that were not recorded count as hard. Without such a recording
+  or a threshold, in the water, and when the hard steps are hardly above easy (the race pace of a
+  full triathlon), it is not known, and the session counts as done for the minutes it took.
 - **The running week** counts what was done of it, and for the days still to come at most what
   follows from the weeks before it. The stored week can be too much after missed weeks, and it is
   not done yet. For who does the plan that is the stored week itself.
