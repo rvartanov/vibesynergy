@@ -927,6 +927,9 @@ Details: [SOURCES.md](SOURCES.md).
   comment on a revision) is carried out at once with a notice quoting his request
   (`requested_by_athlete` with `request_ref`); `vibesynergy_plan_settings_set` writes the
   builder settings, `vibesynergy_plan_preview` shows the same before and after to AI apps.
+  The preview of a first plan says in a few sentences how many weeks it takes, the hours a
+  week it starts and peaks at and the longest ride and run, and under **Good to know** where
+  it could not follow a choice; the weeks, sessions and other notes wait under Details.
   Carrying out is bound to the preview the athlete saw: the preview carries a `token` (a
   digest of the edits, the plan's base version and the resulting changes), `POST
   /api/plan/changes` sends it back and the server compares it with a fresh one before it

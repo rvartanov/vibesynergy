@@ -792,6 +792,7 @@ def preview(
         "warnings": [],
         # Where the build starts from (#251): None with "build on recent training" off.
         "start_point": None,
+        "glance": None,  # a first plan in a few numbers (``plan_builder.glance``)
         # Race blocks for B and C races in another sport (#254), and the sports a block
         # adds that wait for the athlete's answer (add it, and with which method).
         "blocks": [],
@@ -843,6 +844,8 @@ def preview(
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
     out["start_point"] = (done.get("season") or {}).get("start_point")
+    if out["new_plan"]:
+        out["glance"] = (done.get("season") or {}).get("glance")
     _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(

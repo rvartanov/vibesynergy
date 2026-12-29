@@ -50,6 +50,11 @@ def test_the_settings_make_the_first_plan(runtime):
     assert shown["new_plan"] and not shown["plan"] and shown["error"] is None
     assert shown["sessions"]["added"] > 30 and len(shown["weeks"]) == 12
     assert plan_model.current_plan_id(runtime.engine) is None  # a preview writes nothing
+    glance = shown["glance"]
+    race = edit["settings"]["goal"]["new"]["date"]
+    assert glance["weeks"] == 12 and glance["race_date"] == race
+    assert 0 < glance["first_hours"] <= glance["peak_hours"]
+    assert set(glance["longest"]) == {"run"} and glance["longest"]["run"] >= 30
 
     done = _commit(runtime, today, edit)
     assert done["revision"] and done["new_plan"]
@@ -272,3 +277,32 @@ def test_the_changes_laid_over_a_plan_that_begins_later(runtime):
         (3, "2027-03-01"),
         (4, "2027-03-08"),
     ]
+
+
+def test_a_first_plan_in_numbers():
+    def week(day, hours, minutes, counted=None):
+        return {
+            "start": day,
+            "kind": "load",
+            "hours": hours,
+            "hours_detail": {"counted_min": counted or hours * 60},
+            "sessions": [{"sport": "Run", "minutes": minutes}],
+        }
+
+    season = {
+        "race_date": "2027-03-14",
+        "weeks": [
+            week("2027-03-01", 3.0, 60),
+            week("2027-03-08", 4.0, 80, counted=270),
+            week("2027-03-15", 6.0, 150),  # toward a later race
+        ],
+        "notes": [{"kind": "hours_cap", "over": ["2027-03-08", "2027-03-15"], "max": 4}],
+    }
+    assert plan_builder.glance(season) == {
+        "weeks": 2,
+        "race_date": "2027-03-14",
+        "first_hours": 3.0,
+        "peak_hours": 4.5,
+        "longest": {"run": 80},
+        "over_max": {"weeks": 1, "hours": 4},
+    }
