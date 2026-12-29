@@ -557,7 +557,7 @@ _PINNED_METHODS = {
     "device_solar": "get_device_solar_data",
 }
 
-# Checked against garminconnect 0.3.22. Names that are not methods on that pin.
+# Checked against garminconnect 0.3.23. Names that are not methods on that pin.
 _ABSENT_IN_PINNED_CLIENT = (
     "get_power_duration_curve",
     "get_acclimation",

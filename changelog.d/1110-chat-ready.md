@@ -1,1 +1,0 @@
-- Chat: the AI coach starts on your question sooner. The app keeps its tools at hand between messages instead of building them again for each one, also for the first message after a start.

@@ -24,7 +24,7 @@ import time
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1062,8 +1062,16 @@ def move_session(
                 "from_date": row["date"].isoformat(),
             },
         )
+    from vibesynergy.query import plan_lint
+
     checks = _checks(engine, plan_id, session_id, [row["date"], day], row["name"])
-    return {"session_id": session_id, "date": day.isoformat(), "version": n, "checks": checks}
+    return {
+        "session_id": session_id,
+        "date": day.isoformat(),
+        "version": n,
+        "checks": checks,
+        "clashes": plan_lint.move_clashes(engine, plan_id, session_id, day),
+    }
 
 
 def skip_session(
@@ -1431,6 +1439,72 @@ def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[st
     return n
 
 
+def renumbered(value: Any, by: int) -> Any:
+    """Stored JSON about a plan with every week number (``week``) ``by`` higher."""
+    if isinstance(value, list):
+        return [renumbered(v, by) for v in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        k: v + by if k == "week" and type(v) is int else renumbered(v, by) for k, v in value.items()
+    }
+
+
+def begin_earlier(conn: Any, plan_id: str, by: int) -> None:
+    """The plan begins ``by`` weeks earlier: week 1 is its new first week, and every week it
+    holds counts on from there, in what earlier changes stored about them too (their undo and
+    the athlete's own edits go by the number). Only a plan that has not begun can do that:
+    nobody writes a week that has passed."""
+    from vibesynergy.store.schema import plan_concept, plan_revision
+
+    for table, column in ((plan_week, plan_week.c.n), (plan_target, plan_target.c.week)):
+        where = table.c.plan_id == plan_id
+        # In two steps: a number never meets the one of the week after it.
+        conn.execute(update(table).where(where).values({column: -(column + by)}))
+        conn.execute(update(table).where(where).values({column: -column}))
+    start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+    if start is not None:
+        first = start - timedelta(days=start.weekday(), weeks=by)
+        conn.execute(update(plan).where(plan.c.id == plan_id).values(start=first))
+    versions = select(plan_version.c.n, plan_version.c.summary)
+    for n, said in conn.execute(versions.where(plan_version.c.plan_id == plan_id)).all():
+        if isinstance(said, dict) and type(said.get("week")) is int:
+            conn.execute(
+                update(plan_version)
+                .where(plan_version.c.plan_id == plan_id, plan_version.c.n == n)
+                .values(summary={**said, "week": said["week"] + by})
+            )
+    revisions = select(plan_revision.c.id, plan_revision.c.changes)
+    for ident, changes in conn.execute(revisions.where(plan_revision.c.plan_id == plan_id)).all():
+        lists = {k: v for k, v in (changes or {}).items() if k != "sessions"}
+        conn.execute(
+            update(plan_revision)
+            .where(plan_revision.c.id == ident)
+            .values(changes={**(changes or {}), **renumbered(lists, by)})
+        )
+    concepts = select(plan_concept.c.id, plan_concept.c.snapshot)
+    for ident, seen in conn.execute(concepts.where(plan_concept.c.plan_id == plan_id)).all():
+        if seen:  # what the plan held when a concept was opened
+            moved = {
+                "weeks": [n + by for n in seen.get("weeks") or []],
+                "targets": [[n + by, *rest] for n, *rest in seen.get("targets") or []],
+            }
+            conn.execute(
+                update(plan_concept)
+                .where(plan_concept.c.id == ident)
+                .values(snapshot={**seen, **moved})
+            )
+    feed = select(coach_decision_log.c.id, coach_decision_log.c.meta)
+    for ident, meta in conn.execute(feed.where(coach_decision_log.c.entry_type == "plan_change")):
+        said = (meta or {}).get("plan")
+        if isinstance(said, dict):
+            conn.execute(
+                update(coach_decision_log)
+                .where(coach_decision_log.c.id == ident)
+                .values(meta={**meta, "plan": renumbered(said, by)})
+            )
+
+
 def _ensure_week(conn: Any, plan_id: str, week: int, version: int) -> None:
     """Add the week when the plan does not have it yet. Its Monday follows from a week the
     plan already has, else from the plan's start (week 1 is the week of the first day)."""
@@ -1741,6 +1815,24 @@ def _remember_week(conn: Any, external: str, remote_id: Any, mine: str, remote: 
     )
 
 
+def _weeks_apart(row: dict[str, Any] | None, monday: date | None) -> int:
+    """How many weeks a week note's or target's copy lies from its week in the plan."""
+    if row is None or monday is None or row["date"] is None:
+        return 0
+    return (monday - (row["date"] - timedelta(days=row["date"].weekday()))).days // 7
+
+
+def _moved(raw: dict[str, Any], weeks: int) -> dict[str, str]:
+    """The date fields of an intervals.icu event ``weeks`` later."""
+    if not weeks:
+        return {}
+    return {
+        key: (datetime.fromisoformat(raw[key]) + timedelta(weeks=weeks)).isoformat()
+        for key in ("start_date_local", "end_date_local")
+        if raw.get(key)
+    }
+
+
 def _mirror_weeks(
     engine: Engine,
     client: Any,
@@ -1829,7 +1921,12 @@ def _mirror_weeks(
         mine, remote = _week_prints(kind, want, row)
         link = links.get(external)
         restoring = False
-        if row is not None:
+        # The plan began earlier since the copy was made: this number is another week now.
+        apart = _weeks_apart(row, create["day"])
+        if apart and stopped:
+            out["held"].append(external)
+            continue
+        if row is not None and not apart:
             if kind == "week":
                 same_text = (row["description"] or "").strip() == want["description"]
                 same = same_text and (row["name"] or "").strip() == want["name"]
@@ -1884,7 +1981,7 @@ def _mirror_weeks(
                     client,
                     reason=why,
                     expected_version=version_token(row["updated"], row["raw"] or {}),
-                    changes=change,
+                    changes={**change, **_moved(row["raw"] or {}, apart)},
                     event_id=row["id"],
                     author=author,
                     mirror_run=run,
@@ -2621,6 +2718,23 @@ def last_planned_day(
         where.append(plan_session.c.date <= end)
     with engine.connect() as conn:
         return conn.execute(select(func.max(plan_session.c.date)).where(*where)).scalar()
+
+
+def first_planned_day(engine: Engine, plan_id: str, start: date) -> date | None:
+    """The first day from ``start`` on with a planned session."""
+    where = (_planned(plan_id), plan_session.c.date >= start)
+    with engine.connect() as conn:
+        return conn.execute(select(func.min(plan_session.c.date)).where(*where)).scalar()
+
+
+def first_week(engine: Engine, plan_id: str) -> date | None:
+    """The Monday of the plan's first week, else the day the plan starts."""
+    with engine.connect() as conn:
+        found = select(func.min(plan_week.c.monday)).where(plan_week.c.plan_id == plan_id)
+        return (
+            conn.execute(found).scalar()
+            or conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        )
 
 
 def session_steps(engine: Engine, plan_id: str, start: date, end: date) -> dict[str, list]:

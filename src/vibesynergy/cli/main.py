@@ -67,6 +67,11 @@ jobs_app = typer.Typer(
 app.add_typer(jobs_app, name="jobs")
 secrets_app = typer.Typer(help="The credential store.", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
+service_app = typer.Typer(
+    help="Your own sign-in service (OpenID Connect) as an extra way to log in.",
+    no_args_is_help=True,
+)
+app.add_typer(service_app, name="sign-in-service")
 support_app = typer.Typer(help="Help with a problem in this install.", no_args_is_help=True)
 app.add_typer(support_app, name="support")
 console = Console()
@@ -431,7 +436,8 @@ def password_reset(
         bool,
         typer.Option(
             "--reset-mfa",
-            help="Also turn the second step off, remove every passkey and log out every device "
+            help="Also turn the second step off, remove every passkey, disconnect your own "
+            "sign-in service and log out every device "
             "at once (lost phone and backup codes); set them up again after logging in. "
             "Without it the second step is still asked after the new password, and passkeys "
             "keep working.",
@@ -445,7 +451,7 @@ def password_reset(
     account: this is not reachable from the portal or from an AI app.
     """
     from vibesynergy import mailer
-    from vibesynergy.query import auth, passkey
+    from vibesynergy.query import auth, openid_sign_in, passkey
 
     rt = _runtime(config)
     acc = auth.account(rt.engine)
@@ -470,6 +476,11 @@ def password_reset(
             auth.audit(rt.engine, "auth.passkey.remove", "cli", actor="cli")
             console.print(
                 f"Every passkey is removed ({keys}): add them again in Settings → Account."
+            )
+        if openid_sign_in.forget(rt.engine, rt.settings):
+            auth.audit(rt.engine, "auth.service.remove", "cli", actor="cli")
+            console.print(
+                "Your sign-in service is disconnected: connect it again in Settings → Account."
             )
     token = auth.issue_token(rt.engine, acc["id"], "reset", auth.LINK_TTL)
     url = f"{_portal_base(rt)}/login#reset={token}"
@@ -498,6 +509,75 @@ def password_reset(
             f"Your {keys} passkey(s) keep working and still log in without the password. Lost a "
             "device or think someone else has one? Run again with --reset-mfa to remove them all."
         )
+
+
+@service_app.command("set")
+def sign_in_service_set(
+    issuer: Annotated[str, typer.Option(help="Address of the service, https://<name>.")],
+    client_id: Annotated[str, typer.Option(help="The client ID the service gave this app.")],
+    name: Annotated[str, typer.Option(help='The name on the button: "Log in with <name>".')],
+    secret_file: Annotated[
+        Path | None,
+        typer.Option(help="A file with the client secret; without it you are asked for it."),
+    ] = None,
+    strong: Annotated[
+        list[str] | None,
+        typer.Option(
+            help="An `acr` value that means a strong sign-in there (a passkey or a second step): "
+            "it replaces the second step here. Repeat for more; without it the second step is "
+            "always asked when it is on."
+        ),
+    ] = None,
+    config: ConfigOpt = None,
+) -> None:
+    """Offer your own sign-in service (OpenID Connect) as an extra way to log in.
+
+    The other ways keep working. Afterwards connect your account in Settings → Account.
+    """
+    from vibesynergy.query import auth, openid_sign_in
+
+    rt = _runtime(config)
+    secret = (
+        secret_file.read_text() if secret_file else typer.prompt("Client secret", hide_input=True)
+    )
+    try:
+        openid_sign_in.configure(
+            rt.engine, rt.settings, issuer, client_id, secret, name, tuple(strong or ())
+        )
+    except ValueError as exc:
+        console.print(str(exc))
+        raise typer.Exit(1) from None
+    auth.audit(rt.engine, "auth.service.set", "cli", actor="cli")
+    sign_in_service_status(config)
+
+
+@service_app.command("status")
+def sign_in_service_status(config: ConfigOpt = None) -> None:
+    """Which service is set, and the addresses to register there (never the secret)."""
+    from vibesynergy.query import openid_sign_in
+
+    rt = _runtime(config)
+    found = openid_sign_in.service(rt.settings)
+    if found is None:
+        console.print("No sign-in service is set: this way to log in is off.")
+    else:
+        console.print(f"{found.name}: {found.issuer} (client {found.client_id})", soft_wrap=True)
+    if known := openid_sign_in.addresses(rt.settings):
+        console.print(f"Return address:   {known[0]}", soft_wrap=True)
+        console.print(f"Sign-out address: {known[1]}", soft_wrap=True)
+    else:
+        console.print("The portal has no address of its own yet ([server] canonical_url).")
+
+
+@service_app.command("off")
+def sign_in_service_off(config: ConfigOpt = None) -> None:
+    """Stop offering the service. Sessions that came through it end; the other ways stay."""
+    from vibesynergy.query import auth, openid_sign_in
+
+    rt = _runtime(config)
+    openid_sign_in.switch_off(rt.engine, rt.settings)
+    auth.audit(rt.engine, "auth.service.off", "cli", actor="cli")
+    console.print("The sign-in service is off. Log in with your password, a link or a passkey.")
 
 
 def _seconds(value: float | None) -> str:

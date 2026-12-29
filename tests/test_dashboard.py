@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from vibesynergy.query import dashboard
+from vibesynergy.query import dashboard, journal
 
 
 def _b(value, mean, sd):
@@ -53,7 +53,9 @@ def test_green_goes_ahead_with_the_plan() -> None:
 def test_amber_tones_down_a_hard_session() -> None:
     v = dashboard._verdict(_recovery(hrv=_b(40, 50, 5)), LOAD, _plan(), [], sick=False)
     assert v["level"] == "amber" and "HRV below your usual range" in v["reasons"]
-    assert "controlled or swap for an easy session" in v["advice"]
+    # The low HRV asks for no hard training, so the line does not offer to do it anyway.
+    assert "swap it for an easy one or move it. You decide." in v["advice"]
+    assert "controlled" not in v["advice"]
     easy = dashboard._verdict(_recovery(hrv=_b(40, 50, 5)), LOAD, _plan("Basis"), [], sick=False)
     assert "fine at an easy effort" in easy["advice"]
 
@@ -537,6 +539,15 @@ def test_no_sources_and_no_data_is_onboarding(runtime) -> None:
     assert data["onboarding"] is True
     assert data["date"] == "2026-10-16"
     assert set(data) == {"onboarding", "date", "updated_at"}
+
+
+def test_a_check_in_without_measurements_says_so(runtime) -> None:
+    day = date(2026, 10, 16)
+    journal.set_checkin(runtime.engine, day, mood=4)
+    data = dashboard.dashboard(
+        runtime.engine, day, timezone="Europe/Amsterdam", athlete=None, sources=[]
+    )
+    assert data["onboarding"] is False and data["nothing_measured"] is True
 
 
 def test_one_failing_block_stays_in_that_block(runtime, monkeypatch) -> None:

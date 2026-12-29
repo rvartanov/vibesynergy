@@ -23,6 +23,7 @@ import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
 import { richTextHtml } from "../rich_text.js";
+import { plainName } from "../workout_read.js";
 import { workoutHtml } from "../workout_text.js";
 import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, skippedHtml } from "../session_edit.js";
@@ -208,7 +209,7 @@ function statsLine(x) {
 
 function doneCard(x, plan = null) {
   const line = statsLine(x);
-  const planned = plan ? `<div class="sub">${esc(t("Planned: {title}", { title: plan.title || "" }))} ${complianceChip(x.compliance, x.compliance_source)}${plan.status === "changed" ? ` <span class="chip advice">${esc(t("Changed"))}</span>` : ""}</div>` : "";
+  const planned = plan ? `<div class="sub">${esc(t("Planned: {title}", { title: plainName(plan.title) }))} ${complianceChip(x.compliance, x.compliance_source)}${plan.status === "changed" ? ` <span class="chip advice">${esc(t("Changed"))}</span>` : ""}</div>` : "";
   return `<li class="sched-entry" data-sport="${esc(sportKey(x.sport))}"><span class="sport-icon">${sportIcon(sportKey(x.sport))}</span>
     <div><a href="#/activity/${encodeURIComponent(x.id)}">${esc(x.name || plan?.title || "")}</a>${line ? `<div class="sub">${esc(line)}</div>` : ""}${planned}<div class="sub sched-act-weather" data-weather-for="${esc(x.id)}"></div></div></li>`;
 }
@@ -228,10 +229,10 @@ function multisportCard(h, partsHtml) {
 function plannedCard(p, open = "") {
   const [tone, label] = p.tentative ? ["planned", TENTATIVE] : STATUS[p.status] || ["", ""];
   const facts = [isNum(p.planned_s) ? hoursMinutes(p.planned_s) : "", km(p.distance_m)].filter(Boolean).join(" · ");
-  const details = p.description ? `<details class="collapsible sched-details" name="sched-workouts"><summary>${esc(t("Workout details"))} ${summarySpan(workoutLine(p.description))}</summary>${workoutHtml(p.description)}</details>` : "";
+  const details = p.description ? `<details class="collapsible sched-details" name="sched-workouts"><summary>${esc(t("Workout details"))} ${summarySpan(workoutLine(p.description, p.sport))}</summary>${workoutHtml(p.description, p.sport)}</details>` : "";
   const title = open
-    ? `<button class="linkish item-open" type="button" data-item-open="${esc(open)}" aria-label="${esc(t("Open {name}", { name: p.title || "" }))}"><b>${esc(p.title || "")}</b></button>`
-    : `<b>${esc(p.title || "")}</b>`;
+    ? `<button class="linkish item-open" type="button" data-item-open="${esc(open)}" aria-label="${esc(t("Open {name}", { name: plainName(p.title) }))}"><b>${esc(plainName(p.title))}</b></button>`
+    : `<b>${esc(plainName(p.title))}</b>`;
   const mark = keyIcon(p.key);
   return `<li class="sched-entry is-planned" data-sport="${esc(sportKey(p.sport))}"><span class="sport-icon">${sportIcon(sportKey(p.sport))}</span>
     <div>${title}${mark ? ` ${mark}` : ""}${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}</div></li>`;

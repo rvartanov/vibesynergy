@@ -1,1 +1,0 @@
-- Lab results from a scan: a result whose own column date could not be read asks for its date instead of taking another column's, a result of another sample than blood keeps asking for its name after the unit is filled in, Cancel works while a file is still being prepared, and an older scan no longer replaces a newer file you are checking.

@@ -1,4 +1,0 @@
-- Choosing another main race no longer keeps the kilometres of the race before it: a custom distance asks for its own.
-- Strength on a method's fixed weekdays follows the days you train, with at least two days between two sessions.
-- A method that does not say when strength stops before the main race takes the season method's rule, in the builder and in the plan check.
-- The plan check counts a race in an ordinary last week of a plan in that week's hours.

@@ -930,6 +930,8 @@ def test_a_max_heart_rate_is_derived_only_from_enough_sessions_and_only_upwards(
         )
 
     assert run()["derived"] == []  # a sport without heart-rate sessions says nothing
+    # A threshold far below the peaks: the peaks can be a maximum.
+    thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=165, today=TODAY)
     # Two sessions are too little to say anything: the page is told so, with the count.
     _hr_sessions(runtime, [188, 181])
     assert run()["derived"] == [{"metric": "max_hr", "value": None, "sessions": 2}]
@@ -950,6 +952,7 @@ def test_a_max_heart_rate_is_derived_only_from_enough_sessions_and_only_upwards(
 
 def test_about_you_shows_what_the_data_shows_or_nothing(runtime) -> None:
     assert thresholds.about_you(runtime.engine, TODAY) == {"max_hr": None, "resting_hr": None}
+    thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=165, today=TODAY)
     _hr_sessions(runtime, [185, 179, 190])
     _hr_sessions(runtime, [192], sport="cycling")
     # A lone summary maximum that no other session of that sport backs up is not trusted (#695).

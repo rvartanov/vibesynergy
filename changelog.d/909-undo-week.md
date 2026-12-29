@@ -1,1 +1,0 @@
-- Fix: undo of a week works for any spelling of the sport (#844).

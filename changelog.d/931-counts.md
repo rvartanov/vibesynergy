@@ -1,3 +1,0 @@
-- Pages and chat answers start sooner with years of data: VibeSynergy no longer counts the whole archive or runs the same checks twice for every page and question (#931).
-- Pages move on faster while VibeSynergy computes in the background, such as after a sync (#931).
-- A chat answer or a page no longer shows an old sync status or plan that an earlier request left behind on a shared database connection.

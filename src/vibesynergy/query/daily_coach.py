@@ -153,6 +153,24 @@ RECOVERY_FLAG = {
         "recovery; keep it easy."
     ),
 }
+# Sore legs in the check-in: no complaint was logged, so no physio or doctor is named.
+SORE_FLAG = {
+    "morning": (
+        "Keep it easy: no hard training today. Your legs are very sore; see how they feel tomorrow."
+    ),
+    "evening": (
+        "Keep the next day easy: no hard training. Your legs are very sore; see how they feel "
+        "in the morning."
+    ),
+    "weekly": (
+        "Start next week easy: no hard training until your legs are less sore. Look again as "
+        "the week goes on."
+    ),
+    "block": (
+        "Don't use a hard test to judge this block. Your legs are very sore; keep it easy until "
+        "they recover."
+    ),
+}
 RECOVERY_REFUSAL = {
     "morning": (
         "Rest today and don't train. Your measurements point to deep fatigue; check again tomorrow."
@@ -174,6 +192,12 @@ RECOVERY_REFUSAL = {
 def measured_only(rules) -> bool:
     """True when every fired rule is a measurement: no complaint, pain or illness reported."""
     return bool(rules) and set(rules) <= MEASURED_RULES
+
+
+def sore_only(rules) -> bool:
+    """True when sore legs fired and nothing beyond the check-in and measurements did."""
+    fired = set(rules or [])
+    return "sore" in fired and fired <= MEASURED_RULES | {"sore", "checkin_low"}
 
 
 def load_only(rules) -> bool:
@@ -269,6 +293,8 @@ def guard_text(rt, text: str, safety_state: dict, *, kind: str = "morning") -> s
             return tr(LOAD_FLAG[kind])
         if measured_only(rules):
             return tr(RECOVERY_FLAG[kind])
+        if sore_only(rules):
+            return tr(SORE_FLAG[kind])
         return tr(FLAG[kind])
     language = "nl" if _language(rt) == "nl" else "en"
     key = f"evening_{level}" if kind == "evening" else level

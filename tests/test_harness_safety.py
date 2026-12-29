@@ -880,6 +880,42 @@ def test_14_10_a_red_day_swaps_the_session_that_is_certain():
     assert "cannot be matched reliably" in dashboard._advice("green", only, completed_count=1)
 
 
+def test_a_day_without_hard_training_gives_one_advice_and_names_the_complaint() -> None:
+    plan = _plan(_session("Drempel 4x8'"))
+    floor = {
+        "level": "flag",
+        "notes": [
+            {
+                "rule": "injury_open",
+                "key": "{complaint}: pain {n}/10. Weigh it before hard work. You decide.",
+                "values": {"n": 5},
+                "complaint": {"title": "Left calf", "body_part": "calf", "side": "left"},
+            }
+        ],
+    }
+    from vibesynergy.i18n import translator
+
+    text = dashboard._advice("amber", plan, floor=floor)
+    assert "controlled" not in text and "swap it for an easy one or move it" in text
+    assert "Left calf: pain 5/10" in text
+    dutch = dashboard._advice("amber", plan, translator("nl"), floor=floor)
+    assert "Kuit links: pijn 5/10" in dutch and "gecontroleerd" not in dutch
+    # The athlete's own title stays; an easy day needs no word about it.
+    floor["notes"][0]["complaint"]["title"] = "Old calf thing"
+    assert "Old calf thing: pain 5/10" in dashboard._advice("green", plan, floor=floor)
+    easy = _plan(_session("Basis rit"))
+    assert "pain" not in dashboard._advice("green", easy, floor=floor)
+
+
+def test_sore_legs_alone_send_nobody_to_a_doctor() -> None:
+    from vibesynergy.query import daily_coach
+
+    assert daily_coach.sore_only(["sore", "checkin_low", "short_sleep"])
+    assert not daily_coach.sore_only(["short_sleep"])
+    assert not daily_coach.sore_only(["sore", "pain_worsening"])
+    assert all("doctor" not in text for text in daily_coach.SORE_FLAG.values())
+
+
 @pytest.mark.parametrize(
     ("level", "sessions", "count", "text"),
     [

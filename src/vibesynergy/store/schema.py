@@ -2084,6 +2084,14 @@ auth_session = Table(
     Column("mfa_ok", Boolean, nullable=False),  # False: waiting for the second factor
     Column("client", String, nullable=False),
     Column("agent", String, nullable=False),
+    # Only for a session that came through your own sign-in service (#1139): the key of its
+    # renewal token in the secret store, the session's id at the service, and until when the
+    # service's last answer counts.
+    Column("openid_grant", String),
+    Column("openid_sid", String),
+    Column("openid_asking", UTCDateTime),  # a renewal is on its way until then at most
+    Column("openid_asker", String),  # and whose it is: only that one gives it back
+    Column("openid_until", UTCDateTime),
 )
 
 auth_token = Table(
@@ -2137,6 +2145,53 @@ auth_passkey_challenge = Table(
     Column("session_id", String),  # register: the session that asked
     Column("user_handle", String),  # register: the WebAuthn user id it offered (base64url)
     Column("created_at", UTCDateTime, nullable=False),
+    Column("expires_at", UTCDateTime, nullable=False),
+)
+
+# Log in with your own sign-in service (#1139). Issuer, client and subject together say who it
+# is at the service; the name is only shown.
+auth_openid = Table(
+    "auth_openid",
+    metadata,
+    Column("account_id", Integer, ForeignKey("auth_account.id"), primary_key=True),
+    Column("issuer", String, nullable=False),
+    Column("client_id", String, nullable=False),
+    Column("subject", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("connected_at", UTCDateTime, nullable=False),
+    Column("turn", Integer, nullable=False),  # its place in the order of auth_openid_ended
+    UniqueConstraint("issuer", "client_id", "subject", name="uq_auth_openid_subject"),
+)
+
+# A sign-in on its way to the service and back: random, single use, short-lived, bound to the
+# browser by a cookie (the id is the SHA-256 of its value) and, to connect, to the session.
+auth_openid_request = Table(
+    "auth_openid_request",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("purpose", String, nullable=False),  # signin | connect | confirm
+    Column("issuer", String, nullable=False),
+    Column("client_id", String, nullable=False),
+    Column("state", String, nullable=False),
+    Column("nonce", String, nullable=False),
+    Column("verifier", String, nullable=False),
+    Column("next", String, nullable=False),  # signin: the page to open afterwards
+    Column("session_id", String),  # connect, confirm: the session that asked
+    Column("subject", String),  # confirm: who the service said it is
+    Column("name", String),
+    Column("turn", Integer, nullable=False),  # how far auth_openid_ended was at the start
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("expires_at", UTCDateTime, nullable=False),
+)
+
+# A sign-in the service ended (openid_sign_in), kept for a day: a sign-in that was on its way at
+# that moment must not become a session after all. The id is a hash; ``turn`` says the order,
+# counted in the row with the id "turn", so that a clock that is set back changes nothing.
+auth_openid_ended = Table(
+    "auth_openid_ended",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("turn", Integer, nullable=False),
     Column("expires_at", UTCDateTime, nullable=False),
 )
 

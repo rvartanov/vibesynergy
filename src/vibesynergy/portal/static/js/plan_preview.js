@@ -22,6 +22,7 @@
 import { get, post } from "./api.js";
 import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { lengthText } from "./workout_read.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
@@ -305,24 +306,34 @@ function gapText(g) {
 }
 
 /** Why the change is not carried out, with what helps; "" when nothing stands in the way. */
-export function blockedHtml(blocked) {
+export function blockedHtml(blocked, { first = false } = {}) {
   if (!blocked) return "";
   const head = blocked.whole
     ? t("With this your plan does not reach your goal")
     : t("With this your plan gets further from your goal");
-  const helps = [t("more hours a week")];
+  const { hours } = blocked;
+  const helps = [];
+  if (hours) helps.push(t("{low}–{high} hours a week", { low: hoursText(hours.low), high: hoursText(hours.high) }));
+  else if (hours === undefined) helps.push(t("more hours a week"));
   if (blocked.moments?.length) helps.push(t("a fixed training that does not count toward your hours ({names})", { names: blocked.moments.join(", ") }));
   helps.push(t("another goal"));
   return `<div class="notice warning plan-preview-blocked"><h3>${esc(head)}</h3>
     <ul>${blocked.gaps.map(gapText).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    <p>${esc(t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
+    <p>${esc(first ? t("So no plan is made yet. What helps: {helps}.", { helps: helps.join(", ") }) : t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
 }
 
 function summaryText(data) {
-  if (!data.plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
+  if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: t(data.error) });
   const n = data.counts;
   if (!n.weeks && !n.targets && !n.sessions) return t("This changes nothing in your season plan.");
+  if (data.new_plan) {
+    return t("This makes your first plan: {weeks} weeks from {date}, with {sessions} sessions.", {
+      date: longDate(data.from_day),
+      weeks: data.weeks.length,
+      sessions: data.sessions.added,
+    });
+  }
   const sessions = countsText(data.sessions);
   return t("From {date}: {weeks} weeks change. Sessions: {sessions}.", {
     date: longDate(data.from_day),
@@ -331,8 +342,76 @@ function summaryText(data) {
   });
 }
 
+function longestText(longest) {
+  const time = Object.fromEntries(Object.entries(longest).map(([sport, minutes]) => [sport, lengthText({ seconds: minutes * 60 })]));
+  if (time.ride && time.run) return t("Your longest ride gets to {ride}, your longest run to {run}.", time);
+  if (time.ride) return t("Your longest ride gets to {ride}.", time);
+  if (time.run) return t("Your longest run gets to {run}.", time);
+  return time.swim ? t("Your longest swim gets to {swim}.", time) : "";
+}
+
+function lastsText(g) {
+  const vars = { n: g.weeks, date: g.race_date ? longDate(g.race_date) : "" };
+  if (!g.race_date) return g.weeks === 1 ? t("Your plan takes 1 week.") : t("Your plan takes {n} weeks.", vars);
+  return g.weeks === 1 ? t("1 week to your race on {date}.", vars) : t("{n} weeks to your race on {date}.", vars);
+}
+
+/** A first plan in a few sentences: how long, the hours it starts and peaks at next to what
+ * you do now, and the longest sessions. */
+export function glanceText(data) {
+  const g = data.glance;
+  const from = hoursText(g.first_hours);
+  const to = hoursText(g.peak_hours);
+  const now = data.start_point?.used ? data.start_point.average : null;
+  const grows = g.peak_hours - g.first_hours >= 0.5;
+  const near = isNum(now) && Math.abs(now - g.first_hours) <= 0.1 * now;
+  const start = near ? t("You start with {hours} hours a week, which is about what you do now", { hours: from })
+    : isNum(now) ? t("You start with {hours} hours a week; lately you did {now}", { hours: from, now: hoursText(now) })
+      : t("You start with {hours} hours a week", { hours: from });
+  return [
+    lastsText(g),
+    grows ? t("{start}, and grow to {hours}.", { start, hours: to }) : `${start}.`,
+    longestText(g.longest),
+  ].filter(Boolean);
+}
+
+// What the athlete should know before choosing: their own choices the plan could not follow.
+// Everything else the builder noted waits under Details.
+const TO_KNOW = new Set(["block", "equipment", "preference"]);
+// A setting counts only when the athlete chose it, not a value of the method.
+const toKnow = (w) => TO_KNOW.has(w.kind) || (w.kind === "setting" && !("from_method" in w));
+
+function toKnowHtml(data) {
+  const g = data.glance;
+  const lines = [];
+  if (g.over_max) {
+    const vars = { n: g.over_max.weeks, hours: hoursText(g.over_max.hours) };
+    lines.push(esc(vars.n === 1 ? t("In 1 week the workouts take longer than your maximum of {hours} hours.", vars) : t("In {n} weeks the workouts take longer than your maximum of {hours} hours.", vars)));
+  }
+  data.warnings.forEach((w, i) => { if (toKnow(w) && warningText(w)) lines.push(`${esc(warningText(w))}${choicesHtml(w, i)}`); });
+  if (!lines.length) return "";
+  return `<div class="notice plan-preview-know"><h3>${esc(t("Good to know"))}</h3><ul>${lines.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
+}
+
+function firstPlanHtml(data) {
+  const rest = data.warnings.filter((w) => !toKnow(w) && w.kind !== "hours_cap");
+  return `<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
+    ${toKnowHtml(data)}
+    ${newSportsHtml(data)}
+    <details class="collapsible plan-preview-details"><summary>${esc(t("Details"))}</summary>
+      ${startPointHtml(data)}
+      ${warningsHtml({ ...data, warnings: rest })}
+      ${blocksHtml(data)}
+      ${weeksHtml(data)}
+      ${listsHtml(data)}
+      ${racesHtml(data)}
+      <p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>
+    </details>`;
+}
+
 function bodyHtml(data) {
-  if (data.blocked) return blockedHtml(data.blocked);
+  if (data.glance) return firstPlanHtml(data);
+  if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
@@ -343,6 +422,11 @@ function bodyHtml(data) {
     ${racesHtml(data)}
     <p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`;
 }
+
+// The dialog's own words: a first plan is made, a change is carried out.
+const words = (data) => (data.new_plan
+  ? { title: t("Your new plan"), apply: t("Make this plan"), cancel: t("Go back") }
+  : { title: t("What changes in your plan"), apply: t("Carry out"), cancel: t("Cancel") });
 
 function dialog() {
   let el = document.querySelector("dialog.plan-preview-dialog");
@@ -385,17 +469,17 @@ export async function fetchPreview({ edits = [], drafts = [] }) {
  */
 export function choose(data, { edits = [], drafts = [], opener = null, allowDraft = true, draftId = null, title = "" } = {}) {
   const el = dialog();
-  const draftable = allowDraft && edits.length === 1 && !drafts.length;
-  el.innerHTML = `<div class="quick-head"><h2 id="plan-preview-title" tabindex="-1">${esc(t("What changes in your plan"))}</h2></div>
+  const draftable = allowDraft && !data.new_plan && edits.length === 1 && !drafts.length;
+  el.innerHTML = `<div class="quick-head"><h2 id="plan-preview-title" tabindex="-1">${esc(words(data).title)}</h2></div>
     ${title ? `<p class="sub">${esc(title)}</p>` : ""}
     <div id="plan-preview-summary">${bodyHtml(data)}</div>
     <p class="notice warning" data-preview-error role="alert" hidden></p>
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(t("Carry out"))}</button>
+      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(words(data).apply)}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
-      <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
+      <button class="btn" type="button" data-preview-cancel>${esc(words(data).cancel)}</button>
     </p>`;
   if (opened) opened.resolve({ action: "cancel" });
   let shown = data;
@@ -411,6 +495,17 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       resolve(result);
     };
     opened = { resolve: finish };
+    // Another preview in the same dialog: its words too, as a first plan can have become a
+    // change when a second window made the plan meanwhile.
+    const redraw = () => {
+      const { title: heading, apply, cancel } = words(shown);
+      el.querySelector("#plan-preview-title").textContent = heading;
+      el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
+      const go = el.querySelector("[data-preview-apply]");
+      go.textContent = apply;
+      go.disabled = Boolean(shown.blocked);
+      el.querySelector("[data-preview-actions] [data-preview-cancel]").textContent = cancel;
+    };
     const status = (text) => { el.querySelector("[data-preview-status]").textContent = text; };
     const problem = (text) => {
       const box = el.querySelector("[data-preview-error]");
@@ -432,8 +527,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
         const fresh = await fetchPreview({ edits: next, drafts });
         current = next;
         shown = fresh;
-        el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
-        el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked);
+        redraw();
         const draft = el.querySelector("[data-preview-draft]");
         if (draft) draft.hidden = current.length !== 1;
         status(t("The preview now includes your choice."));
@@ -450,8 +544,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     const moved = (reply) => {
       if (!reply?.data?.changed) return false;
       shown = reply.data.preview;
-      el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
-      el.querySelector("[data-preview-apply]").disabled = Boolean(shown.blocked);
+      redraw();
       status(t("The plan changed since you looked. This is what would change now; carry it out again if that is fine."));
       el.querySelector("#plan-preview-title").focus();
       return true;
@@ -557,7 +650,9 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
 export function outcomeText(result) {
   if (result.action === "applied") {
     const r = result.reply || {};
+    if (r.revision && r.new_plan) return t("Your plan is ready. You find it in the calendar; your AI coach fine-tunes it next.");
     if (r.revision) return t("Carried out: your plan was revised (revision {n}). Your AI coach fine-tunes it next.", { n: r.revision });
+    if (r.error) return t("Saved, but the plan builder could not build your plan: {error}", { error: t(r.error) });
     return t("Carried out. Your plan did not need to change.");
   }
   if (result.action === "draft") return t("Saved as a draft. It changes nothing until you carry it out.");

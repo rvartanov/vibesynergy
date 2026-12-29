@@ -29,7 +29,9 @@ Two more checks:
   (an earlier copy may still be there); ``error`` says what is missing.
 - fill: the coach keeps the plan filled up to the last day of the window. Single rest days are
   normal, so the plan is ``behind`` when its last day, a workout or a race, is two or more
-  days before the window's end. A session after the window, within ``GOES_ON`` of that last
+  days before the window's end. A plan whose first week is still to come is not behind; one that
+  has a gap says when it goes on (``resumes``). A session after the window, within ``GOES_ON``
+  of that last
   day, means that the plan goes on (#991). Without a plan (nothing planned in the last four
   weeks or ahead) nothing is behind: ``has_plan`` is false and the pages say "no plan"
   instead.
@@ -392,7 +394,15 @@ def _fill(engine: Any, today: date, end: date) -> dict[str, Any]:
     soon, until = end + timedelta(days=1), (last or today) + GOES_ON
     if until >= soon and plan_model.last_planned_day(engine, own, soon, until) is not None:
         last, behind = plan_model.last_planned_day(engine, own, soon), False
-    return {"planned_through": last.isoformat() if last else None, "behind": behind}
+    out = {"planned_through": last.isoformat() if last else None, "behind": behind}
+    resumes = plan_model.first_planned_day(engine, own, soon) if behind else None
+    if resumes is not None:
+        starts = plan_model.first_week(engine, own)
+        if starts is not None and starts > end:
+            # The plan has yet to begin: nothing is behind before its first week.
+            return {**out, "behind": False}
+        out["resumes"] = resumes.isoformat()
+    return out
 
 
 # With no longer than this between two sessions the plan goes on: the days between are rest.

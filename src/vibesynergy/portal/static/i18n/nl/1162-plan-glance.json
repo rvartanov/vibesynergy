@@ -1,0 +1,20 @@
+{
+ "Your new plan": "Je nieuwe schema",
+ "Make this plan": "Maak dit schema",
+ "{n} weeks to your race on {date}.": "{n} weken naar je wedstrijd op {date}.",
+ "You start with {hours} hours a week": "Je begint met {hours} uur per week",
+ "You start with {hours} hours a week, which is about what you do now": "Je begint met {hours} uur per week, ongeveer wat je nu ook doet",
+ "You start with {hours} hours a week; lately you did {now}": "Je begint met {hours} uur per week; de laatste tijd deed je {now}",
+ "{start}, and grow to {hours}.": "{start}, en groeit naar {hours} uur.",
+ "Good to know": "Goed om te weten",
+ "Go back": "Terug",
+ "Your longest ride gets to {ride}, your longest run to {run}.": "Je langste rit wordt {ride}, je langste loop {run}.",
+ "Your longest ride gets to {ride}.": "Je langste rit wordt {ride}.",
+ "Your longest run gets to {run}.": "Je langste loop wordt {run}.",
+ "Your longest swim gets to {swim}.": "Je langste zwemtraining wordt {swim}.",
+ "In {n} weeks the workouts take longer than your maximum of {hours} hours.": "In {n} weken duren de trainingen langer dan je maximum van {hours} uur.",
+ "In 1 week the workouts take longer than your maximum of {hours} hours.": "In 1 week duren de trainingen langer dan je maximum van {hours} uur.",
+ "1 week to your race on {date}.": "1 week naar je wedstrijd op {date}.",
+ "Your plan takes 1 week.": "Je schema duurt 1 week.",
+ "Your plan takes {n} weeks.": "Je schema duurt {n} weken."
+}

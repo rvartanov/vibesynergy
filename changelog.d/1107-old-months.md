@@ -1,1 +1,0 @@
-- Strava: "Fetch partial months again" works for an old run. It fetches only what is missing and waits when Strava's limit is reached, instead of being refused.

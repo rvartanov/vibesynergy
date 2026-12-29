@@ -1,1 +1,0 @@
-- The row Best efforts on an activity's page shows your best in the 90 days before next to each fastest time and best power, and marks a new best (#125).
