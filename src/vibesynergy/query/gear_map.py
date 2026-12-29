@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import Refusal
 from vibesynergy.store.raw import RawStore
 from vibesynergy.store.schema import gear_item, gear_map
 
@@ -51,7 +52,7 @@ def add_own(engine: Engine, name: str, kind: str) -> dict[str, Any]:
     """Add gear of your own (a pull buoy, a wetsuit). Same name and kind twice: the one."""
     name = " ".join(str(name or "").split())
     if not name or len(name) > MAX_NAME:
-        raise ValueError(f"give the gear a name (at most {MAX_NAME} characters)")
+        raise Refusal("give the gear a name (at most {n} characters)", n=MAX_NAME)
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     with engine.begin() as conn:
@@ -69,7 +70,7 @@ def add_own(engine: Engine, name: str, kind: str) -> dict[str, Any]:
 def rename_own(engine: Engine, ref: str, name: str) -> None:
     name = " ".join(str(name or "").split())
     if not name or len(name) > MAX_NAME:
-        raise ValueError(f"give the gear a name (at most {MAX_NAME} characters)")
+        raise Refusal("give the gear a name (at most {n} characters)", n=MAX_NAME)
     with engine.begin() as conn:
         done = conn.execute(
             gear_item.update().where(gear_item.c.ref == ref).values(name=name, updated_at=utc_now())

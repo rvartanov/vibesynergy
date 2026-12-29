@@ -707,8 +707,6 @@ def register(kit: PortalKit) -> None:
             found = plan_revision.add_comment(engine, revision_id, request.text, author="user")
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
-        except ValueError as exc:
-            return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope({"comment": found})
 
     @router.get("/changes")
@@ -773,8 +771,6 @@ def register(kit: PortalKit) -> None:
             )
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
-        except ValueError as exc:
-            return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope({"comment": found, "change": change_entry.get(engine, subject, change_id)})
 
     @router.post("/plan_conflict/{mirror}/resume")
@@ -928,12 +924,9 @@ def register(kit: PortalKit) -> None:
         """Link gear to the workout: one tap on the suggestion, or your own pick."""
         from vibesynergy.query import workout_gear
 
-        try:
-            workout_gear.set_gear(
-                engine, rt.raw, request.id, main=request.main, extras=request.extras, today=today()
-            )
-        except ValueError as exc:
-            return JSONResponse(status_code=400, content={"error": str(exc)})
+        workout_gear.set_gear(
+            engine, rt.raw, request.id, main=request.main, extras=request.extras, today=today()
+        )
         return envelope(workout_gear.page(rt, request.id, today()))
 
     # The workout's photos (#114, phase 6). Reading them is part of a shared Activities page
@@ -1155,14 +1148,11 @@ def register(kit: PortalKit) -> None:
         """Add gear of your own (or rename it): swim gear, a wetsuit, a trainer."""
         from vibesynergy.query import gear_map
 
-        try:
-            if request.ref:
-                gear_map.rename_own(engine, request.ref, request.name)
-                item = {"ref": request.ref, "name": request.name, "kind": request.kind}
-            else:
-                item = gear_map.add_own(engine, request.name, request.kind)
-        except ValueError as exc:
-            return JSONResponse(status_code=400, content={"error": str(exc)})
+        if request.ref:
+            gear_map.rename_own(engine, request.ref, request.name)
+            item = {"ref": request.ref, "name": request.name, "kind": request.kind}
+        else:
+            item = gear_map.add_own(engine, request.name, request.kind)
         return envelope(item)
 
     @router.post("/gear/service/{service_id}/done")

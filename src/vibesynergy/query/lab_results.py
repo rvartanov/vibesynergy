@@ -20,6 +20,7 @@ from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import ENGLISH, Refusal
 from vibesynergy.store.schema import lab_result, lab_result_change
 
 SUBJECT = 1
@@ -76,7 +77,7 @@ def find_test(test: str) -> tuple[str, str | None]:
         if wanted in (key, name.casefold()):
             return key, None
     if len(text) > NAME_LIMIT:
-        raise ValueError(f"the test name is at most {NAME_LIMIT} characters")
+        raise Refusal("the test name is at most {n} characters", n=NAME_LIMIT)
     return CUSTOM, text
 
 
@@ -84,9 +85,9 @@ def _number(value: Any, name: str) -> float:
     try:
         number = float(str(value).replace(",", "."))
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} is not a number") from exc
+        raise Refusal("{name}: give a number.", name=ENGLISH(name)) from exc
     if not math.isfinite(number):
-        raise ValueError(f"{name} is not a number")
+        raise Refusal("{name}: give a number.", name=ENGLISH(name))
     return number
 
 
@@ -95,21 +96,21 @@ def _checked(entry: dict[str, Any], today: date) -> dict[str, Any]:
     out = dict(entry)
     if out["date"] > today:
         raise ValueError("a result cannot be in the future")
-    out["value"] = _number(out["value"], "value")
-    for key in ("ref_low", "ref_high"):
-        out[key] = None if out.get(key) is None else _number(out[key], key)
+    out["value"] = _number(out["value"], "Value")
+    for key, name in (("ref_low", "Reference from"), ("ref_high", "Reference to")):
+        out[key] = None if out.get(key) is None else _number(out[key], name)
     low, high = out["ref_low"], out["ref_high"]
     if low is not None and high is not None and low > high:
-        raise ValueError("ref_low is above ref_high")
+        raise ValueError("The lower end of the reference range is above the upper end.")
     unit = " ".join(str(out.get("unit") or "").split())
     if not unit:
         raise ValueError("give the unit the lab used")
     if len(unit) > UNIT_LIMIT:
-        raise ValueError(f"the unit is at most {UNIT_LIMIT} characters")
+        raise Refusal("the unit is at most {n} characters", n=UNIT_LIMIT)
     out["unit"] = unit
     note = str(out.get("note") or "").strip()
     if len(note) > NOTE_LIMIT:
-        raise ValueError(f"the note is at most {NOTE_LIMIT} characters")
+        raise Refusal("the note is at most {n} characters", n=NOTE_LIMIT)
     out["note"] = note or None
     return out
 

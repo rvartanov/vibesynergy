@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Engine, delete, select
 
 from vibesynergy.core.ids import new_id
+from vibesynergy.i18n import ENGLISH, Refusal
 from vibesynergy.model import Activity, BodyMeasurement, DailyMetric, Record
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import best_source, item_sports
@@ -53,14 +54,14 @@ def _moment(
     try:
         local_day = date.fromisoformat(day)
     except ValueError as exc:
-        raise ValueError(f"not a date: {day!r} (use YYYY-MM-DD)") from exc
+        raise Refusal("not a date: {value} (use YYYY-MM-DD)", at="date", value=day) from exc
     hour, minute = 12, 0
     if clock:
         try:
             hour, minute = (int(x) for x in clock.split(":")[:2])
             local = datetime(local_day.year, local_day.month, local_day.day, hour, minute)
         except ValueError as exc:
-            raise ValueError(f"not a time: {clock!r} (use HH:MM)") from exc
+            raise Refusal("not a time: {value} (use HH:MM)", at="time", value=clock) from exc
     else:
         local = datetime(local_day.year, local_day.month, local_day.day, hour, minute)
     zone = ZoneInfo(settings.timezone)
@@ -73,13 +74,21 @@ def _moment(
     return aware.astimezone(UTC), local_day, int(offset.total_seconds()) if offset else 0
 
 
-def _number(value: Any, name: str, low: float, high: float) -> float:
+def _number(value: Any, name: str, low: float, high: float, at: str | None = None) -> float:
+    """``name`` is the field's label (a catalogue text), ``at`` its name in the form."""
+    label = ENGLISH(name)
     try:
         number = float(str(value).replace(",", "."))
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} is not a number") from exc
+        raise Refusal("{name}: give a number.", at=at, name=label) from exc
     if not low <= number <= high:
-        raise ValueError(f"{name} must be between {low:g} and {high:g}")
+        raise Refusal(
+            "{name}: give a number from {low} to {high}.",
+            at=at,
+            name=label,
+            low=f"{low:g}",
+            high=f"{high:g}",
+        )
     return number
 
 
@@ -128,7 +137,7 @@ def _store(
 
 def add_weight(rt: Any, *, day: str, clock: str | None, kg: Any) -> dict[str, Any]:
     """A weigh-in of ``kg`` on a local day (``clock`` HH:MM; midday when left out)."""
-    value = _number(kg, "weight", *WEIGHT_KG)
+    value = _number(kg, "Weight", *WEIGHT_KG, at="kg")
     when, local_day, _ = _moment(rt.settings, day, clock)
     entry_id = _new_id()
     extra = {"manual": True, "local_date": local_day.isoformat()}
@@ -144,15 +153,15 @@ def add_blood_pressure(
     rt: Any, *, day: str, clock: str | None, systolic: Any, diastolic: Any, pulse: Any = None
 ) -> dict[str, Any]:
     """A blood pressure reading (mmHg) with an optional pulse (bpm)."""
-    sys_value = _number(systolic, "systolic", *SYSTOLIC)
-    dia_value = _number(diastolic, "diastolic", *DIASTOLIC)
+    sys_value = _number(systolic, "Upper pressure (systolic)", *SYSTOLIC, at="systolic")
+    dia_value = _number(diastolic, "Lower pressure (diastolic)", *DIASTOLIC, at="diastolic")
     if sys_value <= dia_value:
-        raise ValueError("systolic must be higher than diastolic")
+        raise Refusal("The upper pressure must be higher than the lower pressure.", at="systolic")
     when, local_day, _ = _moment(rt.settings, day, clock)
     entry_id = _new_id()
     values = [("bp.systolic", sys_value, "mmHg"), ("bp.diastolic", dia_value, "mmHg")]
     if pulse not in (None, ""):
-        values.append(("bp.pulse", _number(pulse, "pulse", *PULSE), "bpm"))
+        values.append(("bp.pulse", _number(pulse, "Pulse", *PULSE, at="pulse"), "bpm"))
     extra = {"manual": True, "local_date": local_day.isoformat()}
     records: list[Record] = []
     for metric, value, unit in values:
@@ -181,16 +190,16 @@ def add_activity(
 ) -> dict[str, Any]:
     """A done activity: what it was (an ``item_sports`` sport), when and how long."""
     if sport not in item_sports.SPORTS or sport == "multisport":
-        raise ValueError(f"unknown sport {sport!r}")
-    length = _number(minutes, "minutes", 1, MAX_MINUTES)
+        raise Refusal("unknown sport: {sport}", at="sport", sport=sport)
+    length = _number(minutes, "Minutes", 1, MAX_MINUTES, at="minutes")
     metres = (
-        _number(distance_km, "distance", 0, MAX_KM) * 1000
+        _number(distance_km, "Distance", 0, MAX_KM, at="distance") * 1000
         if distance_km not in (None, "")
         else None
     )
     when, local_day, offset = _moment(rt.settings, day, clock, not_future=True)
     if when > datetime.now(UTC):
-        raise ValueError("an activity cannot start in the future")
+        raise Refusal("an activity cannot start in the future", at="time")
     title = (name or "").strip()[:200] or None
     entry_id = _new_id()
     seconds = length * 60

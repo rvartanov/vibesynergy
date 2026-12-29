@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import Engine, and_, desc, func, or_, select, update
 
 from vibesynergy.core.timeutil import Window, utc_now
+from vibesynergy.i18n import ENGLISH, Refusal
 from vibesynergy.query import athlete_threshold, hr_peak
 from vibesynergy.store.schema import activity as activity_table
 from vibesynergy.store.schema import (
@@ -73,6 +74,18 @@ RANGES: dict[str, tuple[float, float]] = {
     "resting_hr_baseline": (25, 120),
     "hrv_baseline": (5, 250),
     "vo2max": (20, 95),
+}
+# The names Zones & thresholds shows (js/zones_notice.js), for a refusal.
+METRIC_NAMES = {
+    "ftp": "FTP",
+    "threshold_power": "Threshold power",
+    "lthr": "Threshold heart rate (LTHR)",
+    "max_hr": "Maximum heart rate",
+    "threshold_pace": "Threshold pace",
+    "css": "CSS (swim threshold pace)",
+    "resting_hr_baseline": "Resting heart rate",
+    "hrv_baseline": "HRV baseline",
+    "vo2max": "VO2max",
 }
 
 # Friel heart-rate zones as upper bounds in % of LTHR: Z1, Z2, Z3, Z4, Z5a, Z5b; Z5c runs
@@ -148,13 +161,25 @@ def to_canonical(sport: str, metric: str, value: float, unit: str | None) -> flo
     return float(value)
 
 
+def _limit_text(metric: str, value: float) -> str:
+    """A limit as the athlete fills it in: a pace as 2:00, another value as a number."""
+    if metric in {"threshold_pace", "css"}:
+        return f"{int(value) // 60}:{int(value) % 60:02d}"
+    return f"{value:g}"
+
+
 def validate(sport: str, metric: str, value: float) -> None:
     if sport not in SPORT_METRICS and sport != "general":
         raise ValueError(f"sport must be one of {', '.join((*SPORTS, 'general'))}")
     unit_for(sport, metric)
     low, high = RANGES.get(metric, (0, math.inf))
     if not (isinstance(value, int | float) and math.isfinite(value) and low <= value <= high):
-        raise ValueError(f"{metric} must be between {low:g} and {high:g}")
+        raise Refusal(
+            "{name}: give a value from {low} to {high}.",
+            name=ENGLISH(METRIC_NAMES.get(metric, metric)),
+            low=_limit_text(metric, low),
+            high=_limit_text(metric, high),
+        )
 
 
 # Zones ------------------------------------------------------------------------------------

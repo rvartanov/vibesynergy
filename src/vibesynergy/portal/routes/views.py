@@ -11,7 +11,7 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.i18n import translator
+from vibesynergy.i18n import Refusal, translator
 from vibesynergy.portal.api import (
     HYPNOGRAM_NIGHTS,
     MAX_SLEEP_NIGHTS,
@@ -652,7 +652,7 @@ def register(kit: PortalKit) -> None:
         week; #247, from Zones & thresholds) and the morning check-ins (shown in the Diary)."""
         span = periods.resolve(period, start, end, today=today(), default="last_28d")
         if len(span) > 400:
-            raise ValueError("choose a period of at most 400 days")
+            raise Refusal("Choose at most {n} days.", n=400)
         checkins = journal.checkins(engine, span, newest_first=True, with_updated_at=False)
         return envelope(
             {
@@ -683,7 +683,7 @@ def register(kit: PortalKit) -> None:
         if first and span.start < first <= span.end:
             span = Window(first, span.end)
         if len(span) > MAX_SLEEP_NIGHTS:
-            raise ValueError(f"choose a period of at most {MAX_SLEEP_NIGHTS} days")
+            raise Refusal("Choose at most {n} days.", n=MAX_SLEEP_NIGHTS)
         data = views.sleep(
             engine,
             span,
