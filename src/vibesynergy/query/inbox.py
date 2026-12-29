@@ -285,6 +285,8 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
                     "kind": "horizon_behind",
                     "date": guard["fill"].get("planned_through") or guard["from"],
                     "end": guard["through"],
+                    "through": guard["fill"].get("planned_through"),
+                    "resumes": guard["fill"].get("resumes"),
                     "link": "#/schedule?view=week",
                 }
             )

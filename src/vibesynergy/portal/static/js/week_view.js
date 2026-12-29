@@ -17,6 +17,7 @@ import { sportIconHtml } from "./calendar_sport.js";
 import { calIcon, iconLegendHtml, keyIcon, kindIcon, originIcon, statusIcon } from "./calendar_icons.js";
 import { watchRowHtml } from "./garmin_watch.js";
 import { richSummary, richTextHtml } from "./rich_text.js";
+import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
@@ -192,11 +193,11 @@ export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
   const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
   const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
-  const text = `<span class="wv-title">${esc(item.title)}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
+  const text = `<span class="wv-title">${esc(plainName(item.title))}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
   const attrs = `class="wv-item" data-kind="${esc(item.kind)}" data-sport="${esc(sportKey(item.sport || "other"))}"${item.status ? ` data-status="${esc(item.status)}"` : ""}${style ? ` style="${esc(style)}"` : ""}`;
   if (item.id && canEdit) {
-    return `<li ${attrs}><button type="button" class="wv-open" data-item-open="${esc(item.id)}" aria-label="${esc(t("Open {name}", { name: item.title }))}">${head}</button></li>`;
+    return `<li ${attrs}><button type="button" class="wv-open" data-item-open="${esc(item.id)}" aria-label="${esc(t("Open {name}", { name: plainName(item.title) }))}">${head}</button></li>`;
   }
   if (item.activity) {
     return `<li ${attrs}><a class="wv-open" href="#/activity/${encodeURIComponent(item.activity)}">${head}</a></li>`;
@@ -206,7 +207,7 @@ export function itemHtml(item, { canEdit, data, style = "" }) {
   const p = item.session;
   if (p?.description) {
     return `<li ${attrs}><details class="wv-workout" name="wv-item"><summary class="wv-open">${head}</summary>
-      ${workoutHtml(p.description)}</details></li>`;
+      ${workoutHtml(p.description, item.sport)}</details></li>`;
   }
   return `<li ${attrs}><span class="wv-open">${head}</span></li>`;
 }

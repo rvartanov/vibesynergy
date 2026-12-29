@@ -1,1 +1,0 @@
-- The plan checks and the marks on key sessions no longer stop for the whole plan when one planned workout has no stored template: it is recognised by its text, as intended.

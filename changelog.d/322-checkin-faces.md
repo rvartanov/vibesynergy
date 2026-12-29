@@ -1,1 +1,0 @@
-- The morning check-in shows a face with each number, from bad to good; for soreness and stress a high number has the unhappy face.

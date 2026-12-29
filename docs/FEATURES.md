@@ -16,7 +16,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   one with `vibesynergy login-link`. **Password reset from the terminal**:
   `vibesynergy password-reset` mails (or with `--show`, prints) a 15-minute one-time link to
   choose a new password without the old one, clears the login lockout and audits
-  `auth.reset.cli`; `--reset-mfa` also turns the second step off, removes every passkey and logs out every
+  `auth.reset.cli`; `--reset-mfa` also turns the second step off, removes every passkey, disconnects your own sign-in service and logs out every
   device at once (a
   plain reset says that passkeys keep working). Command line only (shell
   access is the proof), not in the portal or the AI apps.
@@ -45,6 +45,14 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   Passkeys are supported only in a top-level window on the portal's own address; an embedded or
   cross-origin sign-in is refused (#677).
   Not behind share links; linked AI apps and their sign-in are unchanged.
+- **Your own sign-in service** (#1139): an extra "Log in with …" button for someone who runs an
+  OpenID Connect service, off until `vibesynergy sign-in-service set` names one (`status` shows
+  the addresses to register there, `off` stops it). Connect it in Settings → Account with your
+  password and a fresh sign-in at the service; a person it does not know here is told so and
+  never gets an account. Such a session counts for at most an hour, then the service is asked
+  again; signing out there ends it. A strong sign-in there replaces the second
+  step here, for the `acr` values given with `--strong`. Every other way in keeps working, also when the service does
+  not answer. How it works: [own-sign-in-service.md](design/own-sign-in-service.md).
 - **Unsaved drafts belong to the signed-in athlete** (#677): what you typed and have not saved
   stays in this tab under the athlete's id (`vs:draft:<athlete>:…`, `session_state.js`). A
   reload, or signing in again after the session expired, keeps it; a different athlete on the
@@ -255,8 +263,18 @@ Details: [SOURCES.md](SOURCES.md).
 
 ## The day and the start page
 
+- **Check-in and next workout, always**: the start page asks how you feel and shows your next
+  workout, with how it should feel, also before any source is connected and on a day without
+  training. The steps to get started stand below them.
 - **Planned workouts open on the start page**: click one under Planned to fold open its
-  steps, as in This week. A workout marked "changed" says why underneath (harder, longer,
+  steps, as in This week.
+- **Reading a workout**: everywhere a planned workout opens, it says in plain words what to do,
+  with a bar of its blocks to scale and per block how it should feel, from 1 to 10 and in how
+  well you can talk. With your zones set, your own heart rate, pace or power stands beside it;
+  without them only the feel shows, and a shared view never shows your own values. The zones
+  and percentages the plan is written in are behind "Zones and percentages". The feel of each
+  zone comes from the `[feel]` table of the knowledge base article `workout-method`.
+- **Changed workouts**: a workout marked "changed" says why underneath (harder, longer,
   shorter, another distance or intensity, or another workout than planned).
 - **Planned against done**: under each done or changed workout on the start page, the day
   view and in This week, two lines: "Planned:" with the planned main set (3x300 Middel,
@@ -560,7 +578,8 @@ Details: [SOURCES.md](SOURCES.md).
   and your plan's) next to the values side by side; a push that a platform partly kept names
   the part it kept (#320). The data can offer a value, marked "from your data" with a "Use
   this" tap: a maximum heart rate (the highest value held for about ten seconds in the last
-  12 months, from at least three sessions, only when it is above the plan's value) per
+  12 months, from at least three sessions, only when it is above the plan's value; without one in the
+  plan, only after a maximal effort or well above the threshold heart rate) per
   sport, and the maximum and resting heart rate under About you. A sensor spike of a few
   seconds never counts (the heart-rate stream is read, see [SOURCES.md](SOURCES.md#maximum-heart-rate-from-your-streams));
   an activity without a stream counts only when another session of that sport has a maximum
@@ -904,6 +923,9 @@ Details: [SOURCES.md](SOURCES.md).
   comment on a revision) is carried out at once with a notice quoting his request
   (`requested_by_athlete` with `request_ref`); `vibesynergy_plan_settings_set` writes the
   builder settings, `vibesynergy_plan_preview` shows the same before and after to AI apps.
+  The preview of a first plan says in a few sentences how many weeks it takes, the hours a
+  week it starts and peaks at and the longest ride and run, and under **Good to know** where
+  it could not follow a choice; the weeks, sessions and other notes wait under Details.
   Carrying out is bound to the preview the athlete saw: the preview carries a `token` (a
   digest of the edits, the plan's base version and the resulting changes), `POST
   /api/plan/changes` sends it back and the server compares it with a fresh one before it
@@ -1792,7 +1814,7 @@ Details: [SOURCES.md](SOURCES.md).
   stays unknown, never zero; an open complaint is updated, never started twice; the coach asks
   at most one follow-up, and only when the answer changes the advice. Two quick buttons: "I'm
   ill" (cold, fever, stomach, other, and since when; a choice saves at once) and "Something
-  hurts" (the message field). There is no form with sliders. *Active* lists each complaint,
+  hurts" (the same short form as on Today: where, side, score). There is no form with sliders. *Active* lists each complaint,
   worst first: a quiet icon with its name, the trend (better, same, worse), the latest score,
   since when and one line of what it means for training, with a one-tap "today? better / same /
   worse". A row opens to the warnings (fixed rules, not a diagnosis), the pain per day next to
@@ -2142,7 +2164,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   (`#/planning/builder/settings` opens the form). Without an AI coach it is the same form:
   its button shows what the builder makes of these choices and settings, to carry out or
   keep as a draft; the button then reads **Make a draft plan**, and one line says that it makes
-  a draft and how to set up the AI coach. With an AI coach the
+  a draft and how to set up the AI coach. Without a plan the builder makes the first one from
+  the settings; one that would not hold what the goal asks is not made, and the preview names the
+  hours a week that are enough. With an AI coach the
   button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still

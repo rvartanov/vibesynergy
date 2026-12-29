@@ -1,1 +1,0 @@
-- The server log says where the time went when a page takes more than three seconds.

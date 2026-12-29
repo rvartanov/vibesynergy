@@ -1,1 +1,0 @@
-- "Dismiss" on the notice that your public address changed now closes it for good.

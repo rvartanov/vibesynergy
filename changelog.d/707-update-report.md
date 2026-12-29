@@ -1,1 +1,0 @@
-- Update reports leave out every long key-like value; only a version id that git or uv names as one stays.

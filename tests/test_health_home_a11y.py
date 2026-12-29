@@ -243,6 +243,22 @@ def test_the_health_home_by_keyboard(runtime):
             page.locator("[data-log-status]", has_text="ongedaan").wait_for()
             assert page.locator(".complaint-item", has_text="Verkoudheid").count() == 0
 
+            # "Something hurts" opens the short form of Today and saves the complaint itself.
+            page.locator("#complaint-ask-text").fill("Knee on the stairs")
+            page.locator("form[data-complaint-ask] [data-hurts]").click()
+            card = page.locator("[data-say-card]")
+            card.wait_for()
+            assert card.locator("[data-say-kind]").count() == 2  # a complaint or an illness
+            card.locator("[name=body_part]").select_option("knee")
+            card.locator("[name=side]").select_option("right")
+            card.locator("[name=pain]").select_option("4")
+            _clean(page, width)
+            card.locator("[type=submit]").click()
+            page.locator("[data-now-status]", has_text="4/10").wait_for()
+            assert page.locator(".complaint-item", has_text="Knie rechts").count() == 1
+            assert page.locator("#complaint-ask-text").input_value() == ""
+            assert page.locator("[data-say-card], dialog.chat-dialog[open]").count() == 0
+
             # What you type survives a reload: offered back, restored on request.
             page.locator("#complaint-ask-text").fill("Synthetic unsaved words")
             page.reload()

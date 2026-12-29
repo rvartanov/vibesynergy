@@ -1,1 +1,0 @@
-- A weight you wrote in a strength session stays when you change another line of the same exercise, and when you change the session just while its weights are worked out again.

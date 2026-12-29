@@ -8,6 +8,7 @@ whole (``plan_builder.apply``)."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date, timedelta
 from typing import Any
 
@@ -150,6 +151,12 @@ def gaps(
     if pair is not None and pair["made"] < pair["asked"]:
         out.append({"what": BRICK, "sport": None, "reached": pair["made"], "asked": pair["asked"]})
     return out
+
+
+def unpaused(found: list[dict[str, Any]], paused: Collection[str]) -> list[dict[str, Any]]:
+    """The gaps that count while a limit pauses these sports: one that rests asks nothing."""
+    pair = not {"ride", "run"} & set(paused)
+    return [g for g in found if (pair if g["what"] == BRICK else g["sport"] not in paused)]
 
 
 def lack(found: list[dict[str, Any]]) -> float:

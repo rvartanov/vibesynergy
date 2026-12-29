@@ -1,1 +1,0 @@
-- The events an AI app reads no longer name the Strava copy of a workout in a task that is due.

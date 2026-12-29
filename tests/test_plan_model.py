@@ -4,15 +4,17 @@ intervals.icu only gets a copy (#111)."""
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from conftest import method_with_rules
+from sqlalchemy import insert, select
 
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import plan_model
 from vibesynergy.sources.intervals_icu.mappers import map_events
+from vibesynergy.store.schema import plan_week
 
 EVENTS = [
     {
@@ -239,6 +241,42 @@ def test_week_note_and_target_change_with_the_sessions_and_mirror(runtime, monke
     # No values removes the target.
     plan_model.set_target(runtime.engine, week=3, sport="swim", reason="toch niet", author="Claude")
     assert plan_model.summary(runtime.engine)["targets"] == 1
+
+
+def test_a_plan_that_begins_earlier_moves_its_week_notes(runtime, monkeypatch) -> None:
+    """The number of a week changes then: its copy goes along to the week it stands for."""
+    from vibesynergy.query import icu_plan
+
+    _put(runtime, EVENTS)
+    plan_model.import_from_intervals(runtime.engine, prefix="race27")
+    calls: list[tuple] = []
+    monkeypatch.setattr(
+        icu_plan,
+        "update_event",
+        lambda engine, client, **k: calls.append((k["event_id"], k["changes"])) or {},
+    )
+    monkeypatch.setattr(
+        icu_plan,
+        "create_event",
+        lambda engine, client, **k: calls.append(("new", k)) or {"event_id": "88"},
+    )
+    plan_model.mirror(runtime.engine, None)
+    assert calls == []
+    with runtime.engine.begin() as conn:
+        # The week that was number 3 is number 5 now; number 3 is two weeks before it.
+        plan_model.begin_earlier(conn, "race27", 2)
+        (monday,) = conn.execute(select(plan_week.c.monday).where(plan_week.c.n == 5)).scalars()
+        conn.execute(
+            insert(plan_week).values(
+                plan_id="race27", n=3, monday=monday - timedelta(weeks=2), note="New", version=1
+            )
+        )
+    plan_model.mirror(runtime.engine, None)
+    moved = dict(c for c in calls if c[0] != "new")
+    assert moved["1"]["start_date_local"][:10] == (monday - timedelta(weeks=2)).isoformat()
+    assert moved["1"]["description"] == "New"
+    made = [c[1] for c in calls if c[0] == "new"]
+    assert {(m["external_id"], m["start_date"]) for m in made} >= {("race27:week:05", monday)}
 
 
 def test_export_lists_week_notes_and_sessions_in_date_order(runtime) -> None:

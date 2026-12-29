@@ -1,1 +1,0 @@
-- The small calendar behind the month in the Calendar works in Safari and on an iPhone: a tap on a week or a day opens it.

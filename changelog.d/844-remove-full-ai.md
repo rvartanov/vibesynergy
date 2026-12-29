@@ -1,1 +1,0 @@
-- Removed: full AI mode. Your AI coach gives advice, answers you in the chat and changes your plan only when you ask; what it changed by itself earlier stays in the history with Undo.

@@ -24,6 +24,13 @@ test("the card names the newest version and lists every unseen item", () => {
   assert.match(html, /data-release-news-close/);
 });
 
+test("a long list waits behind a tap", () => {
+  assert.doesNotMatch(newsCardHtml(NEWS), /<details/);
+  const items = Array.from({ length: 30 }, (_, n) => ({ id: `${n}-you`, audience: "you", text: `Change ${n}.` }));
+  const html = newsCardHtml({ ...NEWS, releases: [{ ...NEWS.releases[0], items }] });
+  assert.match(html, /<details class="collapsible" data-release-news-more><summary>Show 30 changes<\/summary><\/details>/);
+});
+
 test("no card without news", () => {
   assert.equal(newsCardHtml({ version: "0.1.0-beta.0.3", releases: [] }), "");
   assert.equal(newsCardHtml(null), "");

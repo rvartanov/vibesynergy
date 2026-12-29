@@ -1,1 +1,0 @@
-- The summary of your older chat keeps only what still holds, with dates (#993).

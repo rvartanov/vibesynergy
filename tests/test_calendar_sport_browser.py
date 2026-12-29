@@ -205,6 +205,18 @@ def test_run_and_multisport_races(runtime):
         olympic = sheet.get_by_role("radio", name="Olympisch")
         assert olympic.get_attribute("aria-checked") == "true"
         assert sheet.locator(".item-leg").count() == 5
+
+        def distances() -> list[str]:
+            return [f.input_value() for f in sheet.locator("[data-leg-distance]").all()]
+
+        # Another standard distance fills in its own legs, there and back.
+        assert distances() == ["1500", "40", "10"]
+        sheet.locator('[data-group="race_standard"] [data-radio="middle"]').click()
+        assert distances() == ["1900", "90", "21,0975"]
+        sheet.locator('[data-group="race_standard"] [data-radio="sprint"]').click()
+        assert distances() == ["750", "20", "5"]
+        olympic.click()
+        assert distances() == ["1500", "40", "10"]
         sheet.locator("input[name=goal_time]").fill("2:30:00")
         _clean(page)
         _shot(page, "phone-multisport-race")

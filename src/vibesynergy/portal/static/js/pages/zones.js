@@ -425,6 +425,9 @@ function platformCell(sport, m, platform) {
 function derivedHtml(sport) {
   const items = (sport.derived || []).map((d) => {
     const name = t(METRIC_NAMES[d.metric] || d.metric);
+    if (d.needs === "maximal") {
+      return `<li class="sub">${esc(t("Your training so far does not show your maximum heart rate. A race or an all-out test does; mark it as a race or test and the value appears here."))}</li>`;
+    }
     if (d.value == null) {
       return `<li class="sub">${esc(t("Not enough heart rate data yet to suggest a value for {metric}.", { metric: name }))}</li>`;
     }
