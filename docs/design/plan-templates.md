@@ -119,11 +119,16 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   without the sport it starts again at half, with strides first, also when the race is near.
 - **Hard work** starts at the rung that follows on what they did. Who did nothing faster starts
   with three weeks of strides. That is asked, not guessed from the data.
+- **The long run fits the goal**, not the longest run ever: at most the longest of the size, and at
+  most half of the week, so that running often and the first strides have a place. It gets shorter
+  before a load week holds fewer runs than a recovery week.
 - **A week that is too small** for its hard work gets less of it: first the second key session
   goes, then repeats. The easy share is never what gives.
 - **Days**: the hard days keep 48 hours between them on the athlete's own days. Without room for
   a hard day there is none, and the outlook says so. A long day the athlete wishes counts only
   when it is one of those days.
+- **Room before the race**: the same 48 hours hold before the race, over the week boundary too, for
+  every hard session, long day and strength. A key session moves to a day with room, or goes.
 - **Limits** that pause the sport take those days out; the next hard session waits. Limits on
   exercises keep working in the workout library.
 - **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
@@ -137,6 +142,9 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   never adds hours. With too little known there is no judgement; an old result never takes the
   place of a recent one. A goal too far from the method's race pace does not set the pace of the
   sessions, and that is said.
+
+A season shorter than the template's own keeps to the same rules: race pace that does not fit in its
+long run gets fewer repeats. The check then only names what the length cannot reach.
 
 Not yet: other races during the season, fixed moments in the week, run-walk sessions for who
 cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
@@ -153,7 +161,13 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   rest.
 - **Most of a week done** counts as that week: it may come again, so the plan does not shrink for
   who always skips one session.
-- **More done** is no reason for more: that is an offer.
+- **More done** is no reason for more: that is an offer. A recovery week, a taper and the race week
+  are never heavier than in the season from the start.
+- **The week after** keeps 48 hours from the last hard or long day that was really done; the key
+  session moves for it.
+- **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
+- **A brick counts when it was one**: first the ride, then the run, both with race pace. The
+  sessions of a day are handed over in the order in which they were done.
 - **Nothing known** about a week, without a watch or a sync, is not the same as nothing done.
   Whoever hands over the weeks says which of the two it is.
 
