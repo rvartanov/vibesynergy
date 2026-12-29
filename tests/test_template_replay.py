@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from functools import cache
 
 import pytest
@@ -97,6 +98,66 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
         if len(last) == 4:
             did, asked = max(w.minutes for w in last), max(w.planned for w in last)
             assert week.planned <= max(did * 1.2 + 45, asked, least) + 1
+
+
+def _after(who, planned_weeks: int, missed: int):
+    """The season after so many weeks as planned and then so many with nothing."""
+    names, weeks, start = who
+    player = replay.Replay(*_tools(), names)
+    whole = player.look(weeks, start, [])["weeks"][:planned_weeks]
+    done = [
+        [{**s, "did": player.session(s)[1]} for s in w["sessions"] if s["role"] != "strength"]
+        for w in whole
+    ]
+    season = player.look(weeks, start, [*done, *([[]] * missed)])
+    return season, player.judge(season)
+
+
+HALF = [
+    RUNNER,
+    (("pyramidal", "half", "middle"), 20, Start(longest=60, week=230, quality=15)),
+    (("pyramidal", "half", "small"), 20, Start(longest=75, week=160)),
+]
+
+
+@pytest.mark.parametrize("who", HALF, ids=["middle-16", "middle-20", "small-20"])
+@pytest.mark.parametrize("weeks", [1, 3, 5, 7, 9, 11])
+def test_missing_more_weeks_never_gives_a_better_verdict(who, weeks):
+    found = [_after(who, weeks, missed)[1] for missed in range(4)]
+    assert all(faults == [] for _, _, faults in found)
+    states = [ORDER.index(state) for state, _, _ in found]
+    assert states == sorted(states, reverse=True)
+    if who[1] - weeks - 2 >= 12:
+        assert found[2][0] != "not_enough"  # two weeks missed and twelve to go
+
+
+def test_the_way_back_goes_on_when_the_gap_leaves_the_window():
+    """Each week a step nearer to what it was, also when that is more than four weeks ago."""
+    rules = _tools()[0]["rules"]
+    recent = plan_templates._recent(rules, "week", 200)
+    for done in (200, 200, 0, 0, 0):
+        recent.add(done)
+    first, step = rules["after_gap_shares"][2], rules["after_gap_step"]
+    for n in range(3):
+        assert recent.most() == pytest.approx(200 * (first + n * step))
+        recent.add(recent.most())
+    # Who does little on the way back gets no jump to what it once was.
+    recent = plan_templates._recent(rules, "week", 200)
+    for done in (200, 0, 0, 0, 60):
+        recent.add(done)
+    assert recent.most() < 100
+
+
+@pytest.mark.parametrize("who", [STARTER, RUNNER], ids=WHO[:2])
+@pytest.mark.parametrize("seed", range(12))
+def test_an_athlete_who_does_parts_of_weeks_never_gets_a_jump(who, seed):
+    dice = random.Random(seed)
+    parts = (0, 0.3, 0.5, 0.72, 1, 1.2)
+    found = _replay(who, lambda n, left, s: dice.choice(parts))
+    for n, week in enumerate(found[4:], 4):
+        last = found[n - 4 : n]
+        did, asked = max(w.minutes for w in last), max(w.planned for w in last)
+        assert week.faults == [] and week.planned <= max(did * 1.2 + 45, asked) + 1
 
 
 # --- starts a review found ---------------------------------------------------------------------
