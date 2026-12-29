@@ -62,6 +62,7 @@ from vibesynergy.portal.start_api import build_start_router
 from vibesynergy.portal.thresholds_api import build_thresholds_router
 from vibesynergy.portal.tiles import TileError
 from vibesynergy.query import request_memo
+from vibesynergy.query.openid_sign_in import LOGOUT_PATH
 from vibesynergy.runtime import Runtime
 
 log = logging.getLogger(__name__)
@@ -256,7 +257,9 @@ class PortalGuard:
                 location = f"{target}{scope['path']}{'?' + query if query else ''}"
                 await RedirectResponse(location, status_code=308)(scope, receive, send)
                 return
-        if scope["method"] not in SAFE_METHODS:
+        # The sign-in service posts its sign-out message itself, not from a page: the signed
+        # token in it is the proof, and it can only end sessions (#1139).
+        if scope["method"] not in SAFE_METHODS and scope["path"] != LOGOUT_PATH:
             origin = headers.get("origin")
             if headers.get(WRITE_HEADER[0]) != WRITE_HEADER[1]:
                 await _reject(scope, receive, send, 403, "missing portal header")

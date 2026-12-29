@@ -1,3 +1,0 @@
-- The bell counts the notices you have not read as well as the proposals that wait on you, with the same rule as the list under it.
-- Notices are read one by one when you follow them, or all at once with "Mark all as read". Opening the page no longer marks them.
-- A notice at the top of the screen goes away by itself after a while; it stays unread under the bell.

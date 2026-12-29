@@ -32,9 +32,14 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - A triathlon week is written as day, sport, role and rank (1 matters most).
 
 ## For whom
-- The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes most of a year; the outlook says so.
+- The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes at least eight months; the outlook says so. Most of a year leaves more room for a missed week.
 - What is not known starts with the first steps of a beginner, per sport.
 - In a short week every sport stays in. The long ride and the long run then wait with growing.
 - Hard work grows in small steps per week. A missed key session moves on to the next week.
 - After one or more empty weeks it starts lower and builds up again in a few weeks. A recovery week is then left out: the rest has been.
-- Who does most of a week can get the same week again. Who does more does not get more by itself.
+- Who does most of a week can get the same week again. Who does more does not get more by itself, and a recovery week, peak week or taper never becomes heavier because of it.
+- Less than 48 hours before the race there is no hard work, no long day and no strength. That is the same room as between two hard days; it is our own choice.
+- A key session counts as done from 70% of its hard work. Running the time easily does not count, and the session comes back. The 70% is our own choice.
+- A long brick is a ride and right after it a run, both with race pace. Running first does not count, and neither do a few fast minutes in an easy ride and run.
+- Running often comes before running far. The long run takes at most half of the week, with 5 minutes of slack for rounding, and is never longer than the longest of the size, also for who once ran further. With two running days it is therefore at most 10 minutes longer than the other run; for a half marathon that is tight. Our own choice.
+- Who hardly runs builds up from twice 20 minutes a week. Fewer than two runs in a load week only happens for who has one running day. Our own choice.

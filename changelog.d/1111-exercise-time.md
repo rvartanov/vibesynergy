@@ -1,3 +1,0 @@
-- Strength, core and mobility sessions state the time their exercises really take, and get enough sets to come close to the length you asked for (#1111).
-- Once you did the same exercises completely twice, the planned time follows how long they took; the sets do not change (#1111).
-- An exercise session with every set done is no longer called shorter than planned (#1111).

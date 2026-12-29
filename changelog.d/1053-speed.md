@@ -1,1 +1,0 @@
-- The run log keeps for each answer in the chat how long the preparation took and when the first words came (#1053).

@@ -171,6 +171,17 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   FTP onder één enkele waarde de marge begint, `note` hoe de training het zegt. Een test die FTP
   meet, wordt niet omgezet: die plant de planbouwer dan niet, en een al geplande wordt de rit
   `test`, even lang.
+- `[feel]`: hoe elke zone voelt, om een training in gewone taal te lezen. `effort` is per zone
+  (1 tot en met 7) de inspanning van 1 tot 10, dezelfde schaal als na een training; `words` per
+  taal het woord bij die zone en `talk` hoe goed je nog kunt praten. Een stap van minstens
+  `other_from_s` seconden noemt naast zijn eigen doel ook de andere maten van die zone
+  (hartslag, tempo; bij fietsen de hartslag bij het vermogen, volgens `[ride_power]`); in een kortere stap loopt de hartslag achter. Onder de eerste
+  drempel kun je makkelijk praten, rond de eerste drempel twijfel je, boven de tweede gaat het
+  niet meer (doi:10.1007/s40279-022-01690-3). Trainingen onder de eerste drempel krijgen
+  meestal een 4 of lager, trainingen boven de tweede een 7 of hoger
+  (doi:10.1111/j.1600-0838.2004.00418.x). De verdeling over zeven zones is onze eigen keuze. De
+  tabel geldt in haar geheel; ontbreekt ze of klopt ze niet, dan gelden de meegeleverde
+  basiswaarden.
 - `[run_flat]` (#256): heuveltraining zonder heuvel. `equipment` is wat de atleet kan
   uitvinken, `templates` zijn de sjablonen die een heuvel nodig hebben. Die houden hun stappen,
   hartslag en rust en krijgen de `name`, `cue` en stapteksten (`work`, `recovery`) uit deze
@@ -797,6 +808,18 @@ rpe = [8, 9]
 band = 5
 note = { nl = "op hartslag in plaats van vermogen", en = "by heart rate instead of power" }
 test = "ride_endurance"
+
+[feel]
+effort = [2, 3, 5, 7, 8, 9, 10]
+other_from_s = 180
+
+[feel.words]
+nl = ["rustig", "rustig", "vlot", "stevig", "hard", "heel hard", "voluit"]
+en = ["easy", "easy", "brisk", "firm", "hard", "very hard", "all out"]
+
+[feel.talk]
+nl = ["je kunt makkelijk praten", "je kunt hele zinnen praten", "korte zinnen lukken nog", "nog een paar woorden", "praten lukt niet meer", "praten lukt niet meer", "praten lukt niet meer"]
+en = ["you can talk easily", "you can talk in full sentences", "short sentences still work", "just a few words", "too hard to talk", "too hard to talk", "too hard to talk"]
 
 [strength_aa]
 name = { nl = "Kracht basis: pezen en techniek {minutes} min", en = "Strength base: tendons and technique {minutes} min" }

@@ -395,7 +395,8 @@ def register(kit: PortalKit) -> None:
         choice = _ready_choice(start, race, chosen, long_day)
         lang = "en" if lang == "en" else "nl"
         found = ready_plans.catalogue(engine, settings.data_dir, today(), choice, lang)
-        return envelope({"plans": found, "today": today().isoformat()})
+        race_ahead = ready_plans.main_race(engine, today())
+        return envelope({"plans": found, "today": today().isoformat(), "race": race_ahead})
 
     def _ready(body: ReadyPlanChoice, *, dry_run: bool) -> dict[str, Any]:
         from vibesynergy.query import ready_plans

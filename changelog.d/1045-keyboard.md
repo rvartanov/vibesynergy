@@ -1,1 +1,0 @@
-- **Coach screen on a phone**: the message field stays above the keyboard while you type, and the messages get the room (#1045).

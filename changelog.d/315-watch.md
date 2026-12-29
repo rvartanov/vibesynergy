@@ -1,1 +1,0 @@
-- At a route you now read how to get it on your watch, also when VibeSynergy is not connected to Garmin: you open the GPX with Garmin Connect. Your AI coach knows this too (#315).

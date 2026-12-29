@@ -27,6 +27,9 @@ steps to see it. Leave out real health data, tokens and personal details.
   adding or removing one is mailed to the account, and `vibesynergy password-reset
   --reset-mfa` removes every passkey along with the second step and at once ends every session
   and every passkey ceremony in progress.
+- Getting in through your own sign-in service (#1139) as somebody it did not name, or keeping a
+  session it ended. A strong sign-in there replaces the second step by design; connecting needs
+  a full login and the password, and `--reset-mfa` disconnects it.
 - Stored credentials leaking (they are meant to be encrypted and never sent back to a page).
 - Cross-site scripting, request forgery, injection, path traversal and similar flaws in the
   portal or the MCP server.

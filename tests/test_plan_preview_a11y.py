@@ -23,7 +23,10 @@ from tests_helpers import add_race
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import release_news
 from vibesynergy.store.schema import plan_revision
+
+SHOTS = os.environ.get("VS_SHOTS")  # a folder outside the repo, to keep screenshots
 
 pytestmark = pytest.mark.integration
 
@@ -180,4 +183,55 @@ def test_a_change_that_leaves_the_goal_out_of_reach(runtime, monkeypatch):
         dialog.locator("[data-preview-cancel]").click()
         assert _revisions(runtime) == before
         context.close()
+        browser.close()
+
+
+def test_the_first_plan_in_a_few_sentences(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    release_news.news(runtime.engine)  # seen: no card with changes above the page
+    race = _next_monday(_today(runtime)) + timedelta(weeks=11, days=6)
+    settings = {
+        "goal": {"new": {"name": "Hometown 10K", "date": race.isoformat()}},
+        "sport": "run",
+        "distance": "10k",
+        "type": "road",
+        "hours_min": 3,
+        "hours_max": 5,
+        "strength": False,
+        "tests": False,
+    }
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width in (320, 1280):
+            context = browser.new_context(viewport={"width": width, "height": 900})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            page.goto(f"{base}/#/dashboard")
+            page.locator("#view h1").first.wait_for(timeout=20000)
+            page.evaluate(
+                """(settings) => { import(document.querySelector('script[type=module]').src
+                  .replace(/app\\.js.*/, 'plan_preview.js')).then((m) =>
+                    m.previewChange({edits: [{subject: 'settings', settings}]})); }""",
+                settings,
+            )
+            dialog = page.locator("dialog.plan-preview-dialog[open]")
+            dialog.wait_for(timeout=30000)
+            if SHOTS:
+                page.screenshot(path=f"{SHOTS}/glance-{width}.png")
+            assert dialog.locator("h2").inner_text() == "Je nieuwe schema"
+            text = dialog.inner_text()
+            assert "12 weken naar je wedstrijd op" in text and "Je langste loop wordt" in text
+            assert not dialog.locator("table").is_visible()  # waits under Details
+            assert dialog.locator("[data-preview-apply]").inner_text() == "Maak dit schema"
+            assert dialog.locator("[data-preview-cancel]").inner_text() == "Terug"
+            dialog.locator("summary", has_text="Details").click()
+            assert dialog.locator("table").is_visible()
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+            wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+            assert wide <= 1, f"the page scrolls sideways at {width}px"
+            context.close()
         browser.close()

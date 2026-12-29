@@ -69,9 +69,10 @@ class Replay:
             self.kb, self.base, *self.names, weeks=weeks, done=done, **who
         )
 
-    def session(self, s: dict[str, Any]) -> tuple[str, dict[str, float]]:
+    def session(self, s: dict[str, Any], start: Any = None) -> tuple[str, dict[str, float]]:
+        """What a session holds for this athlete: a slower swimmer needs longer for it."""
         sport = s.get("sport") or self.sports[0]
-        css = None
+        css = getattr(start, "css", None)
         return sport, pt._session(self.methods[sport], s, css)
 
     def judge(self, season: dict[str, Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
@@ -90,7 +91,7 @@ class Replay:
             for s in season["weeks"][n]["sessions"]:
                 if s["role"] == pt.STRENGTH:
                     continue
-                _, x = self.session(s)
+                _, x = self.session(s, start)
                 share = doing(n, left, s)
                 planned += x["minutes"]
                 if share:

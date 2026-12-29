@@ -23,7 +23,7 @@ or a week that has ended, is refused.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from typing import Any
 
@@ -149,7 +149,8 @@ def overlay(
     """The plan's week rows and planned session rows as they would be once ``changes`` (a
     revision's changes, ``apply(dry_run=True)``) are applied, in memory: nothing is written.
     Weeks sorted by number, sessions by day and id; only planned sessions are kept."""
-    weeks = {int(r["n"]): dict(r) for r in week_rows}
+    by = _overlay_shift(week_rows, changes)
+    weeks = {int(r["n"]) + by: {**r, "n": int(r["n"]) + by} for r in week_rows}
     for item in changes.get("weeks") or []:
         n = int(item["week"])
         if item["after"] is None:
@@ -169,6 +170,17 @@ def overlay(
         [weeks[n] for n in sorted(weeks)],
         sorted(sessions.values(), key=lambda r: (r["date"], r["id"])),
     )
+
+
+def _overlay_shift(week_rows: list[dict[str, Any]], changes: dict[str, list]) -> int:
+    """How many weeks earlier than the stored plan ``changes`` let it begin (``_earlier``):
+    their week numbers count from there."""
+    item = next(iter(changes.get("weeks") or []), None)
+    if item is None or not week_rows:
+        return 0
+    row = week_rows[0]
+    apart = (date.fromisoformat(item["monday"]) - row["monday"]).days // 7
+    return int(item["week"]) - apart - int(row["n"])
 
 
 # --- reading the plan ---------------------------------------------------------------------------
@@ -192,13 +204,50 @@ def _week_number(
         anchor, row = next(iter(known.items()))
         n = row["n"] + (monday - anchor).days // 7
     else:
-        start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar() or start
+        start = start or conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
         if start is None:
             raise ValueError(f"plan {plan_id!r} has no start date to count weeks from")
         n = 1 + (monday - (start - timedelta(days=start.weekday()))).days // 7
     if n < 1:
         raise ValueError(f"the week of {monday.isoformat()} is before the plan's first week")
     return n
+
+
+def _earlier(
+    conn: Any,
+    plan_id: str,
+    mondays: Iterable[date],
+    known: dict[date, dict[str, Any]],
+) -> int:
+    """How many weeks before the plan's first week the earliest of ``mondays`` is: a plan that
+    begins later than what is written now begins earlier from then on, and its weeks count
+    from there (``plan_model.begin_earlier``). 0 for a plan that is not made yet."""
+    first = min(mondays, default=None)
+    if first is None:
+        return 0
+    if known:
+        anchor, row = next(iter(known.items()))
+        begin = anchor - timedelta(weeks=row["n"] - 1)
+    else:
+        start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        if start is None:
+            return 0
+        begin = _monday(start)
+    return max(0, (begin - first).days // 7)
+
+
+def _begin_earlier(conn: Any, plan_id: str, changes: dict[str, list[dict[str, Any]]]) -> int:
+    """Move the plan's first week forward for ``changes`` (``_diff``), before they are
+    written; returns by how many weeks."""
+    mondays = [
+        date.fromisoformat(i["monday"])
+        for kind in ("weeks", "targets", "hours")
+        for i in changes.get(kind) or []
+    ]
+    by = _earlier(conn, plan_id, mondays, _weeks(conn, plan_id))
+    if by:
+        plan_model.begin_earlier(conn, plan_id, by)
+    return by
 
 
 def _monday(day: date) -> date:
@@ -287,6 +336,22 @@ def _diff(
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     with engine.connect() as conn:
         known = _weeks(conn, plan_id)
+        begins = (
+            min(known, default=None)
+            or conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        )
+        if begins:  # a target taken out before the plan begins takes nothing out
+            targets = [
+                i
+                for i in targets
+                if _monday(i["monday"]) >= _monday(begins)
+                or any(i.get(k) is not None for k in TARGET_KEYS)
+            ]
+        by = _earlier(conn, plan_id, [_monday(i["monday"]) for i in (*weeks, *targets)], known)
+        if by:  # the weeks as they count once the plan begins that much earlier
+            known = {monday: {**row, "n": row["n"] + by} for monday, row in known.items()}
+            if not known and start is None:
+                start = min(_monday(i["monday"]) for i in (*weeks, *targets))
         week_changes: dict[date, dict[str, Any]] = {}
         detail: dict[date, dict[str, Any]] = {}
         recorded = (
@@ -319,7 +384,7 @@ def _diff(
                 }
             out["weeks"].append(found_week)
         target_rows = {
-            (r["week"], r["sport"]): r
+            (r["week"] + by, r["sport"]): r
             for r in conn.execute(
                 select(plan_target).where(plan_target.c.plan_id == plan_id)
             ).mappings()
@@ -889,6 +954,8 @@ def apply(
     now = utc_now()
     with engine.begin() as conn:
         plan_model.hold(conn, plan_id, read_at)
+        if new_plan is not None and conn.execute(select(plan.c.id)).first() is not None:
+            raise plan_model.PlanMoved("a plan was made in the meantime: nothing was changed")
         if not limit:
             plan_guard.refuse(engine, conn, plan_id, changes)
         if new_plan is not None:
@@ -901,6 +968,8 @@ def apply(
                 reason=reason,
                 author=author,
             )
+        else:
+            _begin_earlier(conn, plan_id, changes)
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
             conn, plan_id, author=author, reason=reason, summary={"revision": counts}
         )
@@ -1636,6 +1705,9 @@ def amend(
             cause = {**(cause or {}), "builder": builder}
         if not limit:
             plan_guard.refuse(engine, conn, plan_id, changes)
+        by = _begin_earlier(conn, plan_id, changes)
+        if by:
+            merged = merge_changes(plan_model.renumbered(revision["changes"], by), changes)
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
             conn,
             plan_id,

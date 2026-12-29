@@ -1,1 +1,0 @@
-- Speech with the paid service: your words now appear in the message field while you talk, and the whole recording is written out once more when you are done. For listening, for the words during the talking and for reading aloud you can each choose the model, from the provider's own list. The chat says what is going on: listening, writing down, reading aloud.

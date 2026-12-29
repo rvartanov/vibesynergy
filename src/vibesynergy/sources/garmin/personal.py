@@ -165,8 +165,11 @@ def _client_class():
             self._timeout_s = timeout_s
             self.di_token = token
 
-        def _refresh_session(self) -> None:
-            """Called for the first request and after a 401 (the token lasts at most a day)."""
+        def _refresh_session(self, *, raise_on_rejection: bool = False) -> None:
+            """Called for the first request and after a 401 (the token lasts at most a day).
+            A refused key always raises, whatever ``raise_on_rejection`` (garminconnect's own
+            choice for its refresh token) says."""
+            del raise_on_rejection
             try:
                 self.di_token = token_for(self._personal_key, self._timeout_s)
             except GarminKeyError as exc:

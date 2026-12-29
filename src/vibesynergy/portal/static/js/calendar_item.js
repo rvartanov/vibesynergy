@@ -182,7 +182,7 @@ function raceBlockHtml(v) {
 
 /** The linked workout's steps, with an explicit-Save editor for its name and steps. */
 function linkedWorkoutHtml(session) {
-  return `<div class="item-workout-text" data-workout-steps>${workoutHtml(session.description || "")}</div>
+  return `<div class="item-workout-text" data-workout-steps>${workoutHtml(session.description || "", session.sport)}</div>
       <div class="item-row"><button class="btn small" type="button" data-workout-edit aria-expanded="false" aria-controls="item-wedit">${esc(t("Edit the workout"))}</button></div>
       <div class="item-more" id="item-wedit" data-workout-editor hidden>
         <div class="item-row"><label class="item-k" for="item-wedit-name">${esc(t("Workout name"))}</label><input id="item-wedit-name" data-wedit-name maxlength="200" autocomplete="off" value="${esc(session.name || "")}"></div>
@@ -573,9 +573,11 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   }
   let kindNow = isRace ? "race" : item.kind || "other";
   // The fields the sport decides, drawn again when the sport, format or legs change.
-  const drawSport = () => {
+  // The typed values go into `st` first, unless the caller has read them and changed the legs
+  // since: the fields still on the screen are then those of the legs before.
+  const drawSport = ({ read = true } = {}) => {
     const race = form.dataset.race === "1";
-    readSportInputs(form, st);
+    if (read) readSportInputs(form, st);
     st.sport = form.elements.sport?.value || "";
     const box = form.querySelector("[data-sport-fields]");
     box.innerHTML = fromSource ? "" : raceSportHtml(st, kb, { race });
@@ -761,7 +763,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     if (dropLegs) Object.assign(st, { legs: [], format: "", standard: "" });
     if (next === "multisport" && !st.legs.length && form.dataset.race !== "1") st.legs = [{ sport: "ride", distance_m: null }, { sport: "run", distance_m: null }];
     redrawSportChips(form, { race: form.dataset.race === "1", seventh: next });
-    drawSport();
+    drawSport({ read: false });
     if (form.dataset.workoutMode === "library") fillLibrary();
     form.querySelector(`[data-group="sport"] [data-radio="${next}"]`)?.focus();
     changedSome();
@@ -835,7 +837,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     form.querySelector("[data-workout-shown]").textContent = b.shown;
     form.querySelector("[data-workout-more]").hidden = !b.mode;
     redrawSportChips(form, { race: form.dataset.race === "1" });
-    drawSport();
+    drawSport({ read: false });
     said(t("Sport is {sport} again.", { sport: sportName(b.sport) }));
     form.querySelector(`[data-group="sport"] [data-radio="${b.sport}"]`)?.focus();
   }
@@ -885,7 +887,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     st.standard = standards.includes("olympic") ? "olympic" : standards[0] || "";
     st.legs = legsOf(kb, format, st.standard) || st.legs;
     st.editLegs = false;
-    drawSport();
+    drawSport({ read: false });
     form.querySelector('[data-group="race_format"] [aria-checked="true"]')?.focus();
   }
 
@@ -894,7 +896,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     st.standard = standard;
     st.legs = legsOf(kb, st.format, standard) || st.legs;
     if (standard === "custom") st.editLegs = true;
-    drawSport();
+    drawSport({ read: false });
     form.querySelector('[data-group="race_standard"] [aria-checked="true"]')?.focus();
   }
 
@@ -902,7 +904,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   let removedLeg = null;
   function legsChanged(focus) {
     st.standard = st.standard === "custom" ? "custom" : standardOf(kb, st.format, st.legs) || "";
-    drawSport();
+    drawSport({ read: false });
     changedSome();
     remember();
     if (focus) form.querySelector(focus)?.focus();
@@ -1001,7 +1003,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     try {
       await post(`races/${encodeURIComponent(item.id)}/workout`, { name, description });
       const fresh = (await get(`races/${encodeURIComponent(item.id)}`)).data.session || {};
-      form.querySelector("[data-workout-steps]").innerHTML = workoutHtml(fresh.description || description);
+      form.querySelector("[data-workout-steps]").innerHTML = workoutHtml(fresh.description || description, fresh.sport);
       box.querySelector("[data-wedit-steps]").value = fresh.description || description;
       box.querySelector("[data-wedit-name]").value = fresh.name || name;
       show(t("Workout saved. It goes to your watch with the plan."));

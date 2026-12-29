@@ -35,13 +35,20 @@ function planHtml(plan, picked) {
       <p>${esc(plan.summary)}</p><p class="sub">${esc(t("Sources"))}: ${plan.sources.map(esc).join("; ")}</p></details></li>`;
 }
 
-export function mountReadyPlans(host, { today = new Date().toISOString().slice(0, 10), changed } = {}) {
+export async function mountReadyPlans(host, { today = new Date().toISOString().slice(0, 10), changed } = {}) {
   const nextMonday = addDays(today, 7 - ((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  // With a race ahead the plan is built around it; without one, or when it cannot be read, from
+  // next Monday.
+  const ahead = await get("plan/ready", {}).then(({ data }) => data.race, () => null);
+  if (host.firstChild) return;
+  const dates = { start: nextMonday, race: ahead?.date || nextMonday };
+  const around = ahead ? "race" : "start";
+  const chosenMode = (mode) => (mode === around ? " selected" : "");
   host.innerHTML = `<form class="ready-form" data-ready-form novalidate>
       <div class="ready-fields">
         <div class="field"><label for="ready-mode">${esc(t("Plan around"))}</label>
-          <select class="btn" id="ready-mode" name="mode"><option value="start">${esc(t("Start date"))}</option><option value="race">${esc(t("Race date"))}</option></select></div>
-        <div class="field"><label for="ready-date">${esc(t("Date"))}</label><input class="btn" type="date" id="ready-date" name="date" min="${esc(today)}" value="${esc(nextMonday)}"></div>
+          <select class="btn" id="ready-mode" name="mode"><option value="start"${chosenMode("start")}>${esc(t("Start date"))}</option><option value="race"${chosenMode("race")}>${esc(ahead ? `${t("Race date")}: ${ahead.name}` : t("Race date"))}</option></select></div>
+        <div class="field"><label for="ready-date">${esc(t("Date"))}</label><input class="btn" type="date" id="ready-date" name="date" min="${esc(today)}" value="${esc(dates[around])}"></div>
         <div class="field"><label for="ready-long">${esc(t("Long session day"))}</label>
           <select class="btn" id="ready-long" name="long_day">${DAYS.map((d) => `<option value="${d}"${d === 5 ? " selected" : ""}>${esc(weekdayName(d, { long: true }))}</option>`).join("")}</select></div>
       </div>
@@ -83,6 +90,7 @@ export function mountReadyPlans(host, { today = new Date().toISOString().slice(0
     }
   };
   form.addEventListener("change", (event) => {
+    if (event.target.name === "mode") form.elements.date.value = dates[event.target.value];
     if (event.target.name === "ready-plan") { preview.innerHTML = ""; say(""); } else refresh();
   });
   form.addEventListener("submit", async (event) => {
@@ -96,6 +104,7 @@ export function mountReadyPlans(host, { today = new Date().toISOString().slice(0
       say("");
       preview.innerHTML = `<h3 tabindex="-1">${esc(t("Preview"))}</h3>
         ${data.replaces ? `<p class="notice">${esc(t("This replaces {n} planned sessions from {date} on. You can undo it.", { n: data.replaces, date: userDate(data.start) }))}</p>` : ""}
+        ${data.lead ? `<p>${esc(t("Your race is further away than this plan is long. The first {n} weeks keep you at the plan's starting level; from {date} you build toward your race.", { n: data.lead, date: userDate(data.weeks[data.lead].monday) }))}</p>` : ""}
         ${data.weeks.map((week, i) => weekHtml(week, i === 0)).join("")}
         <p class="actions"><button class="btn primary" type="button" data-ready-apply>${esc(t("Put in calendar"))}</button></p>`;
       preview.querySelector("h3").focus();

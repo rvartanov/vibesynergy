@@ -6,3 +6,4 @@
 6c40222f13fc77a349738e6a9204ef3ac24a02e6:tests/test_icu_writes.py:generic-api-key:24
 6c40222f13fc77a349738e6a9204ef3ac24a02e6:tests/test_intervals_icu.py:generic-api-key:32
 6c40222f13fc77a349738e6a9204ef3ac24a02e6:tests/test_portal_a11y.py:generic-api-key:501
+d11628e7b15fb4fb02a2362218b4c66a56667c0d:tests/openid_helpers.py:generic-api-key:27

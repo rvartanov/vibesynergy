@@ -779,6 +779,7 @@ def preview(
             for e in checked
         ],
         "plan": plan_model.current_plan_id(engine) is not None,
+        "new_plan": False,  # there is no plan yet and these settings make the first one
         "error": None,
         # What falls short of the goal (``plan_goal``): such a change is not carried out.
         "blocked": None,
@@ -791,6 +792,7 @@ def preview(
         "warnings": [],
         # Where the build starts from (#251): None with "build on recent training" off.
         "start_point": None,
+        "glance": None,  # a first plan in a few numbers (``plan_builder.glance``)
         # Race blocks for B and C races in another sport (#254), and the sports a block
         # adds that wait for the athlete's answer (add it, and with which method).
         "blocks": [],
@@ -813,7 +815,9 @@ def preview(
         )
         out["from_day"] = first.isoformat()
         if not out["plan"]:
-            return out
+            if not makes_plan(chosen, before):
+                return out
+            out["new_plan"] = True
         try:
             done = plan_builder.apply(
                 engine,
@@ -825,11 +829,16 @@ def preview(
                 from_day=first,
                 horizon_end=horizon_end,
                 dry_run=True,
+                create=out["new_plan"],
             )
         except ValueError as exc:
             out["error"] = str(exc)
             if isinstance(exc, plan_goal.NotWhole):
-                out["blocked"] = exc.public()
+                out["blocked"] = {
+                    **exc.public(),
+                    # The weekly hours that would do; None: no number of hours looked at does.
+                    "hours": plan_builder.enough_hours(engine, data_dir, today, first),
+                }
             if isinstance(exc, plan_builder.Stays):  # a plan template cannot hold it
                 out["stays"] = {
                     "text": exc.said(plan_language(data_dir)),
@@ -840,6 +849,8 @@ def preview(
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
     out["start_point"] = (done.get("season") or {}).get("start_point")
+    if out["new_plan"]:
+        out["glance"] = (done.get("season") or {}).get("glance")
     _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(
@@ -907,6 +918,17 @@ def stale(
 # --- saving and carrying out --------------------------------------------------------------------
 
 
+def makes_plan(now: dict[str, Any] | None, before: dict[str, Any]) -> bool:
+    """Whether a settings change makes the athlete's first plan: what the season is built from
+    changed. The equipment and the agreements only fit a plan that is there."""
+    from vibesynergy.query import equipment_plan, standing_agreements
+
+    if now is None:
+        return False
+    keys = {k for k in {*now, *before} if now.get(k) != before.get(k)}
+    return bool(keys - {equipment_plan.KEY, standing_agreements.KEY})
+
+
 def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]) -> None:
     """Refuse, before anything is saved, a settings change whose plan would not hold what
     the goal asks (``plan_goal``), or that the template of the plan under way cannot hold
@@ -916,7 +938,6 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
         equipment_plan,
         plan_builder,
         plan_guard,
-        plan_model,
         standing_agreements,
         template_season,
     )
@@ -926,10 +947,8 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
         standing_agreements.KEY: template_season.AGREEMENTS,
     }
     keys = {k for e in edits if e.get("subject") == SETTINGS for k in e.get("settings") or {}}
-    if not keys or plan_model.current_plan_id(engine) is None:
-        return
     small = keys <= set(local)  # these do not build the season again
-    if small and not template_season.in_use(engine):
+    if not keys or (small and not template_season.in_use(engine)):
         return
     found = preview(engine, data_dir, today, edits)
     stays = found.get("stays")
@@ -1424,7 +1443,8 @@ def follow(
     # A limit that changes only exercises leaves the season as it is (#332).
     build = bool(races or settings) or reshape
     rebuilt_from = None
-    if plan_model.current_plan_id(engine) and build:
+    first_plan = bool(settings) and plan_model.current_plan_id(engine) is None
+    if build and (first_plan or plan_model.current_plan_id(engine)):
 
         def built() -> dict[str, Any]:
             return plan_builder.apply(
@@ -1437,12 +1457,14 @@ def follow(
                 from_day=first,
                 horizon_end=horizon_end,
                 into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
+                create=first_plan,
             )
 
         try:
             try:
                 done = built()
             except plan_model.PlanMoved:  # somebody else's change came first: build on that
+                first_plan = first_plan and plan_model.current_plan_id(engine) is None
                 done = built()
         except ValueError as exc:  # no race chosen yet: the change is saved all the same
             out["error"] = str(exc)
@@ -1453,6 +1475,7 @@ def follow(
                 out["stays"] = {"text": exc.said(plan_language(data_dir))}
         else:
             out["revision"] = done.get("revision")
+            out["new_plan"] = first_plan
             out["counts"] = done.get("counts")
             out["flags"] = done.get("flags")
             rebuilt_from = first

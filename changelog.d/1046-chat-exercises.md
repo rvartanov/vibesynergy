@@ -1,1 +1,0 @@
-- **Exercise drawings in the chat**: when your AI coach explains exercises, their drawings stand under the answer; tap one for the full explanation (#1046).

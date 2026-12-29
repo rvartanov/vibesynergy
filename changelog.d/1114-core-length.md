@@ -1,2 +1,0 @@
-- The core sessions for runners and swimmers and the anti-rotation session have more exercises, so a session of 20 minutes really takes about 20 minutes (#1111).
-- Coming core and mobility sessions that planned more time than their exercises take are filled up with sets and exercises to that time, visibly and with undo; before, only their time was made shorter (#1111).
