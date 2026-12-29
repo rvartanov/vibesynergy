@@ -339,3 +339,124 @@ def test_too_little_known_gives_no_judgement(kb):
     assert _judge(kb, 6000, efforts=[])["state"] == "unknown"
     old = {"distance_m": 1609.0, "seconds": 400.0, "date": "2029-10-01"}
     assert _judge(kb, 6000, efforts=[old])["state"] == "unknown"
+
+
+def test_only_what_says_enough_now_counts(kb):
+    """An old, faster effort or one from the future does not take the place of a recent one."""
+    tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}
+    old = {"distance_m": 15000.0, "seconds": 3600.0, "date": "2029-01-10", "kind": "threshold"}
+    later = {**old, "date": "2030-02-01"}
+    alone, more = _judge(kb, 6600), _judge(kb, 6600, efforts=[old, later, tenth])
+    assert more == alone and alone["state"] == "realistic"
+
+
+@pytest.mark.parametrize("threshold", [280.0, 300.0, 312.0, 360.0])
+@pytest.mark.parametrize("goal", [None, 5000, 6000, 6400, 6600, 7200, 8000])
+def test_race_pace_is_never_faster_than_what_is_feasible(kb, goal, threshold):
+    found = _judge(kb, goal, threshold_pace=threshold)
+    target = plan_templates.targets(kb, "run", "pace", "half", found["shift"])["race"]["target"]
+    fastest = threshold * 100 / target["high"]  # seconds per kilometre
+    assert fastest >= found["feasible"]["normal"] / 21.0975 - 0.01
+
+
+def test_a_goal_far_from_race_pace_is_said(kb):
+    assert _judge(kb, 7200, threshold_pace=300.0)["pace_from"] == "method"
+    assert _judge(kb, 6800)["pace_from"] == "goal"
+    assert _judge(kb, 5000, threshold_pace=300.0)["pace_from"] == "feasible"
+    assert _judge(kb, 6500, threshold_pace=None)["pace_from"] is None
+
+
+def test_a_distance_without_race_pace_is_still_judged(kb):
+    tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}
+    found = goal_time.assess(kb, [tenth], "10k", TODAY, RACE, 2950, 300.0)
+    assert found["state"] == "realistic"
+    assert (found["shift"], found["pace_from"]) == (0.0, None)
+
+
+# --- a break, and what the check sees --------------------------------------------------------
+
+
+def test_missed_weeks_just_before_the_race_are_said(kb, base):
+    fit = {"longest": 100, "week": 350, "quality": 25}
+    state = {
+        off: plan_templates.outlook(kb, base, _own(kb, base, 8, **fit, off=_all_days(*off)))
+        for off in ((), (5,), (3, 2, 1, 0), (5, 4))
+    }
+    assert state[()]["state"] == state[(5,)]["state"] == "on_course"
+    assert state[(5, 4)]["state"] == "tight"
+    assert state[(3, 2, 1, 0)]["state"] == "not_enough"
+    assert "race_day" in {r["code"] for r in state[(3, 2, 1, 0)]["reasons"]}
+
+
+def test_no_session_is_longer_than_what_follows_safely(kb, base):
+    """The intervals count too, not only the session that is called the long one."""
+    rows = plan_templates.card(kb, base, _own(kb, base, 8, longest=30, week=100, quality=10))
+    assert rows[0]["longest"] <= 35
+
+
+def test_a_return_in_the_taper_has_no_race_work(kb, base):
+    found = _own(kb, base, 8, longest=90, week=300, quality=25, off=_all_days(6, 5, 4, 3))
+    rows = {r["to_race"]: r for r in plan_templates.card(kb, base, found)}
+    assert not any(rows[left]["work"] for left in (2, 1, 0))
+    assert rows[1]["minutes"] <= rows[1]["week_most"]
+
+
+def test_the_long_day_is_a_day_the_athlete_has(kb, base):
+    found = _own(
+        kb, base, 12, longest=60, week=200, days=("tue", "thu", "sat"), long_day="sun", quality=16
+    )
+    assert {s["day"] for w in found["weeks"] for s in w["sessions"]} <= {"tue", "thu", "sat"}
+    wished = _own(kb, base, 12, longest=60, week=200, long_day="sat", quality=16)
+    assert {s["day"] for _, s in _of(wished, "long")} == {"sat"}
+
+
+def _large(kb, base):
+    return plan_templates.season(kb, base, "pyramidal", "half", "large")
+
+
+def _row(day, role, template, **params):
+    return {"day": day, "role": role, "rank": 1, "template": template, "params": params}
+
+
+def test_the_check_sees_a_hard_day_beside_a_long_easy_one(kb, base):
+    found = _large(kb, base)
+    week = next(w for w in found["weeks"] if w["to_race"] == 9)
+    week["sessions"] = [
+        _row("sat", "key", "run_threshold", reps=4, work_min=8),
+        _row("sun", "long", "run_long", minutes=120),
+    ]
+    assert any("apart" in f for f in plan_templates.faults(kb, base, found))
+
+
+def test_the_check_sees_too_much_race_pace_and_too_large_a_test(kb, base):
+    found = _large(kb, base)
+    long = next(s for left, s in _of(found, "long") if left == 3)
+    long.update(template="run_long_race", params={"minutes": 100, "reps": 3, "work_min": 18})
+    assert any("for a long" in f for f in plan_templates.faults(kb, base, found))
+    found = _large(kb, base)
+    week = next(w for w in found["weeks"] if any(s["role"] == "test" for s in w["sessions"]))
+    week["sessions"] = [s for s in week["sessions"] if s["role"] == "test"]
+    assert any("for a test" in f for f in plan_templates.faults(kb, base, found))
+
+
+def test_the_check_sees_threshold_work_in_the_race_week(kb, base):
+    found = _large(kb, base)
+    key = next(s for s in found["weeks"][-1]["sessions"] if s["template"] == "run_race_blocks")
+    key.update(template="run_threshold", params={"reps": 3, "work_min": 3})
+    faults = plan_templates.faults(kb, base, found)
+    assert any("harder than race pace" in f for f in faults)
+    assert "no race pace in the race week" in faults
+
+
+def test_the_check_sees_a_day_the_athlete_does_not_have(kb, base):
+    given = {"longest": 60, "week": 200, "quality": 16, "days": ("tue", "thu", "sun")}
+    found = _own(kb, base, 12, **given, off=frozenset({(5, "thu")}))
+    assert plan_templates.faults(kb, base, found) == []
+    week = next(w for w in found["weeks"] if w["to_race"] == 5)
+    week["sessions"] += [
+        _row("thu", "easy", "run_easy", minutes=20),
+        _row("mon", "easy", "run_easy", minutes=20),
+    ]
+    faults = plan_templates.faults(kb, base, found)
+    assert any("mon is not a day" in f for f in faults)
+    assert any("a session on thu" in f for f in faults)

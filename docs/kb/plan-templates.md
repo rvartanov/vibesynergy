@@ -201,6 +201,11 @@ after_break_share = 0.5
 tight_share = 0.85
 # Alleen de laatste zoveel weken voor de race tellen daarvoor.
 enough_weeks = 8
+# Een week telt als gemist onder dit deel van wat zo'n week zou zijn. Vanaf zoveel gemiste
+# weken in de laatste weken is het krap, en vanaf zoveel te weinig. Oordeel.
+missed_share = 0.25
+missed_tight = 2
+missed_most = 3
 round_minutes = 5
 # De tijd voluit in een looptest.
 test_minutes = 30
