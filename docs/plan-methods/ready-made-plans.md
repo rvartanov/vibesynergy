@@ -34,6 +34,19 @@ sessions = [
 `tests/test_ready_plans.py` renders every session with the shipped workout method and checks
 the long sessions against the limits in `season-method`.
 
+## Plans with steps
+
+`steps = true` (`run-start`) makes a plan the athlete goes through week by week:
+
+- its sessions go on `min_days` of the training days with at least a day of rest in between;
+  without such days, or with a race date, the plan is greyed with the reason;
+- after a week's last session Today asks how to go on (`query/ready_steps.py`): `on`, `again`
+  or `back`. `again` and `back` are one plan revision that puts the plan down from the next
+  week on, so its end moves and undo brings the weeks back; `on` writes nothing in the plan.
+  The question goes away on the next week's first training day, and after a choice.
+  `again` and `back` replace this plan's own sessions; other training you planned stays. A run
+  of yours on a day the plan needs makes way, and the answer says so.
+
 ## Fitting
 
 - A race date counts the weeks back from the race; nothing is planned on the race day or

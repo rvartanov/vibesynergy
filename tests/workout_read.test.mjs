@@ -119,3 +119,10 @@ test("names without shorthand", () => {
   for (const kept of ["VO2max 10x30/30", 'Sprints 6x30"', "Ride 2x45", "Squats 5x30 KB", "Intervals 6x1'30\""]) assert.equal(plainName(kept), kept);
   assert.equal(plainName(null), "");
 });
+
+test("a walk is said as a walk, not as easy running", () => {
+  set();
+  const walk = "Warmup\n- Brisk walk (RPE 1-2) 5m free intensity=warmup\n\nMain set 8x\n- Easy run (RPE 3-4) 1m free\n- Walk (RPE 1-2) 2m free intensity=recovery\n\nCooldown\n- Easy walk (RPE 1-2) 5m free intensity=cooldown";
+  assert.equal(readLine(walk, "Run"), "5 min Brisk walk · 8 times 1 min easy running · 5 min Easy walk");
+  assert.doesNotMatch(readHtml(walk, "Run"), /running to|: Easy/);
+});

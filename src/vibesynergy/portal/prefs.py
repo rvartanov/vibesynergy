@@ -382,7 +382,18 @@ def _plan_hours_kept(value: Any) -> dict[str, str]:
     return dict(sorted(out.items())[-60:])
 
 
+def _ready_week_done(value: Any) -> str:
+    """The Monday of the last week of walking and running after which you chose to go on."""
+    from datetime import date
+
+    try:
+        return date.fromisoformat(str(value)).isoformat()
+    except ValueError as exc:
+        raise ValueError("ready_week_done: a date (YYYY-MM-DD)") from exc
+
+
 VALIDATORS = {
+    "ready_week_done": _ready_week_done,
     "inbox_seen_at": _inbox_seen_at,
     "inbox_read": _inbox_read,
     "plan_hours_kept": _plan_hours_kept,
