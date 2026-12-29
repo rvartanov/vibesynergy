@@ -14,7 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import jwt
+from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePrivateKey
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from jwt.algorithms import ECAlgorithm
 
 CLIENT, SECRET = "client-a", "secret for client a"
 STRONG = ("example:passkey",)
@@ -22,7 +24,8 @@ STRONG = ("example:passkey",)
 
 class FakeService:
     def __init__(self) -> None:
-        self.key, self.kid = Ed25519PrivateKey.generate(), "key-1"
+        self.key: Ed25519PrivateKey | EllipticCurvePrivateKey = Ed25519PrivateKey.generate()
+        self.kid = "key-1"
         self.person = {"sub": "subject-a", "name": "Person A"}
         self.acr = "example:passkey"
         self.sid = "sid-1"
@@ -37,9 +40,9 @@ class FakeService:
         self.issuer = ""
 
     def sign(self, claims: dict, typ: str = "JWT", key=None) -> str:
-        return jwt.encode(
-            claims, key or self.key, algorithm="EdDSA", headers={"kid": self.kid, "typ": typ}
-        )
+        key = key or self.key
+        alg = "ES256" if isinstance(key, EllipticCurvePrivateKey) else "EdDSA"
+        return jwt.encode(claims, key, algorithm=alg, headers={"kid": self.kid, "typ": typ})
 
     def id_token(self, nonce: str | None = None) -> str:
         now = int(time.time())
@@ -142,10 +145,13 @@ def fake_service():
                     },
                 )
             elif url.path == "/jwks":
-                public = service.key.public_key().public_bytes_raw()
-                x = base64.urlsafe_b64encode(public).rstrip(b"=").decode()
-                key = {"kty": "OKP", "crv": "Ed25519", "use": "sig", "alg": "EdDSA"}
-                self._json(200, {"keys": [{**key, "kid": service.kid, "x": x}]})
+                public = service.key.public_key()
+                if isinstance(service.key, EllipticCurvePrivateKey):
+                    key = {**ECAlgorithm.to_jwk(public, as_dict=True), "alg": "ES256"}
+                else:
+                    x = base64.urlsafe_b64encode(public.public_bytes_raw()).rstrip(b"=").decode()
+                    key = {"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "x": x}
+                self._json(200, {"keys": [{**key, "use": "sig", "kid": service.kid}]})
             elif url.path == "/authorize":
                 query = {k: v[0] for k, v in parse_qs(url.query).items()}
                 self.send_response(302)

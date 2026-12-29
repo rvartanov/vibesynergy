@@ -455,8 +455,9 @@ class Provider:
             key, looked = self._key(header.get("kid"), at_once)
             try:
                 claims = self._decode(token, key)
-            except jwt.InvalidSignatureError:
-                if looked:
+            except (jwt.InvalidSignatureError, jwt.InvalidAlgorithmError):
+                # A new key may be of another kind, but never one that is not allowed.
+                if looked or header.get("alg") not in ALGORITHMS:
                     raise
                 key, _ = self._key(header.get("kid"), at_once, wrong=key)
                 claims = self._decode(token, key)

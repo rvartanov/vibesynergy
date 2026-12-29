@@ -8,6 +8,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from openid_helpers import CLIENT, SECRET, STRONG, fake_service
@@ -1045,10 +1046,13 @@ def rotate(outside):
     outside.key, outside.kid = Ed25519PrivateKey.generate(), "key-2"
 
 
-def test_a_new_key_under_the_same_name_ends_nothing(rt, portal, outside, monkeypatch):
+@pytest.mark.parametrize(
+    "new", [Ed25519PrivateKey.generate, lambda: ec.generate_private_key(ec.SECP256R1())]
+)
+def test_a_new_key_under_the_same_name_ends_nothing(rt, portal, outside, monkeypatch, new):
     connect(portal, outside)
     sign_in(portal, outside)
-    outside.key = Ed25519PrivateKey.generate()
+    outside.key = new()
 
     def tell():
         token = outside.logout_token()
