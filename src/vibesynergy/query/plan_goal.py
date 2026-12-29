@@ -76,6 +76,64 @@ def longest(weeks: list[dict[str, Any]], sport: str) -> list[tuple[int, str]]:
     return sorted(found, key=lambda x: (-x[0], x[1]))
 
 
+def _without_pool(weeks: list[dict[str, Any]]) -> int:
+    """The longest swim of a load week that is left out for want of a pool (#256), in minutes.
+    That is the athlete's own choice, so it counts as reached; it says nothing about a swim the
+    plan would lack with the pool open as well."""
+    return max(
+        (
+            int(s.get("minutes") or 0)
+            for w in weeks
+            if w.get("kind") in (None, "load")
+            for s in w.get("left_out") or []
+        ),
+        default=0,
+    )
+
+
+def _stored_without_pool(
+    engine: Any,
+    plan_id: str,
+    weeks: list[dict[str, Any]],
+    changes: dict[str, Any] | None,
+    race: str,
+) -> int:
+    """``_without_pool`` of the stored plan with ``changes`` laid over it: the longest swim that
+    is marked as left out in a load week before the race."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_model, plan_revision
+    from vibesynergy.query.plan import family
+    from vibesynergy.store.schema import plan_session
+
+    with engine.connect() as conn:
+        rows = {
+            str(r["id"]): dict(r)
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == plan_model.SKIPPED,
+                )
+            ).mappings()
+        }
+    for item in (changes or {}).get("sessions") or []:
+        rows.pop(str(item["id"]), None)
+        if item["after"] is not None and item["after"].get("status") == plan_model.SKIPPED:
+            rows[str(item["id"])] = item["after"]
+    kinds = {r["monday"]: r.get("kind") for r in weeks}
+    longest_one = 0
+    for row in rows.values():
+        when = day(row["date"])
+        if (
+            (row.get("workout") or {}).get(plan_revision.LEFT_OUT)
+            and family(row.get("sport")) == "swim"
+            and when < day(race)
+            and kinds.get(when - timedelta(days=when.weekday())) in (None, "load")
+        ):
+            longest_one = max(longest_one, round((row.get("duration_s") or 0) / 60))
+    return longest_one
+
+
 def gaps(
     weeks: list[dict[str, Any]], wanted: dict[str, float], pair: dict[str, Any] | None = None
 ) -> list[dict[str, Any]]:
@@ -83,10 +141,10 @@ def gaps(
     the long bricks how many there are and how many it asks."""
     out: list[dict[str, Any]] = []
     for sport, want in sorted(wanted.items()):
-        if sport == "swim" and any(w.get("left_out") for w in weeks):
-            continue  # swims left out for want of a pool (#256) are the athlete's own choice
         rows = longest(weeks, sport)
         got = rows[0][0] if rows else 0
+        if sport == "swim":
+            got = max(got, _without_pool(weeks))
         if got < want - ROUND_MIN:
             out.append({"what": LONG, "sport": sport, "reached": got, "asked": round(want)})
     if pair is not None and pair["made"] < pair["asked"]:
@@ -177,7 +235,7 @@ def _reached(
     wanted: dict[str, float],
     pair: dict[str, Any] | None,
     race: str,
-    no_pool: bool = False,
+    without_pool: int = 0,
 ) -> list[dict[str, Any]]:
     """``gaps`` of a stored plan. A stored session has no role: the longest session of the
     sport before the taper stands for the long one, a fixed moment never does."""
@@ -205,13 +263,15 @@ def _reached(
             }
         )
         when = day(row["date"])
+        if when >= day(race):
+            continue  # a plan that goes on after the race: too late to count for it
         if sport and kinds.get(when - timedelta(days=when.weekday())) in (None, "load"):
             best[sport] = max(best.get(sport, 0), minutes)
     out: list[dict[str, Any]] = []
     for sport, want in sorted(wanted.items()):
         got = best.get(sport, 0)
-        if sport == "swim" and no_pool:
-            continue  # the swims are left out for want of a pool, the athlete's own choice
+        if sport == "swim":
+            got = max(got, without_pool)
         if got < want - ROUND_MIN:
             out.append({"what": LONG, "sport": sport, "reached": got, "asked": round(want)})
     if pair is not None:
@@ -273,13 +333,15 @@ def refuse(
         return
     weeks, sessions = _rows(engine, plan_id, None)
     race = str(season["race_date"])
-    no_pool = any(w.get("left_out") for w in season.get("weeks") or [])
-    found = _reached(*_rows(engine, plan_id, changes), wanted, pair, race, no_pool)
+    new_weeks, new_sessions = _rows(engine, plan_id, changes)
+    no_pool = _stored_without_pool(engine, plan_id, new_weeks, changes, race)
+    found = _reached(new_weeks, new_sessions, wanted, pair, race, no_pool)
     if not found:
         return
     whole = whole or not sessions
     if not whole:
-        found = further(found, _reached(weeks, sessions, wanted, pair, race, no_pool))
+        had_no_pool = _stored_without_pool(engine, plan_id, weeks, None, race)
+        found = further(found, _reached(weeks, sessions, wanted, pair, race, had_no_pool))
     if not found:
         return
     names = {
