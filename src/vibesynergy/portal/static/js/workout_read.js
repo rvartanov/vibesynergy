@@ -109,6 +109,9 @@ export function readWorkout(description) {
     if (own) {
       step.effort = [decimal(own[1]), decimal(own[2] || own[1])];
       step.cue = step.cue.replace(RPE, "").replace(/[\s,]*\)/, ")").replace(/\(\s*\)/, "").replace(/\s+/g, " ").replace(/[\s,]+$/, "").trim();
+    } else if (/\bCSS\b/.test(step.cue)) {
+      // The cue names the pace itself, closer than the zone the step carries for the watch.
+      step.target = null;
     } else step.effort = legend.get(step.cue.split(/\s+/)[0].toLowerCase()) || null;
   }
   return { intro, parts: kept };
