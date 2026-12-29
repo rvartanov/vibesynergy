@@ -278,8 +278,11 @@ def test_a_load_only_flag_says_load_and_keeps_the_coach_advice(runtime):
     """a load spike is no reported complaint: no physio text, and a coach's advice stays."""
     text = q.fixed_safety_summary(runtime, "morning", "flag", ["load_spike"])
     assert "load" in text and "physiotherapist" not in text
-    pain = q.fixed_safety_summary(runtime, "morning", "flag", ["sore"])
+    pain = q.fixed_safety_summary(runtime, "morning", "flag", ["pain"])
     assert "physiotherapist" in pain
+    # Sore legs alone are no complaint either.
+    legs = q.fixed_safety_summary(runtime, "morning", "flag", ["sore"])
+    assert "sore" in legs and "physiotherapist" not in legs
     today = today_in(runtime.settings.timezone)
     ready = {
         "safety": {"level": "flag", "rules": ["load_spike"]},
@@ -371,8 +374,8 @@ def test_measurements_alone_say_recovery_not_physiotherapist(runtime):
         deep = q.fixed_safety_summary(runtime, kind, "refuse", ["deep_fatigue"])
         assert "physiotherapist" not in deep and "measurements" in deep
     # A reported complaint with them keeps the physio text.
-    sore = q.fixed_safety_summary(runtime, "morning", "flag", [*rules, "sore"])
-    assert "physiotherapist" in sore
+    pain = q.fixed_safety_summary(runtime, "morning", "flag", [*rules, "sore", "pain"])
+    assert "physiotherapist" in pain
     sick = q.fixed_safety_summary(runtime, "morning", "refuse", ["sick", "low_hrv"])
     assert "physiotherapist" in sick
     # Load alone keeps its own text.

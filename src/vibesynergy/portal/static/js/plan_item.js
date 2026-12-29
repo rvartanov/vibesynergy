@@ -19,6 +19,17 @@ import { workoutHtml } from "./workout_text.js";
 import { mountSessionRoute } from "./session_route.js";
 import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
 
+/** What a moved session now meets, in words: it informs, the move stands. */
+export function clashText(clashes) {
+  return clashes
+    .map((c) =>
+      c.kind === "same_sport"
+        ? ` ${esc(t("Note: {name} is on that day too.", { name: c.name }))}`
+        : ` ${esc(t("Note: {name} on {date} is hard too; hard sessions need easy time in between.", { name: c.name, date: shortDay(c.date) }))}`,
+    )
+    .join("");
+}
+
 /** The line under the title: where the item comes from, with the plan's week. */
 export function planOriginText(item) {
   return isNum(item.plan_week) ? t("From your plan, week {n}", { n: item.plan_week }) : t("From your plan");
@@ -159,13 +170,14 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
     const day = dateField.value;
     if (!day) return fail(t("Choose a date."));
     if (day < today) return fail(t("Choose today or a later day."));
+    let clashes = [];
     try {
-      await post("plan/session/move", { session_id: sessionId, date: day });
+      clashes = (await post("plan/session/move", { session_id: sessionId, date: day })).data?.clashes || [];
     } catch (error) {
       return fail(t("Not saved: {error}", { error: t(error.message) }));
     }
     const undo = `<button class="btn small" type="button" data-plan-move="${esc(sessionId)}" data-plan-date="${esc(item.date)}">${esc(t("Undo"))}</button>`;
-    await finish(`${esc(t("Moved: {name} to {date}. The calendar, intervals.icu and Garmin show it within minutes.", { name, date: shortDay(day) }))} ${undo}`);
+    await finish(`${esc(t("Moved: {name} to {date}. The calendar, intervals.icu and Garmin show it within minutes.", { name, date: shortDay(day) }))}${clashText(clashes)} ${undo}`);
   });
   dialog.addEventListener("click", async (event) => {
     const button = event.target.closest("button");

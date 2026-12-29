@@ -560,7 +560,8 @@ Details: [SOURCES.md](SOURCES.md).
   and your plan's) next to the values side by side; a push that a platform partly kept names
   the part it kept (#320). The data can offer a value, marked "from your data" with a "Use
   this" tap: a maximum heart rate (the highest value held for about ten seconds in the last
-  12 months, from at least three sessions, only when it is above the plan's value) per
+  12 months, from at least three sessions, only when it is above the plan's value; without one in the
+  plan, only after a maximal effort or well above the threshold heart rate) per
   sport, and the maximum and resting heart rate under About you. A sensor spike of a few
   seconds never counts (the heart-rate stream is read, see [SOURCES.md](SOURCES.md#maximum-heart-rate-from-your-streams));
   an activity without a stream counts only when another session of that sport has a maximum
@@ -1792,7 +1793,7 @@ Details: [SOURCES.md](SOURCES.md).
   stays unknown, never zero; an open complaint is updated, never started twice; the coach asks
   at most one follow-up, and only when the answer changes the advice. Two quick buttons: "I'm
   ill" (cold, fever, stomach, other, and since when; a choice saves at once) and "Something
-  hurts" (the message field). There is no form with sliders. *Active* lists each complaint,
+  hurts" (the same short form as on Today: where, side, score). There is no form with sliders. *Active* lists each complaint,
   worst first: a quiet icon with its name, the trend (better, same, worse), the latest score,
   since when and one line of what it means for training, with a one-tap "today? better / same /
   worse". A row opens to the warnings (fixed rules, not a diagnosis), the pain per day next to
@@ -2142,7 +2143,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   (`#/planning/builder/settings` opens the form). Without an AI coach it is the same form:
   its button shows what the builder makes of these choices and settings, to carry out or
   keep as a draft; the button then reads **Make a draft plan**, and one line says that it makes
-  a draft and how to set up the AI coach. With an AI coach the
+  a draft and how to set up the AI coach. Without a plan the builder makes the first one from
+  the settings; one that would not hold what the goal asks is not made, and the preview names the
+  hours a week that are enough. With an AI coach the
   button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still

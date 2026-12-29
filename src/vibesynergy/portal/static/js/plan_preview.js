@@ -305,24 +305,34 @@ function gapText(g) {
 }
 
 /** Why the change is not carried out, with what helps; "" when nothing stands in the way. */
-export function blockedHtml(blocked) {
+export function blockedHtml(blocked, { first = false } = {}) {
   if (!blocked) return "";
   const head = blocked.whole
     ? t("With this your plan does not reach your goal")
     : t("With this your plan gets further from your goal");
-  const helps = [t("more hours a week")];
+  const { hours } = blocked;
+  const helps = [];
+  if (hours) helps.push(t("{low}–{high} hours a week", { low: hoursText(hours.low), high: hoursText(hours.high) }));
+  else if (hours === undefined) helps.push(t("more hours a week"));
   if (blocked.moments?.length) helps.push(t("a fixed training that does not count toward your hours ({names})", { names: blocked.moments.join(", ") }));
   helps.push(t("another goal"));
   return `<div class="notice warning plan-preview-blocked"><h3>${esc(head)}</h3>
     <ul>${blocked.gaps.map(gapText).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    <p>${esc(t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
+    <p>${esc(first ? t("So no plan is made yet. What helps: {helps}.", { helps: helps.join(", ") }) : t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
 }
 
 function summaryText(data) {
-  if (!data.plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
+  if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: t(data.error) });
   const n = data.counts;
   if (!n.weeks && !n.targets && !n.sessions) return t("This changes nothing in your season plan.");
+  if (data.new_plan) {
+    return t("This makes your first plan: {weeks} weeks from {date}, with {sessions} sessions.", {
+      date: longDate(data.from_day),
+      weeks: data.weeks.length,
+      sessions: data.sessions.added,
+    });
+  }
   const sessions = countsText(data.sessions);
   return t("From {date}: {weeks} weeks change. Sessions: {sessions}.", {
     date: longDate(data.from_day),
@@ -332,7 +342,7 @@ function summaryText(data) {
 }
 
 function bodyHtml(data) {
-  if (data.blocked) return blockedHtml(data.blocked);
+  if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
@@ -557,7 +567,9 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
 export function outcomeText(result) {
   if (result.action === "applied") {
     const r = result.reply || {};
+    if (r.revision && r.new_plan) return t("Your plan is ready. You find it in the calendar; your AI coach fine-tunes it next.");
     if (r.revision) return t("Carried out: your plan was revised (revision {n}). Your AI coach fine-tunes it next.", { n: r.revision });
+    if (r.error) return t("Saved, but the plan builder could not build your plan: {error}", { error: t(r.error) });
     return t("Carried out. Your plan did not need to change.");
   }
   if (result.action === "draft") return t("Saved as a draft. It changes nothing until you carry it out.");

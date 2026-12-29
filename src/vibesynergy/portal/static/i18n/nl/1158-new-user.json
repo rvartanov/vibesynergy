@@ -1,0 +1,21 @@
+{
+ "So no plan is made yet. What helps: {helps}.": "Er is dus nog geen schema gemaakt. Dit helpt: {helps}.",
+ "This makes your first plan: {weeks} weeks from {date}, with {sessions} sessions.": "Dit maakt je eerste schema: {weeks} weken vanaf {date}, met {sessions} trainingen.",
+ "Your plan is ready. You find it in the calendar; your AI coach fine-tunes it next.": "Je schema staat klaar. Je vindt het in de kalender; je AI-coach verfijnt het hierna.",
+ "Saved, but the plan builder could not build your plan: {error}": "Opgeslagen, maar je schema kon niet worden gemaakt: {error}",
+ "Nothing is planned between {start} and {day}. Ask your AI coach to fill the days between.": "Tussen {start} en {day} staat er niets in je schema. Vraag je AI-coach de dagen ertussen te vullen.",
+ "Nothing is planned until {day}. Ask your AI coach to fill the days before it.": "Tot {day} staat er niets gepland. Vraag je AI-coach de dagen ervoor te vullen.",
+ "Your race is further away than this plan is long. The first {n} weeks keep you at the plan's starting level; from {date} you build toward your race.": "Je wedstrijd is verder weg dan dit schema lang is. De eerste {n} weken houden je op het beginniveau; vanaf {date} bouw je op naar je wedstrijd.",
+ "{complaint}: pain {n}/10. Weigh it before hard work. You decide.": "{complaint}: pijn {n}/10. Weeg dit mee voor zwaar werk. Jij beslist.",
+ "Today's plan: {title}, a hard session. Better swap it for an easy one or move it. You decide.": "Schema van vandaag: {title}, een zware training. Vervang die beter door een rustige of verplaats hem. Jij beslist.",
+ "You decide.": "Jij beslist.",
+ "Better swap it for an easy session or move it. You decide.": "Vervang die beter door een rustige training of verplaats hem. Jij beslist.",
+ "Keep it easy: no hard training today. Your legs are very sore; see how they feel tomorrow.": "Houd het rustig: vandaag geen zware training. Je benen zijn erg stijf; kijk morgen hoe ze voelen.",
+ "Keep the next day easy: no hard training. Your legs are very sore; see how they feel in the morning.": "Houd de volgende dag rustig: geen zware training. Je benen zijn erg stijf; kijk 's ochtends hoe ze voelen.",
+ "Start next week easy: no hard training until your legs are less sore. Look again as the week goes on.": "Begin volgende week rustig: geen zware training tot je benen minder stijf zijn. Kijk in de loop van de week opnieuw.",
+ "Don't use a hard test to judge this block. Your legs are very sore; keep it easy until they recover.": "Gebruik geen zware test om dit trainingsblok te beoordelen. Je benen zijn erg stijf; houd het rustig tot ze hersteld zijn.",
+ "Your training so far does not show your maximum heart rate. A race or an all-out test does; mark it as a race or test and the value appears here.": "Je trainingen laten je maximale hartslag nog niet zien. Een wedstrijd of een maximale test wel; markeer die als wedstrijd of test, dan verschijnt de waarde hier.",
+ "Note: {name} is on that day too.": "Let op: {name} staat ook op die dag.",
+ "Note: {name} on {date} is hard too; hard sessions need easy time in between.": "Let op: {name} op {date} is ook zwaar; tussen zware trainingen hoort rustige tijd.",
+ "{low}–{high} hours a week": "{low}–{high} uur per week"
+}

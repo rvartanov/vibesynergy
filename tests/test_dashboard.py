@@ -53,7 +53,9 @@ def test_green_goes_ahead_with_the_plan() -> None:
 def test_amber_tones_down_a_hard_session() -> None:
     v = dashboard._verdict(_recovery(hrv=_b(40, 50, 5)), LOAD, _plan(), [], sick=False)
     assert v["level"] == "amber" and "HRV below your usual range" in v["reasons"]
-    assert "controlled or swap for an easy session" in v["advice"]
+    # The low HRV asks for no hard training, so the line does not offer to do it anyway.
+    assert "swap it for an easy one or move it. You decide." in v["advice"]
+    assert "controlled" not in v["advice"]
     easy = dashboard._verdict(_recovery(hrv=_b(40, 50, 5)), LOAD, _plan("Basis"), [], sick=False)
     assert "fine at an easy effort" in easy["advice"]
 

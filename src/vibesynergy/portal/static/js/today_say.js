@@ -72,10 +72,10 @@ function noteExtraHtml(choices, id, more) {
   return `${tags}${date}`;
 }
 
-function cardHtml(choices, pattern, sports, id, calendar, more) {
+function cardHtml(choices, pattern, sports, id, calendar, more, kinds) {
   return `<form class="card say-card" data-say-card aria-labelledby="${id}-card-title">
       <h3 id="${id}-card-title" tabindex="-1">${esc(t("Check and save"))}</h3>
-      <p class="actions" role="group" aria-label="${esc(t("What is this?"))}">${KINDS.filter(([kind]) => calendar || !CALENDAR_KINDS.includes(kind)).map(
+      <p class="actions" role="group" aria-label="${esc(t("What is this?"))}">${KINDS.filter(([kind]) => (kinds ? kinds.includes(kind) : calendar || !CALENDAR_KINDS.includes(kind))).map(
         ([kind, name]) => `<button class="btn" type="button" data-say-kind="${kind}" aria-pressed="false">${esc(t(name))}</button>`,
       ).join("")}</p>
       <div data-say-part="note">
@@ -116,23 +116,26 @@ function cardHtml(choices, pattern, sports, id, calendar, more) {
  * is off or over its budget the line is greyed with that reason and a link there, and
  * `calendar: false` (a shared view) leaves the calendar kinds out of the card, and `more`:
  * `{ tags: true, date: true }` adds, to the note, every tag to pick and a date (the Diary page).
+ * Health → Complaints: `onAsk(text, opener)` sends the words to the AI coach's chat instead of
+ * opening the card (true: sent, so the field is cleared), `kinds` limits what the card can save,
+ * `attr` names the form and `boxed` draws it as a card. `onSaved` gets the saved row's id last.
  */
-export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say", day = today, chips = true, label, placeholder, submit, settingsHref = "", calendar = true, more = {} }) {
+export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say", day = today, chips = true, label, placeholder, submit, settingsHref = "", calendar = true, more = {}, onAsk = null, kinds = null, attr = "data-say-box", boxed = false }) {
   const keep = id === "say" ? "today-say" : `${id}-say`;
   const keyName = `${id}-box`;
   host.innerHTML = `${sayBoxHtml({
     id,
-    attr: "data-say-box",
+    attr,
     today,
     label: label || t("Say what happened"),
     placeholder: placeholder || t("e.g. Left calf stiff after the run, or: late flight, slept badly"),
     submit: submit || t("Add"),
     keyName,
-    card: false,
+    card: boxed,
     rows: 3,
     chips,
   })}<p class="sub" data-say-off hidden></p><div data-say-card-host></div>`;
-  const form = host.querySelector("[data-say-box]");
+  const form = host.querySelector(`[${attr}]`);
   const cardHost = host.querySelector("[data-say-card-host]");
   let card = null; // { form, token, kind, planned, manual, tenseTouched, touched, filled }
   let counter = 0;
@@ -144,11 +147,18 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
 
   const box = bindSayBox(form, {
     onIll: async ({ title, since }) => {
-      await post("diary/injury", { kind: "illness", title, ...(since ? { date: since } : {}) });
+      const saved = await post("diary/injury", { kind: "illness", title, ...(since ? { date: since } : {}) });
       box.say("");
-      onSaved(t("Logged: {title}.", { title: t(title) }), null);
+      onSaved(t("Logged: {title}.", { title: t(title) }), null, saved.data?.id);
     },
-    onSubmit: (text) => openCard(text, null),
+    onSubmit: async (text) => {
+      if (!onAsk) return openCard(text, null);
+      // Without an AI coach, or when the send fails, the words stay in the field.
+      if (await onAsk(text, form.querySelector("[type=submit]"))) {
+        box.field.value = "";
+        dropForm(keep, keyName);
+      }
+    },
     onHurts: (text) => openCard(text, "pain"),
   });
   keepForms(host, keep);
@@ -301,7 +311,7 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
   async function openCard(text, hint) {
     const sports = await sportsLoaded;
     counter += 1;
-    cardHost.innerHTML = cardHtml(choices, pattern, sports, id, calendar, more);
+    cardHost.innerHTML = cardHtml(choices, pattern, sports, id, calendar, more, kinds);
     const planned = !(day < today);
     card = { form: cardHost.querySelector("form"), token: counter, kind: "note", planned, manual: Boolean(hint), tenseTouched: false, touched: new Set() };
     const { form: cf } = card;
@@ -414,7 +424,7 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
       } else if (card.kind === "pain") {
         if (!value("body_part")) return error(t("Choose where it hurts."), "[name=body_part]");
         if (value("pain") === "") return error(t("Choose how much it hurts (0–10)."), "[name=pain]");
-        await post("diary/injury", {
+        const saved = await post("diary/injury", {
           body_part: value("body_part"),
           side: value("side") || "none",
           kind: "niggle",
@@ -424,12 +434,12 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
           source_text: text || null,
           ...pattern.values(cf),
         });
-        done(t("Logged: pain {n}/10.", { n: number(Number(value("pain"))) }), null);
+        done(t("Logged: pain {n}/10.", { n: number(Number(value("pain"))) }), null, saved.data?.id);
       } else if (card.kind === "illness") {
         const choice = ILLNESSES.find(([k]) => k === value("illness"));
         if (!choice) return error(t("Choose what kind of ill."), "[name=illness]");
-        await post("diary/injury", { kind: "illness", title: choice[1], ...(value("since") ? { date: value("since") } : {}), source_text: text || null });
-        done(t("Logged: {title}.", { title: t(choice[1]) }), null);
+        const saved = await post("diary/injury", { kind: "illness", title: choice[1], ...(value("since") ? { date: value("since") } : {}), source_text: text || null });
+        done(t("Logged: {title}.", { title: t(choice[1]) }), null, saved.data?.id);
       } else {
         const saved = await saveCalendar(cf, text);
         if (saved.problem) return error(saved.problem, saved.field);
@@ -440,11 +450,11 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
     }
   }
 
-  function done(message, undo) {
+  function done(message, undo, savedId) {
     box.field.value = "";
     dropForm(keep, keyName);
     box.say("");
     close(false);
-    onSaved(message, undo);
+    onSaved(message, undo, savedId);
   }
 }

@@ -4,8 +4,8 @@
 // training, with a one-tap "today?" better / same / worse), then the log of entries with
 // the words they came from, undo and a comment, and closed rows: Limits (#332, limits.js),
 // the body map (a region filters the log) and the healed ones. Two quick buttons: "I'm ill"
-// (cold, fever, stomach, other; a choice saves at once) and "Something hurts" (the text
-// field). There is no form with sliders. Nothing saves while you type: the message goes to
+// (cold, fever, stomach, other; a choice saves at once) and "Something hurts" (the same
+// short form as on Today). There is no form with sliders. Nothing saves while you type: the message goes to
 // the coach with Send; the active list and the log are drawn again after a save, never the
 // message field, and unsaved input survives a reload (dirty_forms.js). The warnings are
 // fixed rules, not a diagnosis.
@@ -16,7 +16,8 @@ import { dropForm, keepForms } from "../dirty_forms.js";
 import { isIllness, kindIcon, saveToday, titleOf, todayButtonsHtml, trendHtml } from "../complaint_parts.js";
 import { esc, isNum, number, shortDate, shortDay } from "../format.js";
 import { N, language, t } from "../i18n.js";
-import { bindSayBox, sayBoxHtml } from "../say_box.js";
+import { patternFieldsHtml, patternValues } from "../quicklog.js";
+import { mountSay } from "../today_say.js";
 import { bindLimits, limitsHtml } from "./limits.js";
 
 const KEEP = "complaints";
@@ -185,17 +186,6 @@ function entriesOf(injuries) {
 
 const matchesSpot = (item, spot) => !spot || (item.body_part === spot.part && (!spot.side || item.side === spot.side || item.side === "both"));
 
-function composerHtml(today) {
-  return sayBoxHtml({
-    id: "complaint-ask",
-    attr: "data-complaint-ask",
-    today,
-    label: t("Tell the AI coach how you feel"),
-    placeholder: t("Tell the AI coach how you feel…"),
-    submit: t("Send"),
-  });
-}
-
 export async function render(view, ctx) {
   const { meta, stale } = ctx;
   document.title = `${t("Complaints")} · ${t("Health")} · VibeSynergy`;
@@ -208,7 +198,7 @@ export async function render(view, ctx) {
   const activeLimits = (reply.data.limits || []).filter((l) => l.status === "active").length;
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints"))}</h1>
       <p class="sub">${esc(t("Tell the AI coach what hurts or that you are ill. The AI coach keeps the log and says what it means for training."))}</p></div></div>
-    ${canWrite ? `<div data-ask-host>${composerHtml(today)}</div>` : ""}
+    ${canWrite ? `<div data-ask-host></div>` : ""}
     <section class="card" aria-labelledby="complaints-now"><h2 id="complaints-now" data-now-title></h2>
       <p class="sub" role="status" aria-live="polite" data-now-status></p><div data-now></div></section>
     <details class="card collapsible" name="complaints-more" data-limits-row><summary><span>${esc(t("Limits ({n})", { n: activeLimits }))}</span> ${summarySpan(activeLimits ? t("The plan works around them.") : t("No limits."))}</summary>
@@ -225,7 +215,7 @@ export async function render(view, ctx) {
   if (ctx.openLimit) view.querySelector("[data-limits-row]").open = true;
   draw(view, ctx, state);
   if (canWrite) {
-    bindComposer(view, ctx, state);
+    bindComposer(view, ctx, state, today);
     bindLimits(view, {
       post,
       dropForm,
@@ -240,7 +230,7 @@ export async function render(view, ctx) {
     });
     watchChat(view, ctx, state);
   }
-  for (const host of [view.querySelector("[data-ask-host]"), limitsHost]) if (host) keepForms(host, KEEP, { reveal: (form) => reveal(view, form) });
+  keepForms(limitsHost, KEEP, { reveal: (form) => reveal(view, form) });
 }
 
 // Open what holds a form: a complaint's row (and the healed list), or a limit's row.
@@ -357,23 +347,24 @@ function watchChat(view, ctx, state) {
   document.addEventListener("close", onClose, true);
 }
 
-function bindComposer(view, ctx, state) {
-  const form = view.querySelector("[data-complaint-ask]");
-  const box = bindSayBox(form, {
-    onIll: async ({ title, since }) => {
-      const reply = await post("diary/injury", { kind: "illness", title, ...(since ? { date: since } : {}) });
-      box.say("");
-      await reload(view, ctx, state, { openId: reply.data.id, say: t("Logged: {title}.", { title: t(title) }), focus: "[data-ill-open]" });
-    },
-    onSubmit: async (text) => {
+function bindComposer(view, ctx, state, today) {
+  mountSay(view.querySelector("[data-ask-host]"), {
+    id: "complaint-ask",
+    attr: "data-complaint-ask",
+    boxed: true,
+    choices: state.data.choices,
+    today,
+    ai: Boolean(ctx.meta?.data?.coach_chat),
+    kinds: ["pain", "illness"],
+    pattern: { html: patternFieldsHtml, values: patternValues },
+    label: t("Tell the AI coach how you feel"),
+    placeholder: t("Tell the AI coach how you feel…"),
+    submit: t("Send"),
+    onAsk: async (text, opener) => {
       const { askChat } = await import("../chat.js");
-      // The words go out first: without an AI coach (the chat shows the set-up notice) or
-      // when the send fails they stay in the field and in the kept draft.
-      if (await askChat(form.querySelector("[type=submit]"), { text })) {
-        box.field.value = "";
-        dropForm(KEEP, "complaint-ask");
-      }
+      return askChat(opener, { text });
     },
+    onSaved: (say, _undo, openId) => reload(view, ctx, state, { openId, say, focus: "[data-ill-open]" }),
   });
 }
 
