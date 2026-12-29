@@ -1,1 +1,0 @@
-- Reports: the privacy check recognises more ways a text can hold a secret, related numbers are issue numbers only, and a call to GitHub signs in with the stored token alone.

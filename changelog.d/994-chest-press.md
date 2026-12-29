@@ -1,1 +1,0 @@
-- The chest press is in the exercise library, so your AI coach can keep your weight for it (#994).

@@ -1,1 +1,0 @@
-- The plan review follows the plan more closely: what it said about a week goes once a session leaves that week or its target changes. It uses your notes to its instruction and the thinking level you chose, and its link opens the right week.

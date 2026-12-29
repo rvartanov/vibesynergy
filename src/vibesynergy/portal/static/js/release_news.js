@@ -5,16 +5,22 @@ import { get } from "./api.js";
 import { esc, userDate } from "./format.js";
 import { t } from "./i18n.js";
 
+const SHORT = 4;
+
 const items = (release) => (release.items || []).map((item) => `<li>${esc(t(item.text))}</li>`).join("");
+
+const linesHtml = (releases) => `<ul>${releases.map(items).join("")}</ul>`;
 
 /** The card: the newest unseen version in the title, the items of every unseen one. */
 export function newsCardHtml(news) {
   const list = news?.releases || [];
   if (!list.length) return "";
+  // More than a few lines wait behind a tap: the page below is what you came for.
+  const count = list.reduce((sum, release) => sum + (release.items || []).length, 0);
   return `<section class="card release-news" data-release-news aria-labelledby="release-news-title">
     <div class="release-news-head"><h2 id="release-news-title">${esc(t("What changed in version {version}", { version: list[0].version }))}</h2>
       <button class="btn" type="button" data-release-news-close>${esc(t("Close"))}</button></div>
-    <ul>${list.map(items).join("")}</ul>
+    ${count > SHORT ? `<details class="collapsible" data-release-news-more><summary>${esc(t("Show {n} changes", { n: count }))}</summary></details>` : linesHtml(list)}
     <p class="sub">${esc(t("You find this later under"))} <a href="#/inbox">${esc(t("Waiting for you → Notices"))}</a>.</p>
   </section>`;
 }
@@ -44,6 +50,9 @@ export async function showNews(view) {
   if (!html || !view.isConnected) return;
   view.insertAdjacentHTML("beforebegin", html);
   const card = view.previousElementSibling;
+  // A long list is only written into the page when it is opened.
+  const more = card.querySelector("[data-release-news-more]");
+  more?.querySelector("summary").addEventListener("click", () => more.insertAdjacentHTML("beforeend", linesHtml(news.releases)), { once: true });
   card.querySelector("[data-release-news-close]")?.addEventListener("click", () => {
     card.remove();
     view.focus();

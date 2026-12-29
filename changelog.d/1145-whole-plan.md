@@ -1,1 +1,0 @@
-- A plan fits your goal or it is not stored: the builder first makes the longest run, ride and swim long enough within your hours, and when that does not work your current plan stays and you see what falls short and what helps (#1145).

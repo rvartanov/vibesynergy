@@ -82,6 +82,7 @@ def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
         workout_method.RUN_POWER,  # the running power zones (#327)
         workout_method.GROUP_TRAINING,  # the easy words of a group training (#447)
         workout_method.SWIM_DRILLS,  # the swim technique drill rotation (#155)
+        workout_method.FEEL,  # how each zone feels, to read a workout
         workout_method.STRENGTH_KIT,  # what a strength exercise needs (#256)
         workout_method.VARIATION,  # exercises that can take each other's place
         workout_method.RIDE_POWER,  # a ride without a power meter (#256)
@@ -255,7 +256,8 @@ def _seed_texts() -> set[str]:
         elif isinstance(value, str) and key in {"nl", "en", "cue", "label", "code", "time"}:
             out.add(value)
 
-    walk(workout_method._seed_tables())
+    # Without how a zone feels: single everyday words ("easy"), read by the portal only.
+    walk({k: v for k, v in workout_method._seed_tables().items() if k != workout_method.FEEL})
     return {t for t in out if len(t) >= 3}
 
 
@@ -533,3 +535,14 @@ def test_the_easy_words_of_a_group_training_come_from_the_article() -> None:
     method = workout_method.from_body(broken, version=4)
     assert method.settings[workout_method.GROUP_TRAINING] == seed  # the seed's words
     assert any("group_training.easy_words" in p for p in method.problems)
+
+
+def test_a_wrong_feel_table_takes_the_seeds() -> None:
+    good = workout_method.seed_method().settings[workout_method.FEEL]
+    assert len(good["effort"]) == len(good["words"]["nl"]) == len(good["talk"]["en"]) == 7
+    for wrong in ({"effort": [2, 3]}, {"effort": [9, 8, 7, 6, 5, 4, 3]}, {"talk": {"nl": ["x"]}}):
+        problems: list[str] = []
+        found = workout_method._whole_table(
+            workout_method.FEEL, workout_method.FEEL_FIELDS, {**good, **wrong}, good, problems
+        )
+        assert found == good and problems == ["feel has the wrong form"]

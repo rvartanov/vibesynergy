@@ -11,6 +11,7 @@ import { bindExerciseInfo } from "./exercise_info.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
 import { sourceText } from "./strength_source.js";
+import { readHtml } from "./workout_read.js";
 import { zoneBadge } from "./zone_presentation.js";
 
 const REPEAT = /^(\d+)\s*x$/i;
@@ -121,7 +122,15 @@ export function parseWorkout(description) {
   return blocks.filter((b, n) => b.type !== "gap" || (n > 0 && blocks[n - 1].type !== "gap"));
 }
 
-export function workoutHtml(description) {
+// In plain words first (workout_read.js), with the zones and percentages the plan is written in
+// behind a tap; without that, those zones and percentages alone.
+export function workoutHtml(description, sport) {
+  const plain = readHtml(description, sport);
+  if (!plain) return planHtml(description);
+  return `<div class="plan-note workout-text">${plain}<details class="wr-plan"><summary>${esc(t("Zones and percentages"))}</summary>${planHtml(description)}</details></div>`;
+}
+
+function planHtml(description) {
   const blocks = parseWorkout(description);
   if (!blocks.some((b) => b.type === "steps" || b.type === "exercises")) {
     // Free text only: keep it as the coach wrote it.

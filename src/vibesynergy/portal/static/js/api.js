@@ -2,6 +2,7 @@
 
 import { language } from "./i18n.js";
 import { clearSessionBound, setAthlete } from "./session_state.js";
+import { setReading } from "./workout_read.js";
 
 // How a read goes out. In the window of a connected AI app there is no session: the frame
 // (ai_frame.js) reads through that app instead.
@@ -106,6 +107,8 @@ export async function post(path, body = {}, { keepalive = false } = {}) {
   );
   // A saved preference answers with all preferences: the cache below is current again.
   if (path === "prefs" && reply?.data) primePrefs(reply);
+  // meta() holds the athlete's own zones for reading a workout: a changed threshold shows at once.
+  if (path.startsWith("thresholds")) invalidateMeta();
   return reply;
 }
 
@@ -202,6 +205,7 @@ export function meta() {
     metaPromise = get("meta")
       .then((reply) => {
         setAthlete(reply?.data?.athlete);
+        setReading(reply?.data?.workout_reading);
         return reply;
       })
       .catch((error) => {

@@ -15,9 +15,21 @@ import { esc, hoursMinutes, isNum, km, shortDay } from "./format.js";
 import { t } from "./i18n.js";
 import { keyIcon } from "./calendar_icons.js";
 import { sportIconHtml, sportName } from "./calendar_sport.js";
+import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { mountSessionRoute } from "./session_route.js";
 import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
+
+/** What a moved session now meets, in words: it informs, the move stands. */
+export function clashText(clashes) {
+  return clashes
+    .map((c) =>
+      c.kind === "same_sport"
+        ? ` ${esc(t("Note: {name} is on that day too.", { name: c.name }))}`
+        : ` ${esc(t("Note: {name} on {date} is hard too; hard sessions need easy time in between.", { name: c.name, date: shortDay(c.date) }))}`,
+    )
+    .join("");
+}
 
 /** The line under the title: where the item comes from, with the plan's week. */
 export function planOriginText(item) {
@@ -35,7 +47,7 @@ function sheetHtml(item, today) {
   return `<form class="item-sheet-form" novalidate data-plan-item="${esc(item.id)}" aria-labelledby="item-sheet-title">
     <div class="item-head">
       <button class="item-round" type="button" data-item-close aria-label="${esc(t("Close without saving"))}">✕</button>
-      <h2 id="item-sheet-title">${esc(item.title || sportName(item.sport))}</h2>
+      <h2 id="item-sheet-title">${esc(plainName(item.title) || sportName(item.sport))}</h2>
       <button class="item-round item-ok" type="submit" aria-label="${esc(t("Save"))}"${canMove ? "" : " disabled"}>✓</button>
     </div>
     <div class="notice item-leave" data-item-leave role="group" aria-labelledby="item-leave-text" hidden>
@@ -49,8 +61,8 @@ function sheetHtml(item, today) {
     </div>
     <p class="item-eff item-pad">${esc(canMove ? t("Changes go through your plan: the calendar, intervals.icu and Garmin follow within minutes.") : t("A past day stays as it was."))}</p>
     <div class="item-block item-workout-main" data-workout-box>
-      <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([w.name, facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
-      ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description)}</div>` : ""}
+      <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([plainName(w.name), facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
+      ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description, item.sport)}</div>` : ""}
       ${w.session_id && w.description ? libraryBoxHtml(w.session_id) : ""}
     </div>
     ${w.session_id ? `<div class="item-block" data-session-route role="group" aria-labelledby="session-route-title" hidden></div>` : ""}
@@ -159,13 +171,14 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
     const day = dateField.value;
     if (!day) return fail(t("Choose a date."));
     if (day < today) return fail(t("Choose today or a later day."));
+    let clashes = [];
     try {
-      await post("plan/session/move", { session_id: sessionId, date: day });
+      clashes = (await post("plan/session/move", { session_id: sessionId, date: day })).data?.clashes || [];
     } catch (error) {
       return fail(t("Not saved: {error}", { error: t(error.message) }));
     }
     const undo = `<button class="btn small" type="button" data-plan-move="${esc(sessionId)}" data-plan-date="${esc(item.date)}">${esc(t("Undo"))}</button>`;
-    await finish(`${esc(t("Moved: {name} to {date}. The calendar, intervals.icu and Garmin show it within minutes.", { name, date: shortDay(day) }))} ${undo}`);
+    await finish(`${esc(t("Moved: {name} to {date}. The calendar, intervals.icu and Garmin show it within minutes.", { name, date: shortDay(day) }))}${clashText(clashes)} ${undo}`);
   });
   dialog.addEventListener("click", async (event) => {
     const button = event.target.closest("button");

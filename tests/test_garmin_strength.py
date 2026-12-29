@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -600,6 +600,99 @@ def test_a_race_or_a_later_session_means_the_plan_goes_on(runtime, monkeypatch) 
     with runtime.engine.begin() as conn:
         conn.execute(calendar_item.delete())
     assert horizon.status(runtime.engine, start, 9)["fill"]["behind"] is True
+
+
+def test_a_plan_that_begins_later_is_not_behind(runtime, monkeypatch) -> None:
+    """The athlete chose a later first week: nothing is behind before it, also with a session
+    moved to today. A gap in a plan under way names the day it goes on."""
+    from vibesynergy.query import plan_model
+
+    _no_calendar(monkeypatch)
+    today, first = date(2026, 11, 3), date(2026, 11, 23)
+    plan_model.create_plan(
+        runtime.engine,
+        name="Later",
+        start=first,
+        end=date(2027, 2, 1),
+        reason="t",
+        author="portal",
+    )
+    for day in (today, first, date(2026, 11, 25)):
+        plan_model.set_session(
+            runtime.engine,
+            session_id=None,
+            day=day,
+            name="Easy run",
+            sport="Run",
+            description="- 45m Z2 HR",
+            reason="t",
+            author="portal",
+        )
+    fill = horizon.status(runtime.engine, today, 9)["fill"]
+    assert fill == {"planned_through": today.isoformat(), "behind": False}
+    plan_model.set_week(
+        runtime.engine, week=1, note="First", targets=None, reason="t", author="portal"
+    )
+    assert horizon.status(runtime.engine, today, 9)["fill"]["behind"] is False
+    under_way = date(2026, 11, 25)
+    plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=date(2026, 12, 21),
+        name="Easy run",
+        sport="Run",
+        description="- 45m Z2 HR",
+        reason="t",
+        author="portal",
+    )
+    fill = horizon.status(runtime.engine, under_way, 9)["fill"]
+    assert fill == {
+        "planned_through": "2026-11-25",
+        "behind": True,
+        "resumes": "2026-12-21",
+    }
+
+
+def test_a_move_names_what_it_now_meets(runtime, monkeypatch) -> None:
+    from vibesynergy.query import plan_model
+
+    _no_calendar(monkeypatch)
+    monday = date(2026, 11, 2)
+    plan_model.create_plan(
+        runtime.engine, name="P", start=monday, end=date(2027, 2, 1), reason="t", author="portal"
+    )
+
+    def add(offset, name, sport):
+        return plan_model.set_session(
+            runtime.engine,
+            session_id=None,
+            day=monday + timedelta(days=offset),
+            name=name,
+            sport=sport,
+            description="- 45m Z2 HR",
+            reason="t",
+            author="portal",
+        )["session_id"]
+
+    threshold = add(1, "Threshold 4x8'", "Run")
+    add(4, "VO2 5x3'", "Ride")
+    add(5, "Easy run", "Run")
+    add(6, "Easy swim", "Swim")
+
+    def move(offset):
+        out = plan_model.move_session(
+            runtime.engine,
+            session_id=threshold,
+            day=monday + timedelta(days=offset),
+            reason="t",
+            author="portal",
+        )
+        return [(c["kind"], c["name"]) for c in out["clashes"]]
+
+    assert move(2) == []
+    assert move(3) == [("hard_near", "VO2 5x3'")]
+    assert sorted(move(5)) == [("hard_near", "VO2 5x3'"), ("same_sport", "Easy run")]
+    assert move(6) == []  # another sport that day, and the hard ride two days before
 
 
 def test_without_a_plan_nothing_is_behind(runtime, monkeypatch) -> None:
