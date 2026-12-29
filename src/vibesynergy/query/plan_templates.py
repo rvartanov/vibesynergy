@@ -813,6 +813,10 @@ def season(
             hard = 100 * above > total * (100 - easy_share) or above > most + 1e-6
             if not hard and not over:
                 break
+        if limit and lost:
+            _no_more(
+                any_measure, sessions, limit["kept"], min(low, rules["first_long_minutes"]), to
+            )
 
         asked = 0.0
         if past := len(out) < len(done):
@@ -948,19 +952,36 @@ def _demanding(rules: dict[str, Any], x: dict[str, float]) -> bool:
 
 
 def _week_limit(method: Method, week: dict[str, Any]) -> dict[str, float]:
-    """What a week of the season from the start held. The minutes are never less than the sum
-    of its rounded sessions, which is how the assembler counts them."""
+    """What a week of the season from the start held, and is not to be more now. A week is
+    laid out on all its days and then loses those without the sport, so its lengths count
+    with what fell on such a day; ``work`` and ``kept`` are what was left after that. The
+    minutes are never less than the sum of the rounded sessions, as the assembler counts."""
     runs = [s for s in week["sessions"] if s["role"] != STRENGTH]
-    found = [_session(method, s) for s in runs]
+    laid = [*runs, *week["off"]]
+    found = [_session(method, s) for s in laid]
+
+    def rounded(sessions: list[dict[str, Any]]) -> float:
+        return sum(_minutes(method, s["template"], s["params"]) for s in sessions)
+
     return {
-        "minutes": max(
-            sum(x["minutes"] for x in found),
-            sum(_minutes(method, s["template"], s["params"]) for s in runs),
-        ),
-        "long": max((s["params"]["minutes"] for s in runs if s["role"] == "long"), default=0),
+        "minutes": max(sum(x["minutes"] for x in found), rounded(laid)),
+        "long": max((s["params"]["minutes"] for s in laid if s["role"] == "long"), default=0),
         "longest": max((x["minutes"] for x in found), default=0.0),
-        "work": sum(x["work"] for x in found),
+        "work": sum(x["work"] for x in found[: len(runs)]),
+        "kept": max(sum(x["minutes"] for x in found[: len(runs)]), rounded(runs)),
     }
+
+
+def _no_more(
+    method: Method, sessions: list[dict[str, Any]], most: float, low: int, to: int
+) -> None:
+    """Shortens the easy runs of a week until it holds no more than ``most`` minutes."""
+    easy = [s for s in sessions if s["role"] == "easy" and "minutes" in s["params"]]
+    while easy and sum(_session(method, s)["minutes"] for s in sessions) > most + 1e-6:
+        longest = max(easy, key=lambda s: s["params"]["minutes"])
+        if longest["params"]["minutes"] - to < low:
+            break
+        longest["params"] = {"minutes": longest["params"]["minutes"] - to}
 
 
 def race_faults(rules: dict[str, Any], week: dict[str, Any], sizes: Any, race_day: str) -> list:

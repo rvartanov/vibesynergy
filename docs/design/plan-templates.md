@@ -166,6 +166,7 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   who always skips one session.
 - **More done** is no reason for more: that is an offer. A recovery week, a peak week, a taper
   and the race week are never heavier than in the season from the start.
+  Days off count once: that comparison is made before a limit takes its days out.
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
   session moves for it.
 - **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.

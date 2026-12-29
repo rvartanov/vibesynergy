@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from functools import cache
 
 import pytest
@@ -158,6 +159,46 @@ def test_an_athlete_who_does_parts_of_weeks_never_gets_a_jump(who, seed):
         last = found[n - 4 : n]
         did, asked = max(w.minutes for w in last), max(w.planned for w in last)
         assert week.faults == [] and week.planned <= max(did * 1.2 + 45, asked) + 1
+
+
+DAYS_OFF = [("sun",), ("tue",), ("thu",), ("fri", "sat", "sun"), ("mon", "tue", "wed")]
+
+
+@pytest.mark.parametrize(
+    "who",
+    [STARTER, RUNNER, (HALF[2][0], 16, replace(RUNNER[2], days=("tue", "thu", "sat", "sun")))],
+    ids=["starter", "runner", "four-days"],
+)
+@pytest.mark.parametrize("days", DAYS_OFF, ids="-".join)
+def test_days_off_are_taken_out_of_a_lighter_week_once(who, days):
+    """A limit in a recovery, peak, taper or race week, and everything done as planned: the
+    week keeps the sessions it had in the season from the start."""
+    names, weeks, start = who
+    player = replay.Replay(*_tools(), names)
+    kinds = {w["to_race"]: w["kind"] for w in player.look(weeks, start, [])["weeks"]}
+    for left in (n for n, kind in kinds.items() if kind != "load"):
+        own = replace(start, off=frozenset((left, d) for d in days))
+        whole = player.look(weeks, own, [])["weeks"]
+        at = weeks - 1 - left
+        done = [
+            [{**s, "did": player.session(s)[1]} for s in w["sessions"] if s["role"] != "strength"]
+            for w in whole[:at]
+        ]
+        again = player.look(weeks, own, done)["weeks"]
+        assert [w["sessions"] for w in again[at:]] == [w["sessions"] for w in whole[at:]], left
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_more_done_with_days_off_makes_no_lighter_week_heavier(seed):
+    dice = random.Random(seed)
+    names, weeks, start = (STARTER, RUNNER)[seed % 2]
+    off = frozenset((left, d) for left in range(5) for d in dice.sample(plan_templates.DAYS, 2))
+    found = _replay((names, weeks, replace(start, off=off)), replay.more(1.3))
+    method = replay.Replay(*_tools(), names)
+    for week, first in zip(found, found[0].season["weeks"], strict=True):
+        if week.season["weeks"][-1 - week.left]["kind"] != "load":
+            runs = [s for s in first["sessions"] if s["role"] != "strength"]
+            assert week.planned <= sum(method.session(s)[1]["minutes"] for s in runs) + 1e-6
 
 
 # --- starts a review found ---------------------------------------------------------------------
