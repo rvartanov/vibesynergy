@@ -24,7 +24,7 @@ STRONG = ("example:passkey",)
 
 class FakeService:
     def __init__(self) -> None:
-        self.key: Ed25519PrivateKey | EllipticCurvePrivateKey = Ed25519PrivateKey.generate()
+        self.key = Ed25519PrivateKey.generate()  # or one for ES256
         self.kid = "key-1"
         self.person = {"sub": "subject-a", "name": "Person A"}
         self.acr = "example:passkey"
