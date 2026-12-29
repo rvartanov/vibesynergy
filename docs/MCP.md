@@ -2116,7 +2116,8 @@ check work on the plan as it would be once applied, without writing it.
 - `vibesynergy_plan_concept_check` *(scope `read`)*: the findings of
   `vibesynergy_plan_check` on the plan as it would be once the concept is applied, in the
   concept's weeks and season-wide, in the same shape, plus `concept_id`, `counts_changed`
-  and `left_out`. Information only, never a refusal. Each finding also has a `key`, a
+  and `left_out`. A finding is information only. `refused` is something else: why the submit
+  would not be stored as it is now (half a combined workout, say); fix that first. Each finding also has a `key`, a
   `status` (`open`, `accepted` or `asked`, from `vibesynergy_plan_concept_mark`) and its
   `reason` or `question`. `fixed` counts findings marked fixed that are gone, and `verdict`
   is what the concept's card leads with: `ready` (nothing open), `choices` (`choices`: the

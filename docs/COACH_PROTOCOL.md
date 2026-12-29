@@ -139,7 +139,7 @@ at once. After such a signal the replan task stores one proposal instead of a re
 **Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
 (`vibesynergy_plan_concept_open`, with the athlete's request and choices), write it
 (`vibesynergy_plan_concept_write`), check it (`vibesynergy_plan_concept_check`: findings to
-weigh, never a refusal) and go round again until it meets the request, or until nothing
+weigh; only `refused` says that the submit would not be stored as it is) and go round again until it meets the request, or until nothing
 fixable is left or a round changes nothing; say plainly what cannot be met and why. Fix what
 you can yourself and record what you did with each finding
 (`vibesynergy_plan_concept_mark`: `fixed`, `accepted` with a one-line reason, or `asked`);

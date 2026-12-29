@@ -434,6 +434,7 @@ def fill_up(
     from vibesynergy.query import horizon, plan_changes, plan_model, plan_revision, workout_rerender
 
     plan_id = plan_model.current_plan_id(engine)
+    read_at = plan_model.version_now(engine, plan_id)
     if plan_model.revision_in_progress(engine):
         return None
     if plan_id is None:
@@ -498,6 +499,7 @@ def fill_up(
             for c in found
         ],
         language=plan_changes.plan_language(data_dir),
+        read_at=read_at,
     )
     return [c["session_id"] for c in found]
 
