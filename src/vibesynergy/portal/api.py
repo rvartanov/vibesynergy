@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from vibesynergy.core.timeutil import today_in
@@ -471,6 +471,8 @@ class PortalKit:
     today: Callable[[], date]
     envelope: Callable[..., dict[str, Any]]
     diary_changed: Callable[..., dict[str, Any]]
+    # The answer as this request may read it: a share link gets it without the owner's settings.
+    shown: Callable[..., Any]
 
 
 def build_router(rt: Runtime) -> APIRouter:
@@ -489,6 +491,12 @@ def build_router(rt: Runtime) -> APIRouter:
                 **meta,
             },
         }
+
+    def shown(request: Request, data: Any, *, one: bool = False) -> Any:
+        from vibesynergy.query import shared_view
+
+        shared = bool(request.scope.get("vibesynergy_share"))
+        return shared_view.reading(engine, data, one=one) if shared else data
 
     def diary_changed(data: Any) -> dict[str, Any]:
         return envelope(data)
@@ -511,6 +519,7 @@ def build_router(rt: Runtime) -> APIRouter:
         today=today,
         envelope=envelope,
         diary_changed=diary_changed,
+        shown=shown,
     )
     routes_core.register(kit)
     routes_coach.register(kit)

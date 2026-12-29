@@ -54,50 +54,50 @@ def register(kit: PortalKit) -> None:
     rt = kit.rt
     engine = kit.engine
     envelope = kit.envelope
+    shown = kit.shown
 
     @router.get("/kb/list")
     def kb_list(tab: str, request: Request, archived: bool = False) -> Any:
         """The articles of one tab (methods, workouts, articles); archived ones only on
         request, read-only."""
         try:
-            return envelope(
-                kb_wiki.listing(
-                    engine,
-                    tab,
-                    archived=archived,
-                    language=kb_language.for_request(request, rt.settings),
-                )
+            found = kb_wiki.listing(
+                engine,
+                tab,
+                archived=archived,
+                language=kb_language.for_request(request, rt.settings),
             )
+            return envelope(shown(request, found))
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @router.get("/kb/rules")
-    def kb_rules() -> dict[str, Any]:
-        return envelope(kb_wiki.rules_listing(engine))
+    def kb_rules(request: Request) -> dict[str, Any]:
+        return envelope(shown(request, kb_wiki.rules_listing(engine)))
 
     @router.get("/kb/sources")
-    def kb_sources() -> dict[str, Any]:
-        return envelope(kb_wiki.sources_listing(engine))
+    def kb_sources(request: Request) -> dict[str, Any]:
+        return envelope(shown(request, kb_wiki.sources_listing(engine)))
 
     @router.get("/kb/changes")
-    def kb_changes() -> dict[str, Any]:
-        return envelope(kb_wiki.changes(engine, markers=knowledge.private_markers(rt.settings)))
+    def kb_changes(request: Request) -> dict[str, Any]:
+        found = kb_wiki.changes(engine, markers=knowledge.private_markers(rt.settings))
+        return envelope(shown(request, found))
 
     @router.get("/kb/search")
-    def kb_search(q: str) -> Any:
+    def kb_search(q: str, request: Request) -> Any:
         try:
-            return envelope(kb_wiki.search(engine, q))
+            return envelope(shown(request, kb_wiki.search(engine, q)))
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @router.get("/kb/article")
     def kb_article(slug: str, request: Request) -> Any:
         try:
-            return envelope(
-                kb_wiki.article(
-                    engine, slug, language=kb_language.for_request(request, rt.settings)
-                )
+            found = kb_wiki.article(
+                engine, slug, language=kb_language.for_request(request, rt.settings)
             )
+            return envelope(shown(request, found, one=True))
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
         except ValueError as exc:

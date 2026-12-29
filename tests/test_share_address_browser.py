@@ -8,12 +8,13 @@ ports. The address is a private IP literal, so the check needs no DNS.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from browser_helpers import free_port, require_browser, serve
+from browser_helpers import free_port, portal_server, require_browser, serve
 
 pytestmark = pytest.mark.integration
 
@@ -64,4 +65,53 @@ def test_addresses_form_on_a_phone(tmp_path: Path) -> None:
         )
         server = load_settings(config).server
         assert server["canonical_url"] == PRIVATE and server["share_links"] == "own"
+        browser.close()
+
+
+def test_a_shared_coach_page_only_offers_what_works(runtime) -> None:
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.portal import share
+    from vibesynergy.portal.app import create_portal_app
+    from vibesynergy.query import coach_workouts, kb_seeds
+
+    kb_seeds.sync(runtime.engine, create_only=True)
+    said = coach_workouts.coach_write(
+        runtime.engine,
+        entry_type="note",
+        summary="A made-up message.",
+        for_date=today_in(runtime.settings.timezone),
+        author="client:coach",
+        idempotency_key="shared-note",
+    )
+    code, _ = share.create(runtime.engine, "person-a", ["coach"], can_write=True)
+    refused: list[str] = []
+    with (
+        portal_server(create_portal_app(runtime)) as base,
+        sync_playwright() as playwright,
+    ):
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport={"width": 375, "height": 800})
+        page.on("response", lambda r: refused.append(r.url) if r.status >= 400 else None)
+        page.goto(f"{base}/vibesynergy/share/{code}/#/coach")
+        page.get_by_text("A made-up message.").first.wait_for()
+        owner = "main textarea, main form, [data-retract], [data-change-revert], [data-profile]"
+        assert page.locator(owner).count() == 0
+        page.goto(f"{base}/vibesynergy/share/{code}/#/coach/report/{said['id']}")
+        page.locator("[data-coach-tab] .coach-entry").get_by_text("A made-up message.").wait_for()
+        assert page.locator(owner).count() == 0
+        page.goto(f"{base}/vibesynergy/share/{code}/#/coach/prompts")
+        page.locator("article.kb-method details summary").first.click()
+        page.locator("article.kb-rule").first.wait_for()
+        assert page.locator(owner).count() == 0
+        page.goto(f"{base}/vibesynergy/share/{code}/#/coach/log")
+        first = page.locator(".coach-log-entry summary").first
+        first.wait_for()
+        assert "Memory" not in page.locator("#log-filter").inner_text()
+        first.click()
+        page.locator("[data-diff] h4").first.wait_for()
+        assert page.locator("[data-revert], #coach-archive").count() == 0
+        assert not [url for url in refused if re.search("coach-log|archive|report|knowledge", url)]
         browser.close()

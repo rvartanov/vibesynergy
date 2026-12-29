@@ -286,15 +286,15 @@ async function renderChanges(view, { stale, share }) {
   const { data } = await get("kb/changes");
   if (stale()) return;
   const body = shell(view, "changes", { intro: t(INTRO.changes) });
-  const can = !share || share.can_write;
+  const can = !share || share.can_write; // the proposals; the rest is the owner's
   const waiting = data.proposals || [];
   body.innerHTML = `<p class="notice info" id="kb-status" role="status" hidden></p>
     ${waiting.length
     ? `<section class="card" aria-labelledby="kb-waiting"><h2 id="kb-waiting">${esc(t("Changes waiting for you"))}</h2>
       ${waiting.map((proposal) => proposalCard(proposal, { canDecide: can })).join("")}</section>`
     : ""}
-    ${changesCard(data.changes, { canAct: can }) || `<section class="card"><p class="empty">${esc(t("No changes yet."))}</p></section>`}
-    ${lintCard(data.warnings, data.editorial, { canUndo: can })}`;
+    ${changesCard(data.changes, { canAct: !share }) || `<section class="card"><p class="empty">${esc(t("No changes yet."))}</p></section>`}
+    ${lintCard(data.warnings, data.editorial, { canUndo: !share })}`;
   const refresh = () => renderChanges(view, { stale, share });
   const again = async () => {
     if (stale() || !view.isConnected) return;
@@ -572,7 +572,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
   body.innerHTML = `
     <p><a href="#/kb/${article.section}">${esc(t("Back to the list"))}</a></p>
     ${flashHtml()}
-    ${changesCard(article.changes, { canAct: !share || share.can_write })}
+    ${changesCard(article.changes, { canAct: !share })}
     ${article.archived ? `<p class="notice info" role="status">${esc(t("This article is archived. It is read-only and your AI coach no longer uses it."))}</p>` : ""}
     <section class="card" data-article aria-labelledby="kb-article-text" data-version="${esc(String(article.version))}">
       <h2 id="kb-article-text">${esc(t("Article"))} ${marks({ custom: article.custom, notes: 0 })}</h2>
