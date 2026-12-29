@@ -347,8 +347,10 @@ def test_activity_detail_with_streams(with_activities) -> None:
     assert {"elapsed_s", "lat", "lon", "hr"} <= set(cols)
     assert len(cols["lat"]) == len(cols["elapsed_s"])
     assert data["sources"] and data["sources"][0]["id"].startswith("strava:")
-    assert client.get("/api/activity", params={"id": "nonsense"}).status_code == 400
-    assert client.get("/api/activity", params={"id": "garmin:0"}).status_code == 400
+    assert client.get("/api/activity", params={"id": "nonsense"}).status_code == 404
+    gone = client.get("/api/activity", params={"id": "garmin:0"})
+    assert gone.status_code == 404 and gone.json()["code"] == "no_activity"
+    assert "vibesynergy_" not in gone.json()["error"]
 
 
 def test_activity_detail_keeps_zone_kinds_from_different_copies(with_activities) -> None:

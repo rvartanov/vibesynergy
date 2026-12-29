@@ -17,11 +17,12 @@ function row(label, value) {
   return `<tr><th scope="row">${esc(label)}</th><td>${value}</td></tr>`;
 }
 
-// The answer, when it was last checked, and a button to check again now.
+// The answer, when it was last checked, and a button to check again now. Without an answer
+// (the server just started, or GitHub did not answer) the button is still there.
 function updatesHtml(u) {
-  return `${updatesState(u)} <span class="update-check"><button class="btn" type="button" data-update-check>${esc(t("Check for updates"))}</button>${
-    u.checked_at ? ` <span class="sub" data-update-checked>${esc(t("Checked {when}", { when: ago(u.checked_at) }))}</span>` : ""
-  }</span>`;
+  return `${u ? updatesState(u) : esc(t("Not known yet"))} <span class="update-check"><button class="btn" type="button" data-update-check>${esc(t("Check for updates"))}</button>${
+    u?.checked_at ? ` <span class="sub" data-update-checked>${esc(t("Checked {when}", { when: ago(u.checked_at) }))}</span>` : ""
+  } <span class="sub" data-update-answer role="status"></span></span>`;
 }
 
 function updatesState(u) {
@@ -76,7 +77,7 @@ export function aboutHtml(info, { open = false } = {}) {
       ${row(t("Running since"), esc(userDateTime(info.started_at)))}
       ${row(t("Database"), schema)}
       ${row(t("Last deploy"), deploy)}
-      ${info.updates ? row(t("Updates"), updatesHtml(info.updates)) : ""}
+      ${row(t("Updates"), updatesHtml(info.updates))}
       ${info.local_changes ? row(t("Local changes"), `<span class="chip warning">${esc(t("the server has uncommitted changes"))}</span>`) : ""}
     </tbody></table></div>
     <div data-update>${updateHtml(info)}</div>
@@ -111,10 +112,11 @@ function bindUpdate(el, info) {
       el.innerHTML = aboutHtml(data, { open: true });
       bindUpdate(el, data);
       el.querySelector("[data-update-check]")?.focus();
+      if (data.no_answer) el.querySelector("[data-update-answer]").textContent = t("GitHub did not answer. Try again later.");
     } catch (error) {
       check.disabled = false;
       check.textContent = t("Check for updates");
-      if (status) status.textContent = t("Could not check: {error}", { error: t(error.message) });
+      el.querySelector("[data-update-answer]").textContent = t("Could not check: {error}", { error: t(error.message) });
     }
   });
   el.querySelector("[data-update-form]")?.addEventListener("submit", async (event) => {
