@@ -23,8 +23,9 @@ from typing import Any
 
 from sqlalchemy import Engine
 
-from vibesynergy.query import season_method, workout_library, workout_method
+from vibesynergy.query import season_method, workout_library, workout_method, workout_model
 from vibesynergy.query.workout_method import EFFORT, Method
+from vibesynergy.query.workout_model import SWIM_CSS_S_PER_100
 
 SLUG = "plan-templates"
 MEASURES = ("pace", "heart_rate", "power")
@@ -74,7 +75,9 @@ def load(engine: Engine | None = None) -> dict[str, Any]:
 def choose(kb: dict[str, Any], method: str, sport: str, thresholds: Any, wanted: str = "") -> str:
     """The measure for a sport: the athlete's wish, else the method's own order, and in both
     cases only one there is a threshold for. Without any of them the workouts go by feel."""
-    order = [wanted, *kb["methods"][method]["basis"], *MEASURES]
+    basis = kb["methods"][method]["basis"]
+    own = basis.get(sport, []) if isinstance(basis, dict) else basis
+    order = [wanted, *own, *MEASURES]
     for measure in order:
         if THRESHOLD.get((sport, measure)) in thresholds:
             return measure
@@ -95,8 +98,14 @@ def targets(
             target = {"type": TARGET[measure], "low": bounds[0], "high": bounds[1]}
             out[effort] = {"target": target}
         else:
-            out[effort] = {"rpe": values.get("rpe")}
+            out[effort] = {"own": True} if found.get("own") else {"rpe": values.get("rpe")}
     return out
+
+
+def effort(kb: dict[str, Any], name: str, race: str) -> dict[str, Any]:
+    """What an effort counts for; race pace differs per race."""
+    found = kb["efforts"][name]
+    return {**found, **(found.get("at") or {}).get(race, {})}
 
 
 def measured(
@@ -111,7 +120,9 @@ def measured(
             for name, step in {**{key: {} for key in efforts}, **values["steps"]}.items()
         }
         templates[ident] = {**values, "steps": steps}
-    settings = {**base.settings, EFFORT: targets(kb, sport, measure, race, shift)}
+    table = targets(kb, sport, measure, race, shift)
+    table = {name: {**found, "counts": effort(kb, name, race)} for name, found in table.items()}
+    settings = {**base.settings, EFFORT: table}
     return replace(base, templates=templates, settings=settings)
 
 
@@ -374,20 +385,24 @@ def season(
     athlete; without it this is the template itself."""
     try:
         m, g = kb["methods"][method], kb["goals"][goal]
-        z, keys = g["sizes"][size], m["keys"][g["sport"]][size]
+        z = g["sizes"][size]
+        keys = (m["keys"].get(goal) or m["keys"][g["sport"]])[size]
     except KeyError as exc:
         raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
-    template, start = start is None, start or Start(quality=1)
+    template, start = start is None, start or Start(quality=z.get("quality", 1))
+    start = replace(start, days=start.days or tuple(z.get("days") or ()))
     rules = kb["rules"]
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     day = layout(m, rules, start, every["load"])
     long_race = z.get("long_race", g["long_race"])
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
-    kinds = _kinds(m, g["taper_weeks"], weeks or m["weeks"])
-    work = [left for left, kind, _ in kinds if kind in ("load", "peak")][-len(long_race) :]
+    kinds = _kinds(m, g["taper_weeks"], weeks or g.get("weeks", m["weeks"]))
+    work = [left for left, kind, _ in kinds if kind in ("load", "peak")]
+    work = work[len(work) - len(long_race) :]
     loads = sum(kind == "load" for _, kind, _ in kinds)
     per_phase = {p: sum(k == "load" and f == p for _, k, f in kinds) for p in ("base", "build")}
 
+    shares = {**m["week_shares"], **g.get("week_shares", {})}
     longest = float(start.longest or z["long_from"])
     first, high = float(start.week or z["week_minutes"][0]), z["week_minutes"][1]
     longs = _Growth(longest, z["long_to"], loads, _recent(rules, "long", longest))
@@ -410,7 +425,7 @@ def season(
             wanted = float(weekly.load(1))
             long = longs.load(to)
         else:
-            wanted = weekly.last * m["week_shares"][kind]
+            wanted = weekly.last * shares[kind]
             share = (
                 m["recovery_long_share"]
                 if kind == "recovery"
@@ -510,7 +525,7 @@ def season(
         for choice in [(entry, blocks, second)] if template else _lighter(entry, blocks, second):
             try:
                 sessions, lost = week(*choice)
-                found = [_session(kb, any_measure, s) for s in sessions]
+                found = [_session(any_measure, s) for s in sessions]
             except ValueError:  # the blocks do not fit in the long session
                 if template:
                     raise
@@ -534,7 +549,7 @@ def season(
             sessions.append(_row(day["strength"][i], STRENGTH, place, names[i % len(names)], {}))
         sessions.sort(key=lambda s: (DAYS.index(s["day"]), s["role"] == STRENGTH))
         runs = [s for s in sessions if s["role"] != STRENGTH]
-        lengths = [_session(kb, any_measure, s)["minutes"] for s in runs]
+        lengths = [_session(any_measure, s)["minutes"] for s in runs]
         longs.recent.add(max(lengths, default=0))
         weekly.recent.add(sum(lengths))
         if kind == "load" and any(s["template"] == "run_strides" for s in runs):
@@ -573,22 +588,29 @@ def _pieces(steps: list[dict[str, Any]], times: int = 1) -> Iterator[tuple[dict,
         if step.get("kind") == "repeat":
             yield from _pieces(step["steps"], times * int(step["times"]))
         else:
-            yield step, float(step["duration_s"]), times
+            # A swim in metres counts at the reference pace, so a template has one length.
+            yield step, workout_model.swim_step_seconds(step, SWIM_CSS_S_PER_100), times
 
 
-def _session(kb: dict[str, Any], method: Method, s: dict[str, Any]) -> dict[str, float]:
+def _session(method: Method, s: dict[str, Any]) -> dict[str, float]:
     total = work = load = 0.0
-    counts = {"threshold": 0.0, "race": 0.0}
+    counts = {"threshold": 0.0, "race": 0.0, "above": 0.0, "pace": 0.0}
+    known = method.settings[EFFORT]
     for step, seconds, times in _pieces(build(method, s["template"], s["params"])):
         minutes = seconds * times / 60
         total += minutes
-        effort = kb["efforts"].get(step.get(EFFORT))
-        if effort is None:
+        name = step.get(EFFORT)
+        if name not in known:
             raise ValueError(f"{s['template']}: a step without an effort")
-        load += minutes / 60 * effort["load"]
-        if effort["above_easy"]:
+        found = known[name]["counts"]
+        load += minutes / 60 * found["load"]
+        if found["above_easy"]:
             work += minutes
-            counts[effort["counts"]] += minutes
+            counts[found["counts"]] += minutes
+            if name == "race":
+                counts["pace"] += minutes
+            elif found["counts"] == "threshold":
+                counts["above"] += minutes  # as hard as threshold, and not the race's own pace
     return {"minutes": total, "work": work, "load": load, **counts}
 
 
@@ -600,10 +622,11 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
     size, start = kb["goals"][template["goal"]]["sizes"][template["size"]], template["start"]
     longs = _recent(rules, "long", float((start and start.longest) or size["long_from"]))
     weekly = _recent(rules, "week", start and start.week)
+    shares = {**m["week_shares"], **kb["goals"][template["goal"]].get("week_shares", {})}
     before, most = None, 0.0
     for week in template["weeks"]:
         runs = [s for s in week["sessions"] if s["role"] != STRENGTH]
-        found = [(s, _session(kb, method, s)) for s in runs]
+        found = [(s, _session(method, s)) for s in runs]
         minutes, work, load = (sum(x[key] for _, x in found) for key in ("minutes", "work", "load"))
         hard = [
             DAYS.index(s["day"])
@@ -631,10 +654,12 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             ],
             "threshold": sum(x["threshold"] for _, x in found),
             "race": sum(x["race"] for _, x in found),
+            "above": sum(x["above"] for _, x in found),
+            "pace": sum(x["pace"] for _, x in found),
             "too_much": [s["role"] for s, x in found if _too_much(m, s, x, minutes)],
             "long_most": longs.most(),
             "week_most": weekly.most(),
-            "usual": most * m["week_shares"].get(week["kind"], 1),
+            "usual": most * shares.get(week["kind"], 1),
             "week_growth": minutes / before - 1 if before and week["kind"] == "load" else None,
             "strength": sum(s["role"] == STRENGTH for s in week["sessions"]),
         }
@@ -652,7 +677,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     size = kb["goals"][template["goal"]]["sizes"][template["size"]]
     sessions, start = size.get("sessions", m["sessions"]), template["start"]
     rows, out = card(kb, base, template), []
-    intro = m["intro_weeks"] if start and not start.quality else 0
+    intro = 0 if (start.quality if start else size.get("quality", 1)) else m["intro_weeks"]
     idle = 0
     for week, row in zip(template["weeks"], rows, strict=True):
         name = f"{row['to_race']} weeks to go"
@@ -663,11 +688,12 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         if row["longest"] > row["long_most"] + 1e-6:
             out.append(f"{name}: long {row['longest']:.0f}, at most {row['long_most']:.0f}")
         out += [f"{name}: too much hard work for a {role}" for role in row["too_much"]]
-        if row["kind"] == "race" and row["threshold"]:
+        if row["kind"] == "race" and row["above"]:
             out.append(f"{name}: harder than race pace")
         if idle >= rules["long_window_weeks"]:
             intro = max(intro, m["intro_weeks"])
         idle = 0 if row["minutes"] else idle + 1
+        first = intro
         if intro and row["work"]:
             out.append(f"{name}: hard work before {m['intro_weeks']} weeks with strides")
         if row["kind"] == "load" and any(s["template"] == "run_strides" for s in week["sessions"]):
@@ -688,6 +714,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         if (
             start is None
             and row["kind"] == "load"
+            and not first
             and "key" not in {s["role"] for s in week["sessions"]}
         ):
             out.append(f"{name}: no key session")
@@ -710,8 +737,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
             out.append(f"{phase}: only {share:.0f}% easy")
     if start is None and max(r["long"] for r in rows) < size["long_to"]:
         out.append(f"the longest session is not {size['long_to']} minutes")
-    race = [r for r in rows if r["race"] and r["kind"] == "race"]
-    if start is None and not race:
+    if start is None and not rows[-1]["pace"]:
         out.append("no race pace in the race week")
     return out
 

@@ -16,6 +16,9 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - Without a threshold in a measure the workout goes by feel (RPE).
 
 ## Where it comes from
+- 10 km pace (99 to 102%): the same calculation, for runners of about 40 to 75 minutes.
+- Full triathlon: long bricks from `evidence-brick-training` (BRICK-2), fuelling practice from `evidence-long-course-fuelling-pacing`. Race pace on the bike (65 to 75% of FTP) comes from `workout-method`. The hours, the lengths, the long ride and long run taking turns, and what is enough are practice and judgement.
+- Riding by heart rate: the conversion `[ride_power]` in `workout-method`.
 - Half marathon pace (95 to 98% of the pace you can hold for an hour): calculated with the formulas of Daniels and Gilbert, for runners of about 1:18 to 2:20 hours.
 - Threshold by heart rate: Friel. Power: an interpretation of the five zones in `workout-method`. Other bounds: interpretation.
 - Intensity distribution: `evidence-intensity-distribution`. Taper: `evidence-tapering`. The layout of the week, the minutes and the limit for a hard day are practice and judgement, not proven numbers.
@@ -25,4 +28,5 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - `[steps.<workout>]`: the effort per step. `[workouts]`: extra workouts for templates.
 - `[goal_time]`: how a goal time is judged. The gain per 12 weeks is judgement.
 - `[rules]`: limits for every template. `[goals]`: what a goal asks, per size. `[methods]`: how a method trains.
-- Key sessions are written as workout, repetitions, minutes. Weeks count back from the race.
+- Key sessions are written as workout, repetitions, minutes (swimming: metres). Weeks count back from the race.
+- A triathlon week is written as day, sport, role and rank (1 matters most).

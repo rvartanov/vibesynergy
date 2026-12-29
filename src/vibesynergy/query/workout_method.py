@@ -1612,7 +1612,11 @@ class Values:
         if effort is not None:
             step[EFFORT] = entry[EFFORT]
             entry = {**entry, "rpe": effort["rpe"]} if effort.get("rpe") else entry
-        target = effort.get("target") if effort is not None else self.target(name, bounds)
+        # A swim keeps its own target: it goes by the swim threshold in every measure.
+        if effort is None or effort.get("own"):
+            target = self.target(name, bounds)
+        else:
+            target = effort.get("target")
         if target:
             step["target"] = dict(target)
         if entry.get("cadence"):
