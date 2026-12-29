@@ -1062,8 +1062,16 @@ def move_session(
                 "from_date": row["date"].isoformat(),
             },
         )
+    from vibesynergy.query import plan_lint
+
     checks = _checks(engine, plan_id, session_id, [row["date"], day], row["name"])
-    return {"session_id": session_id, "date": day.isoformat(), "version": n, "checks": checks}
+    return {
+        "session_id": session_id,
+        "date": day.isoformat(),
+        "version": n,
+        "checks": checks,
+        "clashes": plan_lint.move_clashes(engine, plan_id, session_id, day),
+    }
 
 
 def skip_session(
@@ -1429,6 +1437,60 @@ def _bump(conn: Any, plan_id: str, *, author: str, reason: str, summary: dict[st
         )
     )
     return n
+
+
+def renumbered(value: Any, by: int) -> Any:
+    """Stored JSON about a plan with every week number (``week``) ``by`` higher."""
+    if isinstance(value, list):
+        return [renumbered(v, by) for v in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        k: v + by if k == "week" and type(v) is int else renumbered(v, by) for k, v in value.items()
+    }
+
+
+def begin_earlier(conn: Any, plan_id: str, by: int) -> None:
+    """The plan begins ``by`` weeks earlier: week 1 is its new first week, and every week it
+    holds counts on from there, in what earlier changes stored about them too (their undo and
+    the athlete's own edits go by the number). Only a plan that has not begun can do that:
+    nobody writes a week that has passed."""
+    from vibesynergy.store.schema import plan_revision
+
+    for table, column in ((plan_week, plan_week.c.n), (plan_target, plan_target.c.week)):
+        where = table.c.plan_id == plan_id
+        # In two steps: a number never meets the one of the week after it.
+        conn.execute(update(table).where(where).values({column: -(column + by)}))
+        conn.execute(update(table).where(where).values({column: -column}))
+    start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+    if start is not None:
+        first = start - timedelta(days=start.weekday(), weeks=by)
+        conn.execute(update(plan).where(plan.c.id == plan_id).values(start=first))
+    versions = select(plan_version.c.n, plan_version.c.summary)
+    for n, said in conn.execute(versions.where(plan_version.c.plan_id == plan_id)).all():
+        if isinstance(said, dict) and type(said.get("week")) is int:
+            conn.execute(
+                update(plan_version)
+                .where(plan_version.c.plan_id == plan_id, plan_version.c.n == n)
+                .values(summary={**said, "week": said["week"] + by})
+            )
+    revisions = select(plan_revision.c.id, plan_revision.c.changes)
+    for ident, changes in conn.execute(revisions.where(plan_revision.c.plan_id == plan_id)).all():
+        lists = {k: v for k, v in (changes or {}).items() if k != "sessions"}
+        conn.execute(
+            update(plan_revision)
+            .where(plan_revision.c.id == ident)
+            .values(changes={**(changes or {}), **renumbered(lists, by)})
+        )
+    feed = select(coach_decision_log.c.id, coach_decision_log.c.meta)
+    for ident, meta in conn.execute(feed.where(coach_decision_log.c.entry_type == "plan_change")):
+        said = (meta or {}).get("plan")
+        if isinstance(said, dict):
+            conn.execute(
+                update(coach_decision_log)
+                .where(coach_decision_log.c.id == ident)
+                .values(meta={**meta, "plan": renumbered(said, by)})
+            )
 
 
 def _ensure_week(conn: Any, plan_id: str, week: int, version: int) -> None:
@@ -2621,6 +2683,23 @@ def last_planned_day(
         where.append(plan_session.c.date <= end)
     with engine.connect() as conn:
         return conn.execute(select(func.max(plan_session.c.date)).where(*where)).scalar()
+
+
+def first_planned_day(engine: Engine, plan_id: str, start: date) -> date | None:
+    """The first day from ``start`` on with a planned session."""
+    where = (_planned(plan_id), plan_session.c.date >= start)
+    with engine.connect() as conn:
+        return conn.execute(select(func.min(plan_session.c.date)).where(*where)).scalar()
+
+
+def first_week(engine: Engine, plan_id: str) -> date | None:
+    """The Monday of the plan's first week, else the day the plan starts."""
+    with engine.connect() as conn:
+        found = select(func.min(plan_week.c.monday)).where(plan_week.c.plan_id == plan_id)
+        return (
+            conn.execute(found).scalar()
+            or conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        )
 
 
 def session_steps(engine: Engine, plan_id: str, start: date, end: date) -> dict[str, list]:

@@ -373,6 +373,47 @@ def _keywords(name: str | None) -> tuple[str, ...]:
     return tuple(key for key, words in _KEYWORDS.items() if any(word in title for word in words))
 
 
+def move_clashes(engine: Engine, plan_id: str, session_id: str, day: date) -> list[dict]:
+    """What a moved session now meets, for the athlete to weigh: another session of the same
+    sport that day (``same_sport``), or a hard one that day or next to it when it is hard
+    itself (``hard_near``). It informs; the move stands."""
+    from vibesynergy.query import plan as plan_q
+    from vibesynergy.query import safety_floor
+
+    rows = _rows(engine, plan_id, day - timedelta(days=1), day + timedelta(days=1))
+    moved = next((r for r in rows if r["id"] == session_id), None)
+    if moved is None:
+        return []
+
+    def hard(row: dict[str, Any]) -> bool:
+        return safety_floor.title_band(row["name"]) == "hard"
+
+    family = plan_q.family(moved.get("sport"))
+    out = []
+    for row in rows:
+        if row["id"] == session_id:
+            continue
+        kind = None
+        if (
+            row["date"] == day
+            and family in ("run", "ride", "swim")
+            and plan_q.family(row.get("sport")) == family
+        ):
+            kind = "same_sport"
+        elif hard(moved) and hard(row):
+            kind = "hard_near"
+        if kind:
+            out.append(
+                {
+                    "kind": kind,
+                    "session_id": row["id"],
+                    "name": row["name"],
+                    "date": row["date"].isoformat(),
+                }
+            )
+    return out
+
+
 def after_change(
     engine: Engine,
     plan_id: str,

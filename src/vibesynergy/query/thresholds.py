@@ -846,6 +846,46 @@ def _hr_sessions(engine: Engine, sports: tuple[str, ...], today: date) -> int:
         )
 
 
+# A peak of ordinary training says how hard that training was, not what the heart can do. It is
+# offered as a maximum only when the year holds a maximal effort of the sport (a race, a test or
+# an effort of 9 or 10), or when it lies this far above the threshold heart rate, which a true
+# maximum always does (docs/SOURCES.md, "Maximum heart rate from your streams").
+MAX_OVER_THRESHOLD = 1.05
+MAXIMAL_RPE = 9
+
+
+def _near_maximal(engine: Engine, sport: str, today: date, peak: float) -> bool:
+    """Whether a peak of this sport can stand for its maximum heart rate."""
+    current = current_values(engine)
+    of_sport = (current.get(sport) or {}).get("lthr")
+    others = [row["lthr"]["value"] for row in current.values() if row.get("lthr")]
+    lthr = of_sport["value"] if of_sport else min(others, default=None)
+    if lthr is not None and peak >= float(lthr) * MAX_OVER_THRESHOLD:
+        return True
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                activity_unified.c.group_id,
+                activity_unified.c.purpose,
+                activity_unified.c.sources,
+                activity_unified.c.sport,
+            ).where(
+                activity_unified.c.sport.in_(ACTIVITY_SPORTS[sport]),
+                activity_unified.c.local_date >= today - timedelta(days=365),
+                activity_unified.c.local_date <= today,
+                activity_unified.c.max_hr.is_not(None),
+            )
+        ).mappings()
+        groups = [dict(row) for row in rows]
+    if any(row["purpose"] in ("race", "test") for row in groups):
+        return lthr is None or peak > float(lthr)
+    from vibesynergy.query import activity_effort
+
+    efforts = activity_effort.for_groups(engine, None, groups).values()
+    hard = any((effort["rpe"]["value"] or 0) >= MAXIMAL_RPE for effort in efforts)
+    return hard and (lthr is None or peak > float(lthr))
+
+
 def highest_seen_hr(engine: Engine, today: date) -> float | None:
     """The highest heart rate the workouts of the last 12 months show in any sport (from their
     summaries), with enough sessions to say so. Stands in for a max HR nobody gave yet."""
@@ -879,6 +919,8 @@ def derived_max_hr(
         if plan_value is None and sessions:
             return {"metric": "max_hr", "value": None, "sessions": sessions}
         return None
+    if plan_value is None and not _near_maximal(engine, sport, today, float(peak["value"])):
+        return {"metric": "max_hr", "value": None, "sessions": sessions, "needs": "maximal"}
     return {
         "metric": "max_hr",
         "value": round(float(peak["value"])),
@@ -903,6 +945,7 @@ def about_you(
         (p["value"], p["date"])
         for sport in SPORTS
         if (p := _highest_hr(engine, sport, today, parquet, ignored)) is not None
+        and _near_maximal(engine, sport, today, float(p["value"]))
     ]
     sessions = _hr_sessions(
         engine, tuple(n for names in ACTIVITY_SPORTS.values() for n in names), today

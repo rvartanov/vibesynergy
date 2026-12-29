@@ -779,6 +779,7 @@ def preview(
             for e in checked
         ],
         "plan": plan_model.current_plan_id(engine) is not None,
+        "new_plan": False,  # there is no plan yet and these settings make the first one
         "error": None,
         # What falls short of the goal (``plan_goal``): such a change is not carried out.
         "blocked": None,
@@ -813,7 +814,9 @@ def preview(
         )
         out["from_day"] = first.isoformat()
         if not out["plan"]:
-            return out
+            if not makes_plan(chosen, before):
+                return out
+            out["new_plan"] = True
         try:
             done = plan_builder.apply(
                 engine,
@@ -825,11 +828,16 @@ def preview(
                 from_day=first,
                 horizon_end=horizon_end,
                 dry_run=True,
+                create=out["new_plan"],
             )
         except ValueError as exc:
             out["error"] = str(exc)
             if isinstance(exc, plan_goal.NotWhole):
-                out["blocked"] = exc.public()
+                out["blocked"] = {
+                    **exc.public(),
+                    # The weekly hours that would do; None: no number of hours looked at does.
+                    "hours": plan_builder.enough_hours(engine, data_dir, today, first),
+                }
             out["broken"] = isinstance(exc, plan_guard.Broken)
             return out
         now = plan_builder.chosen_settings(data_dir)
@@ -902,15 +910,26 @@ def stale(
 # --- saving and carrying out --------------------------------------------------------------------
 
 
+def makes_plan(now: dict[str, Any] | None, before: dict[str, Any]) -> bool:
+    """Whether a settings change makes the athlete's first plan: what the season is built from
+    changed. The equipment and the agreements only fit a plan that is there."""
+    from vibesynergy.query import equipment_plan, standing_agreements
+
+    if now is None:
+        return False
+    keys = {k for k in {*now, *before} if now.get(k) != before.get(k)}
+    return bool(keys - {equipment_plan.KEY, standing_agreements.KEY})
+
+
 def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]) -> None:
     """Refuse, before anything is saved, a settings change whose plan would not hold what
     the goal asks (``plan_goal``): the settings and the plan stay as they are. Races and
     events do not rebuild the plan, so they always go in."""
-    from vibesynergy.query import equipment_plan, plan_guard, plan_model, standing_agreements
+    from vibesynergy.query import equipment_plan, plan_guard, standing_agreements
 
     local = {equipment_plan.KEY, standing_agreements.KEY}
     keys = {k for e in edits if e.get("subject") == SETTINGS for k in e.get("settings") or {}}
-    if keys <= local or plan_model.current_plan_id(engine) is None:
+    if keys <= local:
         return
     found = preview(engine, data_dir, today, edits)
     if found["blocked"]:
@@ -1398,7 +1417,8 @@ def follow(
     # A limit that changes only exercises leaves the season as it is (#332).
     build = bool(races or settings) or reshape
     rebuilt_from = None
-    if plan_model.current_plan_id(engine) and build:
+    first_plan = bool(settings) and plan_model.current_plan_id(engine) is None
+    if build and (first_plan or plan_model.current_plan_id(engine)):
 
         def built() -> dict[str, Any]:
             return plan_builder.apply(
@@ -1411,6 +1431,7 @@ def follow(
                 from_day=first,
                 horizon_end=horizon_end,
                 into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
+                create=first_plan,
             )
 
         try:
@@ -1424,6 +1445,7 @@ def follow(
                 out["refused"] = getattr(exc, "code", "plan_moved")
         else:
             out["revision"] = done.get("revision")
+            out["new_plan"] = first_plan
             out["counts"] = done.get("counts")
             out["flags"] = done.get("flags")
             rebuilt_from = first

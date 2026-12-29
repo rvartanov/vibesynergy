@@ -87,6 +87,30 @@ def first_monday(plan: dict[str, Any], choice: Choice, today: date) -> date:
     return max(_next_monday(choice.start or earliest), earliest)
 
 
+def lead_weeks(plan: dict[str, Any], count: int) -> list[dict[str, Any]]:
+    """``count`` weeks before the plan's own week 1, for a race further away than the plan is
+    long: its first block, up to and with the first recovery week, over and over, so the level
+    stays where the plan begins and the last of them is that recovery week."""
+    if count <= 0:
+        return []
+    kinds = [w["kind"] for w in plan["week"]]
+    block = plan["week"][: kinds.index("recovery") + 1 if "recovery" in kinds else 1]
+    return (block * (count // len(block) + 1))[-count:]
+
+
+def main_race(engine: Engine, today: date) -> dict[str, Any] | None:
+    """The race to plan around: the first A race ahead of a sport the shipped plans have, else
+    the first race of one."""
+    sports = {p["sport"] for p in load().values()}
+    ahead = [
+        r
+        for r in races.rows(engine, today, since=today + timedelta(days=1))
+        if r.get("sport") is None or family(r["sport"]) in sports
+    ]
+    found = next((r for r in ahead if r.get("priority") == "A"), ahead[0] if ahead else None)
+    return found and {"name": found["title"], "date": str(found["date"])[:10]}
+
+
 def unfit(plan: dict[str, Any], choice: Choice, today: date) -> dict[str, Any] | None:
     """Why this plan does not fit the choices, or None."""
     if len(choice.days) < plan["min_days"]:
@@ -132,11 +156,16 @@ def _weeks(
     lang: str,
 ) -> list[dict[str, Any]]:
     monday = first_monday(plan, choice, today)
+    lead: list[dict[str, Any]] = []
+    if choice.race is not None:
+        earliest = _next_monday(today + timedelta(days=1))
+        lead = lead_weeks(plan, (monday - earliest).days // 7)
+        monday -= timedelta(weeks=len(lead))
     method = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
     method.lang = lang
     in_force = limits.active_rows(engine)
     out = []
-    for n, week in enumerate(plan["week"], start=1):
+    for n, week in enumerate([*lead, *plan["week"]], start=1):
         start = monday + timedelta(weeks=n - 1)
         days = list(choice.days)
         if choice.race is not None and start <= choice.race < start + timedelta(weeks=1):
@@ -361,6 +390,8 @@ def apply(
         "start": first.isoformat(),
         "end": end.isoformat(),
         "replaces": len(replaced),
+        # The weeks at the plan's first level before its own week 1 (a race further away).
+        "lead": len(weeks) - plan["weeks"],
         "weeks": [
             {
                 "n": w["n"],

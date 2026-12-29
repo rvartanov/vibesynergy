@@ -443,6 +443,11 @@ def _attention_block(
                 "level": "warn" if short else "warning",
                 "area": "plan",
                 "message": tr(
+                    "Nothing is planned until {day}. Ask your AI coach to fill the days before it.",
+                    day=_shown_day(fill["resumes"]),
+                )
+                if fill.get("resumes")
+                else tr(
                     "Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.",
                     day=_shown_day(through or guard["from"]),
                     end=_shown_day(guard["through"]),
@@ -838,6 +843,19 @@ def sleep_check_view(mark: dict | None, tr: Translator = ENGLISH) -> dict | None
     }
 
 
+def complaint_title(item: dict[str, Any], tr: Translator) -> str:
+    """The name of a complaint in the reader's language (``complaintTitle`` in the portal): the
+    athlete's own title as it is, a default one ("Left calf") translated."""
+    part = str(item.get("body_part") or "").replace("_", " ")
+    side = item.get("side") or "none"
+    title = item.get("title")
+    default = part if side == "none" else f"{side} {part}"
+    if not part or (title and title.lower() != default.lower()):
+        return title or tr("A complaint")
+    name = tr(part) if side == "none" else tr("{side} {part}", side=tr(side), part=tr(part))
+    return name[:1].upper() + name[1:]
+
+
 def _floor_reason(item: dict, tr: Translator) -> str:
     values = dict(item.get("values") or {})
     if "metrics" in item:
@@ -850,6 +868,8 @@ def _floor_reason(item: dict, tr: Translator) -> str:
         values["why"] = sleep_quality.join(
             [tr(injury_assessment.WHY_TEXT[w]) for w in item["why"]], tr
         )
+    if "complaint" in item:
+        values["complaint"] = complaint_title(item["complaint"], tr)
     if "part" in item:
         values["part"] = tr(str(item["part"] or "other").replace("_", " "))
     if "seconds" in item:
@@ -1058,14 +1078,23 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
     return out
 
 
-def _todo_line(level: str, session: dict[str, Any], tr: Translator) -> str:
-    """What to do with a session still on today's plan, for the day's colour."""
+def _todo_line(
+    level: str, session: dict[str, Any], tr: Translator, *, no_hard: bool = False
+) -> str:
+    """What to do with a session still on today's plan, for the day's colour. ``no_hard``: the
+    day's rules ask for no hard training, so the line does not offer to do it controlled."""
     title = session["title"]
     if level == "green":
         return tr("Today's plan: {title}, go ahead.", title=title)
     if level == "unknown":
         return tr("Today's plan stays: {title}, without extra on top.", title=title)
     if level == "amber":
+        if _intensity(session) == "hard" and no_hard:
+            return tr(
+                "Today's plan: {title}, a hard session. Better swap it for an easy one or move "
+                "it. You decide.",
+                title=title,
+            )
         if _intensity(session) == "hard":
             return tr(
                 "Today's plan: {title}; do it controlled or swap for an easy session.",
@@ -1119,6 +1148,7 @@ def _advice(
     """
     sessions = plan["today"]
     race = plan["next_race"]
+    no_hard = (floor or {}).get("level") == "flag"
     # The taper and the race week, as the plan has them (#229).
     taper = plan["plan_phase"] and plan["plan_phase"]["phase"] in plan_q.TAPERING
     finished = [s for s in sessions if s["status"] in ("done", "changed")]
@@ -1164,14 +1194,16 @@ def _advice(
             if level == "amber":
                 # Amber with a session still to come: say what amber means for it.
                 tail += " " + (
-                    tr("Do it controlled or swap it for an easy session.")
+                    tr("Better swap it for an easy session or move it. You decide.")
+                    if no_hard and _intensity(todo[0]) == "hard"
+                    else tr("Do it controlled or swap it for an easy session.")
                     if _intensity(todo[0]) == "hard"
                     else tr("Keep it at an easy effort.")
                 )
         elif level == "amber":
             tail += " " + tr("Keep anything more easy.")
     elif todo or unsure:
-        tail = _todo_line(level, (todo or unsure)[0], tr)
+        tail = _todo_line(level, (todo or unsure)[0], tr, no_hard=no_hard)
     elif restricted:
         tail = skip.strip() + " " + tr("Other training stays easy.")
         skip = ""
@@ -1182,6 +1214,11 @@ def _advice(
             "unknown": tr("Nothing planned today."),
             "red": tr("Nothing planned: rest."),
         }[level]
+    if level != "red" and any(_intensity(s) == "hard" for s in todo):
+        # An open complaint is named beside a hard session; the athlete weighs it.
+        for note in (floor or {}).get("notes") or []:
+            if note.get("rule") == "injury_open":
+                tail += " " + _floor_reason(note, tr)
     if taper:
         tail += " " + tr(
             "{race} in {n} days: protect freshness, nothing new.",

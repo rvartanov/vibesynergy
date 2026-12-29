@@ -38,6 +38,10 @@ the long sessions against the limits in `season-method`.
 
 - A race date counts the weeks back from the race; nothing is planned on the race day or
   after it in that week. A start date counts forward. Week 1 starts on a Monday after today.
+- With a race ahead (the first A race, else the first one) the form starts at its date. When that
+  race is further away than the plan is long, the weeks before the plan's own week 1 repeat its
+  first block, up to and with the first recovery week, so the level stays where the plan begins;
+  the preview says so.
 - One session per training day, highest priority first (lowest number). The long session is
   on the chosen day, the key session as far from it as the days allow.
 - Putting a plan in the calendar is one plan revision: from week 1 on it replaces the

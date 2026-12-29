@@ -18,6 +18,40 @@ WRITE = {"x-vibesynergy": "portal", "origin": "http://127.0.0.1:8447"}
 TODAY = date(2026, 11, 1)
 
 
+@pytest.fixture(autouse=True)
+def low_threshold(request):
+    """A threshold far below the peaks, so these tests are about the peak itself."""
+    if "runtime" in request.fixturenames and "ordinary" not in request.node.name:
+        rt = request.getfixturevalue("runtime")
+        thresholds.set_value(rt.engine, sport="run", metric="lthr", value=125, today=TODAY)
+
+
+def test_ordinary_training_gives_no_maximum_until_a_maximal_effort(runtime) -> None:
+    from vibesynergy.query import activity_effort
+
+    for index in range(4):
+        _session(runtime, f"o{index}", 5 + index, "running", 157.0, _real(155.0))
+    unify.rebuild(runtime.engine)
+    waiting = {"metric": "max_hr", "value": None, "sessions": 4, "needs": "maximal"}
+
+    def about():
+        return thresholds.about_you(runtime.engine, TODAY, runtime.parquet)["max_hr"]
+
+    assert _run_card(runtime)["derived"] == [waiting] and about() is None
+    own = thresholds._highest_hr(runtime.engine, "run", TODAY, runtime.parquet)["activity_id"]
+    # Below the threshold it can never be the maximum, whatever the effort was.
+    activity_effort.set_effort(runtime.engine, runtime.raw, own, rpe=10)
+    assert _run_card(runtime)["derived"][0]["value"] == 155 and about()["value"] == 155
+    thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=160, today=TODAY)
+    assert _run_card(runtime)["derived"] == [waiting] and about() is None
+    # Far enough above the threshold it needs no marked effort.
+    activity_effort.set_effort(runtime.engine, runtime.raw, own, rpe=4)
+    thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=147, today=TODAY)
+    assert _run_card(runtime)["derived"][0]["value"] == 155
+    thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=149, today=TODAY)
+    assert _run_card(runtime)["derived"] == [waiting]
+
+
 def _steady(n: int = 600, level: float = 150.0) -> list[float]:
     return [level] * n
 

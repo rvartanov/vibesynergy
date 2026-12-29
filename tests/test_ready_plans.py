@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
+from tests_helpers import add_race
 
 from vibesynergy.query import (
     plan_model,
@@ -176,3 +177,36 @@ def test_a_session_that_stays_keeps_its_id(engine):
     after = planned(engine)
     assert after[wanted] == "Club run"
     assert f"{wanted}-2" in after
+
+
+def test_a_race_further_away_fills_the_weeks_before(engine):
+    race = NEXT_MONDAY + timedelta(weeks=15, days=6)  # six weeks more than the plan has
+    choice = ready_plans.Choice(days=DAYS, long_day=5, race=race)
+    done = ready_plans.apply(engine, None, TODAY, "run-10k", choice, author="portal", reason="t")
+    assert (done["start"], done["lead"], len(done["weeks"])) == (NEXT_MONDAY.isoformat(), 6, 16)
+    own = done["weeks"][6:]
+    lead = done["weeks"][:6]
+    assert [w["kind"] for w in lead] == ["load", "recovery", "load", "load", "load", "recovery"]
+    assert all(w["sessions"] for w in lead)
+    # The level of the plan's own first block, not more.
+    assert max(w["seconds"] for w in lead) <= max(w["seconds"] for w in own[:4])
+    exact = ready_plans.Choice(days=DAYS, long_day=5, race=race - timedelta(weeks=6))
+    assert (
+        ready_plans.apply(
+            engine, None, TODAY, "run-10k", exact, author="portal", reason="t", dry_run=True
+        )["lead"]
+        == 0
+    )
+
+
+def test_the_race_to_plan_around(engine):
+    assert ready_plans.main_race(engine, TODAY) is None
+    add_race(engine, "Past run", TODAY - timedelta(days=9), "A", kind="race", sport="run")
+    add_race(engine, "Swim", TODAY + timedelta(days=20), "A", kind="race", sport="swim")
+    assert ready_plans.main_race(engine, TODAY) is None
+    add_race(engine, "Town run", TODAY + timedelta(days=30), "C", kind="race", sport="run")
+    found = ready_plans.main_race(engine, TODAY)
+    assert found and found["name"] == "Town run"
+    main = TODAY + timedelta(days=90)
+    add_race(engine, "Spring half", main, "A", kind="race", sport="run")
+    assert ready_plans.main_race(engine, TODAY) == {"name": "Spring half", "date": main.isoformat()}
