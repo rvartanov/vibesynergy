@@ -597,6 +597,34 @@ def test_an_agreement_built_with_the_season_goes_back_with_it(runtime, plan) -> 
     assert "agreements" in prefs.load(data_dir)["plan_builder"]
 
 
+def test_an_undo_leaves_a_newer_agreement_alone(runtime, plan) -> None:
+    """Made after this change was saved, and before its revision was written."""
+    engine, data_dir = runtime.engine, runtime.settings.data_dir
+    standing_agreements.save(runtime, CHANGE, TODAY)
+    mine = standing_agreements.chosen(data_dir)
+    built = plan_revision.latest(engine, 1)[0]["id"]
+    newer = {**mine, "vary": {"core": "2031-01-01"}}
+    plan_changes.save_settings(data_dir, {"agreements": newer})
+    with engine.begin() as conn:
+        conn.execute(update(revision_table).values(cause={"kind": "settings"}))
+    standing_agreements.fit(
+        engine,
+        data_dir,
+        TODAY,
+        author="athlete",
+        reason="made-up",
+        before={},
+        after=mine,
+        revision=built,
+    )
+    with engine.connect() as conn:
+        found = select(revision_table.c.cause).where(revision_table.c.id == built)
+        cause = conn.execute(found).scalar_one()
+    assert cause["agreements"]["after"] == mine
+    assert not standing_agreements.restore(engine, data_dir, built, TODAY)
+    assert standing_agreements.chosen(data_dir)["vary"] == {"core": "2031-01-01"}
+
+
 def test_the_setting_does_not_wake_the_ai_coach(runtime) -> None:
     from vibesynergy.coach_runner import replan
 

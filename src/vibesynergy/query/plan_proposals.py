@@ -465,6 +465,7 @@ def _execute(
                 today=today_in(rt.settings.timezone),
                 equipment_before=stored.get("equipment") or {},
                 agreements_before=stored.get("agreements") or {},
+                agreements_after=saved["settings"].get("agreements"),
             )["revision"]
         return saved
     if tool == ADJUST_TOOL:

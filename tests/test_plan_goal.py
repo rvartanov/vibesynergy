@@ -504,3 +504,42 @@ def test_a_day_whose_session_moved_to_another_week_gets_its_own(runtime, monkeyp
         assert conn.execute(select(s.date).where(s.id == row.id)).scalar_one() == today
         built = conn.execute(select(s.id).where(s.date == row.date, s.sport == "Run")).all()
     assert [r.id for r in built] == ([f"{row.id}-2"] if new else [])
+
+
+@pytest.mark.parametrize("evening_too", [False, True])
+def test_a_double_day_keeps_its_evening_session(runtime, monkeypatch, evening_too):
+    """The morning run moved within its week still counts; the evening one is another session."""
+    from datetime import timedelta
+
+    from vibesynergy.query import kb_seeds
+    from vibesynergy.store.schema import plan_session
+
+    rt = runtime
+    kb_seeds.sync(rt.engine, create_only=True)
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt, method="norwegian", hours_min=8, hours_max=11)
+    s = plan_session.c
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(s.id, s.date).where(s.sport == "Run").order_by(s.id)).all()
+    days = [r.date for r in rows]
+    day = min(d for d in days if days.count(d) == 2 and (d - _today(rt)).days > 9)
+    morning, evening = (r.id for r in rows if r.date == day)
+    monday = day - timedelta(days=day.weekday())
+    moves = [(morning, monday), (evening, monday - timedelta(days=7))][: 1 + evening_too]
+    for ident, to in moves:
+        plan_model.move_session(
+            rt.engine, session_id=ident, day=to, reason="test", author="athlete"
+        )
+    plan_builder.apply(
+        rt.engine,
+        rt.settings.data_dir,
+        monday - timedelta(days=7),
+        reason="again",
+        author="builder",
+        from_day=day,
+        horizon_end=monday + timedelta(days=9),
+    )
+    with rt.engine.connect() as conn:
+        found = select(s.id, s.status).where(s.date == day, s.sport == "Run")
+        built = [(r.id, r.status) for r in conn.execute(found)]
+    assert built == [(evening if not evening_too else f"{morning}-3", "planned")]

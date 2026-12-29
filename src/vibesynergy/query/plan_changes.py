@@ -1200,6 +1200,7 @@ def follow(
     interrupted: dict[str, Any] | None = None,
     equipment_before: dict[str, Any] | None = None,
     agreements_before: dict[str, Any] | None = None,
+    agreements_after: dict[str, Any] | None = None,
     queue: bool = True,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
@@ -1214,7 +1215,8 @@ def follow(
     revision this change interrupted (#267), for the AI coach. When only ``equipment``
     changed, the season stays and the coming days' sessions follow (``equipment_plan``);
     ``equipment_before`` is the choice before it, for the undo. So too for the standing
-    agreements about exercises (``standing_agreements``, ``agreements_before``).
+    agreements about exercises (``standing_agreements``, ``agreements_before``; as this change
+    wrote them: ``agreements_after``, so its undo leaves a newer choice alone).
     ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
@@ -1297,6 +1299,7 @@ def follow(
                 "request": request,
                 "equipment_before": equipment_before,
                 "agreements_before": agreements_before,
+                "agreements_after": agreements_after,
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
@@ -1314,6 +1317,7 @@ def follow(
                 interrupted=interrupted,
                 equipment_before=equipment_before,
                 agreements_before=agreements_before,
+                agreements_after=agreements_after,
                 queue=queue,
             )
             for key in (equipment_plan.KEY, standing_agreements.KEY)
@@ -1362,6 +1366,7 @@ def follow(
                 author=author,
                 reason=tr(standing_agreements.REASON) if not request else reason,
                 before=agreements_before,
+                after=agreements_after,
                 revision=mine,
             )
         except (LookupError, ValueError) as exc:  # the agreement is saved all the same

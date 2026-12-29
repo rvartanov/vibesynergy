@@ -7926,9 +7926,9 @@ def merge(
                 ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:
                 ident, slot = stored["id"], stored["slot"]
+            ids.add(ident)  # also when it stays as it is: the day's next one is another
             if ident in protected_ids:
                 continue
-            ids.add(ident)
             # A fixed moment is the season's own too (#249): a next revision may replace it.
             # Its id is no template, so a re-render leaves it as it is.
             stamp: dict[str, Any] | None = {

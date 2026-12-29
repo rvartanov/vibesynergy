@@ -2084,6 +2084,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             (i["agreements_before"] for i in follows if i.get("agreements_before") is not None),
             None,
         )
+        agreed_to = [i["agreements_after"] for i in follows if i.get("agreements_after")]
         request = " / ".join(words)[: plan_changes.REQUEST_LIMIT] or None
         if equipment_plan.KEY in keys and (races or held_limits or len(keys) > 1):
             # On its own it adapts the coming days and leaves the season (#256).
@@ -2109,6 +2110,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             interrupted=stopped,
             equipment_before=before,
             agreements_before=agreed,
+            agreements_after=agreed_to[-1] if agreed_to else None,
         )
     _audit(
         rt,

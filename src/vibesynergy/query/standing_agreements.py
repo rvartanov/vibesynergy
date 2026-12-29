@@ -656,10 +656,12 @@ def fit(
     author: str,
     reason: str,
     before: dict[str, Any] | None = None,
+    after: dict[str, Any] | None = None,
     revision: int | None = None,
 ) -> dict[str, Any]:
     """Let the planned sessions follow the stored agreements, as one revision (or into
-    ``revision``). ``before``: the agreements before the change, for the undo."""
+    ``revision``). ``before`` and ``after``: the agreements before the change and as it
+    wrote them, for the undo; a newer choice since then is not this change's."""
     from vibesynergy.query import horizon, plan_changes, plan_model, plan_revision
 
     choice = chosen(data_dir)
@@ -667,10 +669,11 @@ def fit(
     plan_id = plan_model.current_plan_id(engine)
     read_at = plan_model.version_now(engine, plan_id)
     found = changes(engine, data_dir, today, choice, before or {})
-    kit = {"after": choice} | ({"before": before} if before is not None else {})
+    wrote = choice if after is None else after
+    kit = {"after": wrote} | ({"before": before} if before is not None else {})
     if not plan_id or not found:
         # The season was just built with them: only the undo has to know.
-        if plan_id and revision and before is not None and before != choice:
+        if plan_id and revision and before is not None and before != wrote:
             plan_revision.note_agreements(engine, int(revision), kit)
         return out
     shared: dict[str, Any] = {
@@ -916,7 +919,12 @@ def save(rt: Any, change: dict[str, Any], today: date, author: str = "athlete") 
     choice = changed(rt.engine, before, change, today)
     plan_changes.save_settings(data_dir, {KEY: choice})
     done = plan_changes.follow(
-        rt, settings=[KEY], author=author, today=today, agreements_before=before
+        rt,
+        settings=[KEY],
+        author=author,
+        today=today,
+        agreements_before=before,
+        agreements_after=choice,
     )
     return {
         "swaps": [_named(rt.engine, s) for s in choice["swaps"]],
