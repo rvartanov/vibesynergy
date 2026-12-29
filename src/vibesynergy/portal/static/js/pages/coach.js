@@ -73,7 +73,7 @@ async function profile(el, stale) {
 }
 
 // One report with its replies: where the report mail links to.
-function fillReport(id) {
+function fillReport(id, canAct) {
   return async (el, stale) => {
     const { data } = await get(`coach/report/${encodeURIComponent(id)}`, {}, { timeoutMs: COACH_TIMEOUT_MS });
     if (stale() || !el.isConnected) return;
@@ -86,7 +86,7 @@ function fillReport(id) {
     if (head) head.textContent = title;
     document.title = `${title} · ${t("Coach")} · VibeSynergy`;
     const top = advice ? reportHeadHtml(advice, data.versions) : "";
-    el.innerHTML = `<section class="card coach-section" aria-label="${esc(title)}">${top}<div class="coach-feed">${coachEntryHtml(entry, {}, { head: !advice })}</div>
+    el.innerHTML = `<section class="card coach-section" aria-label="${esc(title)}">${top}<div class="coach-feed">${coachEntryHtml(entry, {}, { head: !advice, canAct })}</div>
       <p><a href="#/coach">${esc(t("All messages from your AI coach"))}</a></p></section>`;
     bindReplies(el, () => entry);
   };
@@ -147,8 +147,8 @@ const SUBPAGES = {
   // Settings → AI coach: one page, the sentence box and four rows (#463).
   settings: (view, { stale, query }) =>
     renderSection(view, stale, "settings", "", (el, isStale) => coachSettingsPage(el, isStale, { open: query?.get("open") || "" })),
-  report: (view, { args, stale }) =>
-    args[0] ? renderSection(view, stale, "", "", fillReport(args[0]), t("Report")) : render(view, { stale }),
+  report: (view, { args, stale, share }) =>
+    args[0] ? renderSection(view, stale, "", "", fillReport(args[0], !share), t("Report")) : render(view, { stale }),
 };
 
 // Whether there is no coach at all: none set up (the "Get started" state) and no message
@@ -204,7 +204,7 @@ export async function render(view, { args = [], query, meta, stale }) {
     ${share ? "" : `<section class="card coach-section" data-coach-advice aria-labelledby="coach-advice-title" hidden><h2 id="coach-advice-title">${t("Today's advice: earlier versions")}</h2><p class="sub"><a href="#/dashboard">${t("Today's advice is on Today.")}</a></p><div data-coach-advice-body></div></section>`}
     <section class="card coach-section" aria-labelledby="coach-feed-title"><h2 id="coach-feed-title">${t("Messages from your AI coach")}</h2>
       <div data-coach-feed></div></section>
-    <section class="card coach-section" aria-labelledby="coach-goals"><h2 id="coach-goals">${t("What your AI coach knows about you")}</h2><div data-profile></div></section>
+    ${share ? "" : `<section class="card coach-section" aria-labelledby="coach-goals"><h2 id="coach-goals">${t("What your AI coach knows about you")}</h2><div data-profile></div></section>`}
     <section class="card coach-section" aria-labelledby="coach-rhythm"><h2 id="coach-rhythm">${t("Week and training block")}</h2><div data-rhythm></div></section>`;
 
   // Today's advice itself is on Today (#463); here only what Today does not hold: its earlier
@@ -261,6 +261,7 @@ export async function render(view, { args = [], query, meta, stale }) {
           (el) =>
             coachFeed(el, stale, {
               narrativeOn: false,
+              canAct: !share,
               dailyCoaching,
               resetDailyCoaching,
               subscribeDailyCoaching,
@@ -286,6 +287,7 @@ export async function render(view, { args = [], query, meta, stale }) {
         (el) =>
           coachFeed(el, stale, {
             narrativeOn: false,
+            canAct: !share,
             dailyCoaching,
             resetDailyCoaching,
             subscribeDailyCoaching,
@@ -301,7 +303,7 @@ export async function render(view, { args = [], query, meta, stale }) {
       );
     });
 
-  loadSection(view.querySelector("[data-profile]"), stale, "profile", (el) => profile(el, stale));
+  if (!share) loadSection(view.querySelector("[data-profile]"), stale, "profile", (el) => profile(el, stale));
   const rhythmPlaceholder = view.querySelector("[data-rhythm]");
   if (rhythmPlaceholder) rhythmPlaceholder.innerHTML = sectionLoading();
 }
@@ -487,7 +489,8 @@ function authorLabel(entry, names) {
   return entry.author || "";
 }
 
-function coachEntryHtml(entry, names, { head = true } = {}) {
+/** ``canAct`` false (a shared view) shows the message without the owner's buttons. */
+function coachEntryHtml(entry, names, { head = true, canAct = true } = {}) {
   const { advice, caveat } = coachSummary(entry);
   // A daily advice is "Advice" with the day it is for and when and why this version came
   // (#147), the same words as its notice; any other message keeps its type and time.
@@ -501,7 +504,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
     ? ` <span class="chip info" data-second-opinion-chip>${esc(t("Second opinion"))}</span> <span class="sub">${esc(authorLabel(entry, names))}</span>`
     : "";
   const confirm =
-    entry.entry_type === "threshold_change" && entry.meta?.status === "proposed"
+    canAct && entry.entry_type === "threshold_change" && entry.meta?.status === "proposed"
       ? `<button class="btn" type="button" data-threshold-confirm="${esc(String(entry.id))}">${t(CONFIRM_THRESHOLD)}</button>`
       : "";
   const safety = entry.safety_line
@@ -514,7 +517,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
   // A plan revision or a KB change applied without asking (#236): what changed, undo and
   // comments, the same for both. The undo's own entry gets no actions.
   const applied = entry.change && !String(entry.meta?.action || "").endsWith("_revert")
-    ? changeEntryHtml(entry.change)
+    ? changeEntryHtml(entry.change, { canAct })
     : "";
   const coach = `${coachTextHtml(advice)}${caveat ? `<p class="sub">${esc(caveat)}</p>` : ""}${sessionsHtml(entry.advice_sessions || entry.meta?.sessions)}${changed}${applied}`;
   const body = entry.advice_mode === "safety_override"
@@ -522,9 +525,9 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
     : `${safety}${coach}`;
   const gone = entry.retracted
     ? `<p class="sub coach-retraction" data-retraction>${esc(t("Retracted by {name} on {when}: {reason}", { name: retractorLabel(entry.retracted.by, names), when: userDateTime(entry.retracted.at), reason: entry.retracted.reason || "" }))}
-        <button class="btn" type="button" data-retract-undo="${esc(String(entry.id))}">${esc(t("Undo retraction"))}</button></p>`
+        ${canAct ? `<button class="btn" type="button" data-retract-undo="${esc(String(entry.id))}">${esc(t("Undo retraction"))}</button>` : ""}</p>`
     : "";
-  const menu = !entry.retracted && entry.id
+  const menu = canAct && !entry.retracted && entry.id
     ? `<details class="coach-entry-menu" name="coach-retract"><summary>${esc(t("Retract this message"))}</summary>
         <label for="retract-reason-${esc(String(entry.id))}">${esc(t("Why should it go?"))}</label>
         <input class="btn" id="retract-reason-${esc(String(entry.id))}" type="text" maxlength="500" data-retract-reason>
@@ -537,7 +540,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
     <div${entry.retracted ? ' class="coach-struck"' : ""}>${body}</div>
     ${entry.retracted ? "" : confirm}
     ${coachDetailsHtml(entry, names)}
-    ${entry.retracted ? "" : repliesHtml(entry)}
+    ${entry.retracted ? "" : repliesHtml(entry, { canAct })}
     ${menu}
   </article>`;
 }
@@ -545,12 +548,13 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
 async function coachFeed(
   el,
   stale,
-  { narrativeOn = true, dailyCoaching, resetDailyCoaching, subscribeDailyCoaching } = {},
+  { narrativeOn = true, canAct = true, dailyCoaching, resetDailyCoaching, subscribeDailyCoaching } = {},
 ) {
   const reload = () => {
     resetDailyCoaching?.();
     return coachFeed(el, stale, {
       narrativeOn,
+      canAct,
       dailyCoaching,
       resetDailyCoaching,
       subscribeDailyCoaching,
@@ -576,7 +580,7 @@ async function coachFeed(
         groups.get(day).push(entry);
       }
       return [...groups.keys()].sort((a, b) => b.localeCompare(a)).map((day) => `<section class="coach-day"><h3 class="sub">${esc(longDate(day))}</h3>
-          ${groups.get(day).map((entry) => coachEntryHtml(entry, names)).join("")}</section>`).join("");
+          ${groups.get(day).map((entry) => coachEntryHtml(entry, names, { canAct })).join("")}</section>`).join("");
     };
     const types = [...new Set(archive.map((e) => e.entry_type))].filter(Boolean);
     const filter = types.length > 1

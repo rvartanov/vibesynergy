@@ -258,17 +258,20 @@ def signin_unlink(rt, provider: str) -> dict[str, Any]:
     return {**overview(rt), "unlinked": {"provider": provider, **outcome}}
 
 
-def report(rt, entry_id: int, tr=None) -> dict[str, Any]:
+def report(rt, entry_id: int, tr=None, *, shared: bool = False) -> dict[str, Any]:
     """One coach entry with its replies, for the report page the mail links to. A daily
-    advice has its one view (``advice_view``, #147): the page's title and header."""
-    from vibesynergy.query.coach_workouts import _coach_row
+    advice has its one view (``advice_view``, #147): the page's title and header.
+    ``shared``: for a share link, which opens what the messages page shows."""
+    from vibesynergy.query.coach_workouts import COACH_FEED_ENTRY_TYPES, _coach_row, shown_on_feed
 
+    wanted = [coach_decision_log.c.id == entry_id]
+    if shared:
+        wanted += [
+            coach_decision_log.c.entry_type.in_(tuple(COACH_FEED_ENTRY_TYPES)),
+            shown_on_feed(),
+        ]
     with rt.engine.connect() as conn:
-        row = (
-            conn.execute(select(coach_decision_log).where(coach_decision_log.c.id == entry_id))
-            .mappings()
-            .first()
-        )
+        row = conn.execute(select(coach_decision_log).where(*wanted)).mappings().first()
     if row is None:
         raise LookupError("no such coach entry")
     entry = _coach_row(dict(row))

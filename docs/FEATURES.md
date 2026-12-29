@@ -2633,7 +2633,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page says so, and the texts keep syncing. The preview on the workout page (*Preview full
   description*) shows the name, the text and the gear that go along when you publish.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
-  writing.
+  writing. The Coach page of a link has the messages, the knowledge with its log and when
+  the tasks run; the AI coach's memory, instructions and settings are on no link.
 - **The address share links use** (#231, Settings → System → Addresses): the public address
   (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
   `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,

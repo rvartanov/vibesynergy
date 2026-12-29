@@ -7,7 +7,7 @@ import logging
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import Query
+from fastapi import Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from vibesynergy.core.timeutil import Window
@@ -38,12 +38,18 @@ from vibesynergy.query import series as qs
 log = logging.getLogger(__name__)
 
 
+def _shared(http: Request) -> bool:
+    """Whether this request came through a share link."""
+    return bool(http.scope.get("vibesynergy_share"))
+
+
 def register(kit: PortalKit) -> None:
     router = kit.router
     rt = kit.rt
     engine = kit.engine
     today = kit.today
     envelope = kit.envelope
+    shown = kit.shown
 
     @router.get("/coach/profiles")
     def coach_profiles_route(lang: str = "") -> dict[str, Any]:
@@ -106,10 +112,26 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @router.get("/coach/tasks")
-    def coach_tasks_route() -> dict[str, Any]:
-        from vibesynergy.query import coach_tasks
+    def coach_tasks_route(http: Request) -> dict[str, Any]:
+        from vibesynergy.query import coach_tasks, shared_view
 
-        return envelope({"tasks": coach_tasks.status_for(rt)})
+        rows = coach_tasks.status_for(rt)
+        return envelope({"tasks": shared_view.tasks(rows) if _shared(http) else rows})
+
+    @router.get("/coach/report/{entry_id}")
+    def coach_report(http: Request, entry_id: int, lang: str | None = None) -> Any:
+        """One message with its replies: where a notice and the mail link to."""
+        from vibesynergy import i18n
+        from vibesynergy.query import change_entry, coach_runner
+
+        tr = i18n.translator(lang) if lang else i18n.for_settings(rt.settings)
+        try:
+            found = coach_runner.report(rt, entry_id, tr, shared=_shared(http))
+            if _shared(http):  # with the change it is about, as on the messages page
+                change_entry.attach(engine, [found["entry"]])
+            return {"data": shown(http, found, one=True)}
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "This report no longer exists."})
 
     @router.post("/coach/threshold-confirm/{entry_id}")
     def coach_threshold_confirm(entry_id: int) -> dict[str, Any]:
@@ -209,21 +231,25 @@ def register(kit: PortalKit) -> None:
         return envelope(daily_coach.read(rt, day, days_only=days_only))
 
     @router.get("/knowledge")
-    def knowledge_index() -> dict[str, Any]:
+    def knowledge_index(http: Request) -> dict[str, Any]:
         """Articles and changes waiting for a decision."""
-        return envelope(knowledge.portal_index(engine))
+        return envelope(shown(http, knowledge.portal_index(engine)))
 
     @router.get("/knowledge/article")
-    def knowledge_article(slug: str) -> dict[str, Any]:
+    def knowledge_article(http: Request, slug: str) -> dict[str, Any]:
         try:
-            return envelope(knowledge.get_article(engine, slug))
+            return envelope(shown(http, knowledge.get_article(engine, slug), one=True))
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 
-    def _knowledge_decision(proposal_id: str, decide) -> dict[str, Any]:
+    def _knowledge_decision(http: Request, proposal_id: str, decide) -> dict[str, Any]:
         try:
+            if _shared(http):  # a link decides on what it shows
+                waiting = shown(http, knowledge.pending_proposals(engine))
+                if proposal_id not in {row["id"] for row in waiting}:
+                    raise LookupError("no such proposal")
             return envelope(decide(engine, proposal_id, actor="user"))
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
@@ -231,12 +257,12 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=409, content={"error": exc.code})
 
     @router.post("/knowledge/proposal/approve")
-    def knowledge_approve(request: KnowledgeDecision) -> dict[str, Any]:
-        return _knowledge_decision(request.id, knowledge.approve_proposal)
+    def knowledge_approve(http: Request, request: KnowledgeDecision) -> dict[str, Any]:
+        return _knowledge_decision(http, request.id, knowledge.approve_proposal)
 
     @router.post("/knowledge/proposal/reject")
-    def knowledge_reject(request: KnowledgeDecision) -> dict[str, Any]:
-        return _knowledge_decision(request.id, knowledge.reject_proposal)
+    def knowledge_reject(http: Request, request: KnowledgeDecision) -> dict[str, Any]:
+        return _knowledge_decision(http, request.id, knowledge.reject_proposal)
 
     def _knowledge_write(write) -> Any:
         try:
@@ -318,11 +344,10 @@ def register(kit: PortalKit) -> None:
         )
 
     @router.get("/knowledge/methods")
-    def knowledge_methods() -> dict[str, Any]:
+    def knowledge_methods(http: Request) -> dict[str, Any]:
         """Coach → Methods & rules: routine prompts, working method and evidence."""
-        return envelope(
-            knowledge.methods_index(engine, markers=knowledge.private_markers(rt.settings))
-        )
+        found = knowledge.methods_index(engine, markers=knowledge.private_markers(rt.settings))
+        return envelope(shown(http, found))
 
     @router.get("/knowledge/archive")
     def knowledge_archive() -> dict[str, Any]:
@@ -368,6 +393,7 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/coach-log")
     def coach_log_entries(
+        http: Request,
         kind: str | None = None,
         target: str | None = None,
         before: str | None = None,
@@ -377,15 +403,17 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import coach_log
 
         return envelope(
-            coach_log.entries(engine, kind=kind, target=target, before=before, limit=limit)
+            coach_log.entries(
+                engine, kind=kind, target=target, before=before, limit=limit, shared=_shared(http)
+            )
         )
 
     @router.get("/coach-log/diff")
-    def coach_log_diff(kind: str, target: str, version: int) -> Any:
+    def coach_log_diff(http: Request, kind: str, target: str, version: int) -> Any:
         from vibesynergy.query import coach_log
 
         try:
-            return envelope(coach_log.diff(engine, kind, target, version))
+            return envelope(coach_log.diff(engine, kind, target, version, shared=_shared(http)))
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
 
