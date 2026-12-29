@@ -28,7 +28,7 @@ test("a long list waits behind a tap", () => {
   assert.doesNotMatch(newsCardHtml(NEWS), /<details/);
   const items = Array.from({ length: 30 }, (_, n) => ({ id: `${n}-you`, audience: "you", text: `Change ${n}.` }));
   const html = newsCardHtml({ ...NEWS, releases: [{ ...NEWS.releases[0], items }] });
-  assert.match(html, /<details class="collapsible"><summary>Show 30 changes<\/summary><ul>/);
+  assert.match(html, /<details class="collapsible" data-release-news-more><summary>Show 30 changes<\/summary><\/details>/);
 });
 
 test("no card without news", () => {
