@@ -29,6 +29,7 @@ from vibesynergy.query import (
     plan_revision,
     plan_templates,
     race_events,
+    template_match,
     template_season,
     thresholds,
     triathlon_templates,
@@ -1140,6 +1141,192 @@ def test_easy_key_sessions_lead_to_no_harder_ones(runtime, on):
     after = next(k for k in _keys(runtime) if k["date"] >= monday)
     planned = next(k for k in keys if k["date"] >= monday)
     assert work(after) <= work(keys[0]) < work(planned)
+
+
+def _week_of_key(rt) -> tuple[dict[str, Any], dict[date, dict[str, Any]]]:
+    """The first key session of a plan, and the runs of its week by day."""
+    _thresholds(rt)
+    _trained(rt, (1, 50), (3, 50), (5, 40), (6, 80))
+    _settings(rt, **HALF)
+    _apply(rt)
+    key = _keys(rt)[0]
+    monday = key["date"] - timedelta(days=key["date"].weekday())
+    runs = [r for r in _rows(rt) if r["sport"] == "Run"]
+    return key, {r["date"]: r for r in runs if 0 <= (r["date"] - monday).days < 7}
+
+
+def _hard_run(minutes: float, before: float = 15, after: float = 10) -> list[float]:
+    """The heart rate of a warm-up, a hard part and a cool-down."""
+    middle = minutes - before - after
+    parts = ((EASY, before), (HARD, middle), (EASY, after))
+    return [rate for rate, long in parts for _ in range(int(long * 60))]
+
+
+DONE_AS = ["as planned", "changed places", "in three parts", "after an easy run", "another day"]
+
+
+@pytest.mark.parametrize("how", DONE_AS)
+def test_a_key_session_is_found_however_it_was_recorded(runtime, on, how):
+    key, runs = _week_of_key(runtime)
+    day, minutes = key["date"], key["duration_s"] / 60
+    other = next(d for d in runs if d > day)  # the easy run after it
+    on_day = {
+        "changed places": other,
+        "another day": next(
+            d for d in (day + timedelta(days=n) for n in range(1, 6)) if d not in runs
+        ),
+    }.get(how, day)
+
+    def run(on: date, hour: int, rates: list[float], minute: int = 0) -> None:
+        at = datetime.combine(on, time(hour, minute), UTC)
+        _activity(runtime, on, "running", len(rates) / 60, at, hr=rates)
+
+    for d, row in runs.items():
+        if d != day:
+            to = day if how == "changed places" and d == other else d
+            run(to, 8, [EASY] * int(row["duration_s"]))
+    rates = _hard_run(minutes)
+    if how == "in three parts":
+        cool = len(rates) - 600
+        run(day, 8, rates[:900])
+        run(day, 8, rates[900:cool], 16)
+        run(day, 9, rates[cool:])
+    else:
+        run(on_day, 18, rates)
+    if how == "after an easy run":
+        run(day, 7, [EASY] * 1200)
+    week = (day - MONDAY).days // 7
+    maker, was, _ = _held(runtime, MONDAY + timedelta(weeks=week + 1, days=1))
+    held = next(s for s in was[week] if s["role"] == "key")
+    rules, asked = maker.kb["rules"], held["planned"]["work"]
+    assert held["day"] == plan_templates.DAYS[on_day.weekday()]
+    assert held["did"]["minutes"] == pytest.approx(minutes)
+    assert held["did"]["work"] == pytest.approx(asked, rel=0.05)
+    assert plan_templates.achieved(maker.plain["run"], held, "work", rules)
+    # Every easy session is done too, and nothing else is hard: the 48 hours count from here.
+    easy = [s for s in was[week] if s["role"] != "key"]
+    assert not any(s["did"]["work"] for s in easy)
+    assert len(easy) == len(runs) - 1 + (how == "after an easy run")
+
+
+@pytest.mark.parametrize("how", ["as planned", "changed places", "in parts"])
+def test_the_same_training_leaves_the_plan_as_it_was(runtime, on, how):
+    """Every week the key session and the easy run after it change places, or every key
+    session is recorded in parts."""
+    _week_of_key(runtime)
+    rows = [r for r in _rows(runtime) if r["sport"] == "Run"]
+    today = MONDAY + timedelta(weeks=9)
+    behind = {r["date"]: r for r in rows if r["date"] < today}
+    keys = {r["date"] for r in _keys(runtime)}
+    next_day = timedelta(days=1)
+    for day, row in behind.items():
+        to = day
+        if how == "changed places" and day in keys and day + next_day in behind:
+            to = day + next_day
+        elif how == "changed places" and day - next_day in keys:
+            to = day - next_day
+        minutes = row["duration_s"] / 60
+        rates = _hard_run(minutes) if day in keys else [EASY] * int(row["duration_s"])
+        parts = [rates[:900], rates[900:]] if how == "in parts" and day in keys else [rates]
+        for n, part in enumerate(parts):
+            at = datetime.combine(to, time(8 + n), UTC)
+            _activity(runtime, to, "running", len(part) / 60, at, hr=part)
+
+    def to_come() -> list[tuple[Any, ...]]:
+        found = [r for r in _rows(runtime) if r["date"] >= today]
+        return [(r["date"], _stamp(r)["id"], _stamp(r)["params"]) for r in found]
+
+    before = to_come()
+    _apply(runtime, today - timedelta(days=1), whole=True)
+    assert to_come() == before
+
+
+def test_what_was_done_goes_with_the_session_it_fits():
+    monday = MONDAY
+    day = [monday + timedelta(days=n) for n in range(7)]
+    planned = template_match.Planned
+    plans = [planned(day[1], 60, 24, True), planned(day[2], 45, 0, False)]
+
+    def matched(done, hard=None):
+        def seen(_, part):
+            if hard is None:
+                return template_match.Hard(unknown=done[part][1])
+            return template_match.Hard(hard[part], hard[part])
+
+        return [(n, list(parts)) for n, parts in template_match.match(plans, done, seen)]
+
+    # Without a recording the day and the length say it.
+    assert matched([(day[1], 58), (day[2], 45)]) == [(0, [0]), (1, [1])]
+    assert matched([(day[2], 45)]) == [(1, [0])]
+    assert matched([(day[1], 50), (day[2], 55)]) == [(0, [0]), (1, [1])]
+    # With one the hard work does.
+    assert matched([(day[1], 45), (day[2], 45)], [0, 24]) == [(1, [0]), (0, [1])]
+    assert matched([(day[1], 60), (day[2], 45)], [0, 0]) == [(0, [0]), (1, [1])]
+    parts = [(day[1], 20), (day[1], 15), (day[1], 35), (day[1], 10), (day[2], 45)]
+    assert matched(parts, [0, 0, 24, 0, 0]) == [(None, [0]), (0, [1, 2, 3]), (1, [4])]
+
+
+def _made(rt, case: dict[str, Any], sport: str, template: str):
+    """The builder of a plan under way, and one of its sessions with what it holds."""
+    _thresholds(rt)
+    _trained(rt, (1, 50), (3, 50), (5, 40), (6, 80))
+    _settings(rt, **case)
+    _apply(rt)
+    maker, _, _ = _held(rt, MONDAY + timedelta(weeks=3, days=1))
+    params = {"reps": 3, "work_min": 10}
+    session = {"sport": sport, "role": "key", "template": template, "params": params}
+    return maker, session, plan_templates._session(maker.plain[sport], session, maker.css)
+
+
+def _work_done(rt, maker, session, planned, **recorded: list[Any]) -> float:
+    """The part of the hard work of ``session`` that this recording shows."""
+    seconds, key = len(next(iter(recorded.values()))), f"fit-ride-{next(_IDS)}"
+    first = datetime.combine(MONDAY + timedelta(weeks=1), time(8), UTC)
+    times = [first + timedelta(seconds=n) for n in range(seconds)]
+    rt.parquet.write_stream(Stream(key, {"t": times, **recorded}))
+    act = template_season._Act(first.date(), seconds / 60, session["sport"], first.timestamp(), key)
+    did = template_season._share(planned, act.minutes)
+    return maker._really(did, planned["work"], maker._hard(session, act))["work"] / planned["work"]
+
+
+def test_coasting_is_recorded_and_not_hard(runtime, on):
+    thresholds.set_value(runtime.engine, sport="bike", metric="lthr", value=158, today=TODAY)
+    maker, session, planned = _made(runtime, FULL, "ride", "ride_sweetspot")
+    n = int(planned["minutes"] * 60)
+    held = maker.kb["rules"]["stimulus_share"]
+
+    def share(**recorded: list[Any]) -> float:
+        return _work_done(runtime, maker, session, planned, **recorded)
+
+    for coasting in (10, 30, 50):
+        power = [0.0 if i % 100 < coasting else 150.0 for i in range(n)]
+        assert share(power=power) < 0.01
+        assert share(power=power, hr=[115.0] * n) < 0.01
+    # Easy, and now and then a second above it: a rise, a gust, a corner.
+    assert share(power=[90.0 if i % 2 else 210.0 for i in range(n)]) < 0.01
+    hard = [150.0] * (n - 1800) + [0.0 if i % 20 == 0 else 225.0 for i in range(1800)]
+    assert share(power=hard) >= held
+    # What the power did not record counts as hard only when nothing else recorded it.
+    lost = [150.0] * (n // 2) + [None] * (n - n // 2)
+    assert share(power=lost) >= held
+    assert share(power=lost, hr=[115.0] * n) < 0.01
+
+
+def test_hard_minutes_count_as_they_were_recorded(runtime, on):
+    maker, session, planned = _made(runtime, HALF, "run", "run_threshold")
+
+    def share(rates: list[float], **more: list[Any]) -> float:
+        return _work_done(runtime, maker, session, planned, hr=rates, **more)
+
+    hard = [HARD] * int(planned["work"] * 60)
+    for around in (600, 120, 0):  # a warm-up that is shorter takes nothing off the blocks
+        assert share([EASY] * around + hard) == pytest.approx(1, abs=0.02)
+    n = int(planned["minutes"] * 60)
+    assert share([0.89 * 165] * n) < 0.01  # at the top of easy
+    assert share([0.96 * 165] * n) >= 1
+    # A treadmill, or a watch that lost the speed: the heart rate was there.
+    assert share([EASY] * n, speed=[None] * n) < 0.01
+    assert share([EASY] * n, speed=[0.0] * n) < 0.01
 
 
 @pytest.mark.parametrize(("ride", "run", "brick"), [(8, 14, True), (14, 6, False)])

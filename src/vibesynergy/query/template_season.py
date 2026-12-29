@@ -20,18 +20,21 @@ the weeks behind the athlete go to ``season(done=...)`` as they were really done
 from __future__ import annotations
 
 import logging
+import math
 import os
 from dataclasses import dataclass
 from datetime import date, timedelta
-from functools import lru_cache
+from functools import cached_property, lru_cache
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from sqlalchemy import Engine, select
 
 from vibesynergy.query import plan_templates as pt
+from vibesynergy.query import template_match as tm
 from vibesynergy.query import triathlon_templates as tt
-from vibesynergy.query.stream_spans import valid_spans
+from vibesynergy.query.stream_spans import MAX_GAP_S
 from vibesynergy.query.workout_method import EFFORT, Method
 
 log = logging.getLogger(__name__)
@@ -517,6 +520,7 @@ class _Maker:
         self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
         self.origin, self.plan_id = origin, plan_id
         self.parquet = Path(data_dir) / "parquet"
+        self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = False
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.lang = plan_changes.plan_language(data_dir)
@@ -950,11 +954,11 @@ class _Maker:
                 asked, work = sum(s["did"]["work"] for s in still), max(work, 0.0)
                 for s in still:
                     if asked > work + 1e-6:
-                        s["did"] = self._softer(s["did"], s["did"]["work"] * work / asked)
+                        s["did"] = self._worked(s["did"], s["did"]["work"] * work / asked)
         return out
 
     def _done(self, first: date, last: date) -> tuple[list[_Act], set[date]]:
-        """What was done before today, the shortest of a day first, and the days of which
+        """What was done before today, in the order it was done, and the days of which
         anything at all is known: an activity of any kind or a daily value."""
         from vibesynergy.query import own_load
         from vibesynergy.query.plan import family
@@ -985,97 +989,116 @@ class _Maker:
             if found in self.asked.sports:
                 minutes = float(moving or elapsed or 0) / 60
                 out.append(_Act(day, minutes, found, start.timestamp(), stream))
-        return sorted(out, key=lambda x: (x.day, x.minutes)), days
+        return sorted(out, key=lambda x: (x.day, x.start)), days
 
     def _held(
         self, sport: str, rows: list[dict[str, Any]], acts: list[_Act], unknown: bool
     ) -> list[dict[str, Any]]:
         """The sessions of one sport in one week with what each held, and what it held as
-        ``planned``; one that was done stands on the day and the time (``at``) it was done."""
-        out, left = [], list(acts)
-        waiting = []
-
-        def add(session: dict[str, Any], planned: dict[str, float], act: _Act) -> None:
-            left.remove(act)
-            day = pt.DAYS[act.day.weekday()]
-            did = self._really(session, _share(planned, act.minutes), act)
-            out.append({**session, "day": day, "did": did, "planned": planned, "at": act.start})
-
+        ``planned``. What was done is matched with all of them at once (``template_match``);
+        one that was done stands on the day and the time (``at``) it was done."""
+        out, past = [], []
         for row in rows:
             session, planned = self._planned(sport, row)
             if unknown or row["date"] >= self.today:
                 out.append({**session, "did": planned, "planned": planned})
-                continue
-            same = next((x for x in left if x.day == row["date"]), None)
-            if same is None:
-                waiting.append((row, session, planned))
             else:
-                add(session, planned, same)
-        for row, session, planned in waiting:  # done on another day of the week
-            if left:
-                add(session, planned, min(left, key=lambda x: abs((x.day - row["date"]).days)))
-        for act in left:  # done besides the plan
-            day = pt.DAYS[act.day.weekday()]
-            extra = {"day": day, "sport": sport, "role": "easy", "rank": 9, "at": act.start}
-            did, nothing = self._easy(act.minutes), self._easy(0)
-            out.append({**extra, "template": "", "params": {}, "did": did, "planned": nothing})
+                matters = session["role"] != "easy"
+                plan = tm.Planned(row["date"], planned["minutes"], planned["work"], matters)
+                past.append((session, planned, plan))
+        # Without hard work in the plan of this week nothing has to be told apart by it.
+        read = any(plan.work for _, _, plan in past)
+        seen = [
+            [self._hard(s, act) if read else tm.Hard(unknown=act.minutes) for act in acts]
+            for s, _, _ in past
+        ]
+        days = [(act.day, act.minutes) for act in acts]
+        for n, parts in tm.match([x[2] for x in past], days, lambda n, i: seen[n][i]):
+            mine = [acts[i] for i in parts]
+            minutes = sum(act.minutes for act in mine)
+            # A short part apart from the rest does not say when it was: the longest does.
+            at = max(mine, key=lambda act: act.minutes)
+            when = {"day": pt.DAYS[at.day.weekday()], "at": at.start}
+            if n is None:  # done besides the plan
+                extra = {"sport": sport, "role": "easy", "rank": 9, "template": "", "params": {}}
+                did, planned = self._easy(minutes), self._easy(0)
+                out.append({**extra, **when, "did": did, "planned": planned})
+                continue
+            session, planned, _ = past[n]
+            hard = sum((seen[n][i] for i in parts), tm.Hard())
+            did = self._really(_share(planned, minutes), planned["work"], hard)
+            out.append({**session, **when, "did": did, "planned": planned})
         return out
 
-    def _really(
-        self, session: dict[str, Any], did: dict[str, float], act: _Act
-    ) -> dict[str, float]:
-        """``did`` with no more hard work than the recording shows. Only heart rate, or power
-        on the bike, can say that it was not done; running speed can only add to that, for a
-        hill or the wind makes it low. What was not recorded, and everything when there is no
-        such recording or no threshold, counts as done: not known is not the same as not done."""
-        from vibesynergy.query import training
-        from vibesynergy.store.parquet import ParquetStore
+    def _really(self, did: dict[str, float], asked: float, hard: tm.Hard) -> dict[str, float]:
+        """``did`` with no more hard work than there can have been, and with no less than was
+        shown of what was ``asked``: a shorter warm-up takes nothing off the blocks."""
+        return self._worked(did, max(min(did["work"], hard.most), min(hard.shown, asked)))
 
-        if not did["work"] or not act.stream:
-            return did
-        timeline = training.threshold_timeline(self.engine)
-        found = {}
+    def _hard(self, session: dict[str, Any], act: _Act) -> tm.Hard:
+        """The minutes above easy, as ``session`` means it, that the recording shows. Only heart
+        rate, or power on the bike, can say that hard work was not done; running speed can only
+        add to that, for a hill or the wind makes it low. What none of those recorded, and
+        everything when there is no such recording or no threshold, is not known: that is not
+        the same as not done."""
+        bounds = {}
         for measure, (column, metric) in RECORDED.get(act.sport, {}).items():
-            threshold = timeline.value(act.sport, metric, act.day)
-            if threshold:
-                found[column] = (
-                    self._easy_top(session, measure)
-                    / 100
-                    * (1000 / threshold if measure == "pace" else threshold)
-                )
-        if not found:
-            return did
-        try:
-            table = ParquetStore(self.parquet).read_stream(act.stream, ["t", *found])
-            times = [t.timestamp() for t in table.column("t").to_pylist()]
-        except Exception:  # not there or not readable: nothing is known
-            return did
-        above: dict[str, float] = {}
-        for column in set(found) & set(table.column_names):
-            spans = list(valid_spans(times, table.column(column).to_pylist()))
-            recorded = sum(seconds for _, seconds in spans) / 60
-            if recorded:
-                hard = sum(seconds for value, seconds in spans if value > found[column]) / 60
-                if column == "hr":  # it lags: of a short block it shows only the later part
-                    hard /= self.kb["rules"]["heart_rate_shows"]
-                above[column] = hard + max(act.minutes - recorded, 0.0)
-        return self._softer(did, max(above.values())) if {"hr", "power"} & set(above) else did
+            if threshold := self._timeline.value(act.sport, metric, act.day):
+                bound = self._hard_from(session, measure) / 100
+                bounds[column] = bound * (1000 / threshold if measure == "pace" else threshold)
+        if not bounds or not act.stream:
+            return tm.Hard(unknown=act.minutes)
+        found = _above(self.parquet, act.stream, tuple(bounds.items()))
+        if found is None:
+            return tm.Hard(unknown=act.minutes)
+        above, recorded = found
+        # Heart rate lags: of a short block it shows only the later part.
+        lags = {"hr": self.kb["rules"]["heart_rate_shows"]}
+        shown = min(max(above.values()), act.minutes)
+        if recorded is None:  # only the speed was: it says what was hard, not what was easy
+            return tm.Hard(shown, shown, act.minutes - shown)
+        likely = min(max(v / lags.get(k, 1.0) for k, v in above.items()), act.minutes)
+        return tm.Hard(shown, likely, max(act.minutes - recorded, 0.0))
 
-    def _easy_top(self, session: dict[str, Any], measure: str) -> float:
-        """Above this share of the threshold it is no longer easy; lower when the hard steps
-        of this session may be lower too, as the race pace of a long race."""
+    @cached_property
+    def _timeline(self) -> Any:
+        from vibesynergy.query import training
+
+        return training.threshold_timeline(self.engine)
+
+    def _hard_from(self, session: dict[str, Any], measure: str) -> float:
+        """From this share of the threshold on it is hard: between the top of easy and the
+        least the hard steps of this session ask, so the top of easy is still easy. A race
+        pace that lies within easy, as that of a long race, counts from its own least on."""
         race = self.kb["goals"][self.asked.goal]["race"]
+        known = (session["sport"], session["template"], str(session["params"]), measure)
+        if known in self._bounds:
+            return self._bounds[known]
         table = pt.targets(self.kb, session["sport"], measure, race, self.shift)
-        method = self.plain[session["sport"]]
-        steps = pt._pieces(pt.build(method, session["template"], session["params"]))  # pyright: ignore[reportPrivateUsage]
-        names = {step.get(EFFORT) for step, _, _ in steps}
-        hard = {n for n in names if n and pt.effort(self.kb, n, race)["above_easy"]}
-        lows = [table[n]["target"]["low"] for n in hard if "target" in table.get(n, {})]
-        return min([table["easy"]["target"]["high"], *lows])
+        try:
+            built = pt.build(self.plain[session["sport"]], session["template"], session["params"])
+            names = {step.get(EFFORT) for step, _, _ in pt._pieces(built)}  # pyright: ignore[reportPrivateUsage]
+        except (ValueError, KeyError, TypeError, LookupError):
+            names = set()  # not a workout of the template
 
-    def _softer(self, did: dict[str, float], work: float) -> dict[str, float]:
-        """``did`` with at most ``work`` minutes above easy; the rest of them were easy."""
-        if did["work"] <= work + 1e-6:
+        def lows(names: Any) -> list[float]:
+            hard = [n for n in names if n and pt.effort(self.kb, n, race)["above_easy"]]
+            return [table[n]["target"]["low"] for n in hard if "target" in table.get(n, {})]
+
+        top = table["easy"]["target"]["high"]
+        others = lows(n for n in table if n != "race")
+        if any(n and pt.effort(self.kb, n, race)["above_easy"] for n in names):
+            # Fast work has no heart rate of its own: it is above all that have one.
+            low = min(lows(names) or [max(others, default=top)])
+        else:  # an easy session: what is hard elsewhere is hard in it
+            low = min(others, default=top)
+        found = top + (low - top) * self.kb["rules"]["hard_from"] if low > top else low
+        self._bounds[known] = found
+        return found
+
+    def _worked(self, did: dict[str, float], work: float) -> dict[str, float]:
+        """``did`` with ``work`` minutes above easy; the rest of them were easy."""
+        if not did["work"] or abs(did["work"] - work) <= 1e-6:
             return did
         share, easy = work / did["work"], self._easy(did["minutes"])
         kept = {k: did[k] * share for k in ("work", "threshold", "race", "above", "pace")}
@@ -1112,6 +1135,61 @@ class _Maker:
             ("work", "strides", "metres", "threshold", "race", "above", "pace"), 0.0
         )
         return {"minutes": minutes, "load": load, **rest}
+
+
+def _above(
+    parquet: Path, key: str, bounds: tuple[tuple[str, float], ...]
+) -> tuple[dict[str, float], float | None] | None:
+    """Per column of a recording the minutes above its bound, and how many minutes the heart
+    rate or the power recorded (None: neither did). None when there is nothing to go by."""
+    from vibesynergy.store.parquet import ParquetStore
+
+    stamp = ParquetStore(parquet).stream_stamp(key)
+    return _read_above(parquet, key, stamp, bounds) if stamp else None
+
+
+@lru_cache(maxsize=4096)  # a season asks this of every training, and again for every preview
+def _read_above(
+    parquet: Path, key: str, stamp: str, bounds: tuple[tuple[str, float], ...]
+) -> tuple[dict[str, float], float | None] | None:
+    spans, values = _stream(parquet, key, stamp)
+    above, recorded = {}, None
+    for column, bound in bounds:
+        found = values.get(column, ())
+        if any(v is not None for v in found):
+            seconds = zip(found, spans, strict=True)
+            above[column] = sum(d for v, d in seconds if v and v > bound) / 60
+    judged = [values[column] for column in above if column != "speed"]
+    if judged:
+        at = zip(spans, *judged, strict=True)
+        recorded = sum(d for d, *here in at if any(v is not None for v in here)) / 60
+    return (above, recorded) if above else None
+
+
+@lru_cache(maxsize=16)  # the sessions of one week ask it one after the other
+def _stream(
+    parquet: Path, key: str, stamp: str
+) -> tuple[list[float], dict[str, list[float | None]]]:
+    """The seconds every sample of a recording holds for (``stream_spans``) and per column its
+    values, None where nothing was recorded. No power is a value: that is coasting."""
+    from vibesynergy.store.parquet import ParquetStore
+
+    values: dict[str, list[float | None]] = {}
+    try:
+        table = ParquetStore(parquet).read_stream(key, ["t", "hr", "power", "speed"])
+        times = [t.timestamp() for t in table.column("t").to_pylist()]
+        spans = [min(max(b - a, 0.0), MAX_GAP_S) for a, b in pairwise(times)]
+        for column in {"hr", "power", "speed"} & set(table.column_names):
+            found = table.column(column).to_pylist()[: len(spans)]
+            least = 0.0 if column == "power" else 1e-9
+            values[column] = [
+                v if v is not None and math.isfinite(v) and v >= least else None for v in found
+            ]
+    except Exception:  # not readable: nothing is known
+        return [], {}
+    if "power" in values:
+        values["power"] = tm.smoothed(values["power"], spans)
+    return spans, values
 
 
 def _share(planned: dict[str, float], minutes: float) -> dict[str, float]:

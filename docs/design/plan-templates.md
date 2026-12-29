@@ -175,6 +175,10 @@ again from scratch: that would forget the recovery weeks and shrink after every 
 - **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
 - **A brick counts when it was one**: first the ride, then the run, both with race pace. The
   sessions of a day are handed over in the order in which they were done.
+- **What was done goes with the session it fits.** The sessions of a sport in a week and what was
+  recorded are matched all at once, by length, by recorded hard minutes and by day; parts of one
+  day may together be one session. So two sessions that changed places, a session on another day or
+  one recorded in parts change nothing in the plan, and a hard day is hard on the day it was.
 - **Nothing known** about a week, without a watch or a sync, is not the same as nothing done.
   Whoever hands over the weeks says which of the two it is.
 
@@ -250,8 +254,10 @@ it did.
   counts as made by the week calculation.
 - **Hard work is read from the recording**: the minutes above easy, by the heart rate or, on the
   bike, the power, against the athlete's own threshold of that day. Heart rate lags, so its
-  minutes count for a little more (`heart_rate_shows`). Speed can only add to that,
-  for a hill makes it low. Minutes that were not recorded count as hard. Without such a recording
+  minutes count for a little more (`heart_rate_shows`), and the top of easy is still easy
+  (`hard_from`). Power is averaged over a minute, and no power is recorded too: that is coasting.
+  Speed can only add to that, for a hill makes it low. Minutes that neither heart rate nor power
+  recorded count as hard. What was shown counts in full, also after a short warm-up. Without such a recording
   or a threshold, in the water, and when the hard steps are hardly above easy (the race pace of a
   full triathlon), it is not known, and the session counts as done for the minutes it took.
 - **The running week** counts what was done of it, and for the days still to come at most what
