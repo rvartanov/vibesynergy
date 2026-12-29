@@ -710,7 +710,7 @@ class _Season:
             self.strides(sessions)
             self.blocks(sessions, left)
             sessions = self.lighten(sessions)
-            if self.first_plan and kind not in ("load", "peak"):
+            if self.first_plan and kind != "load":
                 sessions = self.no_more(sessions, self.first_plan[len(out)])
             first = phase == "base" and len(out) < self.m["strength_start_weeks"]
             sessions = self.strength(sessions, left, kind, phase, first)
