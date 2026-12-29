@@ -1087,3 +1087,166 @@ def test_an_agreed_swim_left_out_is_not_held_by_an_empty_concept(runtime, frozen
     _write_run(call, ident)
     call("vibesynergy_plan_concept_submit", concept_id=ident, reason="A fresh made-up week.")
     assert plan_revision.left_out_ids(runtime.engine, pid, TODAY) == []
+
+
+def _submit_shown(runtime: Any, ident: int, stamp: str) -> dict[str, Any]:
+    return plan_concepts.submit(
+        runtime.engine,
+        ident,
+        reason="shown and agreed",
+        author="portal",
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=8),
+        own=True,
+        expected=stamp,
+    )
+
+
+def test_a_preview_of_an_older_plan_is_not_applied_over_a_newer_edit(runtime, frozen) -> None:
+    _plan(runtime)
+    call = _mcp(runtime)
+    ident = _open(call)
+    _write_run(call, ident)
+    stamp = plan_concepts.shown_stamp(runtime.engine, plan_concepts.get(runtime.engine, ident))
+    easy = next(i for i, name in _planned(runtime).items() if name.startswith("Easy"))
+    plan_model.move_session(
+        runtime.engine,
+        session_id=easy,
+        day=MONDAY + timedelta(days=5),
+        reason="test",
+        author="athlete",
+    )
+    before = _versions(runtime)
+    with pytest.raises(plan_concepts.ConceptChanged):
+        _submit_shown(runtime, ident, stamp)
+    assert _versions(runtime) == before
+    fresh = plan_concepts.shown_stamp(runtime.engine, plan_concepts.get(runtime.engine, ident))
+    assert _submit_shown(runtime, ident, fresh)["revision"]
+
+
+def test_the_check_says_when_the_plan_would_refuse_the_concept(
+    runtime, frozen, monkeypatch
+) -> None:
+    from vibesynergy.query import plan_guard
+
+    _plan(runtime)
+    call = _mcp(runtime)
+    ident = _open(call)
+    _write_run(call, ident)
+    given = {"today": TODAY, "horizon_end": TODAY + timedelta(days=8)}
+    folder = runtime.settings.data_dir
+    assert plan_concepts.check(runtime.engine, folder, ident, **given)["refused"] is None
+    fault = {"kind": "group", "date": "2027-03-01", "sessions": [], "text": "half a workout"}
+    monkeypatch.setattr(plan_guard, "check", lambda *args: [fault])
+    assert plan_concepts.preview(runtime.engine, ident, **given)["faults"] == [fault]
+    assert (
+        "half a workout" in plan_concepts.check(runtime.engine, folder, ident, **given)["refused"]
+    )
+
+
+@pytest.mark.parametrize("nothing", [False, True])
+def test_a_concept_written_while_it_is_submitted_stays_open(
+    runtime, frozen, monkeypatch, nothing
+) -> None:
+    _plan(runtime)
+    call = _mcp(runtime)
+    ident = _open(call)
+    _write_run(call, ident)
+    real, left = plan_concepts._inputs, [True]
+
+    def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        found = real(*args, **kwargs)
+        if left:
+            left.pop()
+            _write_run(call, ident, days=4)
+        return {**found, "sessions": [], "weeks": [], "targets": []} if nothing else found
+
+    monkeypatch.setattr(plan_concepts, "_inputs", meanwhile)
+    before = _versions(runtime)
+    with pytest.raises(plan_concepts.ConceptChanged):
+        plan_concepts.submit(
+            runtime.engine, ident, reason="go", author="portal", today=TODAY,
+            horizon_end=TODAY + timedelta(days=8), own=True,
+        )  # fmt: skip
+    assert _versions(runtime) == before
+    assert plan_concepts.get(runtime.engine, ident)["status"] == plan_concepts.OPEN
+
+
+def test_a_proposal_is_made_on_the_plan_it_shows(runtime, frozen, monkeypatch) -> None:
+    from vibesynergy.query import plan_proposals
+
+    _plan(runtime)
+    easy = next(i for i, name in _planned(runtime).items() if name.startswith("Easy"))
+    real, tries = plan_proposals._adjust, []
+
+    def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        found = real(*args, **kwargs)
+        tries.append(1)
+        if len(tries) == 1:
+            plan_model.set_session(
+                runtime.engine, session_id=easy, day=MONDAY + timedelta(days=5), name="My own run",
+                sport="Run", description="- 40m Z2 HR", reason="mine", author="athlete",
+            )  # fmt: skip
+        return found
+
+    monkeypatch.setattr(plan_proposals, "_adjust", meanwhile)
+    made = plan_proposals.propose_adjustment(
+        runtime, reason="Rest", cause={"kind": "x", "text": "x"}, weeks=None, targets=None,
+        sessions=[{"session_id": easy, "remove": True}], author="agent-a",
+    )  # fmt: skip
+    assert len(tries) == 2
+    assert [i["name"] for i in made["summary"]["items"]] == ["My own run"]
+
+
+def test_a_proposal_that_could_never_be_approved_leaves_the_open_one(runtime, frozen) -> None:
+    from vibesynergy.query import plan_guard
+
+    _plan(runtime)
+    ids = []
+    for slot, sport in (("ms1-ride", "Ride"), ("ms2-run", "Run")):
+        made = plan_model.set_session(
+            runtime.engine, session_id=None, day=MONDAY + timedelta(days=5), name=f"Part {sport}",
+            sport=sport, slot=slot, description="- 40m Z2 HR", reason="made-up", author="athlete",
+        )  # fmt: skip
+        ids.append(made["session_id"])
+
+    def propose(sessions: list[str]) -> Any:
+        return plan_proposals.propose_adjustment(
+            runtime, reason="Rest", cause={"kind": "x", "text": "x"}, weeks=None, targets=None,
+            sessions=[{"session_id": i, "remove": True} for i in sessions], author="agent-a",
+        )  # fmt: skip
+
+    whole = propose(ids)
+    with pytest.raises(plan_guard.Broken):
+        propose(ids[1:])
+    assert [p["id"] for p in plan_proposals.pending(runtime.engine)] == [whole["id"]]
+
+
+def test_what_waits_for_a_yes_is_no_part_of_the_check(runtime, frozen, monkeypatch) -> None:
+    """The week an athlete agreed waits, so its change is not in what is checked and applied."""
+    pid = _plan(runtime)
+    plan_model.set_week(
+        runtime.engine, week=3, kind="load", author="athlete",
+        reason="made up (approved by the athlete)",
+    )  # fmt: skip
+    checked = []
+    monkeypatch.setattr(
+        plan_concepts, "_refuse_half", lambda e, d, c, changes, t: checked.append(changes)
+    )
+    opened = plan_concepts.open_concept(
+        runtime.engine, start=MONDAY, end=MONDAY + timedelta(days=6), request="made-up",
+        choices=None, author="agent-a", today=TODAY,
+    )  # fmt: skip
+    ident = opened["id"]
+    plan_concepts.write(
+        runtime.engine, ident, author="agent-a", own=False, today=TODAY, horizon_end=TODAY,
+        weeks=[{"monday": MONDAY.isoformat(), "kind": "recovery"}],
+        sessions=[{**RUN, "date": (MONDAY + timedelta(days=2)).isoformat()}],
+    )  # fmt: skip
+    out = plan_concepts.submit(
+        runtime.engine, ident, reason="go", author="agent-a", today=TODAY,
+        horizon_end=TODAY + timedelta(days=8), own=False,
+    )  # fmt: skip
+    assert pid and out["held"]["weeks"] == 1
+    assert [w["monday"] for w in checked[0]["weeks"]] == [MONDAY.isoformat()]
+    assert checked[1]["weeks"] == [] and checked[1]["sessions"]

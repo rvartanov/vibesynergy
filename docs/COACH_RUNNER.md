@@ -119,6 +119,7 @@ activity's insight (`vibesynergy coach redo insight <activity_id>`, or
 | `insight` | yes | yes | yes (no health in it) | at the write: INS-2 guard and the public-line rules; no entry is allowed |
 | `reply` | one call without tools: a short answer in the thread of the report (`coach_runner/reply_answer.py`); the reply also makes a new version of the current advice (#90) | yes (base, day thread, replies, plan horizon, recent words) | – | – |
 | `plan_review` | one call without tools: an independent look at the coming two weeks of the plan (`coach_runner/plan_review.py`, #61); its findings go to the replan task | yes (base; then the coming two weeks, the checks' findings, recent change reasons, rules) | – | the form of the answer; a finding without a known session, week or rule is dropped; one about a week goes once a session enters or leaves it or its target changes |
+| `plan_panel` | the internal review of a new or rebuilt season plan (`coach_runner/plan_panel.py`): `panel_goal`, `panel_safety` and `panel_method` each make one call without tools, then the chair makes one that merges them | yes (base; then the whole season, the races, the settings, the checks' findings, the method, rules); the chair gets the findings only | – | the form of the answer; a finding without a known session, week or rule is dropped, and so is a point of the chair that rests on no finding |
 | `catch_up` | code, no model | – | – | – |
 | advice run (#89, #90) | the `morning` task at 07:00 and, for new data, `morning`, `injury`, `checkin` or `evening` | yes | yes | yes, with `safety` and the target day |
 | Daily review narrative (`query/daily_coach.py`) | no model: `narrative_enabled` is false and the text is fixed | – | – | – |
@@ -1125,73 +1126,6 @@ instead, as before. The level is not part of the shared cached prefix: the tools
 blocks are byte for byte the same at every level (a test checks it). Each run keeps its level
 in the run log (`harness.reasoning`) and the cost report groups by task, provider, model
 level and thinking level.
-
-## Full AI mode (#844)
-
-One AI coach that follows the athlete all day; the design and what is built is in
-[design/full-ai-mode.md](design/full-ai-mode.md). Code: `coach_runner/full_ai.py`; tests:
-`tests/test_full_ai.py`. Off by default; the athlete switches it on under Settings → AI coach.
-
-- **What the portal shows** (`query/full_ai_page.py`, `portal/static/js/full_ai.js`, tests
-  `tests/test_full_ai_page.py` and `tests/test_full_ai_browser.py`): the card on top of
-  Settings → AI coach (`full_ai` in `GET /api/coach-runner`: the state, who the AI coach is,
-  and why it cannot be switched on); an icon in the main chat (`full_ai` in
-  `GET /api/chat`: `off`, `active` or `away`); and on the Coach page the changes of the last
-  four weeks with Undo (`GET /api/coach/full-ai/changes`, never in a share link).
-- **Setting** `full_ai` in the runner settings: `on`, `holder`, `level` (`ask`, `days` or
-  `plan`), `messages_per_day`. Only the portal's settings route writes it, no MCP tool.
-- **Holder:** the AI coach inside VibeSynergy (it must be on) or a connected AI app with
-  `coach.write`. It must have the role Primary AI coach; "My own agent" is refused.
-- **While active** the holder handles every task (`handler.of`), over the handler saved per
-  task. Off, or without the role, the saved handlers apply again.
-- **Away:** a connected holder without a call for 3 hours, or that lost its access. The
-  athlete gets one alert inside the contact window and none when it is back; the fixed rules
-  give the advice and no API run starts in its place.
-- **Plan changes by itself** (`query/full_ai_changes.py`, tests `tests/test_full_ai_changes.py`):
-  the holder's session, week and target calls inside the plan horizon apply at once when they
-  fit `level` and the checks; otherwise they become a proposal with `held_because`. `days`
-  covers sessions (move, swap, ease, shorten, skip, fill a slot, longer within the week's
-  target) and the week note; `plan` also a week's target, hours and phase, within the
-  athlete's hours. Held back: what the athlete set, edited or approved by itself, the sessions of a week he agreed to, what he
-  undid or rejected before, race days, days he does not train, sports a limit pauses, a
-  finished or past session, a session without a length, the safety floor and a running
-  revision. The floor is read from the diary, so for a day after the holder wrote there itself
-  only an easier session applies at once. Each change is stored in
-  `plan_chat_change` (`kind` `full_ai`) with its Undo under Waiting for you, and in the coach
-  feed (`meta.full_ai`). Everything is read again on every call, so switching the mode off
-  stops the next change of a run under way.
-- **Weeks beyond the plan horizon** (`query/full_ai_season.py`, tests
-  `tests/test_full_ai_season.py`): at level `plan` the holder submits a concept plan of its own
-  (`vibesynergy_plan_concept_submit`) without asking, as one plan revision with one Undo
-  (`cause.full_ai`). All or nothing: it applies only when every change lies after the horizon,
-  no plan-check finding is open or asked, and the same limits hold for the whole result (what
-  the athlete set or edited, undone and rejected changes, race days, days off, paused sports,
-  the safety floor, each sport within its week's target, each week within the athlete's
-  hours). Otherwise it stays a concept with `held_because`, for the athlete to apply.
-- **What stays with the athlete**, at every level: races, builder settings, a released replan
-  and changing or ending a limit become a proposal, also with `requested_by_athlete`;
-  `approval_id` is refused. He approves with a tap or in the chat: `athlete_confirmed` with
-  `confirmation` `chat:<id>` carries out the proposal when that message is a short yes that
-  directly answers a message that shows this proposal (`proposal` on `vibesynergy_chat_start`
-  or `vibesynergy_chat_reply`), and exactly this change was its only open proposal. Words
-  the app passes along do not count, also not `confirm_sports` on a limit. Publishing, showing or deleting media, deleting a note,
-  replacing a knowledge-base article and starting a paid
-  run are refused. His public texts, check-in, sleep mark and strength weights are open only while a
-  message of his in the main chat waits for its answer, and what he answered himself for a day
-  stays. Changing a note and "this complaint is over" are his; a milder score for an open
-  complaint needs that number in his waiting message.
-- **Messages it starts** (`coach_runner/chat_start.py`, tool `vibesynergy_chat_start`, tests
-  `tests/test_chat_start.py`): only the holder, checked on every call. The message goes into
-  the main chat; the push (channels of "Messages from your AI coach") is a fixed line without
-  details and opens the chat at that message. At most `messages_per_day` a local day. A second
-  message about the same subject is refused until the athlete has written again. Outside the
-  contact window the message is stored and one push waits. Asking for `urgent` lets one
-  message a day past the maximum and the window, only when today's stored advice meets the
-  window's own urgent exception. `changes` attaches the AI coach's own plan changes with their
-  Undo; such a message is stored even past the maximum, then without a push, and tells each
-  change once. A started message never counts as the answer to a message
-  of the athlete. The AI coach inside VibeSynergy is shown the tool in the day's advice tasks
-  while it holds the mode, so its cached prefix changes when the mode is switched.
 
 ## Prompt caching (#260)
 

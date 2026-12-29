@@ -34,7 +34,6 @@ from vibesynergy.coach_runner import (
     context,
     contract,
     fallback,
-    full_ai,
     guards,
     handler,
     pricing,
@@ -823,6 +822,10 @@ def run(
         from vibesynergy.coach_runner import plan_review
 
         return plan_review.run(rt, cfg, run_key, for_date, trigger=trigger, client=client)
+    if job == "plan_panel":
+        from vibesynergy.coach_runner import plan_panel
+
+        return plan_panel.run(rt, cfg, run_key, for_date, trigger=trigger, client=client)
     if job not in registry.live():
         # No model call outside the registry (#88): a job without a task has no prompt
         # version, no context chain and no contract, so it does not run.
@@ -1107,7 +1110,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             run=under,
             meta_once=True,
             offer=caching.offer_scopes("coach"),
-            only=task_tools.only(caching.family(job), starts=full_ai.held_by_runner(cfg.full_ai)),
+            only=task_tools.only(caching.family(job)),
         )
         replies = coach_replies.unread(rt.engine)
     # The comments on KB changes the run is shown (#236): read once the run went well.

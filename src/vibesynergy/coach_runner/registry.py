@@ -386,6 +386,26 @@ TASKS: tuple[Task, ...] = (
         "given; one that names neither is dropped.",
     ),
     Task(
+        id="plan_panel",
+        title="Internal review",
+        # Several models judge a new or rebuilt season plan apart from each other and one
+        # brings it together (coach_runner.plan_panel). It reviews, it never coaches.
+        triggers=(
+            Trigger("event", "after the season plan was built or rebuilt"),
+            Trigger("manual", "the athlete asks for it"),
+        ),
+        contract=Contract(None),
+        prompt="panel-chair",
+        chain=(),
+        writes=("the outcome on the plan page",),
+        approval=("a change of the plan: one proposal",),
+        scopes=(),
+        requires=(),
+        runs="call",
+        notes="Each judge is a call and a run of its own; a finding that names no session or "
+        "week of the plan is dropped, and the chair cannot add one.",
+    ),
+    Task(
         id="reply",
         title="Reply to a report",
         triggers=(Trigger("event", "reply"),),

@@ -1,0 +1,1 @@
+- A calendar item with a workout, such as a training you give, has a switch "Counts toward your weekly hours". Off: it comes on top of the hours you chose, so your own training keeps its room. The AI coach can set it for you too.

@@ -374,7 +374,13 @@ Details: [SOURCES.md](SOURCES.md).
   activities, notes, coach messages, the knowledge base and gear.
 - **Waiting for you** (the bell): proposals only you decide on (**Your decision**), and **Notices** about what went wrong or needs attention,
   including the warnings that appeared at the top of the screen in the last day, also after
-  you closed them there. Newest first; an item with a moment shows it (weekday, date and
+  you closed them there. Your health, a connection that broke and another app that overwrites
+  your plan come first, then newest first. The bell is for what you must know or decide: what
+  you did or agreed to yourself is no notice (a plan change you agreed to in a chat stands
+  under **Agreed in the chat**, with Undo; a revision you asked for is with the plan's
+  revisions), a changed text of the knowledge base is listed with the methods and rules, a
+  coach task counts once it was skipped more than once, the fallback model once a provider
+  keeps failing, and a workout that is not on your Garmin from the day before. An item with a moment shows it (weekday, date and
   24-hour time) and a quiet icon named "New" until you read it: follow the notice, or use
   **Mark all as read**. The number at the bell is what waits for your decision plus the unread
   notices, on every device the same. A notice at the top of the screen goes away by itself
@@ -756,6 +762,9 @@ Details: [SOURCES.md](SOURCES.md).
   come from your phone's calendar. API: the race API (`/api/races`), and
   `GET /api/workout-library` for the ready workouts.
   A made workout shows its steps in the sheet; **Edit the workout** opens its name and steps (intervals.icu text) with its own **Save workout**, which rewrites the linked session in place, so the watch and the plan follow. Two events of one sport on one day each have their own workout.
+  An item with a workout has the switch **Counts toward your weekly hours**: off, the training
+  comes on top of the hours you chose, so your own sessions keep their room. The plan follows
+  the next time it is built.
 - **Races** (Plan → Races, `#/planning/events`, #424 phase b; it was Events): your races
   only, each a card with its priority, date, place or distance and goal time; done races
   under **Earlier**, closed. **+ Race** and a tap on a card open the item sheet with Race
@@ -902,6 +911,18 @@ Details: [SOURCES.md](SOURCES.md).
   written and the dialog shows what would change now, to confirm again.
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
+- **A plan is whole or it is not stored** (#1145): the knowledge base says how long the
+  longest run, ride and swim are before the taper for a distance it builds up (`reach` of the
+  session limits) and how many long rides with a run after them it asks (a race simulation of your own, planned as
+  one multisport, counts when its ride and run are long enough). The builder first
+  tries to reach that inside the hours and limits: when the longest session of a sport stays
+  short, it builds again with that length asked of the longest week, and the sport's other
+  sessions give the minutes. A new plan, another goal or a rebuild of the season that still
+  falls short is not stored: the current plan stays, and the preview names what falls short
+  and what helps (more hours, a fixed training that does not count, another goal), with
+  Doorvoeren greyed. A smaller change goes in as long as the plan gets no further from the
+  goal than it is. A limit always applies, and a paused sport asks nothing. Code:
+  `query/plan_goal.py`.
 - **A revision in progress** (#267): while a revision runs, a status line next to
   "Gegevens van … · Vernieuwen" in the header (the polite live region), on the plan pages and in
   the plan builder says where it is: "Schema wordt herzien… (stap 1 van 3: de planbouwer
@@ -951,7 +972,7 @@ Details: [SOURCES.md](SOURCES.md).
   newer proposal takes the place of an open one, and one for a week that changed since is
   refused. One missed or extra training is no reason. An open complaint is taken as the known
   reason for missed training. A limit you set (temporary or permanent) is different: the
-  sessions follow it at once, within your goal and method. The same holds in full AI mode.
+  sessions follow it at once, within your goal and method.
 - **More replan triggers, from the knowledge base** (#259): a revision, or a proposal for what
   the app only observed, also starts on a partial week (done hours under the season method's
   `[recent] missed_share` of planned), an injury cleared (a return ramp), low readiness for several days (HRV, resting HR,
@@ -1333,6 +1354,9 @@ Details: [SOURCES.md](SOURCES.md).
   of only the equipment (`vibesynergy_plan_settings_set`) works the same way.
   In the chat you say it in words ("no pool next week"): the AI coach shows a small form with
   that filled in under its answer, and saving it does the same as the row.
+  "Available again" ends the absence of now and leaves a separate later one; the form names
+  both. When what you can use was changed elsewhere since the form was shown, it saves nothing
+  and first shows what goes now.
 - **Standing agreements about exercises, on Plan → Build a plan**: a list of what holds for this
   plan, every rebuild and every new plan until the athlete changes or stops it. A fixed exercise
   puts one exercise in the place of another, in every training or in one workout, every week or
@@ -1402,6 +1426,13 @@ Details: [SOURCES.md](SOURCES.md).
   that is out of date it corrects itself (with undo in the plan's history); when a training
   should change you get one proposal to carry out or turn down. Turned down, it stays away.
   After many changes on one day it looks once more.
+- **Internal review of a plan:** after your season plan was built or changed a lot, or when you
+  choose "Have it reviewed" under Plan → Build a plan, two or three AI models look at the whole
+  plan apart from each other: does it reach your goal, is it responsible, does it follow your
+  method and wishes. A chair brings that together. You read what they found, who said it and
+  where they disagree; what has to change comes as one proposal, and your plan changes only when
+  you say yes. Choose the models under Settings → AI coach → Tasks → Internal review; without a
+  model for the chair and two judges it does not run. Each review is three or four AI calls.
 - **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
   whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
   MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
@@ -1462,8 +1493,8 @@ Details: [SOURCES.md](SOURCES.md).
   or test, and the long session of that week is the easier one. A sport has one endurance
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
-  `[race_sim]`, and a test within its `test_free_days` after one is left out (the plan says
-  so). What the KB does not say is named in the plan notes.
+  `[race_sim]`, and no test falls within its `test_free_before` days before one or its
+  `test_free_days` after one (it waits for a later week, or is left out and the plan says so). What the KB does not say is named in the plan notes.
 - **Tests and your own hard sessions count as hard days** (#784): a hard test takes one of the
   week's hard days whatever the method's `race_counts`, with the method's gap to its other
   hard days, and a hard fixed moment of yours (a group session with intensity) keeps its day
@@ -1474,9 +1505,10 @@ Details: [SOURCES.md](SOURCES.md).
   later week and the plan says so); a recovery week holds at most `per_recovery_week` tests; a
   sport whose key sessions are in % of a threshold (FTP, LTHR, threshold pace) gets a retest after
   `retest_weeks` weeks without a test, in a load or recovery week of its test's phases and at least
-  the spacing after the last. The plan audit checks `test.spacing`, `test.near_race`,
-  `test.per_week` and `test.retest_due` (a retest the builder had no room for is named, so a
-  warning).
+  the spacing after the last. In a load week a test takes a day that is not within
+  `long_free_days` before a long ride or run, when there is one. The plan audit checks
+  `test.spacing`, `test.near_race`, `test.before_long`, `test.near_simulation`, `test.per_week`
+  and `test.retest_due` (a retest the builder had no room for is named, so a warning).
 - **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
   or goes (named), nothing moves onto the week's other days, sessions go (named, in the order
@@ -2160,20 +2192,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   AI coach → Limits and provider keeps what is not one task: the switch, the monthly limit, the
   contact window, your name, the AI providers and this month's use; the cache report is under
   Settings → AI coach → Advanced. A shared view still shows the plain list of tasks.
-- **Full AI mode** (top of Settings → AI coach, #844, off by default): one AI coach follows
-  you all day. It messages you when something matters, answers you in the chat and adjusts
-  your plan by itself. It is your primary AI coach: the one in VibeSynergy or a connected AI
-  app. You choose what it may change by itself: your **whole plan** (the choice when you
-  switch it on), **only the coming days**, or **ask me first**. Goals and races, your days,
-  hours and other plan settings, sessions you set yourself and weeks you agreed to,
-  thresholds, ending a complaint or limit, and publishing always stay yours. The card also
-  shows when a connected app was last active and how many messages a day it may start. While the
-  mode is on, the chat shows a quiet icon (a warning icon when the AI coach is away). The
-  Coach page lists what it changed by itself in the last four weeks: what, why and when,
-  each with Undo. A change that may not go by itself waits as a proposal, and so does every
-  change to a planned session while a complaint is open. Without an AI
-  coach the switch is greyed with its reason.
-- **Settings → AI coach, one page** (#463): full AI mode on top, a box "Set up my coach", then five closed
+- **Settings → AI coach, one page** (#463): a box "Set up my coach", then five closed
   rows with a one-line summary each: **Your AI coach** (profile with humour and strictness,
   explanation detail, advice language), **Tasks** (how many are on),
   **Limits and provider** (provider, keys, monthly limit, contact window), **Speech** and **Advanced**
@@ -2411,12 +2430,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Knowledge base → Changes
-  lists each fix with an undo, and Notices has one line for them. A change that still waits
-  for you shows only the changed lines, with the full text one click away.
+  lists each fix with an undo; it is no notice. A change that still waits
+  for you stands there too and shows only the changed lines, with the full text one click away.
   A coaching text also changes without your approval when you asked for it, or when your own
   agent or primary AI coach names what the change rests on: a source in the knowledge base,
-  a pattern in your own data, or a setting you chose (never from an advisory AI coach). You
-  get a notice "Kennisbank aangepast: …" and a coach feed entry with the changed lines, the
+  a pattern in your own data, or a setting you chose (never from an advisory AI coach). The
+  coach feed gets an entry with the changed lines, the
   reason and its basis; Knowledge base → Changes lists the
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
@@ -2438,7 +2457,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   day, an activity, a night or another part, and it stands under the answer as in VibeSynergy
   itself, to look at; a button opens the page. This needs an AI app that supports MCP Apps;
   another one gives the link.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 171 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 170 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`, `media.read`, `media.write`, `media.delete`, `lab.read`, `lab.write`, `issues`, `issues.file`). OAuth approved by logging in with your portal account (or a passphrase, without an
@@ -2583,7 +2602,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   gear and other gear without a slot there stays in VibeSynergy and is not put in the public
   text. VibeSynergy never writes over a gear change it has not read; gear Strava refuses
   (for example a bike on a run) is not pushed again until you pick other gear; the workout
-  page says so, and the texts keep syncing.
+  page says so, and the texts keep syncing. The preview on the workout page (*Preview full
+  description*) shows the name, the text and the gear that go along when you publish.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing.
 - **The address share links use** (#231, Settings → System → Addresses): the public address

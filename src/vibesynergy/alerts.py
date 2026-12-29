@@ -85,14 +85,12 @@ KINDS: dict[str, tuple[str, list[str]]] = {
     "garmin_delivery": ("A workout that did not reach your Garmin", ["portal"]),
     # A RunSynergy group training to adopt as a workout, with its day (#113).
     "group_training": ("A group training from RunSynergy to adopt", ["portal", "push"]),
-    # A revision of the season plan, applied at once (#229): what changed and why, with undo.
+    # A revision of the season plan the athlete did not ask for (#229): what changed and why.
     "plan_revision": ("Your plan was revised", ["portal", "push"]),
-    # A coaching text changed without approval, grounded (#236): what, why, with undo.
-    "kb_change": ("A coaching text was changed", ["portal", "push"]),
 }
 # Kinds whose end is no news: the athlete handled it himself.
 QUIET_END = frozenset({"group_training"})
-# The AI app that has full AI mode is away (#844): one message, and none when it is back.
+# An alert of the former full AI mode (#844) that was still open: it ends without a message.
 FULL_AI_AWAY = "full-ai:away"
 RECENT_KEPT = 20  # one-off events kept for the portal's list
 
@@ -232,8 +230,6 @@ def _held(key: str, hold: frozenset[str]) -> bool:
     """A failed reading is not an all-clear. Keep the previous open alerts."""
     if "verdict" in hold and key.startswith("verdict:"):
         return True
-    if key == FULL_AI_AWAY:
-        return "full_ai" in hold
     if key == "garmin_delivery":
         return "garmin_delivery" in hold
     return "attention" in hold and not key.startswith(("verdict:", "history:", "token:"))
@@ -454,12 +450,7 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
         log.warning("checking the workouts on Garmin failed", exc_info=True)
         hold.add("garmin_delivery")
     out += _plan_revisions(rt, since)
-    out += _kb_changes(rt, since)
     out += _group_trainings(rt, today)
-    if contact.allowed(rt):
-        out += _full_ai_away(rt)
-    else:
-        hold.add("full_ai")  # a message about the AI coach: it starts and ends in the window
     return Collected(out, frozenset(hold))
 
 
@@ -535,13 +526,17 @@ def _plan_conflicts(rt: Any) -> list[Alert]:
 
 
 def _garmin_delivery(rt: Any, today: date) -> list[Alert]:
-    """One open alert while planned workouts do not reach Garmin; it ends when they did."""
+    """One open alert while a workout of today or tomorrow is not right on Garmin; it ends
+    when it is. A later one still has time to get there."""
     from vibesynergy.query import garmin_strength, horizon
 
     if not garmin_strength.garmin_connected(rt):
         return []
     found = horizon.status(rt.engine, today, *dashboard._horizon_args(rt))
-    wrong = horizon.delivery_problems(found)
+    from vibesynergy.query.inbox import GARMIN_DAYS
+
+    soon = (today + timedelta(days=GARMIN_DAYS)).isoformat()
+    wrong = [w for w in horizon.delivery_problems(found) if w["date"] <= soon]
     if not wrong:
         return []
     tr = i18n.for_settings(rt.settings)
@@ -651,8 +646,22 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
     return text + " " + tr("You can undo it or comment on it.")
 
 
+# Who writes a revision when the athlete changes the plan himself in the app or the terminal.
+ATHLETE = frozenset({"athlete", "portal", "user", "cli"})
+
+
+def _his_own(revision: dict[str, Any]) -> bool:
+    """A revision the athlete made or asked for: no news to him. It is with the plan's
+    revisions, with its undo. What the AI coach once did in full AI mode is not his own."""
+    cause = revision.get("cause") or {}
+    if cause.get("full_ai"):
+        return False
+    return revision.get("author") in ATHLETE or bool(cause.get("request"))
+
+
 def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
-    """A plan revision applied since the previous check: a one-off notice (#229). The link
+    """A plan revision the athlete did not make or ask for, applied since the previous check:
+    a one-off notice (#229). The link
     opens the season overview, where the revision has its per-week before and after, undo
     and comments (phase 4)."""
     if not since:
@@ -675,6 +684,8 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
     for r in found:
         if (r.get("cause") or {}).get("kind") == "plan_review":
             continue  # a corrected text, or a proposal the athlete just approved himself
+        if _his_own(r):
+            continue
         if r.get("author") == RUNNER_AUTHOR:
             if coach_since is None or r["created_at"] <= coach_since:
                 continue
@@ -689,71 +700,6 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
                 plan_revision.revision_link(r["id"]),
                 event=True,
                 kind="plan_revision",
-                dedupe=key,
-            )
-        )
-    return out
-
-
-def kb_change_text(change: dict[str, Any], tr: Any) -> str:
-    """The notice for one grounded KB change (#236): "Kennisbank aangepast: …", why, and on
-    what it rests."""
-    title = _headline(str(change.get("title") or ""), 80)
-    text = tr("Knowledge base changed: {title}.", title=title)
-    reason = _headline(" ".join(str(change.get("reason") or "").split()), 160)
-    if reason:
-        text += " " + reason
-    grounds = change.get("grounds") or {}
-    basis = grounds.get("basis") or {}
-    if grounds.get("requested_by_athlete"):
-        text += " " + tr("You asked for it.")
-    elif basis.get("kind") == "source":
-        text += " " + tr("Based on a source in the knowledge base.")
-    elif basis.get("kind") == "own_data":
-        text += " " + tr(
-            "Based on your own data: {metric}, {period}.",
-            metric=basis.get("metric") or "",
-            period=basis.get("period") or "",
-        )
-    elif basis.get("kind") == "settings":
-        text += " " + tr("Based on your setting: {setting}.", setting=basis.get("setting") or "")
-    return text + " " + tr("You can undo it or comment on it.")
-
-
-def _kb_changes(rt: Any, since: datetime | None) -> list[Alert]:
-    """A grounded KB change applied since the previous check: a one-off notice (#236),
-    like a plan revision's; the AI coach's own waits for the contact window."""
-    if not since:
-        return []
-    from vibesynergy.coach_runner import contact
-    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
-    from vibesynergy.query import knowledge
-
-    coach_since = contact.coach_since(rt, since)
-    try:
-        found = knowledge.kb_changes_since(rt.engine, min(since, coach_since or since))
-    except Exception:  # an alert check never breaks the others
-        log.warning("reading the knowledge-base changes failed", exc_info=True)
-        return []
-    tr = i18n.for_settings(rt.settings)
-    out = []
-    for change in found:
-        if change.get("author") == RUNNER_AUTHOR:
-            if coach_since is None or change["created_at"] <= coach_since:
-                continue
-        elif change["created_at"] <= since:
-            continue
-        key = f"kb_change:{str(change['id']).translate(_LETTERS)}"
-        article = change.get("article")
-        link = f"#/kb/article/{article}" if article else "#/kb/changes"
-        out.append(
-            Alert(
-                key,
-                "info",
-                kb_change_text(change, tr),
-                link,
-                event=True,
-                kind="kb_change",
                 dedupe=key,
             )
         )
@@ -817,24 +763,6 @@ def _history(rt: Any, since: datetime | None) -> list[Alert]:
             key = f"history:{f['id']}:{f['status']}"
             out.append(Alert(key, level, text[:200], history_link, event=True, kind=kind))
     return out
-
-
-def _full_ai_away(rt: Any) -> list[Alert]:
-    """The connected AI app that has full AI mode (#844) is gone or silent. The AI coach
-    inside VibeSynergy has its own notices (a failed run, the budget)."""
-    from vibesynergy.coach_runner import full_ai
-    from vibesynergy.coach_runner import settings as runner_settings
-
-    cfg = runner_settings.load(rt)
-    if not full_ai.held_by_app(cfg.full_ai):
-        return []
-    if full_ai.status(rt, cfg)["reason"] not in ("silent", "disconnected"):
-        return []
-    text = i18n.for_settings(rt.settings)(
-        "Your AI coach has not been active for a while. Until it is back you get the advice of "
-        "the fixed rules. Check your AI app, or switch full AI mode off."
-    )
-    return [Alert(FULL_AI_AWAY, "warn", text, "#/coach/settings", kind="daily_coach")]
 
 
 def _daily(rt: Any, since: datetime | None) -> list[Alert]:

@@ -3,6 +3,7 @@ registers these modules in sequence, so routes match exactly as before."""
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Annotated, Any, Literal
 
@@ -33,6 +34,8 @@ from vibesynergy.query import (
     publication,
 )
 from vibesynergy.query import series as qs
+
+log = logging.getLogger(__name__)
 
 
 def register(kit: PortalKit) -> None:
@@ -108,13 +111,6 @@ def register(kit: PortalKit) -> None:
 
         return envelope({"tasks": coach_tasks.status_for(rt)})
 
-    @router.get("/coach/full-ai/changes")
-    def coach_full_ai_changes() -> dict[str, Any]:
-        """What the AI coach changed by itself in full AI mode (#844), with Undo per item."""
-        from vibesynergy.query import full_ai_page
-
-        return envelope(full_ai_page.changes(rt, today()))
-
     @router.post("/coach/threshold-confirm/{entry_id}")
     def coach_threshold_confirm(entry_id: int) -> dict[str, Any]:
         try:
@@ -155,14 +151,26 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/activity-publication-preview")
     def activity_publication_preview(
-        id: str, destination: Literal["strava", "garmin"], lang: str = "en", along: bool = False
+        id: str,
+        destination: Literal["strava", "garmin"],
+        lang: str = "en",
+        along: bool = False,
+        gear: bool = False,
     ) -> dict[str, Any]:
-        """``along``: with his own name and text that the text sync sends in the same go."""
+        """``along``: with his own name and text that the text sync sends in the same go.
+        ``gear``: with the gear too, for the activity page. There a place that cannot be read
+        now does not hold up the preview (``{"unknown": true}``)."""
         data = publication.preview(rt, id, destination, language=lang)
         if along:
             from vibesynergy.query import text_sync
 
-            data = {**data, "along": text_sync.going_along(rt, id)}
+            try:
+                data = {**data, "along": text_sync.going_along(rt, id, gear=gear)}
+            except Exception:
+                if not gear:
+                    raise
+                log.warning("what goes along with a publication could not be read", exc_info=True)
+                data = {**data, "along": {"unknown": True}}
         return envelope(data)
 
     @router.post("/activity-publication")

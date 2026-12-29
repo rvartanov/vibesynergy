@@ -819,11 +819,13 @@ def _part_take(rt, group: str, part: dict[str, Any], moved: list[str]):
     return take
 
 
-def going_along(rt, activity_id: str, *, clients=None) -> dict[str, Any] | None:
+def going_along(rt, activity_id: str, *, clients=None, gear: bool = False) -> dict[str, Any] | None:
     """The athlete's own name and public text the check right after a publication would write
     to a platform, without writing or storing anything: ``{"texts": {field: text}, "version"}``;
-    None when the sync is off or nothing would change. Reads the platforms as they are now."""
-    from vibesynergy.query import multisport, workout_texts
+    None when the sync is off or nothing would change. Reads the platforms as they are now.
+    ``gear``: with the gear per platform that changes too (``gear_sync.going_along``); the
+    version stays the texts' own."""
+    from vibesynergy.query import gear_sync, multisport, workout_texts
 
     rt = ai_view.full(rt)
     if not enabled(rt):
@@ -838,7 +840,8 @@ def going_along(rt, activity_id: str, *, clients=None) -> dict[str, Any] | None:
     if row:
         _new_copies(row, found, synced)
     live = _clients(rt, found, clients)
-    remote = {p: _remote(p, live[p].read(found[p])) for p in found}
+    details = {p: live[p].read(found[p]) for p in found}
+    remote = {p: _remote(p, details[p]) for p in found}
     current = workout_texts.texts(rt.engine, group)
     part, named = multisport.part_of(rt.engine, group), False
     if part:
@@ -865,10 +868,12 @@ def going_along(rt, activity_id: str, *, clients=None) -> dict[str, Any] | None:
             continue
         if any(_key(copy[field]) != _key(target) for copy in remote.values()):
             texts[field] = target
-    if not texts:
+    items = gear_sync.going_along(rt, group, found, live, details, synced, now) if gear else {}
+    if not texts and not items:
         return None
     shown = json.dumps([texts, sorted(found.items())], sort_keys=True)
-    return {"texts": texts, "version": hashlib.sha256(shown.encode()).hexdigest()[:16]}
+    version = hashlib.sha256(shown.encode()).hexdigest()[:16]
+    return {"texts": texts, "version": version, **({"gear": items} if items else {})}
 
 
 def _new_copies(row: dict, found: dict[str, str], synced: dict) -> None:

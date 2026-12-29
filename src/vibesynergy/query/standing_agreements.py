@@ -656,19 +656,26 @@ def fit(
     author: str,
     reason: str,
     before: dict[str, Any] | None = None,
+    after: dict[str, Any] | None = None,
     revision: int | None = None,
 ) -> dict[str, Any]:
     """Let the planned sessions follow the stored agreements, as one revision (or into
-    ``revision``). ``before``: the agreements before the change, for the undo."""
+    ``revision``). ``before`` and ``after``: the agreements before the change and as it
+    wrote them, for the undo; a newer choice since then is not this change's."""
     from vibesynergy.query import horizon, plan_changes, plan_model, plan_revision
 
     choice = chosen(data_dir)
     out: dict[str, Any] = {"revision": revision, "changed": 0}
     plan_id = plan_model.current_plan_id(engine)
+    read_at = plan_model.version_now(engine, plan_id)
     found = changes(engine, data_dir, today, choice, before or {})
+    wrote = choice if after is None else after
+    kit = {"after": wrote} | ({"before": before} if before is not None else {})
     if not plan_id or not found:
+        # The season was just built with them: only the undo has to know.
+        if plan_id and revision and before is not None and before != wrote:
+            plan_revision.note_agreements(engine, int(revision), kit)
         return out
-    kit = {"after": choice} | ({"before": before} if before is not None else {})
     shared: dict[str, Any] = {
         "reason": reason,
         "author": author,
@@ -676,6 +683,7 @@ def fit(
         "horizon_end": horizon.window(data_dir, today)[1],
         "sessions": _items(found),
         "language": plan_changes.plan_language(data_dir),
+        "read_at": read_at,
     }
     if revision:
         plan_revision.amend(engine, int(revision), agreements=kit, **shared)
@@ -707,10 +715,11 @@ def restore(engine: Engine, data_dir: Any, revision: int, today: date | None = N
     kit = (cause or {}).get(KEY)
     if data_dir is None or not isinstance(kit, dict) or "before" not in kit:
         return False
-    if chosen(data_dir) != kit["after"]:
-        return False
-    stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
-    prefs.save(data_dir, {"plan_builder": stored})
+    with prefs.LOCK:
+        if chosen(data_dir) != kit["after"]:
+            return False
+        stored = {**plan_builder.chosen_settings(data_dir), KEY: kit["before"]}
+        prefs.save(data_dir, {"plan_builder": stored})
     tr = i18n.translator(plan_changes.plan_language(data_dir))
     fit(engine, data_dir, today or user_today(), author="athlete", reason=tr(REASON))
     return True
@@ -910,7 +919,12 @@ def save(rt: Any, change: dict[str, Any], today: date, author: str = "athlete") 
     choice = changed(rt.engine, before, change, today)
     plan_changes.save_settings(data_dir, {KEY: choice})
     done = plan_changes.follow(
-        rt, settings=[KEY], author=author, today=today, agreements_before=before
+        rt,
+        settings=[KEY],
+        author=author,
+        today=today,
+        agreements_before=before,
+        agreements_after=choice,
     )
     return {
         "swaps": [_named(rt.engine, s) for s in choice["swaps"]],

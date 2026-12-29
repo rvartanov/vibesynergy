@@ -83,7 +83,7 @@ def audited() -> frozenset[str]:
     of run each."""
     from vibesynergy.coach_runner import REPORT_JOBS
 
-    return frozenset(REPORT_JOBS) | {"insight", "replan", "reply", "plan_review"}
+    return frozenset(REPORT_JOBS) | {"insight", "replan", "reply", "plan_review", "plan_panel"}
 
 
 def _zone(rt) -> ZoneInfo:

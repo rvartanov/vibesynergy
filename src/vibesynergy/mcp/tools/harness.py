@@ -107,14 +107,13 @@ def register(kit: ToolKit) -> None:
         Write plain coach language, answer first, in his language. Refused while an
         answer is being written or when the message is answered already. Needs the AI coach role
         of the athlete's own agent or the primary AI coach, not an advisory one."""
-        from vibesynergy.coach_runner import chat_start
         from vibesynergy.mcp.identity import current_author
         from vibesynergy.query import chat as chat_q
 
         try:
             shown = (
-                [chat_start.proposal_item(rt.engine, current_author() or "mcp", proposal)]
-                if proposal is not None
+                [chat_q.proposal_item(rt.engine, current_author() or "mcp", proposal)]
+                if proposal is not None and not chat_q.answered(rt.engine, idempotency_key)
                 else []
             )
             found = chat_q.agent_reply(
@@ -137,60 +136,6 @@ def register(kit: ToolKit) -> None:
                 root=chat_files.folder(rt.settings.data_dir),
             )
         except (chat_q.ChatError, chat_files.Refused) as exc:
-            raise ToolError(str(exc)) from exc
-        return envelope(found)
-
-    @tool(WRITE, "coach.write")
-    def vibesynergy_chat_start(
-        text: str,
-        kind: str,
-        about: str,
-        idempotency_key: str,
-        urgent: bool = False,
-        changes: list[int] | None = None,
-        revision: int | None = None,
-        proposal: int | None = None,
-    ) -> dict[str, Any]:
-        """Start a message to the athlete in his VibeSynergy chat by yourself. Only for the
-        AI coach that has full AI mode (#844); refused for every other connection and while
-        the mode is off. Silence is the default: write only when he has something to do or know
-        now (a session changed, a question whose answer changes the plan, a missed key
-        session, a goal at risk). Never repeat what an advice or report already tells him.
-        kind: "message", "question" or "change"; it only picks the fixed line of the push,
-        which never shows your text. about: a short stable id of the subject, such as
-        "session:<date>"; a second message about it is refused until he has written again.
-        In a question, say what happens without an answer: always the easier option. At most
-        the athlete's own maximum a day (2 by default). Outside the contact window the message
-        is stored and its push waits (delivery says so). urgent: asks for the exception for
-        today's red advice from his own report; VibeSynergy checks it and returns whether it
-        applied. changes: the change_id of every plan change you applied by yourself that this
-        message tells about, or revision: the number of your plan revision (kind "change");
-        the message shows them with Undo. Such a message is always stored, also past the
-        maximum, then without a push.
-        proposal: the id of the open proposal your question asks about. It shows under the
-        message, and only then a short yes of his can carry it out.
-        idempotency_key: the same key returns the stored message, replayed true.
-        Plain coach language, the point first, in his language."""
-        from vibesynergy.coach_runner import chat_start
-        from vibesynergy.mcp.identity import current_connection
-        from vibesynergy.query import chat as chat_q
-
-        me = current_connection()
-        try:
-            found = chat_start.start(
-                rt,
-                me.client,
-                me.author,
-                text,
-                kind=kind,
-                about=about,
-                key=idempotency_key,
-                urgent=urgent,
-                changes=changes,
-                revision=revision,
-                proposal=proposal,
-            )
-        except chat_q.ChatError as exc:
             raise ToolError(str(exc)) from exc
         return envelope(found)
 

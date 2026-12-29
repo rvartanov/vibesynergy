@@ -64,10 +64,10 @@ def register(kit: ToolKit) -> None:
     def _request(requested_by_athlete: bool, request_ref: str | None) -> str | None:
         from mcp.server.mcpserver.exceptions import ToolError
 
-        from vibesynergy.query import full_ai_changes, plan_changes
+        from vibesynergy.query import plan_changes
 
         try:
-            return full_ai_changes.request(rt, requested_by_athlete, request_ref)
+            return plan_changes.request_text(engine, requested_by_athlete, request_ref)
         except plan_changes.ChangeError as exc:
             raise ToolError(str(exc)) from exc
 
@@ -404,6 +404,15 @@ def register(kit: ToolKit) -> None:
         hi = checked.get("hours_max", stored.get("hours_max"))
         if lo is not None and hi is not None and float(lo) > float(hi):
             raise ToolError("hours_min is more than hours_max")
+        try:
+            plan_changes.refuse_half(
+                engine,
+                rt.settings.data_dir,
+                today(),
+                [{"subject": plan_changes.SETTINGS, "settings": checked}],
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         request = _request(requested_by_athlete, request_ref)
         author = current_author() or "mcp"
         arguments = {"settings": checked}
@@ -425,7 +434,7 @@ def register(kit: ToolKit) -> None:
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
         kit_before = stored.get("equipment") or {}
-        saved = plan_changes.save_settings(rt.settings.data_dir, checked)
+        saved, before, wrote = plan_changes.store_settings(rt.settings.data_dir, checked)
         followed = plan_changes.follow(
             rt,
             settings=saved["changed"],
@@ -434,7 +443,12 @@ def register(kit: ToolKit) -> None:
             request=request,
             equipment_before=kit_before if "equipment" in saved["changed"] else None,
             agreements_before=agreements_before if "agreements" in saved["changed"] else None,
+            agreements_after=wrote.get("agreements") if "agreements" in saved["changed"] else None,
         )
+        try:
+            plan_changes.take_back(rt.settings.data_dir, before, wrote, followed)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
         out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}
         if shown["preferences_unused"]:
@@ -681,17 +695,19 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """Change one race or event by its id (vibesynergy_races, vibesynergy_coach_state).
         Only what you pass changes; an empty string clears a text field or the priority, {}
-        clears repeat or session. A repeat with some parts (until, interval) changes only
-        those parts of the rule; a single event starts to repeat only when repeat names its
-        days (byday). For one date of a repeating event (its id series@date)
-        scope is required: one (only this date), following (this date and later: the
-        series ends the day before and a new one starts with the change) or all (the
-        series; to move every date change repeat's days). Same checks, dedupe and approval
-        as vibesynergy_race_add; the intervals.icu copy follows within minutes. A new sport
-        with a workout of another sport is refused (sport_mismatch): pass the new session
-        with it, or {} to remove the workout; a sport other than multisport drops the legs. A change
-        made in intervals.icu or Garmin never changes it. A reason is required;
-        vibesynergy_race_revert undoes it."""
+        clears repeat or session. session with counts_toward_hours (true or false) says whether
+        the event's workout counts toward the athlete's weekly hours or comes on top (races
+        show what holds now); the plan follows at its next rebuild. A repeat with
+        some parts (until, interval) changes only those parts of the rule; a single event starts
+        to repeat only when repeat names its days (byday). For one date of a repeating event (its
+        id series@date) scope is required: one (only this date), following (this date and later:
+        the series ends the day before and a new one starts with the change) or all (the series; to
+        move every date change repeat's days). Same checks, dedupe and approval as
+        vibesynergy_race_add; the intervals.icu copy follows within minutes. A new sport with a
+        workout of another sport is refused (sport_mismatch): pass the new session with it, or {}
+        to remove the workout; a sport other than multisport drops the legs. A change made in
+        intervals.icu or Garmin never changes it. A reason is required; vibesynergy_race_revert
+        undoes it."""
         return _write(
             "vibesynergy_race_update",
             {

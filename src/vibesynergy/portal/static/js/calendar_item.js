@@ -201,6 +201,8 @@ function workoutBlockHtml(v, { fromSource = false } = {}) {
         <span class="item-v item-todo" data-workout-todo hidden>${esc(t("Workout still to add"))}</span>
         <button class="btn small" type="button" data-workout-add aria-describedby="item-workout-label" aria-expanded="false">${esc(session ? t("Change") : t("Add"))}</button></div>
       ${remove ? `<div class="item-row">${remove}</div>` : ""}
+      ${session ? `<label class="item-row"><span class="item-k">${esc(t("Counts toward your weekly hours"))}</span><input class="item-switch" type="checkbox" role="switch" name="counts_hours" aria-describedby="item-counts-hint"${v.counts_toward_hours === false ? "" : " checked"}></label>
+      <p class="item-eff item-pad" id="item-counts-hint">${esc(t("Off: this training comes on top of the hours you chose. Your plan follows the next time it is built."))}</p>` : ""}
       ${session?.session_id ? linkedWorkoutHtml(session) : ""}
       ${session?.session_id ? libraryBoxHtml(session.session_id) : ""}
       ${fromSource && session ? `<p class="item-eff item-pad">${esc(t("Delete the workout and it is not on your watch. You can have it made again later."))}</p>` : ""}
@@ -458,6 +460,11 @@ function read(form, item) {
     if (mode === "build" && !form.elements.workout_what.value.trim()) return { problem: t("Say in one line what the workout is.") };
     if (mode === "library" && !form.elements.template_id.value) return { problem: t("Pick a ready workout.") };
     v.session = { sport, duration_min: minutes };
+  }
+  const counts = form.elements.counts_hours;
+  if (counts && item.session && !form.dataset.workoutRemoved && counts.checked !== (item.counts_toward_hours !== false)) {
+    const { sport: own, duration_min } = item.session;
+    v.session = { sport: sport || own, duration_min, ...v.session, counts_toward_hours: counts.checked };
   }
   if (hasSport(v.kind)) {
     v.sport = sport;

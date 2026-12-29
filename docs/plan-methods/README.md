@@ -505,8 +505,8 @@ Next to the shape above:
   week keeps for them); without it the week has no test and the plan names the missing key.
 - Season method `[race_sim]` (#290 F26): `long_share` (the long sessions within
   `within_days` days after a race simulation, a multisport session the athlete or the AI
-  coach planned, shrink to this share of their minutes) and `test_free_days` (no test that
-  many days after one, #784). Without `long_share` the plan names the missing key and leaves
+  coach planned, shrink to this share of their minutes) `test_free_days` and
+  `test_free_before` (no test that many days after and before one, #784). Without `long_share` the plan names the missing key and leaves
   the long sessions as they are.
 - `[races.B]`/`[races.C]` `easy_days_before`/`easy_days_after`: no long session, key,
   brick, test or other hard session on those days; a long session in a B/C race week is the

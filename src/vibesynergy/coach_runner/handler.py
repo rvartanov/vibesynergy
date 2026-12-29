@@ -18,7 +18,6 @@ from typing import Any
 
 from sqlalchemy import select
 
-from vibesynergy.coach_runner import full_ai
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.mcp.scopes import LEGACY_SCOPE, expand_scopes
 from vibesynergy.store.schema import mcp_pat, oauth_client
@@ -30,12 +29,14 @@ HANDLERS = (BUILTIN, MCP, BOTH)
 DEFAULT = BUILTIN
 # Tasks whose trigger lands in the inbox and that an agent can do: every task with a model
 # except the check before a new advice (the built-in coach's own), the plan chat (the athlete's
-# own function), the plan review (independent of the AI coach) and the one that runs as code.
+# own function), the plan review and the internal review (independent of the AI coach) and the
+# one that runs as code.
 CHOOSABLE = tuple(
     task
     for task in runner_settings.TASKS
     if task not in runner_settings.CODE_TASKS
-    and task not in ("advice_gate", "plan_chat", "plan_review")
+    and task
+    not in ("advice_gate", "plan_chat", "plan_review", "plan_panel", *runner_settings.PANEL_JUDGES)
 )
 # A run the athlete asks for ("Test now", "write it again", "Update advice") is never skipped.
 MANUAL_TRIGGERS = ("test", "redo", "manual")
@@ -47,11 +48,7 @@ NOT_CONNECTED = (
 
 
 def of(cfg, task: str) -> str:
-    """The handler of a task as saved (``builtin`` for a task without a choice). While full
-    AI mode is active its holder handles every task (#844); the saved choice stays as it is."""
-    spec = getattr(cfg, "full_ai", None) or {}
-    if spec.get("active") and task in CHOOSABLE:
-        return MCP if full_ai.held_by_app(spec) else BUILTIN
+    """The handler of a task as saved (``builtin`` for a task without a choice)."""
     value = (cfg.tasks.get(task) or {}).get("handler")
     return value if value in HANDLERS and task in CHOOSABLE else DEFAULT
 

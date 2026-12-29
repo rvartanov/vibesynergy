@@ -318,7 +318,6 @@ _ITSELF = "the chat is the AI coach's own voice: it answers and summarises by it
 NOT_IN_CHAT: dict[str, str] = {
     # The chat does the same in its own way: nothing is lost.
     "vibesynergy_chat_reply": _ITSELF,
-    "vibesynergy_chat_start": _ITSELF,
     "vibesynergy_chat_summary_write": _ITSELF,
     "vibesynergy_show": "the chat shows the same parts with its own chat_show",
     "vibesynergy_show_data": "for the frame in another AI app only, never for a model",
@@ -831,16 +830,19 @@ def equipment_form(rt, args: dict[str, Any], item: dict[str, Any], today: date) 
         change = equipment_plan.asked(rt.engine, args, today)
     except ValueError as exc:
         return str(exc), True
+    if change.get("available"):
+        change["ends"] = equipment_plan.ends(rt.settings.data_dir, change, today)
     if equipment_plan.holds(rt.settings.data_dir, change):
         return json.dumps({"shown": False, "note": "This is stored already: tell him so."}), False
     item["result"] = {"kind": "equipment", "change": change}
     swims = equipment_plan.swims_with(rt.engine, rt.settings.data_dir, change, today)
+    goes = equipment_plan.stored_replaced(rt.settings.data_dir, change)
     return json.dumps(
         {
             "shown": True,
             "swims_left_out": swims["left_out"],
             "swims_back": swims["back"],
-            "replaces": equipment_plan.stored_replaced(rt.settings.data_dir, change),
+            ("ends" if change.get("available") else "replaces"): goes,
             "note": (
                 "The form is under your answer and nothing is stored until he saves it. Say in "
                 "one or two sentences what saving does: the swims of those days go or come "

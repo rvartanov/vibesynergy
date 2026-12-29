@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -18,6 +19,7 @@ from sqlalchemy import Engine, Integer, func, select, update
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import Window, utc_now
+from vibesynergy.store import raw_counts
 from vibesynergy.store.blobs import BlobStore
 from vibesynergy.store.schema import raw_item
 
@@ -60,6 +62,16 @@ class RawRecord:
         return json.loads(self.payload)
 
 
+@contextmanager
+def _writing(source: str, dataset: str) -> Iterator[None]:
+    """Around a write to the archive, its commit included: the kept counts notice it."""
+    raw_counts.touched((source, dataset))
+    try:
+        yield
+    finally:
+        raw_counts.touched((source, dataset))
+
+
 class RawStore:
     def __init__(self, engine: Engine, blobs: BlobStore) -> None:
         self._engine = engine
@@ -89,7 +101,7 @@ class RawStore:
             & (raw_item.c.dataset == dataset)
             & (raw_item.c.item_key == item_key)
         )
-        with self._engine.begin() as conn:
+        with _writing(source, dataset), self._engine.begin() as conn:
             current = conn.execute(
                 select(raw_item.c.id, raw_item.c.sha256).where(key & raw_item.c.is_current)
             ).first()
@@ -203,11 +215,16 @@ class RawStore:
 
     def mark_normalised(self, item_id: str, error: str | None = None) -> None:
         with self._engine.begin() as conn:
-            conn.execute(
+            row = conn.execute(
                 update(raw_item)
                 .where(raw_item.c.id == item_id)
                 .values(normalised_at=utc_now(), normalise_error=error)
-            )
+                .returning(raw_item.c.source, raw_item.c.dataset)
+            ).first()
+            if row is not None:
+                raw_counts.touched((row.source, row.dataset))
+        if row is not None:
+            raw_counts.touched((row.source, row.dataset))
 
     def stats(self) -> list[dict[str, Any]]:
         query = (

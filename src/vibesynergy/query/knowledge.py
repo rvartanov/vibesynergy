@@ -1007,7 +1007,6 @@ def change_warnings(
 # makes. The proposal keeps who asked for the fix.
 EDITORIAL_AUTHOR = "lint/editorial"
 EDITORIAL_DAYS = 30  # Coach → Methods & rules lists the fixes of this many days
-NOTICE_DAYS = 7  # Waiting for you → Notices has one line for the fixes of this many days
 # Why a proposal is not an editorial fix, for the AI coach (the portal has its own words).
 EDITORIAL_REASONS = {
     "source": "a source is never an editorial fix",
@@ -1588,15 +1587,6 @@ def kb_change_entries(
         query = query.where(kb_change.c.created_at >= utc_now() - timedelta(days=days))
     with engine.connect() as conn:
         return [_kb_entry(conn, row) for row in conn.execute(query).mappings().all()]
-
-
-def kb_changes_since(engine: Engine, since: datetime) -> list[dict[str, Any]]:
-    """Grounded KB changes applied after ``since`` (for the notice), oldest first."""
-    with engine.connect() as conn:
-        rows = conn.execute(
-            select(kb_change).where(kb_change.c.created_at > since).order_by(kb_change.c.id)
-        ).mappings()
-        return [dict(r) for r in rows]
 
 
 def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, Any]:

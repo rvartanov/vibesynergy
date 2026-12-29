@@ -368,13 +368,6 @@ def test_the_primary_without_an_approval_reference_makes_a_proposal(rt) -> None:
     assert inbox.count(rt.engine) == 1
 
 
-def test_a_reply_with_more_than_a_yes_does_not_count_where_nobody_reads_it(rt) -> None:
-    more = _reply(rt, "Akkoord, verplaats hem naar vrijdag.")
-    assert plan_proposals.check_approval(rt.engine, f"reply:{more}", take=False)["id"] == more
-    with pytest.raises(plan_proposals.ApprovalError):
-        plan_proposals.check_approval(rt.engine, f"reply:{more}", take=False, plain=True)
-
-
 def test_the_athletes_akkoord_reply_is_an_approval_reference(rt) -> None:
     session = _plan(rt)
     target = (_today(rt) + timedelta(days=3)).isoformat()
@@ -542,9 +535,7 @@ def test_is_yes() -> None:
     for text in ("Dat is goed", "Ik ga akkoord", "I agree", "Ja, pas het maar aan", "Go ahead."):
         assert plan_proposals.is_yes(text), text
     for text in ("yes, leave out squats", "Yes, move it", "Verplaats hem naar vrijdag, prima"):
-        assert plan_proposals.is_yes(text) and not plan_proposals.is_plain_yes(text), text
-    for text in ("akkoord", "Ja, doe maar", "ok, prima", "Dat is goed", "Yes please", "Is goed!"):
-        assert plan_proposals.is_plain_yes(text), text
+        assert plan_proposals.is_yes(text), text
     for text in (
         "Is dat ok?",
         "is dat ok",
@@ -558,7 +549,7 @@ def test_is_yes() -> None:
         "Het ging ok vandaag",
         "Ja, als het droog is",
     ):
-        assert not plan_proposals.is_yes(text) and not plan_proposals.is_plain_yes(text), text
+        assert not plan_proposals.is_yes(text), text
     for text in (
         "Ja, zodra het beter gaat",
         "Yes, when it is better",
@@ -574,24 +565,10 @@ def test_is_yes() -> None:
         "ok is dat goed",
         "Ja is het goed",
     ):
-        assert not plan_proposals.is_yes(text) and not plan_proposals.is_plain_yes(text), text
-    for text in (
-        "Ja, 45",
-        "ok 50%",
-        "Ja, 18:00",
-        "ok \U0001f44e",
-        "Ja \u274c",
-        "Ja \U0001f914",
-        "Ja :(",
-    ):
-        assert not plan_proposals.is_plain_yes(text), text
-    for text in ("Ja...", "Ja en dan", "Ja, ik ga", "ok dan maar", "Ja\uff1f"):
-        assert not plan_proposals.is_plain_yes(text), text
-    assert plan_proposals.is_plain_yes("Ja \U0001f44d") and plan_proposals.is_plain_yes("Prima!")
+        assert not plan_proposals.is_yes(text), text
     started = time.monotonic()
-    plan_proposals.is_plain_yes("ja" + " \n" * 2000)
+    plan_proposals.is_yes("ja" + " \n" * 2000)
     assert time.monotonic() - started < 0.1  # blank lines cost nothing
-    assert not plan_proposals.is_plain_yes("Ja mooie rit gisteren")
     for text in ("niet akkoord", "nee", "No, not yet", "misschien", ""):
         assert not plan_proposals.is_yes(text), text
 

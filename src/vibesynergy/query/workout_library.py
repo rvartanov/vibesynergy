@@ -496,6 +496,21 @@ def measures_power(template_id: str, method: Method) -> bool:
     return found is not None and found.sport == "ride" and "ftp_pct" in (evaluation or {})
 
 
+def steps_of(
+    template_id: str, params: dict[str, Any], method: Method | None = None
+) -> list[dict[str, Any]] | None:
+    """The steps a template writes with these parameters, or None when it cannot."""
+    method = _method(method)
+    found = template(template_id, method)
+    if found is None or found.garmin is not None or not method.has(found.id):
+        return None
+    v = Values(found.id, method.values(found.id), method.lang, method.settings)
+    try:
+        return found.build(v, **{**(v.get("params") or {}), **params})
+    except (TypeError, ValueError, KeyError):  # parameters of an older version of the method
+        return None
+
+
 def without_power(template_id: str, params: dict[str, Any], method: Method, day: date) -> Any:
     """The template and parameters that stand in for a test of FTP on a day without what
     measures power (#256): the method's ``[ride_power] test`` at the test's length. None when

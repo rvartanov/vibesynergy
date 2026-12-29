@@ -1,8 +1,7 @@
 // Coach → Conversations (#382 step 3c, #464): the chats with the AI coach, like a usual chat
 // app. The list of chats is on the left and the open chat on the right (from 900 px); on a
 // phone the list comes first and a chat opens full screen with a back link. The route
-// `#/coach/chats/<id>` opens an extra chat, `#/coach/chats/main` the main chat (with
-// `?message=<id>` at that message): the same chat
+// `#/coach/chats/<id>` opens an extra chat, `#/coach/chats/main` the main chat: the same chat
 // window as the overlay (chat.js, one component, one session shown in two places). The main
 // chat is always the first row and can be neither archived nor deleted. An extra chat is
 // started with the "+" (a title is optional; without one the first message names it), can be
@@ -167,7 +166,7 @@ function bindMenu(view, pane, session, id, stale) {
 }
 
 // One chat in the pane: the extra session `id`, or the main chat ("main").
-async function fillChat(view, pane, id, stale, at = null) {
+async function fillChat(view, pane, id, stale) {
   const isMain = id === "main";
   pane.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let session = { id: null, title: t("Main chat"), set_aside_at: null };
@@ -210,7 +209,7 @@ async function fillChat(view, pane, id, stale, at = null) {
   if (stale() || !host.isConnected) return; // left, or drawn again after "Bring back"
   closeOpen();
   open = mountChat(host, isMain ? null : session.id);
-  await open.load({ at });
+  await open.load();
   if (aside) host.querySelector("[data-chat-form]").hidden = true;
   // The title follows the first message when none was given.
   host.addEventListener("chat-sent", async () => {
@@ -225,7 +224,7 @@ async function fillChat(view, pane, id, stale, at = null) {
   });
 }
 
-export async function renderChats(view, { args = [], query, stale }) {
+export async function renderChats(view, { args = [], stale }) {
   closeOpen();
   const number = Number(args[0]);
   const selected = args[0] === "main" ? "main" : Number.isInteger(number) && number > 0 ? number : null;
@@ -235,7 +234,7 @@ export async function renderChats(view, { args = [], query, stale }) {
     <div class="chats-pane" data-chats-pane></div></div>`;
   const side = el.querySelector("[data-chats-side]");
   const pane = el.querySelector("[data-chats-pane]");
-  const chat = selected ? fillChat(view, pane, selected, stale, Number(query?.get("message")) || null) : Promise.resolve(emptyPane(pane));
+  const chat = selected ? fillChat(view, pane, selected, stale) : Promise.resolve(emptyPane(pane));
   try {
     await fillList(side, selected, stale);
   } catch (error) {

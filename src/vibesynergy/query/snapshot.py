@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from typing import Any
+from weakref import WeakKeyDictionary
+
+from sqlalchemy import Connection
 
 from vibesynergy.query.evidence import json_default
 
@@ -44,6 +48,18 @@ class SnapshotReader:
     @contextmanager
     def connect(self):
         yield self.conn
+
+
+# By the connection of one read. Not in its ``info``: that belongs to the database connection
+# below it, which goes back to the pool and would hand old answers to a later request.
+_READ: WeakKeyDictionary[Connection, dict[Any, Any]] = WeakKeyDictionary()
+
+
+def read_cache(engine: Any) -> dict[Any, Any] | None:
+    """What one snapshot read before, for a part that several days or views ask again. None
+    for an engine: there every call reads anew."""
+    conn = getattr(engine, "conn", None)
+    return None if conn is None else _READ.setdefault(conn, {})
 
 
 def json_safe(value):

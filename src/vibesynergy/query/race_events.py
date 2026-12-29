@@ -80,6 +80,9 @@ FIELDS = (
     "water",
     "load",
 )
+# Whether an event's workout counts toward the week's hours, a field of its ``session``: the
+# athlete's own choice; without it ``fixed_events.counts`` decides.
+COUNTS = "counts_toward_hours"
 ACTOR = "race"  # audit_log.actor of the revertable snapshots
 ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu copy can be
 # Which dates of a repeating event a change or delete is for (#424): only this date, this
@@ -179,6 +182,10 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
         # A change never turns a single event into a repeating one by accident (#424): an
         # event only starts to repeat when the change names its days.
         merged["repeat"] = None
+    workout, had = given.get("session"), (current or {}).get("session")
+    if isinstance(workout, dict) and workout and isinstance(had, dict) and COUNTS in had:
+        # Whether it counts toward the week's hours stays until the change names it.
+        merged["session"] = {COUNTS: had[COUNTS], **workout}
     if "distance_km" in given or "distance_m" in given:
         merged["distance_m"] = _distance(given)
     else:
@@ -401,8 +408,9 @@ def _minutes(value: Any, key: str, low: int = 1) -> int | None:
 
 
 def _session(value: Any) -> dict[str, Any] | None:
-    """The workout that goes with an event, as stored: ``{"sport", "duration_min"}``. It
-    starts empty (only these two); the workout itself is a plan session on that day."""
+    """The workout that goes with an event, as stored: ``{"sport", "duration_min"}``, and
+    ``counts_toward_hours`` when the athlete chose it. It starts empty (only these); the
+    workout itself is a plan session on that day."""
     if value in (None, "", {}, False):
         return None
     if not isinstance(value, dict):
@@ -413,7 +421,13 @@ def _session(value: Any) -> dict[str, Any] | None:
     minutes = _minutes(value.get("duration_min"), "session.duration_min", low=5)
     if minutes is None:
         raise RaceError("the workout needs its minutes (session.duration_min)")
-    return {"sport": sport, "duration_min": minutes}
+    out: dict[str, Any] = {"sport": sport, "duration_min": minutes}
+    chosen = value.get(COUNTS)
+    if chosen is not None:
+        if not isinstance(chosen, bool):
+            raise RaceError("session.counts_toward_hours is true or false")
+        out[COUNTS] = chosen
+    return out
 
 
 # Dedupe -------------------------------------------------------------------------------
@@ -577,6 +591,8 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
     """One race or event as the MCP and the portal show it. A repeating event carries its
     rule (``repeat``, and ``rrule`` as RFC 5545 text); one date of it carries ``series_id``
     and ``occurrence`` (the date it stands for, ``changed`` when changed on its own)."""
+    from vibesynergy.query import fixed_events
+
     links = r.get("links") or {}
     occurrence = r.get("occurrence")
     # Linked to a training in RunSynergy (#425, ``runsynergy_events``): read only from there.
@@ -597,6 +613,7 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
         "goal_time": r.get("goal_time"),
         "notes": r.get("notes"),
         "session": dict(r["session"]) if r.get("session") else None,
+        "counts_toward_hours": fixed_events.counts(r),
         "format": r.get("format"),
         "legs": [dict(leg) for leg in r.get("legs") or []] or None,
         "elevation_m": r.get("elevation_m"),

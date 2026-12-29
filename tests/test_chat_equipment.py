@@ -59,3 +59,12 @@ def test_what_is_stored_already_shows_no_form(rt):  # noqa: F811
     equipment_plan.save(rt, choice["off"], choice["away"], DAY)
     _, item = _ask(rt, WEEK)
     assert item["ok"] and "result" not in item
+
+
+def test_available_again_says_which_absence_ends(rt):  # noqa: F811
+    now = {"item": "pool", "from": DAY.isoformat(), "to": (DAY + timedelta(days=3)).isoformat()}
+    later = {"item": "pool", "from": WEEK["from"], "to": WEEK["to"]}
+    equipment_plan.save(rt, [], [now, later], DAY)
+    fake, item = _ask(rt, {"items": ["pool"], "available": True})
+    assert item["result"]["change"]["ends"] == [now]
+    assert '"ends"' in str(fake.requests[1]["messages"])

@@ -211,7 +211,7 @@ def shared_server(rt: Any) -> MCPServer:
 
 def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.mcp.tools import show as tools_show
-    from vibesynergy.query import full_ai_changes, release_news
+    from vibesynergy.query import release_news
 
     rt = ai_view.runtime(rt)  # every tool, prompt and resource reads what an AI may read
     public_url = getattr(rt.settings, "public_url", None)  # some callers pass a bare runtime
@@ -306,9 +306,6 @@ def build_server(rt: Runtime) -> MCPServer:
                         raise ToolError(scope_denied(scope))
                     if policy is not None:
                         roles.check_tool(fn.__name__, roles.current(engine))
-                        # What stays with the athlete in full AI mode (#844).
-                        if why := full_ai_changes.refusal(rt, fn.__name__, kwargs):
-                            raise roles.RoleError(why)
                     return fn(*args, **kwargs)
                 except ToolError as exc:
                     if outcome == "ok":

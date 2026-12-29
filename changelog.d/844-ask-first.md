@@ -1,0 +1,4 @@
+- Fix: a change that an AI coach proposes for a day that already has a training shows as a change of that training, and an approved addition never replaces what came there in the meantime.
+- Fix: undoing a change and answering a proposal can no longer cross with another change at the same moment.
+- Fix: a yes to a proposal no longer puts it over a training, week or target you changed after it was made: the app says the plan changed.
+- Fix: a new training on a day no longer replaces one that was moved from that day to another.

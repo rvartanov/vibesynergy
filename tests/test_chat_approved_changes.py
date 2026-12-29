@@ -163,9 +163,11 @@ def test_with_the_setting_on_an_agreed_change_applies_visibly_and_can_be_undone(
         "confirmation": YES,
         "change_id": done["change_id"],
     }
-    # A notice under Waiting for you, with Undo.
-    notices = [n for n in inbox.inbox(rt, _today(rt))["notices"] if n["kind"] == "plan_chat_change"]
-    assert notices and notices[0]["id"] == done["change_id"] and notices[0]["undo_available"]
+    # He agreed himself: no notice, but it stays in reach under Waiting for you, with Undo.
+    listed = inbox.inbox(rt, _today(rt))
+    assert not [n for n in listed["notices"] if n["kind"] == "plan_chat_change"]
+    (agreed,) = listed["agreed"]
+    assert agreed["id"] == done["change_id"] and agreed["undo_available"]
     # Undo in the portal puts the session back.
     settings = replace(rt.settings, server={"public_url": HOST})
     portal_rt = Runtime.open(settings)

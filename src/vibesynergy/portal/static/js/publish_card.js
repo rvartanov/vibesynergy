@@ -19,6 +19,28 @@ export function publishView(offer, data) {
   return { line: t("This is the text that will be published:"), text: data.description, along: data.along?.texts || null };
 }
 
+const PLACE = { strava: "Strava", garmin: "Garmin" };
+
+/** What the text sync sends in the same go, for under the text to publish. */
+export function alongParts(along) {
+  if (along?.unknown) return [el("p", null, t("Your own name, text and gear may go along too. That could not be checked right now."))];
+  const parts = [];
+  for (const [field, line] of [["name", t("This name goes along to every place:")], ["public", t("This text of yours goes along to every place:")]]) {
+    if (along?.texts?.[field] === undefined) continue;
+    const own = el("pre", "publication-description", along.texts[field] || t("(empty)"));
+    own.tabIndex = 0;
+    own.setAttribute("role", "region");
+    own.setAttribute("aria-label", line);
+    parts.push(el("p", null, line), own);
+  }
+  for (const [place, names] of Object.entries(along?.gear || {})) {
+    parts.push(el("p", null, names.length
+      ? t("This gear goes along to {place}: {gear}", { place: PLACE[place] || place, gear: names.join(", ") })
+      : t("The gear is taken off on {place}.", { place: PLACE[place] || place })));
+  }
+  return parts;
+}
+
 async function draw(log, slot) {
   const offer = JSON.parse(slot.dataset.chatPublish);
   const node = el("section", "fn-card");
@@ -34,14 +56,7 @@ async function draw(log, slot) {
       node.append(text);
     }
     // With the text sync his own name and text go to the platforms in the same go.
-    for (const [field, line] of [["name", t("This name goes along to every place:")], ["public", t("This text of yours goes along to every place:")]]) {
-      if (view.along?.[field] === undefined) continue;
-      const own = el("pre", "publication-description", view.along[field] || t("(empty)"));
-      own.tabIndex = 0;
-      own.setAttribute("role", "region");
-      own.setAttribute("aria-label", line);
-      node.append(el("p", null, line), own);
-    }
+    node.append(...alongParts({ texts: view.along }));
   } catch {
     node.append(el("p", null, t("The text to publish could not load right now. Look at it on the activity page before you say yes.")));
   }

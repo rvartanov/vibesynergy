@@ -3,6 +3,7 @@
 // a passkey (#405), which replaces the password and its second step; where the browser can,
 // the address field also offers the device's passkeys.
 // Tokens from mail arrive after "#" and are posted, never sent in a URL to the server.
+import { pageAfterLogin } from "./login_next.js";
 import { N, setLanguage, t } from "./i18n.js";
 import { getPasskey, passkeyAutofill, passkeyBlocker, passkeyProblem } from "./passkey.js";
 
@@ -27,19 +28,7 @@ function say(text, error = false) {
   status.setAttribute("role", error ? "alert" : "status");
 }
 
-function next() {
-  const wanted = new URLSearchParams(location.search).get("next") || "/";
-  // Only paths on this site: never an absolute or protocol-relative address. The browser
-  // decides what the address means ("/\\host" leaves the site too), so let it resolve first.
-  try {
-    const url = new URL(wanted, location.origin);
-    return url.origin === location.origin && wanted.startsWith("/")
-      ? url.pathname + url.search + url.hash
-      : "/";
-  } catch {
-    return "/";
-  }
-}
+const next = () => pageAfterLogin(new URLSearchParams(location.search).get("next"), location.origin);
 
 function field(id, label, type, autocomplete, extra = "") {
   return `<label for="${id}">${t(label)}</label>

@@ -122,6 +122,20 @@ def test_base_weeks_of_another_method_do_not_skip_the_intensity_phase() -> None:
     assert Counter(p for p, _, _ in laid)["intensity"] >= 5
 
 
+@pytest.mark.parametrize("weeks", [12, 14, 16, 17, 20, 24])
+@pytest.mark.parametrize("base_done", [1, 3, 6, 9])
+def test_a_rebuild_keeps_the_layout_that_counted_earlier_base_weeks(weeks: int, base_done: int):
+    """Base weeks of another method, then a reverse season: rebuilt from any of its intensity
+    weeks, the rest stays as it was laid out."""
+    plan = _phase_layout("reverse")
+    begin = {"base_done": base_done, "build_done": 0, "phase": "base", "position": 0}
+    whole = [p for p, _, _ in plan_builder._layout_phases(weeks, 2, "3:1", plan, begin)]
+    for week in range(1, whole.count("intensity") + 1):
+        now = {"base_done": base_done, "build_done": week, "phase": "build", "position": 0}
+        left = plan_builder._layout_phases(weeks - week, 2, "3:1", plan, now)
+        assert [p for p, _, _ in left] == whole[week:], week
+
+
 def test_a_missed_first_intensity_week_does_not_drop_the_volume_phase() -> None:
     # A missed week gives the phase, but no week done.
     begin = {"base_done": 0, "build_done": 0, "phase": "build", "position": 0}

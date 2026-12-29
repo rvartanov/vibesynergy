@@ -72,14 +72,26 @@ TASKS = (
     "reply",
     # The independent look at the plan (``coach_runner.plan_review``, #61).
     "plan_review",
+    # The internal review of a new or rebuilt season plan (``coach_runner.plan_panel``): the
+    # chair, and the judges that look apart from each other.
+    "plan_panel",
+    "panel_goal",
+    "panel_safety",
+    "panel_method",
 )
+# The judges of the internal review: no switch of their own, they follow its chair.
+PANEL_JUDGES = ("panel_goal", "panel_safety", "panel_method")
 # Choices that follow the chat (no switch or schedule of their own).
 CHAT_TASKS = ("plan_chat", "chat_summary")
 # Choices that follow another task, shown on its group's list: the task they follow.
-LINE_TASKS = {**dict.fromkeys(CHAT_TASKS, "chat"), "advice_gate": "morning"}
+LINE_TASKS = {
+    **dict.fromkeys(CHAT_TASKS, "chat"),
+    "advice_gate": "morning",
+    **dict.fromkeys(PANEL_JUDGES, "plan_panel"),
+}
 # Tasks added after settings were saved with a model for every task: they start without one,
 # so an upgrade never puts them on the old one model.
-NEW_TASKS = ("advice_gate", "reply", "plan_review")
+NEW_TASKS = ("advice_gate", "reply", "plan_review", "plan_panel", *PANEL_JUDGES)
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
 # reports keep theirs in the schedule. The chat (#382) is switched the same way.
 EVENT_TASKS = (
@@ -93,6 +105,7 @@ EVENT_TASKS = (
     "advice_gate",
     "reply",
     "plan_review",
+    "plan_panel",
 )
 # Who handles a task (#643): the built-in AI coach, the athlete's own agent over MCP, or both
 # (``coach_runner.handler``). Saved as ``tasks.<id>.handler``; none saved is the built-in coach.
@@ -145,6 +158,8 @@ DEFAULT_REASONING = {
     "advice_gate": "off",
     "reply": "off",
     "plan_review": "off",
+    "plan_panel": "high",
+    **dict.fromkeys(PANEL_JUDGES, "high"),
 }
 REASONING_CHOICES = ("off", *EFFORTS)
 # Every task has its own provider, model and thinking level (#421: "a model per task"). The
@@ -197,6 +212,8 @@ RECOMMENDED: dict[str, tuple[str, str]] = {
     "advice_gate": ("light", "off"),
     "reply": ("light", "off"),
     "plan_review": ("medium", "off"),
+    "plan_panel": ("heavy", "high"),
+    **dict.fromkeys(PANEL_JUDGES, ("heavy", "high")),
 }
 # The groups the tasks are shown and chosen in: one main model and, where it helps, one helper
 # model for the heavier tasks. The first task of a role leads: its recommendation stands for
@@ -206,6 +223,8 @@ GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
     "chat": {"main": ("chat", "reply", "chat_summary"), "helper": ("plan_chat",)},
     "daily": {"main": ("morning", "evening", "checkin", "advice_gate"), "helper": ("injury",)},
     "plan": {"main": ("plan_review", "test", "thresholds"), "helper": ("replan",)},
+    # The internal review: the judges, each best on a model of its own, and the chair.
+    "panel": {"main": PANEL_JUDGES, "helper": ("plan_panel",)},
     "reviews": {"main": ("weekly", "monthly", "race"), "helper": ("block",)},
     "background": {"main": ("insight", "kb"), "code": ("catch_up",)},
 }
@@ -291,8 +310,6 @@ class RunnerSettings:
     advice: dict[str, Any] = field(default_factory=dict)
     # When an AI coach may reach the athlete (#119): {"on", "start", "end"}, local time.
     contact: dict[str, Any] = field(default_factory=dict)
-    # Full AI mode (#844, ``full_ai``): the setting plus ``active``.
-    full_ai: dict[str, Any] = field(default_factory=dict)
     # Prompt caching (#260): {"keep_warm", "ttl", "local_hints"}.
     caching: dict[str, Any] = field(default_factory=dict)
     # Whether config.toml sets ``effort``: then it is every task's default level (#291).
@@ -361,8 +378,6 @@ def _number(value: Any, default: float) -> float:
 
 
 def load(rt) -> RunnerSettings:
-    from vibesynergy.coach_runner import full_ai
-
     cfg = rt.settings.coach_runner or {}
     saved = _upgraded(rt, store(rt).get(SETTINGS_DOC) or {})
     effort = str(cfg.get("effort") or DEFAULT_EFFORT)
@@ -390,7 +405,6 @@ def load(rt) -> RunnerSettings:
         compatible_url=saved.get("compatible_url") or None,
         advice=_advice(saved.get("advice"), saved.get("advice_version")),
         contact=_contact(saved.get("contact")),
-        full_ai=full_ai.resolve(rt, saved.get("full_ai")),
         caching=_caching(saved.get("caching")),
         effort_set=effort in EFFORTS and bool(cfg.get("effort")),
         chat_max_rounds=int(_number(cfg.get("chat_max_rounds"), DEFAULT_CHAT_MAX_ROUNDS)),
@@ -961,7 +975,6 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
         "advice",
         "contact",
         "caching",
-        "full_ai",
     }
     if unknown:
         raise RunnerSettingsError("Unknown setting.")
@@ -1075,17 +1088,6 @@ def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
 
         try:
             doc["contact"] = contact.check(changes["contact"], _contact(doc.get("contact")))
-        except ValueError as exc:
-            raise RunnerSettingsError(str(exc)) from exc
-    if "full_ai" in changes:
-        from vibesynergy.coach_runner import full_ai
-
-        # Read after ``enabled``, so both can be switched on in one save.
-        runner_on = bool(doc.get("enabled")) and has_access(rt, doc)
-        try:
-            doc["full_ai"] = full_ai.check(
-                rt, changes["full_ai"], full_ai.normalise(doc.get("full_ai")), runner_on=runner_on
-            )
         except ValueError as exc:
             raise RunnerSettingsError(str(exc)) from exc
     if "caching" in changes:

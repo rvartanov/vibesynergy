@@ -44,8 +44,6 @@ LIVE = {
     "nl": f"lees live met {kb_lint.THRESHOLD_TOOL}",
     "en": f"read live with {kb_lint.THRESHOLD_TOOL}",
 }
-# The checks a slot can fix, in the order the portal names them.
-FIXABLE = ("retired_name", "unknown_tool", "rule_range", "fixed_threshold")
 
 
 @dataclass(frozen=True)

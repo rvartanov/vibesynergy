@@ -6,6 +6,7 @@ dialog open, at desktop and phone width. (The plan builder's own Save with its p
 to the former settings form.) A throwaway portal with synthetic data."""
 
 import json
+import os
 from datetime import timedelta
 
 import pytest
@@ -135,5 +136,48 @@ def test_the_preview_by_keyboard(runtime):
             assert wide <= 1, f"the page scrolls sideways at {width}px"
         assert _revisions(runtime) == before + 1
         assert not errors, errors
+        context.close()
+        browser.close()
+
+
+def test_a_change_that_leaves_the_goal_out_of_reach(runtime, monkeypatch):
+    """The preview names what falls short of the goal; carrying it out is greyed (#1145)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.query import plan_goal
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {"run": 150.0})
+    before = _revisions(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        page.goto(f"{base}/#/dashboard")
+        made = page.evaluate(
+            """async () => {
+              const head = {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'};
+              const settings = {hours_min: 2, hours_max: 3};
+              const r = await fetch('/api/plan/drafts', {method: 'POST', headers: head,
+                body: JSON.stringify({edit: {subject: 'settings', settings}})});
+              return r.status;
+            }"""
+        )
+        assert made == 200, made
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-draft-apply]").click(timeout=20000)
+        dialog = page.locator("dialog.plan-preview-dialog[open]")
+        dialog.locator(".plan-preview-blocked").wait_for(timeout=20000)
+        assert "Langste loop" in dialog.inner_text()
+        assert dialog.locator("[data-preview-apply]").is_disabled()
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        if os.environ.get("VS_SHOTS"):
+            page.screenshot(path=f"{os.environ['VS_SHOTS']}/whole-plan.png")
+        dialog.locator("[data-preview-cancel]").click()
+        assert _revisions(runtime) == before
         context.close()
         browser.close()

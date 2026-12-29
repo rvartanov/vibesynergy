@@ -662,9 +662,10 @@ def switch_core(data_dir: Any, on: bool) -> dict[str, Any]:
     ``switch_mobility``. Returns the stored core setting."""
     from vibesynergy.portal import prefs
 
-    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
-    chosen["core"] = {**(chosen.get("core") or {}), "on": bool(on)}
-    prefs.save(data_dir, {"plan_builder": chosen})
+    with prefs.LOCK:
+        chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+        chosen["core"] = {**(chosen.get("core") or {}), "on": bool(on)}
+        prefs.save(data_dir, {"plan_builder": chosen})
     return chosen["core"]
 
 
@@ -675,9 +676,10 @@ def switch_mobility(data_dir: Any, on: bool) -> dict[str, Any]:
     mobility setting. Nothing is built here: the next revision applies it."""
     from vibesynergy.portal import prefs
 
-    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
-    chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
-    prefs.save(data_dir, {"plan_builder": chosen})
+    with prefs.LOCK:
+        chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+        chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
+        prefs.save(data_dir, {"plan_builder": chosen})
     return chosen["mobility"]
 
 
@@ -1976,9 +1978,16 @@ def _layout_phases(
             base_total = 0
         elif flex[0] in others and (build_done or begin.get("phase") == "build"):
             # A method that lays build before base (#1020): in base the build is behind him,
-            # in build the weeks of it that are done count.
-            left = max(round((rest + build_done) * (1 - share)) - build_done, 0)
-            base_total = rest if begin.get("phase") == "base" else rest - min(left, rest)
+            # in build the weeks of it that are done count. Base weeks from before the season
+            # (of another method) count as they did when it was laid out (the last branch).
+            if begin.get("phase") == "base":
+                base_total = rest
+            elif base_done:
+                done = base_done + build_done
+                base_total = min(max(round((rest + done) * share) - base_done, 0), rest)
+            else:
+                left = max(round((rest + build_done) * (1 - share)) - build_done, 0)
+                base_total = rest - min(left, rest)
         elif build_done or begin.get("phase") == "build":
             base_total = 0
         else:
@@ -2372,6 +2381,7 @@ class TestRules:
     room: int | None = None
     no_strength: frozenset[int] = frozenset()
     waited: tuple[str, ...] = ()
+    long_free: int | None = None  # the days before a long ride or run without a test
     strength: dict[str, Any] | None = None  # the season method's [strength] (#737)
     # #735: the most tests of any kind the week holds (``[tests] per_recovery_week`` in a
     # recovery week) and the sports whose retest is due (``[tests] retest_weeks``).
@@ -2398,6 +2408,7 @@ def _sessions(
     fill: bool = False,
     ladder: tuple[int, dict[str, Any]] = (0, {}),
     no_strength: frozenset[int] = frozenset(),
+    long_free: int | None = None,
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, the
     brick, a swim without a share) count against the week's hours; the endurance sessions
@@ -2453,7 +2464,7 @@ def _sessions(
         )
     if isinstance(grow, _WeekLong):
         specs = [grow.scaled(spec) for spec in specs]
-    specs = _test_days(specs, current, avoid, partial(_no_test, start, method))
+    specs = _test_days(specs, current, avoid, partial(_no_test, start, method), long_free)
     if info is not None:
         info["specs"] = specs
 
@@ -2809,6 +2820,7 @@ def _test_days(
     current: dict[str, Any],
     avoid: set[int] | frozenset[int] = frozenset(),
     no_test: Callable[[str], set[int]] = lambda _template: set(),
+    long_free: int | None = None,
 ) -> list[Spec]:
     """A test on a day without another session of its sport (#268), without a long session
     of any sport (#290 F17), after a day without a key session (an easy day, #290 F10) and
@@ -2816,7 +2828,10 @@ def _test_days(
     The nearest such day that is not a rest day, later on a tie (a test closes its week);
     when there is none the conditions give way from the last (easy day before, long
     session, ``avoid``); it stays when no day is free of its sport. A test is never moved
-    to a day it cannot be done (``no_test`` of its template, #256)."""
+    to a day it cannot be done (``no_test`` of its template, #256). ``long_free`` (a load
+    week, ``[tests] long_free_days``): first a day that is not right before a long ride or
+    run, not hard already and not the week's only light day. When every such day follows a
+    hard one, the easy day before the test goes first: the thresholds rest on the test."""
     rest = set(rest_days(current))
     out = list(specs)
     for i, (day, sport, template, share, role) in enumerate(out):
@@ -2827,7 +2842,10 @@ def _test_days(
         longs = {d for d, _s, _t, _w, r in others if r in ("long", "brick")}
         hard = {d for d, _s, _t, _w, r in others if r in KEY_ROLES or r == "test"}
         after_hard = {d + 1 for d in hard}
-        tiers = (avoid | longs | after_hard, avoid | longs, set(avoid), set())
+        tiers = [avoid | longs | after_hard, avoid | longs, set(avoid), set()]
+        if long_free is not None:
+            fresh = avoid | longs | after_hard | hard | _only_light_day(others)
+            tiers = [fresh | _near_long(others, long_free), fresh, *tiers]
         for banned in tiers:
             free = [d for d in range(7) if d not in taken | rest | banned | no_test(template)]
             if free:
@@ -2939,12 +2957,19 @@ def test_rules_kb(kb: dict[str, Any]) -> dict[str, int | None]:
     """The season method's ``[tests]`` (#735): ``race_buffer_days`` (no test this many days
     before or after a race), ``per_recovery_week`` (the most tests in a recovery week),
     ``retest_weeks`` and ``retest_late_weeks`` (a sport whose key sessions are in % of its
-    threshold is retested after that many weeks; the audit allows the late ones). A rule the
-    KB lacks is None."""
+    threshold is retested after that many weeks; the audit allows the late ones) and
+    ``long_free_days`` (in a load week no test this many days before a long ride or run). A
+    rule the KB lacks is None."""
     from vibesynergy.query import season_method
 
     out: dict[str, int | None] = {}
-    for key in ("race_buffer_days", "per_recovery_week", "retest_weeks", "retest_late_weeks"):
+    for key in (
+        "race_buffer_days",
+        "per_recovery_week",
+        "retest_weeks",
+        "retest_late_weeks",
+        "long_free_days",
+    ):
         value = season_method.number(kb, "tests", key)
         out[key] = int(value) if value is not None else None
     return out
@@ -3079,6 +3104,33 @@ def _swap_continuous(specs: list[Spec], sport: str, template: str, method: Any) 
     return out
 
 
+def _near_long(specs: list[Spec], days: int | None) -> set[int]:
+    """The weekdays of a long ride or run and the ``days`` before each (``[tests]
+    long_free_days``): a test there leaves tired legs for the long session, or takes its
+    place. Empty without the rule."""
+    if days is None:
+        return set()
+    longs = [d for d, sport, _t, _share, role in specs if role == "long" and sport != "swim"]
+    return {d - k for d in longs for k in range(days + 1)}
+
+
+def _only_light_day(specs: list[Spec]) -> set[int]:
+    """The week's day without a ride or run, a test of them included, when there is just one:
+    it gives the week its rest (``[rest] max_streak_days``)."""
+    held = {d for d, sport, *_r in specs if sport.split(":")[0] in ("run", "ride")}
+    light = set(range(7)) - held
+    return light if len(light) == 1 else set()
+
+
+def _test_day_rank(specs: list[Spec], day: int) -> int:
+    """How well a load week's day takes a test, best first: an ordinary day; the week's only
+    light day; a day that is hard already."""
+    roles = [str(role) for d, _s, _t, _w, role in specs if d == day]
+    if any(role == "test" or role.startswith("key") for role in roles):
+        return 2
+    return 1 if day in _only_light_day(specs) else 0
+
+
 def _method_specs(
     week: dict[str, Any],
     minutes: dict[str, float],
@@ -3174,7 +3226,12 @@ def _method_specs(
             # In a load week the test takes a day without a session of its sport.
             taken = {d for d, s, *_r in specs if s == sport}
             free = [d for d in [*range(day, 7), *range(day)] if d not in taken]
-            day = free[0] if free else day
+            # Not on the day of a long ride or run nor right before one, when there is another;
+            # then rather an ordinary day than the week's only light day or a key day.
+            close = _near_long(specs, tests.long_free if tests is not None else None)
+            clear = [d for d in free if d not in close] if close else []
+            clear.sort(key=lambda d: _test_day_rank(specs, d))
+            day = next(iter(clear or free), day)
         specs.append((day, f"{sport}:test", test["template"], None, "test"))
     if tests is not None:
         tests.waited = tuple(waited)
@@ -3215,13 +3272,41 @@ def _sim_rule(kb: dict[str, Any]) -> dict[str, Any] | None:
     return {"long_share": float(share), "within_days": int(within)}
 
 
-def _sim_test_days(kb: dict[str, Any]) -> int | None:
+def _sim_test_days(kb: dict[str, Any], key: str = "test_free_days") -> int | None:
     """The season method's ``[race_sim] test_free_days``: how many days after a race
-    simulation hold no test (#784), or None."""
+    simulation hold no test (#784), or None. ``key``: ``test_free_before`` for the days
+    before one."""
     from vibesynergy.query import season_method
 
-    days = season_method.number(kb, "race_sim", "test_free_days")
+    days = season_method.number(kb, "race_sim", key)
     return None if days is None else int(days)
+
+
+def _sim_calm(engine: Any, kb: dict[str, Any], start: date) -> set[date]:
+    """The days without a test around the race simulations the plan already holds from
+    ``start`` (``[race_sim] test_free_before`` and ``test_free_days``), the simulation's own
+    day included. The builder knows them before it places a test, so the test goes to another
+    day or a later week and is not lost."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session
+
+    before = _sim_test_days(kb, "test_free_before")
+    after = _sim_test_days(kb)
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None or (before is None and after is None):
+        return set()
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.date, plan_session.c.slot, plan_session.c.status).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == "planned",
+                plan_session.c.date >= start - timedelta(days=after or 0),
+            )
+        ).mappings()
+        sims = _simulation_days([dict(r) for r in rows])
+    return {d + timedelta(days=k) for d in sims for k in range(-(before or 0), (after or 0) + 1)}
 
 
 def strength_stop(plan: Any, rule: dict[str, Any] | None) -> int | None:
@@ -5619,15 +5704,15 @@ def _recovery_strength(
 
 
 def _test_window(
-    sessions: list[dict[str, Any]], days: set[date]
+    sessions: list[dict[str, Any]], days: set[date], why: str = "test_race"
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The week without a test on ``days`` (within ``[tests] race_buffer_days`` of a race,
-    #735), and what went: the test waits for a later week."""
+    #735; ``why`` names another reason), and what went: the test waits for a later week."""
     kept: list[dict[str, Any]] = []
     gone: list[dict[str, Any]] = []
     for s in sessions:
         if s.get("role") == "test" and not s.get("fixed") and date.fromisoformat(s["date"]) in days:
-            gone.append(_problem(s, "dropped", "test_race"))
+            gone.append(_problem(s, "dropped", why))
         else:
             kept.append(s)
     return kept, gone
@@ -6117,6 +6202,7 @@ def _build_week(
     fill: bool = False,
     ladder: tuple[int, dict[str, Any]] = (0, {}),
     no_strength: frozenset[int] = frozenset(),
+    long_free: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
     preferences (``arrange``, #270) and the fixed moments (the strength days are the
@@ -6142,6 +6228,7 @@ def _build_week(
         fill,
         ladder,
         no_strength,
+        long_free,
     )
     if block:
         found = sorted(
@@ -6210,12 +6297,60 @@ def _season(
     return _season_at(engine, data_dir, today, _monday(from_day))
 
 
+# How many weeks per sport the builder tries for a longest session that came out too short.
+_REACH_TRIES = 3
+
+
 def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -> dict[str, Any]:
-    """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday."""
+    """The season from ``begin_at`` (``_season_once``), whole where the hours and the limits
+    allow it: a sport whose longest session stays below what the goal asks (``plan_goal``) is
+    built again with that length asked of its longest week, the next longest when that does
+    not help. The other sessions of the sport give the minutes. Only a build that comes
+    closer to the goal, and no other sport further from it, is taken."""
+    from vibesynergy.query import plan_goal
+
+    found = _season_once(engine, data_dir, today, begin_at, {})
+    asked: dict[tuple[str, str], float] = {}
+    for gap in list(found["goal"]["gaps"]):
+        if gap["what"] != plan_goal.LONG:
+            continue
+        sport = gap["sport"]
+        for _minutes, monday in plan_goal.longest(found["weeks"], sport)[:_REACH_TRIES]:
+            more = {**asked, (sport, monday): found["goal"]["asks"][sport]}
+            tried = _season_once(engine, data_dir, today, begin_at, more)
+            if _closer(tried["goal"]["gaps"], found["goal"]["gaps"]):
+                found, asked = tried, more
+            if not any(g["sport"] == sport for g in found["goal"]["gaps"]):
+                break
+    return found
+
+
+def _closer(new: list[dict[str, Any]], old: list[dict[str, Any]]) -> bool:
+    """Whether ``new`` lacks less than ``old`` and nothing more than it did."""
+    from vibesynergy.query import plan_goal
+
+    before = {(g["what"], g["sport"]): g["reached"] for g in old}
+    for g in new:
+        had = before.get((g["what"], g["sport"]))
+        if had is None or g["reached"] < had:
+            return False
+    return plan_goal.lack(new) < plan_goal.lack(old)
+
+
+def _season_once(
+    engine: Any,
+    data_dir: Any,
+    today: date,
+    begin_at: date | None,
+    reach: dict[tuple[str, str], float],
+) -> dict[str, Any]:
+    """``_season`` from ``begin_at`` (a Monday after next Monday), else from next Monday.
+    ``reach``: the least minutes asked of a sport's long session in the week of a Monday."""
     from vibesynergy.query import (
         brick_pairs,
         plan_changes,
         plan_custom_distance,
+        plan_goal,
         plan_methods,
         plan_preferences,
         race_blocks,
@@ -6428,7 +6563,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
     test_kb = test_rules_kb(kb)
     if plan is not None and current.get("tests") and gaps:
         for key, value in test_kb.items():
-            if value is None and key != "retest_late_weeks":
+            if value is None and key not in ("retest_late_weeks", "long_free_days"):
                 test_missing.add(f"tests.{key}")
     percent_sports: set[str] = set()
     # A sport does not start far below its recent average (#732): the KB's ``[recent]
@@ -6461,6 +6596,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             no_strength |= days
     # Where a hard session moved for an event may not land either (#424).
     calm_days = recovering | event_calm
+    sim_calm = _sim_calm(engine, kb, start)
     # No test within the KB's days of a race, before or after (#735).
     buffer_days = test_kb["race_buffer_days"]
     test_calm: set[date] = (
@@ -6479,6 +6615,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         else None
     )
     pairs = brick_pairs.Planner(pair_rule, race, frame, race_days - {race}) if pair_rule else None
+    for i, w in enumerate(frame):
+        for sport in split:
+            least = reach.get((sport, w["monday"].isoformat()))
+            if least is not None:
+                longs.raise_target(sport, "long", i, least)
     if pairs is not None and pair_rule is not None:
         for i, w in enumerate(frame):
             if w["monday"] in pairs.targets:
@@ -6513,6 +6654,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
             strength=values.get("strength"),
             cap=per_recovery if w["kind"] == "recovery" else None,
             retest=retest,
+            long_free=test_kb["long_free_days"],
         )
         for r in in_week:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
@@ -6597,7 +6739,7 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         avoid = frozenset(
             i
             for i in range(7)
-            if monday + timedelta(days=i) in blocked | calm_days | test_calm
+            if monday + timedelta(days=i) in blocked | calm_days | test_calm | sim_calm
             or monday + timedelta(days=i + 1) in race_days
         )
         # The week of a B race loses volume (#290 F30): what cannot be on its day because of
@@ -6659,7 +6801,8 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         )
         rules = kb.get("progression")
         ladder = (weeks_left, rules if isinstance(rules, dict) else {})
-        more = (arrange, grow, avoid, room, fill, ladder, test_rules.no_strength)
+        long_free = test_rules.long_free if w["kind"] == "load" else None
+        more = (arrange, grow, avoid, room, fill, ladder, test_rules.no_strength, long_free)
         sessions, effect = _build_week(*args, *lay, None, *more)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
@@ -6757,8 +6900,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         # Nor may another day's strength move onto them.
         sessions, moved_gym = _recovery_strength(sessions, no_strength & week_days)
         problems = race_problems + problems + no_gym + moved_gym
-        # No test within the KB's days of a race (#735): it waits for a later week.
+        # No test within the KB's days of a race (#735) or a simulation: it waits for a later
+        # week.
         sessions, waiting = _test_window(sessions, test_calm & week_days)
+        problems += waiting
+        sessions, waiting = _test_window(sessions, sim_calm & week_days, "test_sim")
         problems += waiting
         # One endurance session of a sport a day (#290 F23).
         sessions, merged = _one_endurance(monday, sessions, limit, method)
@@ -7144,6 +7290,14 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
                     }
                 ),
             )
+    wanted = plan_goal.asks(
+        limit_rules, split, distance, frame, plan, custom.scale if custom is not None else None
+    )
+    made = (
+        {"made": pairs.made_n, "asked": int(pair_rule["count_min"])}
+        if pairs is not None and pair_rule is not None
+        else None
+    )
     return {
         "race_date": race.isoformat(),
         "end_date": (frame_end(frame) or race).isoformat(),
@@ -7157,6 +7311,11 @@ def _season_at(engine: Any, data_dir: Any, today: date, begin_at: date | None) -
         "start_point": start_point,
         "weeks": weeks,
         "notes": notes,
+        "goal": {
+            "asks": wanted,
+            "gaps": plan_goal.gaps(weeks, wanted, made),
+            "pair": pair_rule if pairs is not None else None,
+        },
         "blocks": blocks["blocks"],
         "block_methods": {sport: chosen_methods.get(sport) for sport in blocks["sports"]},
         "method": {
@@ -7235,7 +7394,7 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False, asked: bool 
     asked for in a chat; a limit and new training values still reach those sessions."""
     from sqlalchemy import select
 
-    from vibesynergy.query import chat_approval, full_ai_changes
+    from vibesynergy.query import chat_approval
     from vibesynergy.store.schema import plan_version
 
     with engine.connect() as conn:
@@ -7249,8 +7408,8 @@ def agreements(engine: Any, plan_id: str, *, release: bool = False, asked: bool 
                 plan_version.c.summary,
             ).where(plan_version.c.plan_id == plan_id)
         ).all()
-        # What the AI coach changed by itself (#844) is no agreement, whatever its words say.
-        mine = full_ai_changes.own_versions(conn, plan_id)
+        # What the AI coach once changed by itself (#844) is no agreement, whatever its words say.
+        mine = chat_approval.by_itself_versions(conn, plan_id)
     return {
         r.n
         for r in rows
@@ -7398,22 +7557,18 @@ def _sport_family(sport: str | None) -> str | None:
 def _whole_groups(
     protected: list[dict[str, Any]], replaceable: dict[str, dict[str, Any]]
 ) -> list[tuple[dict[str, Any], str]]:
-    """The replaceable parts of a planned multisport (#806, ``multisport.slot_part``) with a
-    protected part on the same day, each with the reason ``multisport``: the group is one
-    workout, so a rebuild replaces all of it or none."""
-    from vibesynergy.query import multisport
+    """The replaceable parts of a combined workout (``plan_guard.together``: a planned
+    multisport, #806, or the ride and the run of a brick) with a protected part on the same
+    day, each with the reason ``multisport``: the group is one workout, so a rebuild replaces
+    all of it or none."""
+    from vibesynergy.query import plan_guard
 
-    held = set()
-    for row in protected:
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and row["status"] == "planned":
-            held.add((row["date"], part[0]))
-    out = []
-    for row in replaceable.values():
-        part = multisport.slot_part(row.get("slot"))
-        if part is not None and (row["date"], part[0]) in held:
-            out.append((row, "multisport"))
-    return out
+    held = [row for row in protected if row["status"] == "planned"]
+    return [
+        (row, "multisport")
+        for row in replaceable.values()
+        if any(plan_guard.together(row, other) for other in held)
+    ]
 
 
 def _row_family(sport: str | None, slot: str | None) -> str | None:
@@ -7570,7 +7725,7 @@ def merge(
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
     is recomputed inside the window only."""
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     from vibesynergy.query import (
         chat_approval,
@@ -7620,19 +7775,18 @@ def merge(
                 )
             ).mappings()
         ]
-        # A session moved to a day after the window keeps the id of its first day: that id
-        # is not free for a new session inside the window.
-        later: list[dict[str, Any]] = []
-        if until is not None:
-            later = [
-                dict(r)
-                for r in conn.execute(
-                    select(plan_session).where(
-                        plan_session.c.plan_id == plan_id,
-                        plan_session.c.date > last,
-                    )
-                ).mappings()
-            ]
+        # A session moved to a day before or after the window keeps the id of its first day:
+        # that id is not free for a new session inside the window.
+        outside = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    or_(plan_session.c.date > last, plan_session.c.date < first_monday),
+                )
+            ).mappings()
+        ]
+    later = [r for r in outside if until is not None and r["date"] > last]
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
@@ -7711,7 +7865,14 @@ def merge(
         for r in protected
         if r["status"] == "planned"
     }
-    protected_ids = {r["id"] for r in protected} | {r["id"] for r in later}
+    protected_ids = {r["id"] for r in (*protected, *outside)}
+    # The days of the first week before ``first`` are not built again either.
+    early = [r for r in current if r["date"] < first]
+    protected_ids |= {r["id"] for r in early}
+    # Moved to a day that is not built again: the week each of these is in now. Within its own
+    # week that session is still the one the season means. In another week it is not, so its
+    # first day gets a session of its own, under the next free id.
+    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early)}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
@@ -7759,14 +7920,15 @@ def merge(
                 ]
                 stored = _filled_for(filled.get(day, []), s.get("moment"), others)
             slot, k = s["sport"], 2
-            while f"{plan_id}:{day.isoformat()}:{slot}" in ids | reserved:
-                slot, k = f"{s['sport']}-{k}", k + 1
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
+            while ident in ids | reserved or away.get(ident, _monday(day)) != _monday(day):
+                slot, k = f"{s['sport']}-{k}", k + 1
+                ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:
                 ident, slot = stored["id"], stored["slot"]
+            ids.add(ident)  # also when it stays as it is: the day's next one is another
             if ident in protected_ids:
                 continue
-            ids.add(ident)
             # A fixed moment is the season's own too (#249): a next revision may replace it.
             # Its id is no template, so a re-render leaves it as it is.
             stamp: dict[str, Any] | None = {
@@ -8057,6 +8219,8 @@ def apply(
     into_revision: int | None = None,
     release_agreed: bool = False,
     until: date | None = None,
+    whole: bool = False,
+    judge: bool = True,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8070,12 +8234,18 @@ def apply(
     undo). ``release_agreed``: build the weeks agreed through a plan revision again too
     (``merge``); the athlete's own edits stay. ``until`` (#807): the last day of a local
     change (``plan_changes.window_end``); later weeks and sessions stay as stored, and what
-    the build would have changed there is named in a note, not applied."""
-    from vibesynergy.query import horizon, plan_model, plan_revision
+    the build would have changed there is named in a note, not applied.
+
+    A plan that is not whole is not stored (``plan_goal.refuse``, a ``ValueError``): with
+    ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
+    comes no further from the goal than the plan there is. A limit always applies.
+    ``judge``: False only for the plan audit, which reads plans that fall short too."""
+    from vibesynergy.query import horizon, plan_goal, plan_guard, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
+    read_at = plan_model.version_now(engine, plan_id)  # all that follows rests on this plan
     season = _season(engine, data_dir, today, from_day)
     first = from_day or date.fromisoformat(season["start"])
     found = merge(
@@ -8097,6 +8267,32 @@ def apply(
     from vibesynergy.query import plan_changes
 
     language = plan_changes.plan_language(data_dir)
+    revision: dict[str, Any] = {
+        "reason": reason,
+        "author": author,
+        "cause": cause or {"kind": "build"},
+        "today": today,
+        "horizon_end": horizon_end,
+        "weeks": found["weeks"],
+        "targets": found["targets"],
+        "sessions": found["sessions"],
+        "notes": season["notes"],
+        "plan_id": plan_id,
+        "language": language,
+    }
+    tried = plan_revision.apply(engine, dry_run=True, **revision)
+    if tried["faults"]:  # a preview says so too, before anything of the change is saved
+        raise plan_guard.Broken(tried["faults"])
+    if judge and "limit" not in ((cause or {}).get("kinds") or [(cause or {}).get("kind")]):
+        plan_goal.refuse(
+            engine,
+            plan_id,
+            season,
+            tried["changes"],
+            today=today,
+            since=first,
+            whole=until is None and (whole or plan_goal.goal_changed(cause)),
+        )
     if into_revision is not None and not dry_run:
         out = plan_revision.amend(
             engine,
@@ -8110,26 +8306,13 @@ def apply(
             sessions=found["sessions"],
             notes=season["notes"],
             language=language,
+            read_at=read_at,
         )
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         return out
-    out = plan_revision.apply(
-        engine,
-        reason=reason,
-        author=author,
-        cause=cause or {"kind": "build"},
-        today=today,
-        horizon_end=horizon_end,
-        weeks=found["weeks"],
-        targets=found["targets"],
-        sessions=found["sessions"],
-        notes=season["notes"],
-        plan_id=plan_id,
-        dry_run=dry_run,
-        language=language,
-    )
+    out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
