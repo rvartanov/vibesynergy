@@ -1869,6 +1869,14 @@ def _race_date(current: dict[str, Any], races: list[dict[str, Any]]) -> date | N
     return date.fromisoformat(found["date"][:10]) if found else None
 
 
+def _race_name(current: dict[str, Any], races: list[dict[str, Any]]) -> str:
+    """What the main race is called; a first plan is named after it."""
+    goal = current.get("goal") or {}
+    return (goal.get("new") or {}).get("name") or next(
+        (r["title"] for r in races if r["id"] == goal.get("race")), ""
+    )
+
+
 def _phases(
     n: int,
     taper: int,
@@ -6483,10 +6491,7 @@ def _season_once(
         raise InputError("no main race: ask the AI coach in the chat for a plan without a race")
     if race is None or race <= today:
         raise InputError("choose a race in the future first")
-    goal = current.get("goal") or {}
-    goal_name = (goal.get("new") or {}).get("name") or next(
-        (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""
-    )
+    goal_name = _race_name(current, info["races"])
     start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
     if begin_at is not None:
         start = max(start, begin_at)

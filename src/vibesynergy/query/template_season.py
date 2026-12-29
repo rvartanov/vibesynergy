@@ -200,6 +200,7 @@ class _Asked:
     current: dict[str, Any]
     chosen: set[str]
     race: date
+    name: str  # of the race
     start: date  # the first Monday that is built
     goal: str
     method: str
@@ -299,6 +300,7 @@ def _read(
     today: date,
 ) -> _Asked | str:
     """What the settings ask, or the reason why there is nothing to make a template for."""
+    from vibesynergy.query import plan_builder
     from vibesynergy.query import races as own_races
 
     current = info["settings"]
@@ -311,6 +313,7 @@ def _read(
         current=current,
         chosen=set(info["chosen"]),
         race=race,
+        name=plan_builder._race_name(current, info["races"]),  # pyright: ignore[reportPrivateUsage]
         start=start,
         goal=goal,
         method=method,
@@ -793,6 +796,7 @@ class _Maker:
             made = {"made": n, "asked": int(pair["count_min"])}
         self.season = {
             "race_date": race,
+            "race_name": asked.name,
             "end_date": race,
             "hours_cap": {
                 "max": plan_builder.high_hours(current),

@@ -36,6 +36,7 @@ from vibesynergy.query import (
     workout_rerender,
 )
 from vibesynergy.store.schema import activity_unified, daily_unified, plan_session
+from vibesynergy.store.schema import plan as plan_table
 from vibesynergy.store.schema import plan_revision as revision_table
 
 TODAY = date(2027, 1, 6)  # a Wednesday
@@ -843,3 +844,77 @@ def test_with_the_shipped_knowledge_base_a_goal_without_a_template_gets_a_whole_
     record = _record(runtime)
     assert record["kind"] == "weeks" and record["reasons"] == [template_season.GOAL]
     assert _made_by_template(runtime) == {False}
+
+
+# --- a first plan ---------------------------------------------------------------------------
+
+
+def test_a_season_holds_all_that_the_week_calculation_gives(runtime, on, seeded):
+    _settings(runtime, **RUN_10K)
+    asked = (runtime.engine, runtime.settings.data_dir, TODAY)
+    made, weeks = template_season.answer(*asked).season, plan_builder._season_weeks(*asked)
+    assert made is not None and set(weeks) <= set(made)
+    assert made["race_name"] == weeks["race_name"] == "Made-up Race"
+    assert set(weeks["goal"]) <= set(made["goal"]) and set(weeks["method"]) <= set(made["method"])
+
+    def always(found: list[dict[str, Any]]) -> set[str]:
+        return set.intersection(*(set(x) for x in found))
+
+    # The method's own phase and split of a week belong to the week calculation alone.
+    missing = always(weeks["weeks"]) - always(made["weeks"])
+    assert missing <= {"method_phase", "intensity"}
+    ours, theirs = ([s for w in x["weeks"] for s in w["sessions"]] for x in (made, weeks))
+    assert always(theirs) <= always(ours)
+
+
+@pytest.mark.parametrize("case", list(CASES))
+def test_a_first_plan_from_a_template(runtime, on, case):
+    """Shown, carried out and undone, without a plan to begin with."""
+    if case == "half":
+        _trained(runtime)
+    _settings(runtime, plan=False, **CASES[case])
+    edits = [{"subject": "settings", "settings": {"tests": False}}]
+    shown = plan_changes.preview(runtime.engine, runtime.settings.data_dir, TODAY, edits)
+    assert shown["error"] is None and shown["new_plan"]
+    assert shown["glance"]["weeks"] == CASES[case]["weeks"] and shown["glance"]["peak_hours"]
+    assert plan_model.current_plan_id(runtime.engine) is None
+    more = {"author": "portal", "builder_author": "athlete", "reason": "own change"}
+    done = plan_changes.commit(runtime, edits, today=TODAY, **more)
+    assert done["error"] is None and done["revision"]
+    ident = plan_model.current_plan_id(runtime.engine)
+    record = template_season.stored(runtime.engine, ident)
+    assert record is not None and record["kind"] == "template"
+    with runtime.engine.connect() as conn:
+        assert conn.execute(select(plan_table.c.name)).scalar_one() == "Made-up Race"
+    assert _rows(runtime)
+    plan_revision.revert(runtime.engine, done["revision"], author="athlete", today=TODAY)
+    assert _rows(runtime) == []
+    assert template_season.stored(runtime.engine, ident) is None
+
+
+# --- a limit in a lighter week --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("week", [7, 15])
+def test_a_limit_in_a_lighter_week_takes_only_its_own_days(runtime, on, week):
+    """A recovery week, and the last weeks before the race."""
+    _trained(runtime, (1, 40), (3, 45), (5, 30), (6, 60))
+    _settings(runtime, **{**HALF, "weeks": 16}, training_days=[1, 3, 5, 6])
+    _apply(runtime)
+    monday = MONDAY + timedelta(weeks=week)
+    today = monday - timedelta(days=5)
+    _run_as_planned(runtime, today)
+
+    def runs() -> dict[date, float]:
+        rows = [r for r in _rows(runtime) if r["sport"] == "Run"]
+        return {r["date"]: r["duration_s"] for r in rows if 0 <= (r["date"] - monday).days < 7}
+
+    was = runs()
+    words = "no running for 1 week"
+    limits.add(runtime.engine, words, author="portal", today=today, confirm_sports=True)
+    active = limits.active_rows(runtime.engine)
+    limit = {"added": [active[0]["id"]], "sports": ["run"]}
+    done = plan_changes.follow(runtime, author="athlete", today=today, limits=limit, queue=False)
+    assert done["error"] is None
+    free = [d for d in was if "run" not in limits.paused_sports(active, d)]
+    assert free and set(runs()) == set(free)
