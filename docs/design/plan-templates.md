@@ -130,7 +130,8 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   when it is one of those days.
 - **Room before the race**: the same 48 hours hold before the race, over the week boundary too, for
   every hard session, long day and strength. A key session moves to a day with room, or goes.
-- **Limits** that pause the sport take those days out; the next hard session waits. Limits on
+- **Limits** that pause the sport take those days out of the week as it was planned; the next hard
+  session waits. What is left gets no longer or harder for it, in that sport or another. Limits on
   exercises keep working in the workout library.
 - **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
   named as one the goal cannot do without. Variation swaps a session only for a form with about
@@ -159,9 +160,11 @@ again from scratch: that would forget the recovery weeks and shrink after every 
 - **Who does the plan keeps the plan**, session for session.
 - **After a gap** of one to three weeks the first week holds a share of what it was, and a step
   more each week after it, also when what it was lies more than four weeks back by then. Each step
-  counts from what was really done since the gap: who does little on the way back gets no jump.
-  A recovery week right after a gap becomes a load week: the gap was the rest. Missing more weeks
-  never gives a better outlook.
+  counts from what was really done since the gap: who does little on the way back gets no jump,
+  and neither does who does only a little in one week. The weeks before the gap say no longer what
+  follows, also when the way back is over; the same holds for the longest session and for hard work.
+  A recovery week in the first two weeks back becomes a load week: the gap was the rest. After
+  those two it stays a recovery week. Missing more weeks never gives a better outlook.
 - **Most of a week done** counts as that week: it may come again, so the plan does not shrink for
   who always skips one session.
 - **More done** is no reason for more: that is an offer. A recovery week, a peak week, a taper

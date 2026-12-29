@@ -583,15 +583,20 @@ def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
     ill = MONDAY + timedelta(weeks=9)
     _run_as_planned(runtime, ill)
     before = _plan(runtime)
-    # Two weeks missed: it is made again, and the athlete reads that it is tight and why.
-    today = ill + timedelta(weeks=2)
+    # One week missed: it is made again, and the athlete reads that it is tight and why.
+    today = ill + timedelta(weeks=1)
     _synchronised(runtime, ill, today)
     tight = _notes(_apply(runtime, today, dry_run=True, whole=True), "template_outlook")
     assert [f["state"] for f in tight] == ["tight"]
     assert "krap" in tight[0]["text"] and "langste loop" in tight[0]["text"]
     assert [w["kind"] for w in plan_changes._warnings(tight, "en")] == ["template_outlook"]
+    # Two weeks missed is too much this late: what follows grows from what was done since.
     # Six weeks missed: the plan there is stays, with the reason and what helps.
-    later = ill + timedelta(weeks=6)
+    later = ill + timedelta(weeks=2)
+    _synchronised(runtime, today, later)
+    with pytest.raises(plan_builder.Stays, match=r"longest run"):
+        _apply(runtime, later, whole=True)
+    today, later = later, ill + timedelta(weeks=6)
     _synchronised(runtime, today, later)
     with pytest.raises(plan_builder.Stays, match=r"longest run .* a later race or") as said:
         _apply(runtime, later, whole=True)

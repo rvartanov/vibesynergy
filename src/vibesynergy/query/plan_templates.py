@@ -177,23 +177,46 @@ def _kinds(m: dict[str, Any], taper_weeks: int, weeks: int) -> list[tuple[int, s
 
 class Gap(NamedTuple):
     """The way back after some weeks with (nearly) nothing: which ``share`` fits now of what
-    it ``was``, and how many weeks ago (``since``) the gap ended."""
+    it ``was`` (endless when the way back is over, or there was no gap), and how many weeks
+    ago the last such week was (``since``), the first one (``back``) and the first one of the
+    last row of them (``last``). ``before``: how many weeks before it say what it was."""
 
     share: float
     was: float
     since: int
+    back: int
+    last: int
+    before: int
+
+    def after(self, found: list[float], window: int) -> list[float]:
+        """The last weeks that say what follows: after a gap none from before it. With nothing
+        done since the last gap those before that one, on the same way back; empty when
+        nothing was done since the first week of the gap."""
+        if not self.back:
+            return found[-window:]
+        for ago in (self.last, self.back):
+            weeks = min(ago - 1, window)
+            if weeks and any(found[-weeks:]):
+                return found[-weeks:]
+        return []
 
 
 def after_gap(found: list[float], rules: dict[str, Any]) -> Gap:
     """Where the athlete is on the way back. The share is smaller the longer the gap, and a
-    step more each week after it; it is endless when there is no gap to come back from."""
+    step more each week after it."""
     was = share = math.inf
     kept: list[float] = []
-    gap = since = 0
+    gap = since = back = last = 0
+    window = before = rules["long_window_weeks"]
     for x in found:
-        usual = max(kept[-rules["long_window_weeks"] :], default=0)
+        usual = max(kept[-window:], default=0)
+        back, last = back + bool(back), last + bool(last)
         if x < rules["missed_share"] * usual:
-            was = was if gap else usual
+            if not gap:
+                before = min(len(kept), window) if back else window  # none from an older gap
+                was, back = usual, 1
+            if since or not last:
+                last = 1
             gap, since = gap + 1, 0
         else:
             kept.append(x)
@@ -201,9 +224,9 @@ def after_gap(found: list[float], rules: dict[str, Any]) -> Gap:
         if gap:
             shares = rules["after_gap_shares"]
             share = shares[min(gap, len(shares)) - 1] + since * rules["after_gap_step"]
-            if share >= 1:
-                gap, share = 0, math.inf
-    return Gap(share, was, since)
+            if share >= 1:  # from here on only what was done since the gap counts
+                gap, share, kept = 0, math.inf, kept[-since:]
+    return Gap(share, was, since, back, last, before)
 
 
 class _Recent:
@@ -230,24 +253,29 @@ class _Recent:
             # Never so little that nothing fits any more: then it could not start again.
             again = min(self.known + self.step, self.first)
             return max(self.known * self.rules["after_break_share"], again)
-        weeks = self.rules["long_window_weeks"]
-        most = safe(max(self.found[-weeks:]), self.growth, self.step)
-        # Who does most of a week can get that week again, or the plan would shrink for ever.
-        again = max(self.asked[-weeks:])
         gap = after_gap(self.found, self.rules)
+        # What was done since the gap says what follows, not the weeks before it.
+        weeks = self.rules["long_window_weeks"]
+        did = max(gap.after(self.found, weeks), default=0)
+        most = safe(did, self.growth, self.step)
+        # Who does most of a week can get that week again, or the plan would shrink for ever.
+        most = max(most, max(gap.after(self.asked, weeks), default=0))
         # Never less than somebody starts with, once they did that: a sport would stay away.
         least = min(self.first, max(self.found))
         if gap.share >= 1:
-            return max(most, again, least)
-        # On the way back: a step nearer to what it was, also when that is out of the window
-        # by now, counted from what was really done since; never a jump for who did little.
-        since = max(self.found[-gap.since :]) if gap.since else 0.0
+            return max(most, least)
+        fits = gap.was * gap.share
+        if not did:
+            return max(fits, least)
+        # On the way back: a step nearer to what it was, counted from what was really done;
+        # a week with only a little in it is no way back yet, and no reason for a jump.
         usual = 0.0
-        if since:
+        if gap.since:
+            since = max(self.found[-gap.since :])
             before = gap.share - self.rules["after_gap_step"]
-            again = max(again, (since + self.step) * gap.share / before)
+            most = max(most, (since + self.step) * gap.share / before)
             usual = safe(since, self.growth, self.step)  # as it follows for anybody
-        return max(min(max(most, again), gap.was * gap.share), usual, least)
+        return max(min(most, fits), usual, least)
 
     def add(self, done: float, asked: float = 0.0) -> None:
         """``asked``: what the plan held, for a week that is behind the athlete."""
@@ -257,8 +285,9 @@ class _Recent:
 
 
 def rested(found: list[float], rules: dict[str, Any]) -> bool:
-    """Whether the athlete is still coming back from a gap: then a recovery week has no use."""
-    return after_gap(found, rules).share < 1
+    """Whether the athlete is only just back from a gap: then a recovery week has no use."""
+    gap = after_gap(found, rules)
+    return gap.share < 1 and gap.since < rules["after_gap_no_rest_weeks"]
 
 
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Recent:
@@ -280,12 +309,15 @@ class _Hard:
         if not self.found:
             return math.inf
         # After some weeks without it, on a share of what it was: it never has to start over.
-        window = max(self.found[-r["long_window_weeks"] :])
-        more = window + r["hard_step_minutes"] if window else self.known * r["after_break_share"]
-        return max(
-            min(more, window * after_gap(self.weeks, r).share if window else more),
-            r["hard_first_minutes"],
-        )
+        window, gap = r["long_window_weeks"], after_gap(self.weeks, r)
+        did = max(gap.after(self.found, window), default=0)
+        more = did + r["hard_step_minutes"] if did else self.known * r["after_break_share"]
+        if gap.share < 1:
+            before = max(self.found[-gap.back - gap.before : -gap.back], default=0) * gap.share
+            fresh = gap.back <= window and not any(gap.after(self.weeks, window))
+            if before:  # fresh: nothing at all was done since the gap
+                more = before if fresh else min(more, before)
+        return max(more, r["hard_first_minutes"])
 
     def add(self, done: float, week: float) -> None:
         self.weeks.append(week)
@@ -700,11 +732,8 @@ def season(
         easy_only = on is None and kind != "race"
         if easy_only:  # no day has the room for a hard session: strides fit everywhere
             on = next(iter(now["easy"]), None)
-        gone = (left, on) in start.off
         if intro or easy_only:
             pass  # first some weeks with only strides, whatever kind of week it is
-        elif kind == "load" and gone:
-            pass  # the next rung waits until there is a day for it
         elif kind == "load":
             entry = ladder[phase].peek(turn)
         elif kind == "peak":
@@ -729,6 +758,7 @@ def season(
             blocks: list[int] | None,
             second: list[Any] | None,
             of: Any = (left, kind, long, wanted, room, low, top, on, role, short, to, now),
+            off: Any = start.off,
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             """The endurance sessions of this week, and those on a day without the sport."""
             left, kind, long, wanted, room, low, top, on, role, short, to, day = of
@@ -788,31 +818,48 @@ def season(
             if start.week and long and len(sessions) > 1:
                 _half(any_measure, sessions, rules, m["long_race_share"])
             return (
-                [s for s in sessions if (left, s["day"]) not in start.off],
-                [s for s in sessions if (left, s["day"]) in start.off],
+                [s for s in sessions if (left, s["day"]) not in off],
+                [s for s in sessions if (left, s["day"]) in off],
             )
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
-        for choice in _lighter(entry, blocks, second):
-            try:
-                sessions, lost = week(*choice)
-                found = [_session(any_measure, s) for s in sessions]
-            except ValueError:  # the blocks do not fit in the long session
-                continue
-            total = sum(x["minutes"] for x in found)
-            over = any(x["minutes"] > cap + 1e-6 for x in found)
-            if not strict and not over:
-                break  # the rest of it is what the check reads
-            over = over or (room and total > room + 1e-6)
-            over = over or any(
-                _too_much(m, s, x, total) for s, x in zip(sessions, found, strict=True)
-            )
-            above = sum(x["work"] for x in found)
-            most = min(hard_work.most(), limit["work"] if limit else math.inf)
-            hard = 100 * above > total * (100 - easy_share) or above > most + 1e-6
-            if not hard and not over:
-                break
+        choices = list(_lighter(entry, blocks, second))
+
+        def settle(
+            off: Any, laid: Any = None, of: Any = (week, choices, cap, room, hard_work, limit)
+        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+            """The heaviest choice that fits, without the days in ``off``. ``laid``: the week
+            on all its days with its choice; nothing gets heavier than it was in that."""
+            week, choices, cap, room, hard_work, limit = of
+            sessions, lost, at = [], [], 0
+            for at in range(laid[2] if laid else 0, len(choices)):
+                try:
+                    sessions, lost = week(*choices[at], off=off)
+                    if laid:
+                        _as_laid(sessions, laid[0])
+                    found = [_session(any_measure, s) for s in sessions]
+                except ValueError:  # the blocks do not fit in the long session
+                    continue
+                total = sum(x["minutes"] for x in found)
+                over = any(x["minutes"] > cap + 1e-6 for x in found)
+                if not strict and not over:
+                    break  # the rest of it is what the check reads
+                over = over or (room and total > room + 1e-6)
+                over = over or any(
+                    _too_much(m, s, x, total) for s, x in zip(sessions, found, strict=True)
+                )
+                above = sum(x["work"] for x in found)
+                most = min(
+                    hard_work.most(), limit["work" if laid else "laid"] if limit else math.inf
+                )
+                hard = 100 * above > total * (100 - easy_share) or above > most + 1e-6
+                if not hard and not over:
+                    break
+            return sessions, lost, at
+
+        free = {d for n, d in start.off if n == left}
+        sessions, lost, _ = settle(start.off, settle(frozenset()) if free else None)
         if limit and lost:
             _no_more(
                 any_measure, sessions, limit["kept"], min(low, rules["first_long_minutes"]), to
@@ -954,7 +1001,8 @@ def _demanding(rules: dict[str, Any], x: dict[str, float]) -> bool:
 def _week_limit(method: Method, week: dict[str, Any]) -> dict[str, float]:
     """What a week of the season from the start held, and is not to be more now. A week is
     laid out on all its days and then loses those without the sport, so its lengths count
-    with what fell on such a day; ``work`` and ``kept`` are what was left after that. The
+    with what fell on such a day, and ``laid`` is the hard work of those; ``work`` and ``kept``
+    are what was left after that. The
     minutes are never less than the sum of the rounded sessions, as the assembler counts."""
     runs = [s for s in week["sessions"] if s["role"] != STRENGTH]
     laid = [*runs, *week["off"]]
@@ -968,8 +1016,20 @@ def _week_limit(method: Method, week: dict[str, Any]) -> dict[str, float]:
         "long": max((s["params"]["minutes"] for s in laid if s["role"] == "long"), default=0),
         "longest": max((x["minutes"] for x in found), default=0.0),
         "work": sum(x["work"] for x in found[: len(runs)]),
+        "laid": sum(x["work"] for x in found),
         "kept": max(sum(x["minutes"] for x in found[: len(runs)]), rounded(runs)),
     }
+
+
+def _as_laid(sessions: list[dict[str, Any]], laid: list[dict[str, Any]]) -> None:
+    """Makes no easy run longer than it is in the week on all its days, and adds none: what
+    falls on a day without the sport is not made up for by the others."""
+    was = {s["day"]: s["params"].get("minutes") for s in laid if s["role"] == "easy"}
+    days = {s["day"] for s in laid}
+    sessions[:] = [s for s in sessions if s["day"] in days]
+    for s in sessions:
+        if s["role"] == "easy" and was.get(s["day"]):
+            s["params"] = {"minutes": min(s["params"]["minutes"], was[s["day"]])}
 
 
 def _no_more(
