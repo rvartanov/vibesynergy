@@ -205,6 +205,15 @@ class ReadyPlanChoice(BaseModel):
     lang: str = Field(default="nl", max_length=2)
 
 
+class ReadyWeekChoice(BaseModel):
+    """After a week of a ready-made plan with steps: ``on``, ``again`` or ``back``."""
+
+    model_config = ConfigDict(extra="forbid")
+    monday: str = Field(min_length=10, max_length=10)
+    choice: str = Field(min_length=2, max_length=5)
+    lang: str = Field(default="nl", max_length=2)
+
+
 class PlanWeekHoursChoice(BaseModel):
     """The athlete's choice on a week whose hours target and feasible hours differ (#679)."""
 

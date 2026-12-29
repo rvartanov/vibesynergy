@@ -13,6 +13,7 @@ import tomllib
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cache
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -61,7 +62,13 @@ class Choice:
 def load() -> dict[str, dict[str, Any]]:
     """The shipped plans by id, shortest goal first."""
     found = [tomllib.loads(p.read_text(encoding="utf-8")) for p in DIR.glob("*.toml")]
-    found.sort(key=lambda f: (f["plan"]["sport"] != "run", f["plan"]["weeks"]))
+    found.sort(
+        key=lambda f: (
+            f["plan"]["sport"] != "run",
+            not f["plan"].get("steps"),  # who still has to start comes first
+            f["plan"]["weeks"],
+        )
+    )
     return {f["plan"]["id"]: {**f["plan"], "week": f["week"]} for f in found}
 
 
@@ -115,6 +122,11 @@ def unfit(plan: dict[str, Any], choice: Choice, today: date) -> dict[str, Any] |
     """Why this plan does not fit the choices, or None."""
     if len(choice.days) < plan["min_days"]:
         return {"key": "days", "need": plan["min_days"], "have": len(choice.days)}
+    if plan.get("steps"):
+        if choice.race is not None:  # it has no race to build toward, and its end can move
+            return {"key": "no_race"}
+        if not apart(choice.days, plan["min_days"]):
+            return {"key": "apart", "need": plan["min_days"]}
     try:
         first_monday(plan, choice, today)
     except Unfit as exc:
@@ -124,6 +136,17 @@ def unfit(plan: dict[str, Any], choice: Choice, today: date) -> dict[str, Any] |
 
 def _distance(a: int, b: int) -> int:
     return min((a - b) % 7, (b - a) % 7)
+
+
+def apart(days: tuple[int, ...], count: int) -> tuple[int, ...]:
+    """The first ``count`` of the athlete's weekdays with a day of rest between each of them,
+    the most even spread first; empty when there are none."""
+
+    def least(chosen: tuple[int, ...]) -> int:
+        return min(_distance(a, b) for a, b in combinations(chosen, 2))
+
+    best = max(combinations(sorted(days), count), key=least, default=())
+    return best if best and least(best) >= 2 else ()
 
 
 def place(sessions: list[dict[str, Any]], days: list[int], long_day: int) -> list[tuple[int, dict]]:
@@ -154,8 +177,11 @@ def _weeks(
     choice: Choice,
     today: date,
     lang: str,
+    at: tuple[date, int] | None = None,
 ) -> list[dict[str, Any]]:
-    monday = first_monday(plan, choice, today)
+    """The plan's weeks with their sessions; ``at``: from this Monday on, the plan's weeks from
+    this one (``ready_steps``)."""
+    monday, first = at or (first_monday(plan, choice, today), 1)
     lead: list[dict[str, Any]] = []
     if choice.race is not None:
         earliest = _next_monday(today + timedelta(days=1))
@@ -165,9 +191,11 @@ def _weeks(
     method.lang = lang
     in_force = limits.active_rows(engine)
     out = []
-    for n, week in enumerate([*lead, *plan["week"]], start=1):
+    for n, week in enumerate([*lead, *plan["week"][first - 1 :]], start=1):
         start = monday + timedelta(weeks=n - 1)
         days = list(choice.days)
+        if plan.get("steps"):
+            days = list(apart(choice.days, plan["min_days"])) or days
         if choice.race is not None and start <= choice.race < start + timedelta(weeks=1):
             # The race week: nothing on the race day or after it.
             days = [d for d in days if d < choice.race.weekday()]
@@ -226,6 +254,7 @@ def catalogue(
                 "name": plan["name"][lang],
                 "summary": plan["summary"][lang],
                 "sessions_per_week": max(len(w["sessions"]) for w in plan["week"]),
+                "steps": bool(plan.get("steps")),
                 "hours_min": round(min(hours), 1),
                 "hours_max": round(max(hours), 1),
                 "reason": unfit(plan, choice, today),
@@ -281,7 +310,12 @@ def _planned_after(engine: Engine, plan_id: str | None, today: date) -> list[Any
     with engine.connect() as conn:
         return list(
             conn.execute(
-                select(plan_session.c.id, plan_session.c.date, plan_session.c.workout).where(
+                select(
+                    plan_session.c.id,
+                    plan_session.c.date,
+                    plan_session.c.workout,
+                    plan_session.c.sport,
+                ).where(
                     plan_session.c.plan_id == plan_id,
                     plan_session.c.status == "planned",
                     plan_session.c.date > today,
@@ -308,16 +342,18 @@ def apply(
     reason: str,
     lang: str = "nl",
     dry_run: bool = False,
+    at: tuple[date, int] | None = None,
 ) -> dict[str, Any]:
     """Put a shipped plan in the calendar as one plan revision (``dry_run``: the preview).
-    From week 1 on it replaces the sessions of the current plan; its undo brings them back."""
+    From week 1 on it replaces the sessions of the current plan; its undo brings them back.
+    ``at``: a Monday and the plan's week to go on from there (``ready_steps``)."""
     plan = load().get(plan_key)
     if plan is None:
         raise ValueError(f"there is no ready-made plan {plan_key!r}")
     reason_why = unfit(plan, choice, today)
     if reason_why:
         raise Unfit(reason_why)
-    weeks = _weeks(engine, data_dir, plan, choice, today, lang)
+    weeks = _weeks(engine, data_dir, plan, choice, today, lang, at)
     first = weeks[0]["monday"]
     end = weeks[-1]["monday"] + timedelta(days=6)
     plan_id = plan_model.current_plan_id(engine)
@@ -339,6 +375,15 @@ def apply(
         and r.id not in linked
         and ((r.workout or {}).get("template") or {}).get("id") != "fixed"
     ]
+    own = 0
+    if at:  # a step within the plan: the athlete's own training stays, but one run a day
+        days = {s["date"] for w in weeks for s in w["sessions"]}
+        ours = f"{ORIGIN}{plan['id']}@"
+        made = [r for r in replaced if str((r.workout or {}).get("origin", "")).startswith(ours)]
+        runs = [
+            r for r in replaced if r not in made and r.date in days and family(r.sport) == "run"
+        ]
+        replaced, own = made + runs, len(runs)
     gone = [r.id for r in replaced]
     # What stays keeps its id, also when it was moved from the day the new plan wants.
     used = {r.id for r in before} - set(gone)
@@ -385,7 +430,22 @@ def apply(
         new_plan=new_plan,
         reason=reason,
         author=author,
-        cause={"kind": "ready_plan", "plan": plan["id"], "version": plan["version"]},
+        cause={
+            "kind": "ready_plan",
+            "plan": plan["id"],
+            "version": plan["version"],
+            # Where it stands, for a plan the athlete steps through week by week.
+            **(
+                {
+                    "days": list(choice.days),
+                    "long_day": choice.long_day,
+                    "monday": first.isoformat(),
+                    "week": at[1] if at else 1,
+                }
+                if plan.get("steps")
+                else {}
+            ),
+        },
         today=today,
         horizon_end=end,
         weeks=week_rows,
@@ -400,8 +460,9 @@ def apply(
         "start": first.isoformat(),
         "end": end.isoformat(),
         "replaces": len(replaced),
+        "replaces_own": own,
         # The weeks at the plan's first level before its own week 1 (a race further away).
-        "lead": len(weeks) - plan["weeks"],
+        "lead": 0 if at else len(weeks) - plan["weeks"],
         "weeks": [
             {
                 "n": w["n"],
