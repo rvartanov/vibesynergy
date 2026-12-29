@@ -56,6 +56,8 @@ RETRY = 15.0  # seconds before a renewal that got no answer is tried again
 ASKING = 25.0  # seconds a request waits at most for a renewal another one is doing
 CLAIM = timedelta(minutes=2)  # longer than a renewal can take: a process may stop halfway
 ENDED_KEPT = timedelta(days=1)  # longer than any sign-in can be on its way
+TURN = "turn"  # the row of ``auth_openid_ended`` that counts
+ALWAYS = datetime(9999, 1, 1, tzinfo=UTC)
 
 
 class SignInError(ValueError):
@@ -205,7 +207,9 @@ def begin(
     """The cookie value that binds this sign-in to the browser, and where the browser goes."""
     if not found.callback:
         raise SignInError("off")
-    now = utc_now()  # before the service is asked: a change of the connection meanwhile counts
+    now = utc_now()
+    with engine.connect() as conn:  # before the service is asked: what changes meanwhile counts
+        started = _turn(conn)
     cookie, state, nonce = (secrets.token_urlsafe(32) for _ in range(3))
     verifier = secrets.token_urlsafe(48)
     try:
@@ -223,10 +227,10 @@ def begin(
                 select(auth_session.c.account_id).where(auth_session.c.id == session_id)
             ).scalar()
             ends = auth_openid_ended
-            changed = select(func.max(ends.c.at)).where(
+            changed = select(func.max(ends.c.turn)).where(
                 ends.c.id.in_([_changed_id(account_id), _changed_id(None)])
             )
-            if account_id is None or ((at := conn.execute(changed).scalar()) and at >= now):
+            if account_id is None or (conn.execute(changed).scalar() or 0) > started:
                 raise SignInError("expired")
         live = conn.execute(select(func.count()).select_from(table)).scalar_one()
         if live >= MAX_REQUESTS:
@@ -243,6 +247,7 @@ def begin(
                 verifier=verifier,
                 next=safe_next(next_page),
                 session_id=session_id,
+                turn=started,
                 created_at=now,
                 expires_at=now + REQUEST_TTL,
             )
@@ -340,11 +345,29 @@ def _changed_id(account_id: int | None) -> str:
     return _hash(f"changed\n{'' if account_id is None else account_id}")
 
 
-def _mark(conn: Connection, key: str) -> bool:
-    """Remember that this ended now; False when it already had."""
+def _turn(conn: Connection) -> int:
+    """How many sign-ins ended and connections changed so far: what comes before what is told
+    by this count, never by a clock, which may be set back."""
+    table = auth_openid_ended
+    return conn.execute(select(table.c.turn).where(table.c.id == TURN)).scalar() or 0
+
+
+def _next_turn(conn: Connection) -> int:
+    table = auth_openid_ended
+    counted = update(table).where(table.c.id == TURN).values(turn=table.c.turn + 1)
+    found = conn.execute(counted.returning(table.c.turn)).scalar()
+    if found is None:
+        found = 1
+        conn.execute(insert(table).values(id=TURN, turn=found, expires_at=ALWAYS))
+    return found
+
+
+def _mark(conn: Connection, key: str, until: datetime | None = None) -> bool:
+    """Remember that this ended now, at least ``until``; False when it already had."""
     table, now = auth_openid_ended, utc_now()
     conn.execute(delete(table).where(table.c.expires_at <= now))
-    values = {"at": now, "expires_at": now + ENDED_KEPT}
+    kept = max(now + ENDED_KEPT, until or now)
+    values = {"turn": _next_turn(conn), "expires_at": kept}
     if conn.execute(update(table).where(table.c.id == key).values(**values)).rowcount:
         return False
     conn.execute(insert(table).values(id=key, **values))
@@ -352,11 +375,10 @@ def _mark(conn: Connection, key: str) -> bool:
 
 
 def still_allowed(
-    found: Service, account_id: int, proven: Proven, started: datetime
+    found: Service, account_id: int, proven: Proven, started: int
 ) -> Callable[[Connection], None]:
     """For ``auth.new_session``: the account may have been disconnected (and connected again),
-    or the sign-in ended at the service, after this one ``started``. All on the clock of this
-    computer: the service may be several, each with its own."""
+    or the sign-in ended at the service, after this one ``started`` (its ``turn``)."""
 
     def check(conn: Connection) -> None:
         link = conn.execute(
@@ -365,12 +387,12 @@ def still_allowed(
                 auth_openid.c.issuer == found.issuer,
                 auth_openid.c.client_id == found.client_id,
                 auth_openid.c.subject == proven.subject,
-                auth_openid.c.connected_at <= started,
+                auth_openid.c.turn <= started,
             )
         ).first()
         if link is None:
             raise SignInError("not_connected")
-        ended = select(auth_openid_ended.c.at)
+        ended = select(auth_openid_ended.c.turn)
         everywhere = conn.execute(
             ended.where(auth_openid_ended.c.id == _ended_id(found, "sub", proven.subject))
         ).scalar()
@@ -380,7 +402,7 @@ def still_allowed(
                 ended.where(auth_openid_ended.c.id == _ended_id(found, "sid", proven.sid))
             ).first()
         )
-        if this_one or (everywhere is not None and started <= everywhere):
+        if this_one or (everywhere is not None and everywhere > started):
             raise SignInError("expired")
 
     return check
@@ -485,9 +507,10 @@ def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
     if found is None:
         return
     with _guard:
-        if time.monotonic() - _no_answer.get(session_id, float("-inf")) < RETRY:
-            return
-    if not _claim(engine, session_id):
+        resting = time.monotonic() - _no_answer.get(session_id, float("-inf")) < RETRY
+    # Resting is of this process alone: another one may be asking all the same.
+    mine = None if resting else _claim(engine, session_id)
+    if mine is None:
         # A session that still counts does not wait for the renewal another request is doing,
         # here or in another process.
         until = time.monotonic() + ASKING
@@ -499,18 +522,29 @@ def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
         if again is not None:
             _renew(engine, settings, again[0])
     finally:
-        _change(engine, session_id, openid_asking=None)
+        _release(engine, session_id, mine)
 
 
-def _claim(engine: Engine, session_id: str) -> bool:
-    now, asking = utc_now(), auth_session.c.openid_asking
+def _claim(engine: Engine, session_id: str) -> str | None:
+    """The renewal of this session is ours: the word that gives it back, None when another
+    request has it."""
+    now, asking, mine = utc_now(), auth_session.c.openid_asking, secrets.token_hex(8)
     with engine.begin() as conn:
-        return bool(
-            conn.execute(
-                update(auth_session)
-                .where(auth_session.c.id == session_id, or_(asking.is_(None), asking <= now))
-                .values(openid_asking=now + CLAIM)
-            ).rowcount
+        got = conn.execute(
+            update(auth_session)
+            .where(auth_session.c.id == session_id, or_(asking.is_(None), asking <= now))
+            .values(openid_asking=now + CLAIM, openid_asker=mine)
+        ).rowcount
+    return mine if got else None
+
+
+def _release(engine: Engine, session_id: str, mine: str) -> None:
+    """Only our own: after a pause longer than ``CLAIM`` another one may have it."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(auth_session)
+            .where(auth_session.c.id == session_id, auth_session.c.openid_asker == mine)
+            .values(openid_asking=None, openid_asker=None)
         )
 
 
@@ -577,7 +611,9 @@ def signed_out(engine: Engine, settings: Any, found: Service, ended: Ended) -> i
     nothing: it must not end a later sign-in. Other sessions go on."""
     kind, value = ("sid", ended.sid) if ended.sid is not None else ("sub", ended.subject or "")
     with engine.begin() as conn:
-        if not _mark(conn, _ended_id(found, "jti", ended.id)):
+        # As long as the message itself is good, so it is never taken for a new one.
+        until = datetime.fromtimestamp(ended.expires_at, UTC) + 2 * timedelta(seconds=LEEWAY)
+        if not _mark(conn, _ended_id(found, "jti", ended.id), until):
             return 0
         _mark(conn, _ended_id(found, kind, value))
         if ended.sid is not None:
@@ -705,6 +741,7 @@ def connect(
                     subject=row["subject"],
                     name=row["name"] or "",
                     connected_at=now,
+                    turn=_next_turn(conn),
                 )
             )
             _drop_requests(conn, account_id)

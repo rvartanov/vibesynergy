@@ -709,6 +709,114 @@ def test_after_an_error_of_a_machine_in_between_the_token_counts_as_spent(rt, po
     assert portal.get("/api/dashboard").status_code == 401 and outside.renewals == 0
 
 
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_a_clock_that_is_set_back_lets_nothing_through(rt, portal, outside, monkeypatch, ending):
+    connect(portal, outside)
+    back = go(outside, post(portal, "/auth/openid/start").json()["url"])
+    with monkeypatch.context() as clock:
+        clock.setattr(openid_sign_in, "utc_now", lambda: utc_now() - timedelta(minutes=5))
+        ENDINGS[ending](rt, outside)
+    portal.get(back)
+    assert not logged_in(portal)
+
+
+def test_a_sign_out_message_is_known_as_long_as_it_is_good(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    good = int((utc_now() + timedelta(days=3)).timestamp())
+    found = openid_sign_in.service(rt.settings)
+    ended = found.provider.ended(outside.logout_token(exp=good))
+    assert openid_sign_in.signed_out(rt.engine, rt.settings, found, ended) == 0
+    later = utc_now() + timedelta(days=2)
+    monkeypatch.setattr(openid_sign_in, "utc_now", lambda: later)
+    with rt.engine.begin() as conn:
+        assert not openid_sign_in._mark(conn, openid_sign_in._ended_id(found, "jti", ended.id))
+    with pytest.raises(openid_client.ServiceError):
+        found.provider.ended(outside.logout_token(exp=good + 40 * 86400))
+
+
+def test_only_who_has_a_renewal_gives_it_back(rt, portal, outside):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    session_id = openid_sign_in._hash(portal.cookies["vs_session"])
+    first = openid_sign_in._claim(rt.engine, session_id)
+    assert first and openid_sign_in._claim(rt.engine, session_id) is None
+    lapse(rt, openid_asking=utc_now() - timedelta(seconds=1))  # it slept too long
+    second = openid_sign_in._claim(rt.engine, session_id)
+    assert second
+    openid_sign_in._release(rt.engine, session_id, first)
+    assert openid_sign_in._claimed(rt.engine, session_id)
+    openid_sign_in._release(rt.engine, session_id, second)
+    assert not openid_sign_in._claimed(rt.engine, session_id)
+
+
+def test_after_no_answer_a_renewal_elsewhere_is_waited_for_too(rt, portal, outside):
+    import threading
+    import time
+
+    connect(portal, outside)
+    sign_in(portal, outside)
+    session_id = openid_sign_in._hash(portal.cookies["vs_session"])
+    openid_sign_in._no_answer[session_id] = time.monotonic()
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    lapse(rt, openid_asking=utc_now() + timedelta(minutes=1))
+    answer = {"openid_asking": None, "openid_until": utc_now() + timedelta(hours=1)}
+    later = threading.Timer(0.5, lapse, (rt,), answer)
+    later.start()
+    assert portal.get("/api/dashboard").status_code == 200
+    later.join()
+    assert outside.renewals == 0
+
+
+@pytest.mark.parametrize(
+    "status, error, kind",
+    [
+        (400, "invalid_grant", "ended"),
+        (400, "invalid_request", "unavailable"),
+        (401, "invalid_client", "unavailable"),
+        (401, "invalid_request", "unknown"),
+        (401, "invalid_grant", "unknown"),
+        (503, "invalid_client", "unknown"),
+        (400, {}, "unknown"),
+        (401, ["invalid_client"], "unknown"),
+        (400, None, "unknown"),
+    ],
+)
+def test_what_a_refusal_says_about_the_token(monkeypatch, status, error, kind):
+    provider = openid_client.Provider("http://127.0.0.1:9", CLIENT, SECRET)
+    monkeypatch.setattr(provider, "address", lambda name: "http://127.0.0.1:9/token")
+    monkeypatch.setattr(provider, "_ask", lambda url, form: (status, {"error": error}))
+    with pytest.raises(openid_client.ServiceError) as caught:
+        provider.renew("r")
+    assert caught.value.kind == kind
+
+
+def test_a_name_that_is_not_found_in_time_holds_nothing(monkeypatch):
+    import socket
+    import threading
+    import time
+
+    go_on, looked = threading.Event(), []
+
+    def silent(*args, **kwargs):
+        looked.append(args)
+        go_on.wait(20)
+        raise socket.gaierror("no name")
+
+    monkeypatch.setattr(openid_client.socket, "getaddrinfo", silent)
+    monkeypatch.setattr(openid_client, "LONGEST", 0.3)
+    provider = openid_client.Provider("https://sign-in.example", CLIENT, SECRET)
+    try:
+        for _ in range(openid_client.MOST_ASKING + 2):  # more than may ask at the same time
+            started = time.monotonic()
+            with pytest.raises(openid_client.ServiceError) as caught:
+                provider._ask("https://sign-in.example/token", {"grant_type": "refresh_token"})
+            assert caught.value.args != ("busy",) and time.monotonic() - started < 2
+            time.sleep(0.1)
+        assert len(looked) == 1
+    finally:
+        go_on.set()
+
+
 def test_a_renewal_in_another_process_is_waited_for(rt, portal, outside):
     import threading
 
@@ -849,6 +957,7 @@ def test_the_migration_there_and_back(tmp_path):
     acc = auth.create_account(engine, EMAIL)
     own = auth.new_session(engine, acc["id"], mfa_ok=True)
     through = {"openid_grant": "g", "openid_sid": "s", "openid_asking": utc_now()}
+    through["openid_asker"] = "a"
     until = {"openid_until": utc_now() + timedelta(hours=1)}
     outside = auth.new_session(engine, acc["id"], mfa_ok=True, openid={**through, **until})
     from alembic import command

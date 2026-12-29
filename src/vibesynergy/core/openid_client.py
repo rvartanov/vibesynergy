@@ -17,6 +17,7 @@ import re
 import socket
 import threading
 import time
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
@@ -26,7 +27,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
-from urllib3.exceptions import HTTPError, NewConnectionError
+from urllib3.exceptions import ConnectTimeoutError, HTTPError, NewConnectionError
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ LONGEST = 10.0  # seconds for a whole answer
 MOST_ASKING = 8  # questions to a service at the same time
 MOST = 256 * 1024
 MOST_TOKEN = 16 * 1024
+LONGEST_NOTICE = 30 * 86400  # seconds a message that a sign-in ended may be good for
 LEEWAY = 60  # two machines, two clocks
 LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -47,10 +49,12 @@ ADDRESS = re.compile(
     r"(https?://(?:[A-Za-z0-9.-]+|\[::1\])(?::\d{1,5})?)((?:/[A-Za-z0-9._~!$&'()*+,;=:%/?-]*)?)"
 )
 
-# An OAuth refusal of the question itself (RFC 6749, 5.2): the token in it was not taken.
-NOT_TAKEN = frozenset(
-    {"invalid_client", "invalid_request", "unauthorized_client", "unsupported_grant_type"}
-)
+# An OAuth refusal of the question itself, with the status that goes with it (RFC 6749, 5.2):
+# the token in it was not taken.
+NOT_TAKEN = {
+    400: ("invalid_client", "invalid_request", "unauthorized_client", "unsupported_grant_type"),
+    401: ("invalid_client",),
+}
 
 _asking = threading.BoundedSemaphore(MOST_ASKING)
 
@@ -85,13 +89,52 @@ class Ended:
     subject: str | None
     sid: str | None
     id: str  # the message's own: the same one again is no new sign-out
+    expires_at: int
+
+
+_looking: dict[tuple[str, int], Future[list[Any]]] = {}  # name lookups on their way
+_looking_guard = threading.Lock()
+
+
+def _addresses(host: str, port: int, until: float) -> list[Any]:
+    """The addresses behind a name, before ``until``. A lookup cannot be stopped, so there is
+    one at a time for a name, on a thread of its own, and who asks waits no longer than that."""
+    key = (host, port)
+
+    def look(job: Future[list[Any]]) -> None:
+        try:
+            found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except (OSError, UnicodeError) as exc:
+            result, error = None, OSError(type(exc).__name__)
+        else:
+            result, error = found, None
+        with _looking_guard:
+            _looking.pop(key, None)
+        if error is not None:
+            job.set_exception(error)
+        else:
+            job.set_result(result or [])
+
+    with _looking_guard:
+        job = _looking.get(key)
+        if job is None:
+            job = Future()
+            thread = threading.Thread(target=look, args=(job,), name="name-lookup", daemon=True)
+            try:
+                thread.start()
+            except RuntimeError:
+                raise OSError("busy") from None
+            _looking[key] = job
+    return job.result(max(0.0, until - time.monotonic()))
 
 
 class _Line(HTTPAdapter):
     """The connection of one question, to hang up from outside: the time limits of a
-    connection count per part, so a service that drips would keep its thread for ever."""
+    connection count per part, so a service that drips would keep its thread for ever. Finding
+    and reaching the service counts within the same time."""
 
     def __init__(self) -> None:
+        self.until = time.monotonic() + LONGEST
         self._sockets: list[socket.socket] = []
         self._over = False
         self._lock = threading.Lock()
@@ -111,11 +154,11 @@ class _Line(HTTPAdapter):
 
         class Plain(HTTPConnection):
             def _new_conn(self) -> socket.socket:
-                return line._opened(super()._new_conn())
+                return line._reach(self)
 
         class Secure(HTTPSConnection):
             def _new_conn(self) -> socket.socket:
-                return line._opened(super()._new_conn())
+                return line._reach(self)
 
         class PlainPool(HTTPConnectionPool):
             ConnectionCls = Plain  # pyright: ignore[reportAssignmentType]
@@ -125,14 +168,40 @@ class _Line(HTTPAdapter):
 
         manager.pool_classes_by_scheme = {"http": PlainPool, "https": SecurePool}
 
-    def _opened(self, sock: socket.socket) -> socket.socket:
+    def _reach(self, conn: HTTPConnection) -> socket.socket:
+        """What urllib3 does itself, but with one end to all of it."""
+        why: OSError = OSError("no address")
+        try:
+            found = _addresses(conn._dns_host.strip("[]"), int(conn.port or 0), self.until)
+            for family, kind, proto, _name, address in found:
+                left = min(TIMEOUT[0], self.until - time.monotonic())
+                if left <= 0:
+                    raise TimeoutError
+                sock = socket.socket(family, kind, proto)
+                try:
+                    for option in conn.socket_options or ():
+                        sock.setsockopt(*option)
+                    sock.settimeout(left)
+                    sock.connect(address)
+                except OSError as exc:
+                    sock.close()
+                    why = exc
+                    continue
+                self._opened(sock)
+                return sock
+        except OSError as exc:
+            why = exc
+        if isinstance(why, TimeoutError):
+            raise ConnectTimeoutError(conn, "too slow") from None
+        raise NewConnectionError(conn, type(why).__name__) from None
+
+    def _opened(self, sock: socket.socket) -> None:
         with self._lock:
             # A copy reaches the connection also once encryption took the socket over.
             self._sockets.append(sock.dup())
             over = self._over
         if over:
             self.hang_up()
-        return sock
 
     def hang_up(self) -> None:
         with self._lock:
@@ -420,7 +489,7 @@ class Provider:
         # after the protocol's own refusal is it sure that the token was not taken: any other
         # status may come from a machine in front of a service that did take it.
         log.warning("The sign-in service answers with status %d", status)
-        sure = status in (400, 401) and given.get("error") in NOT_TAKEN
+        sure = given.get("error") in NOT_TAKEN.get(status, ())
         raise ServiceError("unavailable" if sure else "unknown", f"status {status}")
 
     def exchange(self, code: str, callback: str, verifier: str, nonce: str) -> Proven:
@@ -450,4 +519,6 @@ class Provider:
         message = _text(claims, "jti")
         if "nonce" in claims or not message or (subject is None and sid is None):
             raise ServiceError("refused", "logout")
-        return Ended(subject, sid, message)
+        if int(claims["exp"]) > time.time() + LONGEST_NOTICE:
+            raise ServiceError("refused", "exp")
+        return Ended(subject, sid, message, int(claims["exp"]))

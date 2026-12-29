@@ -2090,6 +2090,7 @@ auth_session = Table(
     Column("openid_grant", String),
     Column("openid_sid", String),
     Column("openid_asking", UTCDateTime),  # a renewal is on its way until then at most
+    Column("openid_asker", String),  # and whose it is: only that one gives it back
     Column("openid_until", UTCDateTime),
 )
 
@@ -2158,6 +2159,7 @@ auth_openid = Table(
     Column("subject", String, nullable=False),
     Column("name", String, nullable=False),
     Column("connected_at", UTCDateTime, nullable=False),
+    Column("turn", Integer, nullable=False),  # its place in the order of auth_openid_ended
     UniqueConstraint("issuer", "client_id", "subject", name="uq_auth_openid_subject"),
 )
 
@@ -2177,17 +2179,19 @@ auth_openid_request = Table(
     Column("session_id", String),  # connect, confirm: the session that asked
     Column("subject", String),  # confirm: who the service said it is
     Column("name", String),
+    Column("turn", Integer, nullable=False),  # how far auth_openid_ended was at the start
     Column("created_at", UTCDateTime, nullable=False),
     Column("expires_at", UTCDateTime, nullable=False),
 )
 
 # A sign-in the service ended (openid_sign_in), kept for a day: a sign-in that was on its way at
-# that moment must not become a session after all. The id is a hash, ``at`` the service's clock.
+# that moment must not become a session after all. The id is a hash; ``turn`` says the order,
+# counted in the row with the id "turn", so that a clock that is set back changes nothing.
 auth_openid_ended = Table(
     "auth_openid_ended",
     metadata,
     Column("id", String, primary_key=True),
-    Column("at", UTCDateTime, nullable=False),
+    Column("turn", Integer, nullable=False),
     Column("expires_at", UTCDateTime, nullable=False),
 )
 

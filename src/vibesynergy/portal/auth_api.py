@@ -1006,7 +1006,7 @@ def build_auth_router(rt) -> APIRouter:
                 request,
                 account_id,
                 service=grant,
-                still=openid_sign_in.still_allowed(found, account_id, proven, row["created_at"]),
+                still=openid_sign_in.still_allowed(found, account_id, proven, row["turn"]),
                 strong=proven.strong,
             )
         except openid_sign_in.SignInError as exc:

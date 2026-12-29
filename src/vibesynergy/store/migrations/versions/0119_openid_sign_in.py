@@ -2,9 +2,9 @@
 
 ``auth_openid``: which person at the service an account is connected to. ``auth_openid_request``:
 a sign-in on its way to the service and back. ``auth_openid_ended``: a sign-in the service
-ended, or a connection that changed. Four columns on ``auth_session`` for a session that
-came through the service. The downgrade ends those sessions: without the columns nothing would
-limit them.
+ended, or a connection that changed, in the order of ``turn``. Five columns on ``auth_session``
+for a session that came through the service. The downgrade ends those sessions: without the
+columns nothing would limit them.
 
 Revision ID: 0119
 Revises: 0118
@@ -26,6 +26,7 @@ COLUMNS = {
     "openid_grant": sa.String(),
     "openid_sid": sa.String(),
     "openid_asking": UTCDateTime(),
+    "openid_asker": sa.String(),
     "openid_until": UTCDateTime(),
 }
 
@@ -46,6 +47,7 @@ def upgrade() -> None:
             sa.Column("subject", sa.String(), nullable=False),
             sa.Column("name", sa.String(), nullable=False),
             sa.Column("connected_at", UTCDateTime(), nullable=False),
+            sa.Column("turn", sa.Integer(), nullable=False),
             sa.PrimaryKeyConstraint("account_id", name="pk_auth_openid"),
             sa.ForeignKeyConstraint(
                 ["account_id"], ["auth_account.id"], name="fk_auth_openid_account_id_auth_account"
@@ -66,6 +68,7 @@ def upgrade() -> None:
             sa.Column("session_id", sa.String()),
             sa.Column("subject", sa.String()),
             sa.Column("name", sa.String()),
+            sa.Column("turn", sa.Integer(), nullable=False),
             sa.Column("created_at", UTCDateTime(), nullable=False),
             sa.Column("expires_at", UTCDateTime(), nullable=False),
             sa.PrimaryKeyConstraint("id", name="pk_auth_openid_request"),
@@ -74,7 +77,7 @@ def upgrade() -> None:
         op.create_table(
             ENDED,
             sa.Column("id", sa.String(), nullable=False),
-            sa.Column("at", UTCDateTime(), nullable=False),
+            sa.Column("turn", sa.Integer(), nullable=False),
             sa.Column("expires_at", UTCDateTime(), nullable=False),
             sa.PrimaryKeyConstraint("id", name="pk_auth_openid_ended"),
         )
