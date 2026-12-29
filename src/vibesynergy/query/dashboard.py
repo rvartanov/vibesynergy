@@ -1218,6 +1218,8 @@ def _advice(
         # An open complaint is named beside a hard session; the athlete weighs it.
         for note in (floor or {}).get("notes") or []:
             if note.get("rule") == "injury_open":
+                # The note ends with it too: said once.
+                tail = tail.removesuffix(tr("You decide.")).rstrip()
                 tail += " " + _floor_reason(note, tr)
     if taper:
         tail += " " + tr(
