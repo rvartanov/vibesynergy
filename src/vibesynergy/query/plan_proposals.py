@@ -925,7 +925,7 @@ def propose_adjustment(
     """Store the AI coach's adjustment as one proposal: nothing in the plan changes until the
     athlete approves it. At most one waits: a newer one takes the place of an open one. What the
     plan review found is a matter of its own, beside a proposal after a complaint."""
-    from vibesynergy.query import plan_model
+    from vibesynergy.query import plan_guard, plan_model
 
     engine, data_dir = rt.engine, rt.settings.data_dir
     arguments: dict[str, Any] = {
@@ -947,6 +947,8 @@ def propose_adjustment(
         if not again:
             raise plan_model.PlanMoved("the plan changed in the meantime: nothing was proposed")
         del arguments["versions"]
+    if tried["faults"]:  # it could never be approved, so it takes no other proposal's place
+        raise plan_guard.Broken(tried["faults"])
     items = [
         {"what": what, **{k: line.get(k) for k in ("name", "date", "from") if line.get(k)}}
         for week in tried["weeks"]

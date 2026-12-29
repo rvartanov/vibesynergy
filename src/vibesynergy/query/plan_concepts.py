@@ -1498,9 +1498,9 @@ def submit(
                 continue  # a swim left out already that will not come back (#256)
             if _item_key(kind, item) in held_keys:
                 held[kind].append(item)
-    if held["sessions"]:  # what waits for the athlete's yes is not in the plan yet
-        rest = [i for i in diff["changes"]["sessions"] if i not in held["sessions"]]
-        _refuse_half(engine, data_dir, found, {**diff["changes"], "sessions": rest}, today)
+    if any(held.values()):  # what waits for the athlete's yes is not in the plan yet
+        rest = {k: [i for i in diff["changes"][k] if i not in v] for k, v in held.items()}
+        _refuse_half(engine, data_dir, found, {**diff["changes"], **rest}, today)
     held_ids = {i["id"] for i in held["sessions"]}
     held_weeks = {i["monday"] for i in held["weeks"]}
     held_targets = {(i["monday"], i["sport"]) for i in held["targets"]}

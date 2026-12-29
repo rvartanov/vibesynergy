@@ -667,9 +667,12 @@ def fit(
     plan_id = plan_model.current_plan_id(engine)
     read_at = plan_model.version_now(engine, plan_id)
     found = changes(engine, data_dir, today, choice, before or {})
-    if not plan_id or not found:
-        return out
     kit = {"after": choice} | ({"before": before} if before is not None else {})
+    if not plan_id or not found:
+        # The season was just built with them: only the undo has to know.
+        if plan_id and revision and before is not None and before != choice:
+            plan_revision.note_agreements(engine, int(revision), kit)
+        return out
     shared: dict[str, Any] = {
         "reason": reason,
         "author": author,

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from vibesynergy.query import (
     limits,
@@ -20,6 +20,7 @@ from vibesynergy.query import (
     workout_method,
     workout_rerender,
 )
+from vibesynergy.store.schema import plan_revision as revision_table
 from vibesynergy.store.schema import plan_session
 
 TODAY = date(2031, 1, 1)  # a Wednesday
@@ -572,6 +573,28 @@ def test_every_rebuild_and_new_plan_follows_the_agreement(runtime, monkeypatch) 
     # Written again from the method, nothing about the exercises is different.
     found = workout_rerender.changes(engine, TODAY, TODAY, data_dir=data_dir)["changes"]
     assert not [c for c in found if RDL in c.get("description", "")]
+
+
+def test_an_agreement_built_with_the_season_goes_back_with_it(runtime, plan) -> None:
+    """The builder already followed it, so no session is left to change: the undo still knows."""
+    from vibesynergy.portal import prefs
+
+    engine, data_dir = runtime.engine, runtime.settings.data_dir
+    shown = _texts(runtime)
+    standing_agreements.save(runtime, CHANGE, TODAY)
+    choice = standing_agreements.chosen(data_dir)
+    built = plan_revision.latest(engine, 1)[0]["id"]
+    with engine.begin() as conn:  # as if one revision of the builder wrote them
+        conn.execute(update(revision_table).values(cause={"kind": "settings"}))
+    done = standing_agreements.fit(
+        engine, data_dir, TODAY, author="athlete", reason="made-up", before={}, revision=built
+    )
+    assert done == {"revision": built, "changed": 0}
+    plan_revision.revert(engine, built, author="athlete", today=TODAY)
+    assert standing_agreements.restore(engine, data_dir, built, TODAY)
+    assert choice["swaps"] and not standing_agreements.chosen(data_dir)["swaps"]
+    assert _texts(runtime) == shown
+    assert "agreements" in prefs.load(data_dir)["plan_builder"]
 
 
 def test_the_setting_does_not_wake_the_ai_coach(runtime) -> None:

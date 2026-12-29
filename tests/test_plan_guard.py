@@ -505,3 +505,28 @@ def _on(engine, day) -> set[str]:
     c = plan_session.c
     with engine.connect() as conn:
         return set(conn.scalars(select(c.slot).where(c.date == day, c.status == "planned")))
+
+
+def test_an_undo_leaves_only_the_workout_that_changed(runtime):
+    """A brick run in the morning and a brick ride in the evening are two workouts."""
+    engine = runtime.engine
+    plan_model.create_plan(
+        engine,
+        name="Season",
+        start=TODAY,
+        end=TODAY + timedelta(weeks=8),
+        reason="test",
+        author="athlete",
+    )
+
+    def half(slot, sport, time):
+        stamp = {"id": f"{slot}_brick", "params": {}, "time": time}
+        return {**_item(slot, sport), "template": stamp}
+
+    made = _apply(engine, [half("run", "Run", "morning"), half("ride", "Ride", "evening")])
+    ids = _ids(engine)
+    _apply(engine, [{**half("run", "Run", "morning"), "id": ids["run"], "name": "Other run"}])
+    assert _undoable(engine, made["revision"])
+    done = plan_revision.revert(engine, made["revision"], author="athlete", today=TODAY)
+    assert done["restored"]["sessions"] == 1
+    assert set(_ids(engine)) == {"run"}

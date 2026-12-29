@@ -919,21 +919,36 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
         raise ChangeError(found["error"], code=plan_guard.Broken.code)
 
 
+# What only means something together: a newer choice in one of these was made with the others
+# as they were then.
+RACE_KEYS = frozenset({"goal", "sport", "distance", "type", "custom", "method", "sport_methods"})
+
+
 def put_back(data_dir: Any, before: dict[str, Any], wrote: dict[str, Any]) -> None:
     """Every builder setting this change wrote gets its value from ``before`` again, each only
-    while it still has the value it ``wrote``: a newer choice of the athlete stays. Both are
-    read under the lock of the write itself. What went along with it (the kilometres of a race
-    that is no longer the goal) comes back too."""
+    while it still has the value it ``wrote``: a newer choice of the athlete stays, and what
+    it was made with (the race and its sport, distance and method; weekly hours that would
+    end up the other way round). Both are read under the lock of the write itself. What went
+    along with it (the kilometres of a race that is no longer the goal) comes back too."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
 
     with prefs.LOCK:
         now = plan_builder.chosen_settings(data_dir)
         keys = {k for k in {*before, *wrote} if before.get(k) != wrote.get(k)}
-        mine = {k for k in keys if now.get(k) == wrote.get(k)}
+        newer = {k for k in {*now, *wrote} if now.get(k) != wrote.get(k)}
+        if newer & RACE_KEYS:
+            newer |= RACE_KEYS
+        mine = keys - newer
         kept = {k: v for k, v in now.items() if k not in mine}
-        back = {k: before[k] for k in mine if k in before}
-        prefs.save(data_dir, {"plan_builder": {**kept, **back}})
+        after = {**kept, **{k: before[k] for k in mine if k in before}}
+        try:
+            plan_builder.check_hours_order(after)
+        except ValueError:
+            hours = {"hours_min", "hours_max"}
+            after = {k: v for k, v in after.items() if k not in hours}
+            after |= {k: v for k, v in now.items() if k in hours}
+        prefs.save(data_dir, {"plan_builder": after})
 
 
 def take_back(

@@ -126,6 +126,15 @@ def _time(row: dict[str, Any]) -> Any:
     return ((row.get("workout") or {}).get("template") or {}).get("time")
 
 
+def place(row: dict[str, Any]) -> tuple[str, str, Any] | None:
+    """The combined workout a session is a part of: its day, group and, for a ride and a run in
+    their own slots, the time of day."""
+    found = part(row)
+    if found is None:
+        return None
+    return str(row["date"])[:10], found[0], _time(row) if found[0] == PAIR else None
+
+
 def together(a: dict[str, Any], b: dict[str, Any]) -> bool:
     """Whether two sessions are parts of one combined workout: the same day and group, and a
     ride and a run in their own slots also the same time of day (``brick_pairs.same_time``)."""

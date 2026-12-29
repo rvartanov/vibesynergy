@@ -7867,7 +7867,12 @@ def merge(
     }
     protected_ids = {r["id"] for r in (*protected, *outside)}
     # The days of the first week before ``first`` are not built again either.
-    protected_ids |= {r["id"] for r in current if r["date"] < first}
+    early = [r for r in current if r["date"] < first]
+    protected_ids |= {r["id"] for r in early}
+    # Moved to a day that is not built again: the week each of these is in now. Within its own
+    # week that session is still the one the season means. In another week it is not, so its
+    # first day gets a session of its own, under the next free id.
+    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early)}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
@@ -7915,9 +7920,10 @@ def merge(
                 ]
                 stored = _filled_for(filled.get(day, []), s.get("moment"), others)
             slot, k = s["sport"], 2
-            while f"{plan_id}:{day.isoformat()}:{slot}" in ids | reserved:
-                slot, k = f"{s['sport']}-{k}", k + 1
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
+            while ident in ids | reserved or away.get(ident, _monday(day)) != _monday(day):
+                slot, k = f"{s['sport']}-{k}", k + 1
+                ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:
                 ident, slot = stored["id"], stored["slot"]
             if ident in protected_ids:

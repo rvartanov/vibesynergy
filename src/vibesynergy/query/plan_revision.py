@@ -1108,45 +1108,57 @@ def _kept_reason(
     return None
 
 
-def _group_days(item: dict[str, Any]) -> set[tuple[str, str]]:
-    """The combined workouts (day, group) a changed session is or was a part of."""
+Place = tuple[str, str, Any]  # a combined workout: day, group and time of day
+
+
+def _places(item: dict[str, Any]) -> set[Place]:
+    """The combined workouts a changed session is or was a part of."""
     return {
-        (str(state["date"])[:10], part[0])
+        place
         for state in (item["before"], item["after"])
-        if state and (part := plan_guard.part(state)) is not None
+        if state and (place := plan_guard.place(state)) is not None
     }
+
+
+def _is_held(item: dict[str, Any], held: set[Place]) -> bool:
+    """Whether a changed session is or was a part of one of these combined workouts."""
+    from vibesynergy.query import brick_pairs
+
+    return any(
+        a[:2] == b[:2] and brick_pairs.same_time(a[2], b[2]) for a in _places(item) for b in held
+    )
 
 
 def _back(item: dict[str, Any]) -> dict[str, Any]:
     return {**item, "before": item["after"], "after": item["before"]}
 
 
-def _held_groups(conn: Any, revision: Any, today: date) -> set[tuple[str, str]]:
+def _held_groups(conn: Any, revision: Any, today: date) -> set[Place]:
     """The combined workouts an undo has to leave as they are, so that it never leaves half of
     one: with a part that cannot go back, or with one that came or changed after this
     revision and would stay behind alone."""
     plan_id = revision["plan_id"]
-    items = [i for i in revision["changes"]["sessions"] if _group_days(i)]
+    items = [i for i in revision["changes"]["sessions"] if _places(i)]
     kept = {i["id"] for i in items if _kept_reason(conn, plan_id, "sessions", i, today)}
-    held = {group for i in items if i["id"] in kept for group in _group_days(i)}
+    held = {group for i in items if i["id"] in kept for group in _places(i)}
     # What this revision or its fine-tuning wrote is in its changes; any other session with a
     # newer version came or changed since, also when it was fine-tuned elsewhere after that.
     mine = {str(i["id"]) for i in revision["changes"]["sessions"]}
     while True:
         # A session that stays keeps both its days: where it is and where it came from.
-        while more := {g for i in items if _group_days(i) & held for g in _group_days(i)} - held:
+        while more := {g for i in items if _is_held(i, held) for g in _places(i)} - held:
             held |= more
-        back = {"sessions": [_back(i) for i in items if not _group_days(i) & held]}
+        back = {"sessions": [_back(i) for i in items if not _is_held(i, held)]}
         rows = plan_guard.rows_on(conn, plan_id, plan_guard.days_of(back))
         later = {
             str(r["id"])
             for r in rows
             if r["version"] > revision["version"] and str(r["id"]) not in mine
         }
-        left = plan_guard.half_groups(
-            rows, plan_guard.after_changes(rows, back), {str(i["id"]) for i in back["sessions"]}
-        )
-        more = {(f["date"], f["group"]) for f in left if later & set(f["sessions"])} - held
+        then = plan_guard.after_changes(rows, back)
+        left = plan_guard.half_groups(rows, then, {str(i["id"]) for i in back["sessions"]})
+        alone = {ident for f in left for ident in f["sessions"]} & later
+        more = {p for r in then if str(r["id"]) in alone and (p := plan_guard.place(r))} - held
         if not more:
             return held
         held |= more
@@ -1159,13 +1171,13 @@ def undo_check(conn: Any, revision: Any, today: date) -> dict[str, Any]:
     grouped = []
     for kind in ("weeks", "targets", "sessions"):
         for item in revision["changes"][kind]:
-            if kind == "sessions" and _group_days(item):
+            if kind == "sessions" and _places(item):
                 grouped.append(item)
             elif _kept_reason(conn, revision["plan_id"], kind, item, today) is None:
                 return {"available": True}
     if grouped:
         held = _held_groups(conn, revision, today)
-        if any(not _group_days(item) & held for item in grouped):
+        if any(not _is_held(item, held) for item in grouped):
             return {"available": True}
     return {"available": False, "why": "past_or_changed"}
 
@@ -1214,7 +1226,7 @@ def revert(
         for kind in ("weeks", "targets", "sessions"):
             for item in changes[kind]:
                 kept_reason = _kept_reason(conn, plan_id, kind, item, today)
-                if kept_reason is None and kind == "sessions" and _group_days(item) & held:
+                if kept_reason is None and kind == "sessions" and _is_held(item, held):
                     kept_reason = "part of a combined workout that changed since"
                 if kept_reason:
                     kept.append({"kind": kind, **_label(kind, item), "why": kept_reason})
@@ -1496,6 +1508,29 @@ def _first_before(cause: dict[str, Any] | None, key: str = "equipment") -> dict[
     """The choice from before the revision, when it has one already."""
     kit = (cause or {}).get(key) or {}
     return {"before": kit["before"]} if "before" in kit else {}
+
+
+def note_agreements(engine: Engine, revision_id: int, agreements: dict[str, Any]) -> None:
+    """The standing agreements before and after a change that this revision already follows in
+    all its sessions: kept in its cause, so its undo puts them back (as ``amend`` does)."""
+    found = select(plan_revision.c.plan_id, plan_revision.c.cause).where(
+        plan_revision.c.id == int(revision_id), plan_revision.c.status == APPLIED
+    )
+    with engine.connect() as conn:
+        row = conn.execute(found).first()
+    if row is None:
+        return
+    with engine.begin() as conn:
+        plan_model.hold(conn, row.plan_id)
+        row = conn.execute(found).first()
+        if row is None:
+            return
+        kit = {**agreements, **_first_before(row.cause, "agreements")}
+        conn.execute(
+            update(plan_revision)
+            .where(plan_revision.c.id == int(revision_id))
+            .values(cause={**(row.cause or {}), "agreements": kit})
+        )
 
 
 def amend(

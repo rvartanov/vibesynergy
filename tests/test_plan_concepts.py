@@ -1196,3 +1196,57 @@ def test_a_proposal_is_made_on_the_plan_it_shows(runtime, frozen, monkeypatch) -
     )  # fmt: skip
     assert len(tries) == 2
     assert [i["name"] for i in made["summary"]["items"]] == ["My own run"]
+
+
+def test_a_proposal_that_could_never_be_approved_leaves_the_open_one(runtime, frozen) -> None:
+    from vibesynergy.query import plan_guard
+
+    _plan(runtime)
+    ids = []
+    for slot, sport in (("ms1-ride", "Ride"), ("ms2-run", "Run")):
+        made = plan_model.set_session(
+            runtime.engine, session_id=None, day=MONDAY + timedelta(days=5), name=f"Part {sport}",
+            sport=sport, slot=slot, description="- 40m Z2 HR", reason="made-up", author="athlete",
+        )  # fmt: skip
+        ids.append(made["session_id"])
+
+    def propose(sessions: list[str]) -> Any:
+        return plan_proposals.propose_adjustment(
+            runtime, reason="Rest", cause={"kind": "x", "text": "x"}, weeks=None, targets=None,
+            sessions=[{"session_id": i, "remove": True} for i in sessions], author="agent-a",
+        )  # fmt: skip
+
+    whole = propose(ids)
+    with pytest.raises(plan_guard.Broken):
+        propose(ids[1:])
+    assert [p["id"] for p in plan_proposals.pending(runtime.engine)] == [whole["id"]]
+
+
+def test_what_waits_for_a_yes_is_no_part_of_the_check(runtime, frozen, monkeypatch) -> None:
+    """The week an athlete agreed waits, so its change is not in what is checked and applied."""
+    pid = _plan(runtime)
+    plan_model.set_week(
+        runtime.engine, week=3, kind="load", author="athlete",
+        reason="made up (approved by the athlete)",
+    )  # fmt: skip
+    checked = []
+    monkeypatch.setattr(
+        plan_concepts, "_refuse_half", lambda e, d, c, changes, t: checked.append(changes)
+    )
+    opened = plan_concepts.open_concept(
+        runtime.engine, start=MONDAY, end=MONDAY + timedelta(days=6), request="made-up",
+        choices=None, author="agent-a", today=TODAY,
+    )  # fmt: skip
+    ident = opened["id"]
+    plan_concepts.write(
+        runtime.engine, ident, author="agent-a", own=False, today=TODAY, horizon_end=TODAY,
+        weeks=[{"monday": MONDAY.isoformat(), "kind": "recovery"}],
+        sessions=[{**RUN, "date": (MONDAY + timedelta(days=2)).isoformat()}],
+    )  # fmt: skip
+    out = plan_concepts.submit(
+        runtime.engine, ident, reason="go", author="agent-a", today=TODAY,
+        horizon_end=TODAY + timedelta(days=8), own=False,
+    )  # fmt: skip
+    assert pid and out["held"]["weeks"] == 1
+    assert [w["monday"] for w in checked[0]["weeks"]] == [MONDAY.isoformat()]
+    assert checked[1]["weeks"] == [] and checked[1]["sessions"]

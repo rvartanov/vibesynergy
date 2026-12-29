@@ -443,3 +443,64 @@ def test_a_long_session_after_the_race_does_not_count():
     for when, short in ((date(2027, 3, 3), False), (date(2027, 4, 4), True)):
         found = plan_goal._reached([], [{**row, "date": when}], {"swim": 60}, None, race)
         assert bool(found) is short
+
+
+def _rolled_back(folder, stored, change, newer):
+    from vibesynergy.portal import prefs
+
+    prefs.save(folder, {"plan_builder": stored})
+    _, before, wrote = plan_changes.store_settings(folder, change)
+    now = plan_builder.chosen_settings(folder)
+    prefs.save(folder, {"plan_builder": plan_builder.merge_settings(now, newer)})
+    plan_changes.put_back(folder, before, wrote)
+    return plan_builder.chosen_settings(folder)
+
+
+def test_the_kilometres_of_a_race_never_go_to_a_newer_one(tmp_path):
+    stored = {"goal": {"race": "race-a"}, "custom": {"run_km": 23.0}, "hours_max": 6}
+    change = {"goal": {"race": "race-b"}, "hours_max": 8}
+    found = _rolled_back(tmp_path, stored, change, {"goal": {"race": "race-c"}})
+    assert found == {"goal": {"race": "race-c"}, "hours_max": 6}
+
+
+def test_hours_never_go_back_the_wrong_way_round(tmp_path):
+    stored = {"hours_min": 3, "hours_max": 5, "strength": False}
+    change = {"hours_max": 10, "strength": True}
+    found = _rolled_back(tmp_path, stored, change, {"hours_min": 8})
+    assert found == {"hours_min": 8, "hours_max": 10, "strength": False}
+    found = _rolled_back(tmp_path, stored, change, {"hours_min": 4})
+    assert found == {"hours_min": 4, "hours_max": 5, "strength": False}
+
+
+@pytest.mark.parametrize("weeks, new", [(1, True), (0, False)])
+def test_a_day_whose_session_moved_to_another_week_gets_its_own(runtime, monkeypatch, weeks, new):
+    """Moved to today: from another week its day is built again, within the week it still counts."""
+    from datetime import timedelta
+
+    from vibesynergy.store.schema import plan_session
+
+    rt = runtime
+    monkeypatch.setattr(plan_goal, "asks", lambda *args, **kwargs: {})
+    _season(rt)
+    start = _today(rt)
+    today = start - timedelta(days=start.weekday()) + timedelta(weeks=3)  # a Monday
+    monday = today + timedelta(weeks=weeks)
+    s = plan_session.c
+    of_week = [s.sport == "Run", s.date > monday, s.date < monday + timedelta(days=7)]
+    with rt.engine.connect() as conn:
+        row = conn.execute(select(s.id, s.date).where(*of_week).order_by(s.date.desc())).first()
+    plan_model.move_session(
+        rt.engine, session_id=row.id, day=today, reason="test", author="athlete"
+    )
+    plan_builder.apply(
+        rt.engine,
+        rt.settings.data_dir,
+        today,
+        reason="again",
+        author="builder",
+        horizon_end=today + timedelta(days=8),
+    )
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(s.date).where(s.id == row.id)).scalar_one() == today
+        built = conn.execute(select(s.id).where(s.date == row.date, s.sport == "Run")).all()
+    assert [r.id for r in built] == ([f"{row.id}-2"] if new else [])
