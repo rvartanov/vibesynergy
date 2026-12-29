@@ -3,6 +3,7 @@ sign out, and every wrong answer refused. A made-up service on this computer."""
 
 from __future__ import annotations
 
+import contextlib
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -140,7 +141,7 @@ def test_connect_then_sign_in(rt, portal, outside):
     session = portal.get("/auth/account").json()
     assert session["service"]["connected"]["name"] == "Person A"
     # Nothing of the service's tokens or the secret is readable outside the encrypted store.
-    [row] = [r for r in rows(rt, auth_session) if r["openid_until"]]
+    [row] = [r for r in rows(rt, auth_session) if r["openid_grant"]]
     assert row["openid_until"] <= utc_now() + timedelta(hours=1, seconds=5)
     assert not any(token in str(row) for token in outside.refresh)
     for path in rt.settings.secrets_dir.rglob("*"):
@@ -559,7 +560,7 @@ def test_a_sign_in_that_ended_on_its_way_gives_no_session(rt, portal, outside, m
     ]
     between(monkeypatch, auth, "new_session", lambda: ENDINGS[ending](rt, outside))
     assert "/login?service=" in sign_in(portal, outside).headers["location"]
-    assert not [r for r in rows(rt, auth_session) if r["openid_until"]]
+    assert not [r for r in rows(rt, auth_session) if r["openid_grant"]]
     assert own in [r["id"] for r in rows(rt, auth_session)]  # what the browser had stays
 
 
@@ -574,7 +575,7 @@ def test_a_sign_in_that_ended_during_the_second_step_gives_no_session(
     monkeypatch.setattr(auth, "check_second_factor", lambda *a: True)
     between(monkeypatch, auth, "complete_mfa", lambda: ENDINGS[ending](rt, outside))
     assert post(portal, "/auth/mfa", {"code": "123456"}).status_code >= 400
-    assert not [r for r in rows(rt, auth_session) if r["openid_until"]]
+    assert not [r for r in rows(rt, auth_session) if r["openid_grant"]]
     assert portal.get("/api/dashboard").status_code == 401
 
 
@@ -959,7 +960,7 @@ def test_a_slow_service_does_not_hold_the_portal(rt, outside, monkeypatch):
 
     answer, asked = threading.Event(), threading.Event()
 
-    def silent(self, kid):
+    def silent(self, kid, at_once):
         asked.set()
         answer.wait(20)
         raise openid_client.ServiceError("unavailable", "answer")
@@ -1038,3 +1039,93 @@ def test_the_migration_there_and_back(tmp_path):
     assert not [t for t in look(engine).get_table_names() if t.startswith("auth_openid")]
     db.upgrade(engine)
     assert auth.session(engine, own) and auth.session(engine, outside) is None
+
+
+def rotate(outside):
+    outside.key, outside.kid = Ed25519PrivateKey.generate(), "key-2"
+
+
+def test_a_new_key_of_the_service_ends_nothing(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    sign_in(portal, outside)
+
+    def tell():
+        token = outside.logout_token()
+        return portal.post(openid_sign_in.LOGOUT_PATH, data={"logout_token": token}).status_code
+
+    # A message anybody can send waits its turn to look a key up: ask again later.
+    rotate(outside)
+    assert tell() == 503 and logged_in(portal)
+    # What the service itself just gave is looked up now.
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    assert portal.get("/api/dashboard").status_code == 200 and outside.renewals == 1
+    assert tell() == 200 and not logged_in(portal)
+    outside.kid = "key-3"  # not even in what it lists now
+    monkeypatch.setattr(openid_client, "KEY_AGAIN", 0.0)
+    outside.key = Ed25519PrivateKey.generate()
+    listed = outside.logout_token()
+    outside.kid = "key-4"
+    refused = portal.post(openid_sign_in.LOGOUT_PATH, data={"logout_token": listed})
+    assert refused.status_code == 400
+
+
+def test_a_session_in_use_does_not_go_idle(rt, portal, outside):
+    connect(portal, outside)
+    sign_in(portal, outside)
+
+    def seen():
+        [row] = [r for r in rows(rt, auth_session) if r["openid_grant"]]
+        return row["last_seen"]
+
+    for _ in range(3):  # each visit after the service's own time ran out
+        earlier = seen() - auth.SESSION_IDLE / 2 - timedelta(hours=1)
+        lapse(rt, last_seen=earlier, openid_until=utc_now() - timedelta(minutes=5))
+        assert portal.get("/api/dashboard").status_code == 200
+        assert utc_now() - seen() < timedelta(minutes=5)
+
+
+def test_a_certificate_that_is_not_trusted_took_nothing(tmp_path):
+    """The question goes out only once the certificate is good, so its token is still unspent."""
+    import datetime
+    import ipaddress
+    import socket
+    import ssl
+    import threading
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "service-a")])
+    now = datetime.datetime.now(datetime.UTC)
+    address = x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))])
+    made = x509.CertificateBuilder().subject_name(name).issuer_name(name)
+    made = made.public_key(key.public_key()).serial_number(1).add_extension(address, False)
+    made = made.not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=1))
+    pem = tmp_path / "own.pem"
+    private = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    signed = made.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
+    pem.write_bytes(private + signed)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(pem)
+    heard: list[bytes] = []
+
+    def serve(listener):
+        with contextlib.suppress(OSError):
+            line, _ = listener.accept()
+            with line, context.wrap_socket(line, server_side=True) as safe:
+                heard.append(safe.recv(4096))
+
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        thread = threading.Thread(target=serve, args=(listener,), daemon=True)
+        thread.start()
+        base = f"https://127.0.0.1:{listener.getsockname()[1]}"
+        with pytest.raises(openid_client.ServiceError) as caught:
+            openid_client.Provider(base, CLIENT, SECRET)._ask(base + "/token", {"a": "b"})
+        thread.join(5)
+    assert caught.value.kind == "unavailable" and not any(heard)

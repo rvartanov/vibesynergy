@@ -138,7 +138,7 @@ class _Line(HTTPAdapter):
     def __init__(self) -> None:
         self.until = time.monotonic() + LONGEST
         self._sockets: list[socket.socket] = []
-        self._over = self._reached = False
+        self._over = self._ready = False
         self._lock = threading.Lock()
         super().__init__()
 
@@ -153,9 +153,17 @@ class _Line(HTTPAdapter):
             def _new_conn(self) -> socket.socket:
                 return line._reach(self)
 
+            def connect(self) -> None:
+                super().connect()
+                line._connected()
+
         class Secure(HTTPSConnection):
             def _new_conn(self) -> socket.socket:
                 return line._reach(self)
+
+            def connect(self) -> None:
+                super().connect()
+                line._connected()
 
         class PlainPool(HTTPConnectionPool):
             ConnectionCls = Plain  # pyright: ignore[reportAssignmentType]
@@ -199,16 +207,27 @@ class _Line(HTTPAdapter):
                 raise TimeoutError
             # A copy reaches the connection also once encryption took the socket over.
             self._sockets.append(sock.dup())
-            self._reached = True
+
+    def _connected(self) -> None:
+        """Encryption and certificate included: only from here on can a question be sent."""
+        with self._lock:
+            if self._over:
+                raise TimeoutError
+            self._ready = True
+
+    @property
+    def ready(self) -> bool:
+        with self._lock:
+            return self._ready
 
     def hang_up(self) -> bool:
-        """Cut it, now or as soon as it would be there. False: the service was never reached."""
+        """Cut it, now or as soon as it would be there. False: nothing was ever sent."""
         with self._lock:
             self._over = True
             for sock in self._sockets:
                 with contextlib.suppress(OSError):
                     sock.shutdown(socket.SHUT_RDWR)
-            return self._reached
+            return self._ready
 
     def close(self) -> None:
         super().close()
@@ -249,14 +268,6 @@ def same_origin(url: object, issuer: str) -> bool:
     asked = ADDRESS.fullmatch(url) if isinstance(url, str) else None
     own = ADDRESS.fullmatch(issuer)
     return bool(asked and own and asked[2] and asked[1].lower() == own[1].lower())
-
-
-def _not_sent(exc: BaseException) -> bool:
-    """No connection was made, so the service cannot have acted on the question."""
-    if isinstance(exc, requests.exceptions.ConnectTimeout):
-        return True
-    cause = exc.args[0] if exc.args else None
-    return isinstance(getattr(cause, "reason", None), NewConnectionError)
 
 
 def _text(claims: dict[str, Any], name: str) -> str | None:
@@ -306,9 +317,9 @@ class Provider:
             _asking.release()
             raise ServiceError("unavailable", "busy") from None
         thread.join(LONGEST)
-        reached = bool(box) or line.hang_up()
+        sent = bool(box) or line.hang_up()
         # An answer that came in the meantime counts.
-        result = box[0] if box else ServiceError("unknown" if reached else "unavailable", "slow")
+        result = box[0] if box else ServiceError("unknown" if sent else "unavailable", "slow")
         if isinstance(result, ServiceError):
             raise result
         return result
@@ -348,7 +359,8 @@ class Provider:
                 raise ValueError("not an object")
         except (requests.RequestException, HTTPError, OSError, ValueError, RecursionError) as exc:
             log.warning("The sign-in service gives no usable answer: %s", type(exc).__name__)
-            raise ServiceError("unavailable" if _not_sent(exc) else "unknown", "answer") from None
+            # Without a connection the service cannot have acted on the question.
+            raise ServiceError("unknown" if line.ready else "unavailable", "answer") from None
         return status, value
 
     def _read(self, url: str) -> dict[str, Any]:
@@ -396,21 +408,26 @@ class Provider:
                     return None
         return None
 
-    def _key(self, kid: object) -> jwt.PyJWK:
+    def _key(self, kid: object, at_once: bool) -> jwt.PyJWK:
+        """``at_once``: look an unknown key up now. Only for a token the service itself just
+        gave; anybody can send one that names any key, so for those it waits its turn."""
         with self._lock:
             now = time.monotonic()
             age = now - self._keys[0] if self._keys else float("inf")
             found = self._listed(self._keys[1], kid) if self._keys and age < FRESH else None
-            if found is None and age >= KEY_AGAIN:
+            look = found is None and (at_once or age >= KEY_AGAIN)
+            if look:
                 self._keys = (now, self._read(self._address("jwks_uri")))
                 found = self._listed(self._keys[1], kid)
         if found is None:
-            raise ServiceError("refused", "key")
+            raise ServiceError("refused" if look else "unavailable", "key")
         return found
 
     # --- checking -----------------------------------------------------------------------------
 
-    def _open(self, token: object, kinds: tuple[str | None, ...]) -> dict[str, Any]:
+    def _open(
+        self, token: object, kinds: tuple[str | None, ...], *, at_once: bool = False
+    ) -> dict[str, Any]:
         if not isinstance(token, str) or len(token) > MOST_TOKEN:
             raise ServiceError("refused", "form")
         try:
@@ -421,7 +438,7 @@ class Provider:
                 raise ServiceError("refused", "typ")
             claims = jwt.decode(
                 token,
-                self._key(header.get("kid")),
+                self._key(header.get("kid"), at_once),
                 algorithms=ALGORITHMS,
                 audience=self.client_id,
                 issuer=self.issuer,
@@ -438,7 +455,7 @@ class Provider:
         return claims
 
     def _proven(self, given: dict[str, Any], nonce: str | None) -> Proven:
-        claims = self._open(given.get("id_token"), (None, "jwt"))
+        claims = self._open(given.get("id_token"), (None, "jwt"), at_once=True)
         # At the sign-in itself the nonce must be ours; a renewed token may leave it out.
         if nonce is not None and claims.get("nonce") != nonce:
             raise ServiceError("refused", "nonce")

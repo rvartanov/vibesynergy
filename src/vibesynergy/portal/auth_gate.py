@@ -84,7 +84,7 @@ class AuthGate:
         current = auth.session(self.rt.engine, cookie_value(scope))
         if cookie_value(scope) and (current is None or current.openid_until is not None):
             await self._renew(scope)
-            current = auth.session(self.rt.engine, cookie_value(scope), touch=False)
+            current = auth.session(self.rt.engine, cookie_value(scope))
         if current is not None and current.mfa_ok:
             scope.setdefault("state", {})["auth_session"] = current
             await self.app(scope, receive, send)
