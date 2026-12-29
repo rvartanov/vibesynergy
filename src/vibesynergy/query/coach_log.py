@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Connection, Engine
 
-from vibesynergy.query import coach, knowledge, text_diff
+from vibesynergy.query import coach, knowledge, shared_view, text_diff
 from vibesynergy.store.schema import (
     coach_head,
     coach_revision,
@@ -51,23 +51,28 @@ def entries(
     before: str | None = None,
     kind: str | None = None,
     target: str | None = None,
+    shared: bool = False,
 ) -> dict[str, Any]:
     """Newest first across every versioned table. ``before`` is the ``next`` of a page.
 
     ``kind`` narrows to one table; ``memory`` means both coach documents (policy, context).
+    ``shared``: for a share link, which has the knowledge only.
     """
     limit = min(max(int(limit), 1), 200)
     if kind == "memory":
         kinds: tuple[str, ...] = MEMORY_KINDS
     else:
         kinds = (_kind(kind),) if kind else KINDS
+    if shared:
+        kinds = tuple(k for k in kinds if k not in MEMORY_KINDS)
+    hidden = shared_view.settings_slugs(engine) if shared else frozenset()
     cutoff = _cursor(before)
     rows: list[dict[str, Any]] = []
     with engine.connect() as conn:
         latest = _latest_versions(conn)
         slugs = _article_slugs(conn)
         for name in kinds:
-            rows.extend(_rows(conn, name, target, cutoff, limit + 1, slugs))
+            rows.extend(_rows(conn, name, target, cutoff, limit + 1, slugs, hidden))
         rows.sort(key=lambda row: (row["_at"], row["version"]), reverse=True)
         page = rows[:limit]
         out = []
@@ -91,16 +96,22 @@ def entries(
     return {"entries": out, "next": page[-1]["at"] if more and page else None}
 
 
-def diff(engine: Engine, kind: str, target: str, version: int) -> dict[str, Any]:
-    """What one version changed against the version before it, field by field."""
+def diff(
+    engine: Engine, kind: str, target: str, version: int, *, shared: bool = False
+) -> dict[str, Any]:
+    """What one version changed against the version before it, field by field. ``shared``: for
+    a share link, which has the knowledge only."""
     kind = _kind(kind)
+    if shared and kind in MEMORY_KINDS:
+        raise LookupError(f"no {kind} here")
     version = _version(version)
     if kind == "article":
         target = knowledge.canonical_slug(target)  # an old slug shows the same history
+    hidden = shared_view.settings_slugs(engine) if shared else frozenset()
     with engine.connect() as conn:
         slugs = _article_slugs(conn)
         current = _snapshot(conn, kind, target, version, slugs)
-        if current is None:
+        if current is None or {target, current.get("article")} & hidden:
             raise LookupError(f"no version {version} of {kind} {target}")
         previous = _snapshot(conn, kind, target, version - 1, slugs)
         latest = _latest_versions(conn).get((kind, target))
@@ -160,20 +171,22 @@ def revert(engine: Engine, kind: str, target: str, version: int, *, actor: str) 
 # Reading the version tables ----------------------------------------------------------------
 
 
-def _rows(conn: Connection, kind, target, cutoff, limit, slugs) -> list[dict[str, Any]]:
+def _rows(
+    conn: Connection, kind, target, cutoff, limit, slugs, hidden=frozenset()
+) -> list[dict[str, Any]]:
     if kind == "article":
         table = kb_article_revision
-        query = select(table)
+        query = select(table).where(table.c.article_id.not_in(_ids(slugs, hidden)))
         if target:
             query = query.where(table.c.slug == knowledge.canonical_slug(target))
     elif kind == "rule":
         table = kb_rule_revision
-        query = select(table)
+        query = select(table).where(table.c.article_id.not_in(_ids(slugs, hidden)))
         if target:
             query = query.where(table.c.rule_id == target)
     elif kind == "source":
         table = kb_source_revision
-        query = select(table)
+        query = select(table).where(table.c.article_id.not_in(_ids(slugs, hidden)))
         if target:
             query = query.where(table.c.source_id == target)
     else:
@@ -306,6 +319,10 @@ def _latest_versions(conn: Connection) -> dict[tuple[str, str], int]:
 
 def _article_slugs(conn: Connection) -> dict[str, str]:
     return {row.id: row.slug for row in conn.execute(select(kb_article.c.id, kb_article.c.slug))}
+
+
+def _ids(slugs: dict[str, str], wanted: frozenset[str]) -> list[str]:
+    return [article for article, slug in slugs.items() if slug in wanted]
 
 
 def _one(conn: Connection, table, column: str, key, version: int):

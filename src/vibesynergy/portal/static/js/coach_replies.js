@@ -10,6 +10,12 @@ import { bindAutosave } from "./settings_autosave.js";
 
 export const REPLYABLE = new Set(["morning", "evening", "note"]);
 
+function sharedReplyHtml(reply) {
+  const when = esc(dayDateTime(reply.updated_at || reply.at));
+  return `<li class="coach-reply${reply.by_coach ? " coach-reply-answer" : ""}"><p>${esc(reply.text)}</p>
+    <p class="sub">${when}${reply.by_coach ? ` · ${aiMark()} ${esc(t("Answer from your AI coach"))}` : ""}</p></li>`;
+}
+
 function replyHtml(reply, answeredAt = "") {
   const id = esc(String(reply.id));
   const when = esc(dayDateTime(reply.updated_at || reply.at));
@@ -29,10 +35,14 @@ function replyHtml(reply, answeredAt = "") {
   </li>`;
 }
 
-export function repliesHtml(entry) {
+/** ``canAct`` false (a shared view): what was written, without a way to write. */
+export function repliesHtml(entry, { canAct = true } = {}) {
   if (!entry?.id || !REPLYABLE.has(entry.entry_type)) return "";
   const id = esc(String(entry.id));
   const replies = entry.replies || [];
+  if (!canAct) {
+    return replies.length ? `<ul class="coach-reply-list">${replies.map((r) => sharedReplyHtml(r)).join("")}</ul>` : "";
+  }
   // The AI coach has answered every reply written before its answer: those cannot be changed.
   const answeredAt = replies.filter((r) => r.by_coach).map((r) => r.at).sort().pop() || "";
   return `<div class="coach-replies" data-replies="${id}">
