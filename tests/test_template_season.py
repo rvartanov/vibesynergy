@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import itertools
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -30,6 +30,7 @@ from vibesynergy.query import (
     race_events,
     template_season,
     thresholds,
+    triathlon_templates,
     workout_library,
     workout_method,
     workout_model,
@@ -123,7 +124,8 @@ def _stamp(row: dict[str, Any]) -> dict[str, Any]:
     return row["workout"]["template"]
 
 
-def _activity(rt, day: date, sport: str, minutes: float) -> None:
+def _activity(rt, day: date, sport: str, minutes: float, at: datetime | None = None) -> None:
+    """``at``: when it began."""
     now, ident = utc_now(), f"act-{next(_IDS)}"
     with rt.engine.begin() as conn:
         conn.execute(
@@ -131,7 +133,7 @@ def _activity(rt, day: date, sport: str, minutes: float) -> None:
             {
                 "group_id": ident,
                 "subject_id": 1,
-                "start_utc": now,
+                "start_utc": at or now,
                 "local_date": day,
                 "sport": sport,
                 "name": "Training",
@@ -890,6 +892,146 @@ def test_a_first_plan_from_a_template(runtime, on, case):
     plan_revision.revert(runtime.engine, done["revision"], author="athlete", today=TODAY)
     assert _rows(runtime) == []
     assert template_season.stored(runtime.engine, ident) is None
+
+
+# --- weeks that were missed -----------------------------------------------------------------
+
+
+def _verdict(rt, today: date) -> int:
+    """0: the plan stays as it is; 1: tight; 2: on course."""
+    try:
+        out = _apply(rt, today, dry_run=True, whole=True)
+    except plan_builder.Stays:
+        return 0
+    return 1 if _notes(out, "template_outlook") else 2
+
+
+@pytest.mark.parametrize("weeks", [5, 7, 9, 11])
+def test_missing_more_weeks_never_gives_a_better_verdict(runtime, on, weeks):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    ill = MONDAY + timedelta(weeks=weeks)
+    _run_as_planned(runtime, ill)
+    found = []
+    for missed in range(4):
+        found.append(_verdict(runtime, ill + timedelta(weeks=missed)))
+        _synchronised(runtime, ill + timedelta(weeks=missed), ill + timedelta(weeks=missed + 1))
+    assert found[0] == 2 and found == sorted(found, reverse=True), found
+
+
+def test_two_missed_weeks_with_twelve_to_go_are_held(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    ill = MONDAY + timedelta(weeks=6)
+    _run_as_planned(runtime, ill)
+    _synchronised(runtime, ill, ill + timedelta(weeks=2))
+    assert _verdict(runtime, ill + timedelta(weeks=2))
+
+
+def test_a_missed_first_week_is_held(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    _synchronised(runtime, MONDAY, MONDAY + timedelta(weeks=1))
+    assert _verdict(runtime, MONDAY + timedelta(weeks=1))
+
+
+def _held(rt, today: date) -> tuple[Any, list[list[dict[str, Any]]], list[list[dict[str, Any]]]]:
+    """The builder of the plan under way, the weeks behind, and those as they count."""
+    kept: dict[str, Any] = {}
+    mine = template_season._Maker._to_come
+
+    def spy(self, size, athlete, done):
+        kept.setdefault("maker", self)
+        kept.setdefault("was", done)
+        return kept.setdefault("counts", mine(self, size, athlete, done))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(template_season._Maker, "_to_come", spy)
+        # As a limit asks it: there is a season then, also when it falls short of the goal.
+        asked = (rt.engine, rt.settings.data_dir, today)
+        assert template_season.answer(*asked, limit=True).season is not None
+    return kept["maker"], kept["was"], kept["counts"]
+
+
+@pytest.mark.parametrize("case", list(CASES))
+@pytest.mark.parametrize("days", [0, 2, 6])
+def test_the_running_week_counts_as_planned_for_who_did_all(runtime, on, case, days):
+    _trained(runtime)
+    _settings(runtime, **CASES[case])
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=6, days=days)
+    sports = {"Run": "running", "Ride": "cycling", "Swim": "swimming"}
+    for row in _rows(runtime):
+        if row["date"] < today and row["sport"] in sports:
+            _activity(runtime, row["date"], sports[row["sport"]], row["duration_s"] / 60)
+    _, was, counts = _held(runtime, today)
+    assert counts == was
+    before = _plan(runtime)
+    assert _apply(runtime, today, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+@pytest.mark.parametrize("case", ["half", "full"])
+def test_the_running_week_counts_for_what_follows_on_the_weeks_before(runtime, on, case):
+    """After three weeks with nothing the stored week is not what the athlete can do now."""
+    _trained(runtime)
+    _settings(runtime, **CASES[case])
+    _apply(runtime)
+    ill = MONDAY + timedelta(weeks=7)
+    sports = {"Run": "running", "Ride": "cycling", "Swim": "swimming"}
+    for row in _rows(runtime):
+        if row["date"] < ill and row["sport"] in sports:
+            _activity(runtime, row["date"], sports[row["sport"]], row["duration_s"] / 60)
+    today = ill + timedelta(weeks=3)
+    _synchronised(runtime, ill, today)
+    _, was, counts = _held(runtime, today)
+    assert was[7] == was[8] == was[9] == []
+    for key in ("minutes", "work"):
+        whole, held = (sum(s["did"][key] for s in w[10]) for w in (was, counts))
+        assert held < 0.8 * whole
+
+
+def test_an_irregular_athlete_gets_no_jump(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=10)
+    did = {}
+    for row in _rows(runtime):
+        week = (row["date"] - MONDAY).days // 7
+        if row["date"] < today and row["sport"] == "Run" and week not in (5, 6, 7):
+            share = 0.4 if week > 7 else 1.0
+            _activity(runtime, row["date"], "running", share * row["duration_s"] / 60)
+            did[week] = did.get(week, 0) + share * row["duration_s"] / 60
+    _synchronised(runtime, MONDAY, today)
+    _apply(runtime, today, cause={"kind": "limit"})
+    first = today + timedelta(weeks=1)
+    rows = [r for r in _rows(runtime) if r["sport"] == "Run"]
+    now = sum(r["duration_s"] / 60 for r in rows if 0 <= (r["date"] - first).days < 7)
+    assert 0 < now <= 1.2 * 1.2 * max(did[8], did[9]) + 45
+
+
+@pytest.mark.parametrize(("ride", "run", "brick"), [(8, 14, True), (14, 6, False)])
+def test_a_brick_is_first_the_ride(runtime, on, ride, run, brick):
+    _thresholds(runtime)
+    _settings(runtime, **FULL)
+    _apply(runtime)
+    rows = _rows(runtime)
+    race_runs = [r for r in rows if r["sport"] == "Run" and _stamp(r)["id"] == "run_brick_race"]
+    day = race_runs[-1]["date"]
+    today = day + timedelta(days=8 - day.weekday())
+    sports = {"Run": ("running", run), "Ride": ("cycling", ride), "Swim": ("swimming", 5)}
+    for row in rows:
+        if row["date"] < today and row["sport"] in sports:
+            sport, hour = sports[row["sport"]]
+            at = datetime.combine(row["date"], time(hour if row["date"] == day else 8), UTC)
+            _activity(runtime, row["date"], sport, row["duration_s"] / 60, at)
+    maker, was, _ = _held(runtime, today)
+    season = maker._template(maker.origin["size"], maker._athlete(), was)
+    week = (day - MONDAY).days // 7
+    assert triathlon_templates.card(maker.kb, maker.base, season)[week]["brick"] is brick
 
 
 # --- a limit in a lighter week --------------------------------------------------------------

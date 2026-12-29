@@ -170,7 +170,6 @@ again from scratch: that would forget the recovery weeks and shrink after every 
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
   session moves for it.
 - **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
-  When that cannot be known it counts as done.
 - **A brick counts when it was one**: first the ride, then the run, both with race pace. The
   sessions of a day are handed over in the order in which they were done.
 - **Nothing known** about a week, without a watch or a sync, is not the same as nothing done.
@@ -246,6 +245,10 @@ it did.
   the athlete as they were really done; a week of which nothing is known counts as done as
   planned. Undoing the revision takes the record with it. A plan from before there were records
   counts as made by the week calculation.
+- **The running week** counts what was done of it, and for the days still to come at most what
+  follows from the weeks before it. The stored week can be too much after missed weeks, and it is
+  not done yet. For who does the plan that is the stored week itself.
+- **A session done on another day** counts on the day and at the time it was done.
 - **A part is no new plan.** A replan of some days, or of one kind of session, is made by the
   builder of the whole plan and records nothing. When the choice for a template is taken back,
   the next whole rebuild goes to the week calculation and says so in the record; choosing it

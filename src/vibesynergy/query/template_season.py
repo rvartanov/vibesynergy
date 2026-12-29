@@ -24,7 +24,7 @@ import os
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import Engine, select
 
@@ -479,6 +479,15 @@ def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]
     return own if own in wished or not wished else wished[-1]
 
 
+class _Act(NamedTuple):
+    """What was done in one go, and when (``start``: a moment)."""
+
+    day: date
+    minutes: float
+    sport: str
+    start: float
+
+
 class _Maker:
     """One season from a template, fitted to the athlete and written out."""
 
@@ -624,7 +633,7 @@ class _Maker:
         own: tuple[Any, ...] | None = None  # a plan under way above the athlete's hours
         for size in self._sizes(athlete):
             try:
-                found = self._template(size, athlete, done)
+                found = self._template(size, athlete, self._to_come(size, athlete, done))
             except pt.Unknown:
                 return [METHOD]
             faults = module.faults(self.kb, self.base, found)
@@ -888,14 +897,54 @@ class _Maker:
             held: list[dict[str, Any]] = []
             for sport in self.asked.sports:
                 mine = [r for r in rows if r["date"] in days and family(r["sport"]) == sport]
-                acts = sorted((d, m) for d, s, m in did if d in days and s == sport)
+                acts = [x for x in did if x.day in days and x.sport == sport]
                 held += self._held(sport, mine, acts, unknown)
-            held.sort(key=lambda s: (pt.DAYS.index(s["day"]), s["rank"]))
+            # In the order in which they were done; what is still to come by its rank.
+            held.sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
             out.append(held)
         return out
 
-    def _done(self, first: date, last: date) -> tuple[list[tuple[date, str, float]], set[date]]:
-        """(day, sport, minutes) of what was done before today, and the days of which
+    def _to_come(
+        self, size: str, athlete: Any, done: list[list[dict[str, Any]]]
+    ) -> list[list[dict[str, Any]]]:
+        """The weeks behind, with the days still to come at no more than what follows from the
+        weeks before them. The stored week can be far too much after weeks that were missed;
+        a season that builds on it as if it were done would go on from training nobody did."""
+        now = (self.today - self.first).days // 7
+        out = [[dict(s) for s in week] for week in done]
+        for n in range(max(now, 1), len(done)):
+            fits = self._template(size, athlete, out[:n])["weeks"][n]["sessions"]
+            from_day = self.today.weekday() if n == now else 0
+            for sport in self.asked.sports:
+                mine = [s for s in fits if s.get("sport", sport) == sport]
+                held = [
+                    pt._session(self.plain[sport], s, self.css)  # pyright: ignore[reportPrivateUsage]
+                    for s in mine
+                    if s["role"] != pt.STRENGTH
+                ]
+                lengths = sorted(x["minutes"] for x in held)
+                work = sum(x["work"] for x in held)
+                still = []
+                for s in (s for s in out[n] if s["sport"] == sport):
+                    if pt.DAYS.index(s["day"]) >= from_day:
+                        still.append(s)
+                        continue
+                    # What is behind takes the place of the session most like it.
+                    was = s["planned"]
+                    if lengths and was["minutes"]:
+                        lengths.remove(min(lengths, key=lambda m: abs(m - was["minutes"])))
+                    work -= min(s["did"]["work"], was["work"])
+                for s in sorted(still, key=lambda s: -s["did"]["minutes"]):
+                    most = lengths.pop() if lengths else 0.0
+                    s["did"] = _share(s["did"], min(s["did"]["minutes"], most))
+                asked, work = sum(s["did"]["work"] for s in still), max(work, 0.0)
+                for s in still:
+                    if asked > work + 1e-6:
+                        s["did"] = self._softer(s["did"], s["did"]["work"] * work / asked)
+        return out
+
+    def _done(self, first: date, last: date) -> tuple[list[_Act], set[date]]:
+        """What was done before today, the shortest of a day first, and the days of which
         anything at all is known: an activity of any kind or a daily value."""
         from vibesynergy.query import own_load
         from vibesynergy.query.plan import family
@@ -905,54 +954,69 @@ class _Maker:
         until = min(last, self.today - timedelta(days=1))
         with self.engine.connect() as conn:
             acts = conn.execute(
-                select(a.c.local_date, a.c.sport, a.c.moving_s, a.c.elapsed_s).where(
-                    a.c.local_date.between(first, until)
-                )
+                select(
+                    a.c.local_date,
+                    a.c.sport,
+                    a.c.moving_s,
+                    a.c.elapsed_s,
+                    a.c.start_utc,
+                ).where(a.c.local_date.between(first, until))
             ).all()
             days = {
                 r[0] for r in conn.execute(select(d.c.date).where(d.c.date.between(first, until)))
             }
         out = []
-        for day, sport, moving, elapsed in acts:
+        for day, sport, moving, elapsed, start in acts:
             days.add(day)
             if str(sport or "").lower() in own_load.PARENT_SPORTS:
                 continue
             found = family(sport)
             if found in self.asked.sports:
-                out.append((day, found, float(moving or elapsed or 0) / 60))
-        return out, days
+                minutes = float(moving or elapsed or 0) / 60
+                out.append(_Act(day, minutes, found, start.timestamp()))
+        return sorted(out, key=lambda x: (x.day, x.minutes)), days
 
     def _held(
-        self,
-        sport: str,
-        rows: list[dict[str, Any]],
-        acts: list[tuple[date, float]],
-        unknown: bool,
+        self, sport: str, rows: list[dict[str, Any]], acts: list[_Act], unknown: bool
     ) -> list[dict[str, Any]]:
-        """The sessions of one sport in one week with what each held."""
+        """The sessions of one sport in one week with what each held, and what it held as
+        ``planned``; one that was done stands on the day and the time (``at``) it was done."""
         out, left = [], list(acts)
         waiting = []
+
+        def add(session: dict[str, Any], planned: dict[str, float], act: _Act) -> None:
+            left.remove(act)
+            day = pt.DAYS[act.day.weekday()]
+            did = _share(planned, act.minutes)
+            out.append({**session, "day": day, "did": did, "planned": planned, "at": act.start})
+
         for row in rows:
             session, planned = self._planned(sport, row)
             if unknown or row["date"] >= self.today:
-                out.append({**session, "did": planned})
+                out.append({**session, "did": planned, "planned": planned})
                 continue
-            same = next((x for x in left if x[0] == row["date"]), None)
+            same = next((x for x in left if x.day == row["date"]), None)
             if same is None:
                 waiting.append((row, session, planned))
-                continue
-            left.remove(same)
-            out.append({**session, "did": _share(planned, same[1])})
+            else:
+                add(session, planned, same)
         for row, session, planned in waiting:  # done on another day of the week
-            if not left:
-                break
-            near = min(left, key=lambda x: abs((x[0] - row["date"]).days))
-            left.remove(near)
-            out.append({**session, "did": _share(planned, near[1])})
-        for day, minutes in left:  # done besides the plan
-            extra = {"day": pt.DAYS[day.weekday()], "sport": sport, "role": "easy", "rank": 9}
-            out.append({**extra, "template": "", "params": {}, "did": self._easy(minutes)})
+            if left:
+                add(session, planned, min(left, key=lambda x: abs((x.day - row["date"]).days)))
+        for act in left:  # done besides the plan
+            day = pt.DAYS[act.day.weekday()]
+            extra = {"day": day, "sport": sport, "role": "easy", "rank": 9, "at": act.start}
+            did, nothing = self._easy(act.minutes), self._easy(0)
+            out.append({**extra, "template": "", "params": {}, "did": did, "planned": nothing})
         return out
+
+    def _softer(self, did: dict[str, float], work: float) -> dict[str, float]:
+        """``did`` with at most ``work`` minutes above easy; the rest of them were easy."""
+        if did["work"] <= work + 1e-6:
+            return did
+        share, easy = work / did["work"], self._easy(did["minutes"])
+        kept = {k: did[k] * share for k in ("work", "threshold", "race", "above", "pace")}
+        return {**did, **kept, "load": easy["load"] + (did["load"] - easy["load"]) * share}
 
     def _planned(self, sport: str, row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, float]]:
         """A stored session as the template names it, and what it holds as planned."""
