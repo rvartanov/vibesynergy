@@ -22,7 +22,7 @@ import { sportKey, withSportIcon } from "../symbols.js";
 import { bindWeekView, conclusionText, dayViewHref, loadWeek } from "../week_view.js";
 import { openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails, settleDayDetails } from "./day.js";
-import { mountArrange, mountUpcoming } from "../start_blocks.js";
+import { mountArrange, mountNextWorkout, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
 import { allRated, bindInjuryTiles, injuryTilesHtml, redrawInjuryTiles, sayOnTile } from "../injury_tiles.js";
 import { arrangedBlocks, columnSplit } from "../start_layout.js";
@@ -110,24 +110,35 @@ export async function render(view, { args, query, meta, stale }) {
   const previousTile = currentTile(view);
 
   // On a phone the guide waits behind its heading, so today's advice stays on the first
-  // screen; when the guide is all there is (nothing connected yet), it is open.
+  // screen; nothing connected yet, it is open.
   const narrow = window.matchMedia?.("(max-width: 600px)").matches;
   const guide = setupGuideHtml(setup, { open: !narrow || Boolean(d.onboarding) });
-  if (d.onboarding) {
-    // Nothing connected and nothing measured yet: the guide is the page. Put away, the one
-    // step that makes the page work stays.
+  const canDiary = isToday && (!share || (share.has("diary") && meta.data.share.can_write));
+  const filled = canDiary && checkinComplete(dayReply?.data.day?.journal?.checkin);
+  if (d.onboarding || (d.nothing_measured && setup && !setup.steps.source && !filled)) {
+    // Nothing connected and nothing measured yet: the check-in and the next workout work
+    // without a source, so they come first; the steps to set up follow. After the check-in
+    // the page shows the advice it gives.
     view.innerHTML = `
-      <div class="page-head"><h1>${t("Today")}</h1></div>
+      ${headerHtml(d, zone, { date, today, showBoard: false })}
+      <div class="first-days" data-first-days>
+      ${canDiary ? `<section class="card dash-checkin" aria-labelledby="dash-checkin-title"><h2 id="dash-checkin-title">${esc(t("How do you feel?"))}</h2>
+        <p class="sub">${esc(t("A few taps, then the advice fits today."))}</p><div data-dash-checkin></div></section>` : ""}
+      <div data-next-workout hidden></div>
       ${guide || `<section class="card" aria-labelledby="dash-connect-title">
         <h2 id="dash-connect-title">${t("Connect Garmin")}</h2>
         <p>${t("Connect Garmin to see what to do today.")}</p>
         <p><a class="btn primary" href="#/settings/data/sources">${t("Connect Garmin")}</a></p>
-      </section>`}`;
+      </section>`}</div>`;
     bindSetupGuide(view, () => !stale() && render(view, { args, query, meta, stale }));
+    bindDayPicker(view, today);
+    const host = view.querySelector("[data-dash-checkin]");
+    if (host) mountQuickLog(host, meta, stale, { variant: "dashboard", onCheckedIn: () => !stale() && render(view, { args, query, meta, stale }) });
+    await mountNextWorkout(view.querySelector("[data-next-workout]"), { today, stale });
+    restoreViewState(view, viewState);
     return;
   }
 
-  const canDiary = isToday && (!share || (share.has("diary") && meta.data.share.can_write));
   const complaints = showBoard ? complaintsHtml(d.injuries) : "";
   const day = dayReply?.data.day;
   const journal = day ? dayJournalHtml(day.journal, { checkin: !isToday, injuries: !isToday, linkActivities: can("activities") }) : "";
@@ -158,6 +169,7 @@ export async function render(view, { args, query, meta, stale }) {
           ${share ? "" : sleepCheckHtml(d.verdict)}
           <div class="dash-plan">
             ${planHtml(failed(d.plan) ? null : d.plan?.today, share)}
+            ${!failed(d.plan) && !d.plan?.today?.length ? "<div data-next-workout hidden></div>" : ""}
             ${completedHtml(d.completed?.activities, d.completed, share, { editable: true })}
           </div>
           ${share || failed(d.group_trainings) ? "" : groupWaitingHtml(d.group_trainings)}
@@ -243,8 +255,8 @@ export async function render(view, { args, query, meta, stale }) {
   const openTile = openTileId({ section: query?.get?.("section"), previous: previousTile, shown: [...shownIds] });
   view.innerHTML = `
     ${headerHtml(d, zone, { date, today, showBoard })}
-    ${narrow ? "" : guide}
     <div class="dash-blocks" data-dash-blocks>${layoutHtml(blocks, html)}</div>
+    ${narrow ? "" : guide}
     <p class="sub dash-nodata" data-dash-nodata hidden></p>
     ${canArrange ? `<div class="dash-arrange-foot">
       <button class="btn" type="button" data-arrange-toggle aria-controls="dash-arrange" aria-expanded="${arrangeOpen}">${t("Arrange the start page")}</button>
@@ -311,6 +323,9 @@ export async function render(view, { args, query, meta, stale }) {
     });
   }
   const work = [];
+  // Nothing planned today: the next workout, whenever it is.
+  const nextHost = view.querySelector("[data-next-workout]");
+  if (nextHost) work.push(mountNextWorkout(nextHost, { today, stale, card: false }));
   // This week: the week view (#424 phase c), with the watch check and a group training
   // waiting for you in it.
   const weekHost = view.querySelector("[data-week-host]");

@@ -32,6 +32,7 @@ COMPOSITION = (
 BLOOD_PRESSURE = ("bp.systolic", "bp.diastolic", "bp.pulse")
 
 UPCOMING_DAYS = 7
+NEXT_DAYS = 56  # how far ahead the next workout is looked for
 
 # The periods the start page offers for best running efforts; the first is the default.
 BEST_RUN_PERIODS = ("last_90d", "last_365d", "this_year", "all")
@@ -112,41 +113,69 @@ def _unit(metric: str) -> str:
 # Coming up -------------------------------------------------------------------------------------
 
 
+def _shown(item: dict[str, Any]) -> dict[str, Any] | None:
+    """A plan item as the start page shows it; None for one it leaves out."""
+    kind = item["kind"]
+    if kind in plan_q.TRAINING_KINDS:
+        shown = "workout"
+    elif kind == "event":
+        shown = "race" if item.get("is_race") else "event"
+    else:
+        return None
+    done = item.get("done_by") or []
+    return {
+        "kind": shown,
+        "title": item.get("title"),
+        "sport": item.get("sport"),
+        "status": item.get("status"),
+        "activity_id": done[0]["id"] if done else None,
+        # The planned workout's text from VibeSynergy's plan, so the start page can
+        # open it to its steps (#181); a done one links to its activity instead.
+        "workout": item.get("description") if shown == "workout" and not done else None,
+    }
+
+
 def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str, Any]:
-    """Planned workouts and races from today through the next ``days - 1`` days, per day.
+    """Planned workouts and races from today through the next ``days - 1`` days, per day, and
+    ``next``: the first workout still to do, today or later (``None`` without one).
     Personal calendar appointments stay out: the start page shows training, not the diary."""
     window = Window(today, today + timedelta(days=days - 1))
     reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
     by_day: dict[str, list[dict[str, Any]]] = {str(d): [] for d in window.days()}
     for item in reply["items"]:
-        kind = item["kind"]
-        if kind in plan_q.TRAINING_KINDS:
-            shown = "workout"
-        elif kind == "event":
-            shown = "race" if item.get("is_race") else "event"
-        else:
+        shown = _shown(item)
+        if shown is None:
             continue
         day = str(item["date"])
         if day not in by_day:  # a multi-day event that started earlier
             day = str(today)
-        done = item.get("done_by") or []
-        by_day[day].append(
-            {
-                "kind": shown,
-                "title": item.get("title"),
-                "sport": item.get("sport"),
-                "status": item.get("status"),
-                "activity_id": done[0]["id"] if done else None,
-                # The planned workout's text from VibeSynergy's plan, so the start page can
-                # open it to its steps (#181); a done one links to its activity instead.
-                "workout": item.get("description") if shown == "workout" and not done else None,
-            }
-        )
+        by_day[day].append(shown)
     return {
         "start": str(window.start),
         "end": str(window.end),
         "days": [{"date": d, "items": items} for d, items in by_day.items()],
+        "next": _to_do(reply["items"]) or _next_after(engine, today, window.end),
     }
+
+
+def _to_do(items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for item in sorted(items, key=lambda i: str(i["date"])):
+        if item["kind"] in plan_q.TRAINING_KINDS and item.get("status") in ("today", "upcoming"):
+            return {"date": str(item["date"]), **(_shown(item) or {})}
+    return None
+
+
+def _next_after(engine: Engine, today: date, end: date) -> dict[str, Any] | None:
+    """The first workout after ``end``: a plan can start weeks from now."""
+    while end < today + timedelta(days=NEXT_DAYS):
+        window = Window(end + timedelta(days=1), end + timedelta(days=14))
+        reply = plan_q.plan(
+            engine, window, today, include_calendar=False, include_sync_status=False
+        )
+        if found := _to_do(reply["items"]):
+            return found
+        end = window.end
+    return None
 
 
 # Best running efforts --------------------------------------------------------------------------

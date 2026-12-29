@@ -2,11 +2,15 @@
 // pages/dashboard.js places them (each in a tile of dash_tile.js); the numbers come from the
 // portal API (vibesynergy.query.start_page).
 import { get, post } from "./api.js";
-import { addDays, esc, number, shortDay, sportName } from "./format.js";
+import { addDays, esc, longDate, number, shortDay, sportName } from "./format.js";
 import { N, t } from "./i18n.js";
 import { withSportIcon } from "./symbols.js";
+import { hardestFeel, plainName } from "./workout_read.js";
 import { workoutRefHtml } from "./workout_ref.js";
+import { workoutHtml } from "./workout_text.js";
 import { complaintsAfterCheckin, DEFAULT_ORDER, moveVisible, orderChange, tiedBlock, toggleHidden, togglePinned } from "./start_layout.js";
+
+const capitalise = (text) => (text ? text[0].toLocaleUpperCase() + text.slice(1) : text);
 
 // Coming up ---------------------------------------------------------------------------------
 
@@ -48,9 +52,29 @@ export async function mountUpcoming(host, { today, stale, linkActivities = true,
   return upcomingLine(days[0], today);
 }
 
+/** The next workout to do, today or later: what and when, how it should feel, and the workout
+ * itself behind a tap. `card` false: a part of today's advice, which already says today is
+ * free. Stays hidden without a planned workout. */
+export async function mountNextWorkout(host, { today, stale, card = true }) {
+  const next = await get("upcoming").then((reply) => reply.data.next, () => null);
+  if (stale() || !host?.isConnected || !next) return;
+  const isToday = next.date === today;
+  const name = plainName(next.title) || sportName(next.sport) || t("Workout");
+  const lead = isToday ? t("Today's workout:") : card ? t("Rest today. Next workout:") : t("Next workout:");
+  const title = isToday ? name : `${capitalise(next.date === addDays(today, 1) ? t("Tomorrow") : longDate(next.date))}: ${name}`;
+  const feel = hardestFeel(next.workout, next.sport);
+  const heading = card ? "h2" : "h3";
+  const steps = next.workout ? workoutHtml(next.workout, next.sport) : "";
+  host.innerHTML = `<div class="${card ? "card " : ""}next-workout"><p class="sub">${esc(lead)}</p>
+    <${heading}>${withSportIcon(next.sport, esc(title))}</${heading}>
+    ${feel ? `<p class="sub">${esc(feel)}</p>` : ""}
+    ${steps ? `<details data-next-steps><summary class="btn">${esc(t("Show the workout"))}</summary>${steps}</details>` : ""}</div>`;
+  host.hidden = false;
+}
+
 /** One day of Coming up as a line: "Tomorrow: Long run, Swim". */
 export function upcomingLine(day, today) {
-  const titles = day.items.map((item) => item.title || sportName(item.sport) || t("Workout"));
+  const titles = day.items.map((item) => plainName(item.title) || sportName(item.sport) || t("Workout"));
   return `${dayName(day.date, today)}: ${titles.join(", ")}`;
 }
 

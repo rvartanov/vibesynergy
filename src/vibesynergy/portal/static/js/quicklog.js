@@ -69,6 +69,8 @@ export async function mountQuickLog(el, meta, stale, options = {}) {
   el._meta = meta;
   // Today keeps its complaint tiles in step with what the say-it box logged (#911).
   el._onInjuries = options.onInjuries;
+  // Asked once: every question has an answer now.
+  el._onCheckedIn = options.onCheckedIn;
   draw(el, reply.data, meta.data.today, stale, "", variant);
 }
 
@@ -140,6 +142,8 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       const refocus = keepSayFocus(el);
       draw(el, reply.data, today, stale, message, variant, undoNow);
       refocus();
+      const now = reply.data.checkins.find((c) => c.date === today) || {};
+      if (!answered && questions.every(([field]) => now[field] != null)) el._onCheckedIn?.();
     }
     if (said) el._onInjuries?.(reply.data.injuries);
   };

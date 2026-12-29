@@ -93,15 +93,13 @@ def _load_runtime(rt, engine: Engine, athlete: dict | None):
     return SimpleNamespace(engine=engine, settings=SimpleNamespace(athlete=athlete))
 
 
-def _has_athlete_data(engine: Engine) -> bool:
-    probes = (
-        (activity_unified, activity_unified.c.group_id),
-        (daily_metric, daily_metric.c.metric),
-        (planned_item, planned_item.c.source_id),
-        (checkin, checkin.c.date),
-    )
+MEASURED = (activity_unified.c.group_id, daily_metric.c.metric)
+ENTERED = (planned_item.c.source_id, checkin.c.date)
+
+
+def _has_athlete_data(engine: Engine, probes: tuple[Any, ...] = (*MEASURED, *ENTERED)) -> bool:
     with engine.connect() as conn:
-        for _table, column in probes:
+        for column in probes:
             if conn.scalar(select(column).limit(1)) is not None:
                 return True
     return False
@@ -198,6 +196,8 @@ def dashboard(
     result = {
         "date": str(today),
         "onboarding": False,
+        # A plan or a check-in, but no workout or measurement yet: the page keeps to what works.
+        "nothing_measured": not _has_athlete_data(engine, MEASURED),
         "next_race": None if _failed(plan) else plan["next_race"],
         "plan_phase": None if _failed(plan) else plan["plan_phase"],
         "supporting": [] if _failed(plan) else (plan.get("supporting") or []),

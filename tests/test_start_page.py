@@ -221,6 +221,18 @@ def test_upcoming_opens_a_planned_workout_to_its_steps(runtime) -> None:
     assert item["activity_id"] is None
 
 
+def test_upcoming_names_the_next_workout_to_do(runtime) -> None:
+    today = date(2026, 11, 1)
+    assert start_page.upcoming(runtime.engine, today)["next"] is None
+    _planned(runtime, "far", today + timedelta(days=30), "workout", "Long run", sport="running")
+    found = start_page.upcoming(runtime.engine, today)["next"]
+    assert found["title"] == "Long run" and found["date"] == str(today + timedelta(days=30))
+    _planned(runtime, "w1", today, "workout", "Easy run", sport="running")
+    assert start_page.upcoming(runtime.engine, today)["next"]["title"] == "Easy run"
+    _activity(runtime, "g:done", today)  # done: the next one is up
+    assert start_page.upcoming(runtime.engine, today)["next"]["title"] == "Long run"
+
+
 def test_upcoming_api(client) -> None:
     data = client.get("/api/upcoming").json()["data"]
     assert len(data["days"]) == 7
