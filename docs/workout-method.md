@@ -1504,7 +1504,7 @@ easier = "swim_endurance"
 
 [swim_css.steps]
 warmup = { metres = 400, pace_zone = [1], cue = { nl = "Licht", en = "Easy" } }
-work = { css_offset = [0], pace_zone = [3], cue = { nl = "Zwaar", en = "Hard" } }
+work = { css_offset = [0], pace_zone = [4], cue = { nl = "Zwaar", en = "Hard" } }
 rest = { seconds = 15 }                        # interpretatie
 cooldown = { metres = 200, pace_zone = [1], cue = { nl = "Licht", en = "Easy" } }
 

@@ -51,7 +51,7 @@ test("without zones only the feel shows, and the plan's own notation stays behin
 
 test("a step's own effort goes before its zone's", () => {
   set();
-  assert.match(text(readHtml("- 32m Z2 HR\n\n6x\n- Stride (RPE 8-9) 20s free\n- 1m free intensity=recovery", "Run")), /6 times 20 s Stride, then 1 min easy jogging Feel 8 to 9 of 10, no talk/);
+  assert.match(text(readHtml("- 32m Z2 HR\n\n6x\n- Stride (RPE 8-9) 20s free\n- 1m free intensity=recovery", "Run")), /6 times 20 s hard: Stride, then 1 min easy jogging Feel 8 to 9 of 10, no talk/);
   const swim = "Moderate = RPE 5-6, steady.\n\nMain set 4x\n- Moderate 300mtr Z2 Pace\n- 30s intensity=rest";
   assert.match(text(readHtml(swim, "Swim")), /4 times 300 m Moderate, then 30 s rest Feel 5 to 6 of 10, short sentences/);
 });
@@ -76,6 +76,21 @@ test("what cannot be read shows as it is written", () => {
   assert.match(workoutHtml(RUN, "Run"), /<ul class="workout-steps">/);
 });
 
+test("a hard step in a warm-up, or a recovery with a target, is not called easy", () => {
+  set();
+  const warm = text(readHtml("Warmup\n- 10m Z1 HR\n- Strides 20s free\n- Stride (RPE 8-9) 20s", "Run"));
+  assert.match(warm, /20 s Strides/);
+  assert.match(warm, /20 s Hard: Stride Feel 8 to 9 of 10/);
+  assert.match(text(readHtml("3x\n- 10m 100%\n- 5m 88% intensity=recovery", "Ride")), /3 times 10 min firm, then 5 min brisk/);
+  assert.match(text(readHtml("- 30m Z1 HR", "Walk")), /30 min Easy Feel 2 of 10/);
+});
+
+test("lengths and efforts keep their exact value", () => {
+  set();
+  assert.equal(readLine("- 3m20s Z4 HR\n- 1h59m40s Z2 HR", "Run"), "3 min 20 s firm · 2 h easy running");
+  assert.match(text(readHtml("- Build (steady, RPE 5–6.5) 5m\n- Tempo RPE 7/10 10m", "Run")), /Build \(steady\) Feel 5 to 6.5 of 10.*Tempo Feel 7 of 10/);
+});
+
 test("text from a workout is escaped", () => {
   set(OWN);
   assert.doesNotMatch(readHtml("<img src=x>\n\n- <b>go</b> 10m Z4 HR", "Run"), /<img|<b>go/);
@@ -86,5 +101,8 @@ test("names without shorthand", () => {
   assert.equal(plainName("Swim CSS 8x100"), "Swim CSS, 8 times 100 metres");
   assert.equal(plainName("Long run 90'"), "Long run 90 min");
   assert.equal(plainName("Hip stability 20 min"), "Hip stability 20 min");
+  assert.equal(plainName("Run (4x8')"), "Run (4 times 8 minutes)");
+  assert.equal(plainName("Hills 8x1'"), "Hills, 8 times 1 minute");
+  for (const kept of ["VO2max 10x30/30", 'Sprints 6x30"', "Ride 2x45", "Squats 5x30 KB", "Intervals 6x1'30\""]) assert.equal(plainName(kept), kept);
   assert.equal(plainName(null), "");
 });

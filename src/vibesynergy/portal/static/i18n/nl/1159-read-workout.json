@@ -32,5 +32,9 @@
  ", then ": ", daarna ",
  "{n} times {m} minutes": "{n} keer {m} minuten",
  "{n} times {m} metres": "{n} keer {m} meter",
- "per {unit}": "per {unit}"
+ "per {unit}": "per {unit}",
+ "{m} min {s} s": "{m} min {s} s",
+ "warm up": "opwarmen",
+ "cool down": "afbouwen",
+ "{n} times 1 minute": "{n} keer 1 minuut"
 }

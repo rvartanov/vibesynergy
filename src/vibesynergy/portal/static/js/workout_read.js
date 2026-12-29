@@ -21,7 +21,8 @@ const TIME = /^(?=\d)(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/;
 const LENGTH = /^(\d+(?:[.,]\d+)?)(mtr|km)$/;
 const PCT = /^(\d+)(?:-(\d+))?%$/;
 const ZONE = /^Z(\d)(?:-Z(\d))?$/;
-const RPE = /[(]?\bRPE (\d+)(?:-(\d+))?\b[)]?/;
+const RPE = /\bRPE\s*(\d+(?:[.,]\d+)?)(?:\s?[-–]\s?(\d+(?:[.,]\d+)?))?(?:\s?\/\s?10)?/i;
+const decimal = (text) => Number(text.replace(",", "."));
 const RPM = /^(\d+)(?:-(\d+))?rpm$/;
 
 // One "- …" line as data; null when it is not a step (as workout_model.parse_step).
@@ -94,7 +95,7 @@ export function readWorkout(description) {
       if (times[1]) section = SECTIONS[times[1].trim().toLowerCase()];
       repeat = { times: Number(times[2]), steps: [] };
       parts.push(repeat);
-    } else if (!parts.length && !section) intro.push(line);
+    } else if (!parts.length && !section && !times) intro.push(line);
     else return null;
   }
   const kept = together(parts.filter((p) => !p.steps || p.steps.length));
@@ -106,8 +107,8 @@ export function readWorkout(description) {
   for (const step of steps) {
     const own = RPE.exec(step.cue);
     if (own) {
-      step.effort = [Number(own[1]), Number(own[2] || own[1])];
-      step.cue = step.cue.replace(RPE, "").trim();
+      step.effort = [decimal(own[1]), decimal(own[2] || own[1])];
+      step.cue = step.cue.replace(RPE, "").replace(/[\s,]*\)/, ")").replace(/\(\s*\)/, "").replace(/\s+/g, " ").replace(/[\s,]+$/, "").trim();
     } else step.effort = legend.get(step.cue.split(/\s+/)[0].toLowerCase()) || null;
   }
   return { intro, parts: kept };
@@ -129,7 +130,8 @@ function together(parts) {
   return out;
 }
 
-const sportOf = (sport) => ({ run: "run", cycle: "bike", pool_swim: "swim", open_water_swim: "swim" })[sportFamily(sport)] || "";
+// Walking has no words or paces of its own: the zones are those of running.
+const sportOf = (sport) => /walk|hik/i.test(sport || "") ? "" : ({ run: "run", cycle: "bike", pool_swim: "swim", open_water_swim: "swim" })[sportFamily(sport)] || "";
 
 // The zone a step's target lies in: a zone as it stands, a percentage by its middle.
 function zoneOf(step, sport) {
@@ -212,7 +214,9 @@ function measures(step, zone, sport) {
     power: (target) => power(own, target, zone),
     pace: (target) => pace(own, target, zone, sport),
   };
-  const more = step.kind === "work" && step.seconds >= reading.feel.other_from_s
+  // A target over several zones, or an effort of its own, has no other range beside it.
+  const wide = ["hr", "pace"].includes(step.target.type) && step.target.low !== step.target.high;
+  const more = !wide && !step.effort && ["work", "recovery"].includes(step.kind) && !restful(step, sport) && step.seconds >= reading.feel.other_from_s
     ? ({ run: ["hr", "pace"], bike: ["power", "hr"] }[sport] || []).filter((kind) => kind !== main)
     : [];
   return [read[main](step.target), ...more.map((kind) => read[kind](null))].filter(Boolean);
@@ -222,31 +226,44 @@ export function lengthText(step) {
   if (isNum(step.metres)) return step.metres >= 1000 ? km(step.metres) : t("{n} m", { n: number(step.metres) });
   const s = step.seconds;
   if (s < 60 || (s % 60 && s < 120)) return t("{n} s", { n: s });
-  if (s >= 3600) return s % 3600 ? t("{h} h {m} min", { h: Math.floor(s / 3600), m: Math.round((s % 3600) / 60) }) : t("{n} h", { n: s / 3600 });
-  return t("{n} min", { n: number(s / 60, s % 60 ? 1 : 0) });
+  if (s >= 3600) {
+    const minutes = Math.round(s / 60);
+    return minutes % 60 ? t("{h} h {m} min", { h: Math.floor(minutes / 60), m: minutes % 60 }) : t("{n} h", { n: minutes / 60 });
+  }
+  return s % 60 ? t("{m} min {s} s", { m: Math.floor(s / 60), s: s % 60 }) : t("{n} min", { n: s / 60 });
 }
 
+// How hard as a zone from 1 to 7: from the effort the step names itself, else from its target.
+function levelOf(step, sport) {
+  if (!step.effort) return zoneOf(step, sport);
+  const middle = (step.effort[0] + step.effort[1]) / 2;
+  return Math.max(0, reading.feel.effort.findLastIndex((n) => n <= middle)) + 1;
+}
+
+// Rest between the work: standing still, or a recovery that is not itself worth a zone.
+const restful = (step, sport) => step.kind === "rest" || (step.kind === "recovery" && (levelOf(step, sport) || 0) <= 2);
+
+const EASY = /^(easy|light|relaxed|licht|rustig|los)$/i;
+
 // What to do, in a few words: the coach's own cue, else how hard with the sport's verb.
-function action(step, zone, sport) {
-  const easy = !zone || zone <= 2;
+function action(step, level, sport) {
   if (step.kind === "rest") return step.cue || t("rest");
-  if (step.kind === "recovery") return step.cue || { run: t("easy jogging"), bike: t("easy spinning"), swim: t("easy swimming") }[sport] || t("easy");
-  if (easy && step.kind === "warmup") return { run: t("easy running to warm up"), bike: t("easy riding to warm up"), swim: t("easy swimming to warm up") }[sport] || t("easy warm-up");
-  if (easy && step.kind === "cooldown") return { run: t("easy running to cool down"), bike: t("easy riding to cool down"), swim: t("easy swimming to cool down") }[sport] || t("easy cool-down");
-  if (!zone) return "";
-  if (zone <= 2) return { run: t("easy running"), bike: t("easy riding"), swim: t("easy swimming") }[sport] || t("easy");
-  return inLanguage(reading.feel.words)[zone - 1] || "";
+  if (restful(step, sport)) return step.cue || { run: t("easy jogging"), bike: t("easy spinning"), swim: t("easy swimming") }[sport] || t("easy");
+  if (level > 2) return inLanguage(reading.feel.words)[level - 1] || "";
+  if (step.kind === "warmup") return level ? { run: t("easy running to warm up"), bike: t("easy riding to warm up"), swim: t("easy swimming to warm up") }[sport] || t("easy warm-up") : step.cue || t("warm up");
+  if (step.kind === "cooldown") return level ? { run: t("easy running to cool down"), bike: t("easy riding to cool down"), swim: t("easy swimming to cool down") }[sport] || t("easy cool-down") : step.cue || t("cool down");
+  if (!level) return "";
+  return { run: t("easy running"), bike: t("easy riding"), swim: t("easy swimming") }[sport] || t("easy");
 }
 
 function stepText(step, sport, { length = true } = {}) {
-  const what = action(step, zoneOf(step, sport), sport);
-  const edge = step.kind === "warmup" || step.kind === "cooldown";
+  const what = action(step, levelOf(step, sport), sport);
   let words = what;
-  // The coach's own words stay. In the water they are the exercise itself; a single word
-  // beside a warm-up ("Easy") says nothing new.
-  if (step.cue && step.cue !== what) {
-    if (sport === "swim" && !edge) words = step.cue;
-    else if (!(edge && what && !step.cue.includes(" "))) words = what ? `${what}: ${step.cue}` : step.cue;
+  // The coach's own words stay; in the water they are the exercise itself. "Easy" beside an
+  // easy warm-up says nothing new.
+  if (step.cue && step.cue.toLowerCase() !== what.toLowerCase() && !(EASY.test(step.cue) && what)) {
+    const edge = step.kind === "warmup" || step.kind === "cooldown";
+    words = what && (sport !== "swim" || edge) ? `${what}: ${step.cue}` : step.cue;
   }
   const text = [length ? lengthText(step) : "", words].filter(Boolean).join(" ");
   return step.lap ? `${text} (${t("until you press lap")})`.trim() : text;
@@ -255,19 +272,21 @@ function stepText(step, sport, { length = true } = {}) {
 // The effort from 1 to 10: what the step says itself, else its zone's; null when nothing says.
 function effortOf(step, sport) {
   if (step.effort) return step.effort;
-  const effort = reading.feel.effort[zoneOf(step, sport) - 1];
-  return effort ? [effort, effort] : null;
+  const zone = zoneOf(step, sport);
+  if (!zone) return null;
+  const several = ["hr", "pace"].includes(step.target.type) ? [step.target.low, step.target.high] : [zone, zone];
+  return several.map((n) => reading.feel.effort[n - 1]);
 }
+
+const feelWords = ([low, high]) => t("Feel {n} of 10", { n: span(number(low, low % 1 ? 1 : 0), number(high, high % 1 ? 1 : 0)) });
 
 function feelText(step, sport) {
   const zone = zoneOf(step, sport);
   const parts = [];
   const effort = effortOf(step, sport);
   if (effort) {
-    // How well you can talk goes with the effort, also when the step names its own.
-    const at = step.effort ? reading.feel.effort.findLastIndex((n) => n <= (effort[0] + effort[1]) / 2) : zone - 1;
-    const talk = inLanguage(reading.feel.talk)[at];
-    parts.push([t("Feel {n} of 10", { n: span(...effort) }), talk].filter(Boolean).join(", "));
+    const talk = inLanguage(reading.feel.talk)[levelOf(step, sport) - 1];
+    parts.push([feelWords(effort), talk].filter(Boolean).join(", "));
   }
   parts.push(...measures(step, zone, sport));
   if (step.cadence) {
@@ -278,7 +297,6 @@ function feelText(step, sport) {
 }
 
 const first = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const restful = (step) => step.kind === "rest" || step.kind === "recovery";
 
 // One row: when (a length or how many times), what, and how it should feel.
 function rowHtml(when, what, notes) {
@@ -287,9 +305,9 @@ function rowHtml(when, what, notes) {
 }
 
 function partHtml(part, sport) {
-  if (!part.steps) return rowHtml(lengthText(part), stepText(part, sport, { length: false }) || t("your own way"), [restful(part) ? "" : feelText(part, sport)]);
+  if (!part.steps) return rowHtml(lengthText(part), stepText(part, sport, { length: false }) || t("your own way"), [restful(part, sport) ? "" : feelText(part, sport)]);
   const steps = part.steps.filter((s) => s.seconds !== 0);
-  const work = steps.filter((s) => !restful(s));
+  const work = steps.filter((s) => !restful(s, sport));
   const what = steps.map((s) => stepText(s, sport)).join(t(", then "));
   // Several kinds of work in one round: each says which one it is about.
   const notes = [...new Set(work.map((s) => {
@@ -308,7 +326,7 @@ function barHtml(parts, sport) {
   if (flat.length < 2) return "";
   const size = (s) => s.seconds || Math.round((s.metres || 0) * SECONDS_A_METRE[sport === "swim" ? "swim" : "other"]) || 1;
   const blocks = flat.map((s) => {
-    const zone = restful(s) ? 1 : zoneOf(s, sport) || 1;
+    const zone = restful(s, sport) ? 1 : levelOf(s, sport) || 1;
     return `<i class="wr-z${zone}" style="flex:${size(s)}"></i>`;
   });
   return `<div class="wr-bar" aria-hidden="true">${blocks.join("")}</div>`;
@@ -330,7 +348,7 @@ export function readLine(description, sport) {
   const kind = sportOf(sport);
   return found.parts
     .map((p) => (p.steps
-      ? `${t("{n} times", { n: p.times })} ${p.steps.filter((s) => !restful(s)).map((s) => stepText(s, kind)).join(" + ")}`
+      ? `${t("{n} times", { n: p.times })} ${p.steps.filter((s) => !restful(s, kind)).map((s) => stepText(s, kind)).join(" + ")}`
       : stepText(p, kind)))
     .join(" · ");
 }
@@ -340,18 +358,18 @@ export function hardestFeel(description, sport) {
   const found = reading && readWorkout(description);
   if (!found) return "";
   const kind = sportOf(sport);
-  const efforts = found.parts.flatMap((p) => p.steps || [p]).filter((s) => !restful(s)).map((s) => effortOf(s, kind));
+  const efforts = found.parts.flatMap((p) => p.steps || [p]).filter((s) => !restful(s, kind)).map((s) => effortOf(s, kind));
   // A step that does not say how hard it is may be the hardest: then nothing is claimed.
   if (!efforts.length || efforts.includes(null)) return "";
   const hardest = efforts.reduce((a, b) => (b[1] > a[1] ? b : a));
-  return t("Feel {n} of 10", { n: span(...hardest) });
+  return feelWords(hardest);
 }
 
-/** A workout's name without shorthand: "Intervals 4x8'" is "Intervals, 4 times 8 minutes". */
+/** A workout's name without shorthand: "Intervals 4x8'" is "Intervals, 4 times 8 minutes".
+ * Only what is sure: minutes with their mark, and metres in a swim's name. */
 export function plainName(name) {
-  return String(name || "")
-    .replace(/\s*\b(\d+)\s?[x×]\s?(\d+)\s?(?:'|′|min\b)/g, (_, n, m) => `, ${t("{n} times {m} minutes", { n, m })}`)
-    .replace(/\s*\b(\d+)[x×](\d{2,4})\b(?!\s?[a-z'′])/g, (all, n, m) => (Number(m) >= 25 ? `, ${t("{n} times {m} metres", { n, m })}` : all))
-    .replace(/\b(\d+)(?:'|′)/g, (_, m) => t("{n} min", { n: m }))
-    .replace(/^, /, "");
+  const put = (before, space, words) => (before ? (/[\p{L}\d]/u.test(before) ? `${before}, ${words}` : `${before}${space}${words}`) : words);
+  let text = String(name || "").replace(/(\S)?(\s*)\b(\d+)\s?[x×]\s?(\d+)(?:\s?['′](?![\d'′])|\s?min\b)/gu, (_, before = "", space, n, m) => put(before, space, m === "1" ? t("{n} times 1 minute", { n }) : t("{n} times {m} minutes", { n, m })));
+  if (/swim|zwem/i.test(text)) text = text.replace(/(\S)?(\s*)\b(\d+)[x×](\d{2,4})(?=\s*(?:m\b|$))(?:\s*m\b)?/gu, (_, before = "", space, n, m) => put(before, space, t("{n} times {m} metres", { n, m })));
+  return text.replace(/\b(\d+)['′](?![\d'′])/g, (_, m) => t("{n} min", { n: m }));
 }

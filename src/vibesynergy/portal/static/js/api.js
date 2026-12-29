@@ -107,6 +107,8 @@ export async function post(path, body = {}, { keepalive = false } = {}) {
   );
   // A saved preference answers with all preferences: the cache below is current again.
   if (path === "prefs" && reply?.data) primePrefs(reply);
+  // meta() holds the athlete's own zones for reading a workout: a changed threshold shows at once.
+  if (path.startsWith("thresholds")) invalidateMeta();
   return reply;
 }
 
