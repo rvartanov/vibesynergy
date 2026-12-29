@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from functools import cache
 from typing import Any
 
 from sqlalchemy import Engine
@@ -80,10 +81,13 @@ def _count_blocks(steps: list[dict[str, Any]], field: str, size: float) -> int:
     )
 
 
-def lack(session: dict[str, Any], method: Any = None) -> tuple[float, str] | None:
+def lack(
+    session: dict[str, Any], method: Callable[[], Any] | None = None
+) -> tuple[float, str] | None:
     """How much of its promised blocks a stored session lacks, as a share and in words. A
     template may leave its blocks out itself (a brick ride too short for them): what it would
-    write now with these parameters is the most a session can lack."""
+    write now with these parameters is the most a session can lack. ``method``: gives the
+    method in use; reading it takes a while, so only a session that lacks something asks."""
     from vibesynergy.query import equipment, workout_library
 
     workout = session.get("workout") or {}
@@ -102,7 +106,8 @@ def lack(session: dict[str, Any], method: Any = None) -> tuple[float, str] | Non
     made = _count_blocks(steps, field, size)
     if made >= reps:
         return None
-    own = workout_library.steps_of(str(stamp.get("id")), stamp.get("params") or {}, method)
+    used = method() if method else None
+    own = workout_library.steps_of(str(stamp.get("id")), stamp.get("params") or {}, used)
     if own is not None and made >= _count_blocks(own, field, asked[2]):
         return None
     unit = f"{size / 60:g} min" if field == "duration_s" else f"{size:g} m"
@@ -261,7 +266,7 @@ def faults(
     changes: dict[str, Any],
     *,
     may_go: Callable[[str, str], bool] | None = None,
-    method: Any = None,
+    method: Callable[[], Any] | None = None,
 ) -> list[dict[str, Any]]:
     """What ``changes`` break in the plan whose sessions are ``rows``."""
     items = changes.get("sessions") or []
@@ -334,12 +339,8 @@ def check(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> l
     def paused(day: str, sport: str) -> bool:
         return family(sport) in limits.paused_sports(active, date.fromisoformat(day))
 
-    rows = rows_on(conn, plan_id, days)
-    found = faults(rows, changes, may_go=paused)
-    if any(f["kind"] == STIMULUS for f in found):
-        # Only then the athlete's own method matters: reading it takes a while.
-        found = faults(rows, changes, may_go=paused, method=workout_method.load(engine))
-    return found
+    method = cache(lambda: workout_method.load(engine))
+    return faults(rows_on(conn, plan_id, days), changes, may_go=paused, method=method)
 
 
 def refuse(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> None:

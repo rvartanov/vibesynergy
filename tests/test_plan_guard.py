@@ -339,6 +339,31 @@ def test_a_brick_too_short_for_blocks_promises_none():
     assert _lost({"workout": {"steps": steps, "template": stamp}}) is None
 
 
+def test_the_method_in_use_says_what_a_template_leaves_out(runtime, monkeypatch):
+    """The seed has no room for these blocks, the athlete's own method has."""
+    from vibesynergy.query import workout_library, workout_method
+
+    params = {"minutes": 150, "reps": 2, "work_min": 30}
+    plain = [{"kind": "work", "duration_s": 9000}]
+    workout = {"steps": plain, "template": {"id": "ride_brick", "params": params}}
+    row = _row("a", "ride", "Ride", workout=workout)
+    real, own, seed = workout_library.steps_of, object(), workout_method.load(None)
+    seen: list = []
+
+    def steps_of(ident, given, method=None):
+        seen.append(method)
+        return real(ident, {**given, "minutes": 240 if method is own else 105}, seed)
+
+    monkeypatch.setattr(workout_library, "steps_of", steps_of)
+    assert plan_guard.faults([], _changes(("a", None, row))) == []
+    _plan(runtime.engine)
+    monkeypatch.setattr(workout_method, "load", lambda engine: own)
+    plan = plan_model.current_plan_id(runtime.engine)
+    with runtime.engine.connect() as conn:
+        found = plan_guard.check(runtime.engine, conn, plan, _changes(("a", None, row)))
+    assert [f["kind"] for f in found] == [plan_guard.STIMULUS] and seen[-1] is own
+
+
 def test_a_swim_is_compared_in_the_lengths_of_its_pool():
     def swim(times: int) -> dict:
         one = {"kind": "work", "distance_m": 99.99}
