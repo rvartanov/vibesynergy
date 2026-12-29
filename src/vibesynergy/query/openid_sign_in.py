@@ -514,13 +514,16 @@ def renew_if_due(engine: Engine, settings: Any, token: str | None) -> None:
         # A session that still counts does not wait for the renewal another request is doing,
         # here or in another process.
         until = time.monotonic() + ASKING
-        while not found[1] and time.monotonic() < until and _claimed(engine, session_id):
+        while time.monotonic() < until:
+            found = _due(engine, session_id)
+            if found is None or found[1] or not _claimed(engine, session_id):
+                return
             time.sleep(0.1)
         return
     try:
         again = _due(engine, session_id)  # it may have been renewed since the first look
         if again is not None:
-            _renew(engine, settings, again[0])
+            _renew(engine, settings, again[0], mine)
     finally:
         _release(engine, session_id, mine)
 
@@ -556,7 +559,7 @@ def _claimed(engine: Engine, session_id: str) -> bool:
     return until is not None and until > utc_now()
 
 
-def _renew(engine: Engine, settings: Any, row: dict[str, Any]) -> None:
+def _renew(engine: Engine, settings: Any, row: dict[str, Any], mine: str) -> None:
     """The renewal token leaves the store before it is sent and comes back only when it was
     surely not used: a service may take a second use for theft and end the whole sign-in. No
     lock is held while the service thinks."""
@@ -586,17 +589,21 @@ def _renew(engine: Engine, settings: Any, row: dict[str, Any]) -> None:
         return
     # A service that does not rotate gives no new token: then the old one goes on.
     keep(engine, settings, grant, proven.refresh_token or refresh)
+    # Not after another one renewed it since: that answer is the newer one.
     _change(
         engine,
         session_id,
+        auth_session.c.openid_asker == mine,
         openid_until=_until(proven),
         openid_sid=proven.sid or row["openid_sid"],
     )
 
 
-def _change(engine: Engine, session_id: str, **values: Any) -> None:
+def _change(engine: Engine, session_id: str, *where: Any, **values: Any) -> None:
     with engine.begin() as conn:
-        conn.execute(update(auth_session).where(auth_session.c.id == session_id).values(**values))
+        conn.execute(
+            update(auth_session).where(auth_session.c.id == session_id, *where).values(**values)
+        )
 
 
 def _end_sessions(conn: Any, *where: Any) -> int:

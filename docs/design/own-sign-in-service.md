@@ -55,6 +55,7 @@ address of the service must be on the issuer's own origin, over https; redirects
   and a new sign-in for `prompt=login` with `max_age=0`.
 - ID tokens signed with RS256, ES256 or EdDSA, for this client alone, with `sub`, `iat`, `exp`,
   the `nonce` and `auth_time`.
+- It is reached directly, never through a proxy: the client secret goes nowhere else.
 - Refusals as in RFC 6749, 5.2: `400` with `invalid_grant` when a sign-in is over, and an error
   about the client or the question only when the token in it was not used.
 - A refresh token, and a new ID token with every refresh. A new refresh token replaces the old

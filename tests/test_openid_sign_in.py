@@ -773,6 +773,7 @@ def test_after_no_answer_a_renewal_elsewhere_is_waited_for_too(rt, portal, outsi
         (400, "invalid_grant", "ended"),
         (400, "invalid_request", "unavailable"),
         (401, "invalid_client", "unavailable"),
+        (400, "invalid_client", "unknown"),
         (401, "invalid_request", "unknown"),
         (401, "invalid_grant", "unknown"),
         (503, "invalid_client", "unknown"),
@@ -788,6 +789,73 @@ def test_what_a_refusal_says_about_the_token(monkeypatch, status, error, kind):
     with pytest.raises(openid_client.ServiceError) as caught:
         provider.renew("r")
     assert caught.value.kind == kind
+
+
+def test_a_late_answer_does_not_replace_a_newer_one(rt, portal, outside, monkeypatch):
+    connect(portal, outside)
+    sign_in(portal, outside)
+    lapse(rt, openid_until=utc_now() - timedelta(minutes=5))
+    newer = utc_now() + timedelta(minutes=55)
+    # Its claim ran out right before the answer was written, and another one renewed it.
+    between(
+        monkeypatch,
+        openid_sign_in,
+        "_change",
+        lambda: lapse(rt, openid_asking=None, openid_asker=None, openid_until=newer),
+    )
+    assert portal.get("/api/dashboard").status_code == 200
+    with rt.engine.connect() as conn:
+        kept = conn.execute(select(auth_session.c.openid_until)).scalars().all()
+    assert newer in kept
+
+
+def test_a_session_that_runs_out_while_claiming_waits(rt, portal, outside, monkeypatch):
+    import threading
+
+    connect(portal, outside)
+    sign_in(portal, outside)
+    lapse(rt, openid_until=utc_now() + timedelta(minutes=5))  # due, and it still counts
+    lapse(rt, openid_asking=utc_now() + timedelta(minutes=1))
+    answer = {"openid_asking": None, "openid_until": utc_now() + timedelta(hours=1)}
+    later = threading.Timer(0.5, lapse, (rt,), answer)
+
+    def runs_out():
+        lapse(rt, openid_until=utc_now() - timedelta(seconds=1))
+        later.start()
+
+    between(monkeypatch, openid_sign_in, "_claim", runs_out)
+    assert portal.get("/api/dashboard").status_code == 200
+    later.join()
+
+
+def test_the_secret_never_goes_through_a_proxy(outside, monkeypatch):
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    provider = openid_client.Provider(outside.issuer, CLIENT, SECRET)
+    assert provider.address("token_endpoint").startswith(outside.issuer)
+
+
+def test_the_next_address_is_tried(monkeypatch):
+    import socket
+    import socketserver
+    import threading
+
+    class Answer(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.request.recv(4096)
+            self.request.sendall(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}")
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Answer) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_address[1]
+        good = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))
+        unknown = (9999, socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0))
+        monkeypatch.setattr(openid_client.socket, "getaddrinfo", lambda *a, **k: [unknown, good])
+        base = f"http://localhost:{port}"
+        assert openid_client.Provider(base, CLIENT, SECRET)._ask(base + "/x") == (200, {})
+        server.shutdown()
 
 
 def test_a_name_that_is_not_found_in_time_holds_nothing(monkeypatch):
@@ -811,6 +879,7 @@ def test_a_name_that_is_not_found_in_time_holds_nothing(monkeypatch):
             with pytest.raises(openid_client.ServiceError) as caught:
                 provider._ask("https://sign-in.example/token", {"grant_type": "refresh_token"})
             assert caught.value.args != ("busy",) and time.monotonic() - started < 2
+            assert caught.value.kind == "unavailable"  # never reached: the token is not spent
             time.sleep(0.1)
         assert len(looked) == 1
     finally:

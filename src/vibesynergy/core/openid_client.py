@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import os
 import re
 import socket
 import threading
@@ -28,6 +29,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.connection import HTTPConnection, HTTPSConnection
 from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, HTTPError, NewConnectionError
+from urllib3.util.connection import allowed_gai_family
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +54,7 @@ ADDRESS = re.compile(
 # An OAuth refusal of the question itself, with the status that goes with it (RFC 6749, 5.2):
 # the token in it was not taken.
 NOT_TAKEN = {
-    400: ("invalid_client", "invalid_request", "unauthorized_client", "unsupported_grant_type"),
+    400: ("invalid_request", "unauthorized_client", "unsupported_grant_type"),
     401: ("invalid_client",),
 }
 
@@ -103,7 +105,7 @@ def _addresses(host: str, port: int, until: float) -> list[Any]:
 
     def look(job: Future[list[Any]]) -> None:
         try:
-            found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            found = socket.getaddrinfo(host, port, allowed_gai_family(), socket.SOCK_STREAM)
         except (OSError, UnicodeError) as exc:
             result, error = None, OSError(type(exc).__name__)
         else:
@@ -136,18 +138,13 @@ class _Line(HTTPAdapter):
     def __init__(self) -> None:
         self.until = time.monotonic() + LONGEST
         self._sockets: list[socket.socket] = []
-        self._over = False
+        self._over = self._reached = False
         self._lock = threading.Lock()
         super().__init__()
 
     def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
         super().init_poolmanager(*args, **kwargs)
         self._listen(self.poolmanager)
-
-    def proxy_manager_for(self, proxy: str, **kwargs: Any) -> Any:
-        manager = super().proxy_manager_for(proxy, **kwargs)
-        self._listen(manager)
-        return manager
 
     def _listen(self, manager: Any) -> None:
         line = self
@@ -177,18 +174,19 @@ class _Line(HTTPAdapter):
                 left = min(TIMEOUT[0], self.until - time.monotonic())
                 if left <= 0:
                     raise TimeoutError
-                sock = socket.socket(family, kind, proto)
+                sock = None
                 try:
+                    sock = socket.socket(family, kind, proto)
                     for option in conn.socket_options or ():
                         sock.setsockopt(*option)
                     sock.settimeout(left)
                     sock.connect(address)
-                except OSError as exc:
-                    sock.close()
+                    self._opened(sock)
+                    return sock
+                except OSError as exc:  # this computer may not speak this kind of address
+                    if sock is not None:
+                        sock.close()
                     why = exc
-                    continue
-                self._opened(sock)
-                return sock
         except OSError as exc:
             why = exc
         if isinstance(why, TimeoutError):
@@ -197,18 +195,20 @@ class _Line(HTTPAdapter):
 
     def _opened(self, sock: socket.socket) -> None:
         with self._lock:
+            if self._over:
+                raise TimeoutError
             # A copy reaches the connection also once encryption took the socket over.
             self._sockets.append(sock.dup())
-            over = self._over
-        if over:
-            self.hang_up()
+            self._reached = True
 
-    def hang_up(self) -> None:
+    def hang_up(self) -> bool:
+        """Cut it, now or as soon as it would be there. False: the service was never reached."""
         with self._lock:
             self._over = True
             for sock in self._sockets:
                 with contextlib.suppress(OSError):
                     sock.shutdown(socket.SHUT_RDWR)
+            return self._reached
 
     def close(self) -> None:
         super().close()
@@ -306,9 +306,9 @@ class Provider:
             _asking.release()
             raise ServiceError("unavailable", "busy") from None
         thread.join(LONGEST)
-        if not box:
-            line.hang_up()
-        result = box[0] if box else ServiceError("unknown", "too slow")
+        reached = bool(box) or line.hang_up()
+        # An answer that came in the meantime counts.
+        result = box[0] if box else ServiceError("unknown" if reached else "unavailable", "slow")
         if isinstance(result, ServiceError):
             raise result
         return result
@@ -321,6 +321,10 @@ class Provider:
         until = time.monotonic() + LONGEST
         try:
             with requests.Session() as http:
+                # Straight to the service: no proxy from the environment gets to see the secret.
+                http.trust_env = False
+                own_ca = os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("CURL_CA_BUNDLE")
+                http.verify = own_ca or True
                 http.mount("https://", line)
                 http.mount("http://", line)
                 with http.request(
