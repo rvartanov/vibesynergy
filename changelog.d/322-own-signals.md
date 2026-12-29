@@ -1,2 +1,0 @@
-- The day's advice no longer needs a watch's own scores: without night measurements it follows your check-in, and when nothing is known it says so and leaves the plan as it is.
-- A low readiness score from a watch is now a note next to the advice when HRV, sleep or resting heart rate was measured; it no longer decides on its own.

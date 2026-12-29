@@ -1,2 +1,0 @@
-- A connected AI app that supports MCP Apps can show your week, a day, an activity, a night and other parts under its answer, drawn as in VibeSynergy itself; other AI apps get a link.
-- A share link to Zones & thresholds shows the page again, without buttons to change it.

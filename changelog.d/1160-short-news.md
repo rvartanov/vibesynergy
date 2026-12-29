@@ -1,1 +1,0 @@
-- After an update the "What changed" card stays small: a long list opens with one tap (#1160).

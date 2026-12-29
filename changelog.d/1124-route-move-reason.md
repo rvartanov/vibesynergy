@@ -1,2 +1,0 @@
-- The Routes page shows a replaced route at once, also when the new one has the same length, climb and start.
-- An empty day keeps its reason when you moved a session by hand and then undid the plan revision that had taken it off that day.

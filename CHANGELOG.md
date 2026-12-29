@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.49 – 29-12-2026
+
 - Groundwork for routes: `deploy/brouter.yaml` (Docker) or `deploy/brouter.service` (systemd) runs the optional route router on your own machine (INSTALL.md), and a loop starts in the direction that was asked for on older BRouter versions too. Suggestions compare four directions, or go out and back. (Part of #315.)
 - The copy of your plan to intervals.icu is now optional: Settings → Sources → intervals.icu → "Copy my plan to intervals.icu", on by default. Switch it off and nothing is copied any more; the copies from tomorrow on are removed there, your plan in VibeSynergy stays as it is (part of #207).
 - The AI coach and AI apps no longer read data from Strava's API, which Strava's API policy does not allow: activities, laps, streams, gear, photos, and titles and texts typed on Strava. They use the copy from your watch, imported files and your own Strava account export instead; a workout that is only on Strava gets no insight and is not in their answers. The portal, the sync and publishing to Strava stay as they are. The training load the AI coach reads also leaves such a workout out. The update builds the merged workouts once more. This update carries a small database migration (0113; your texts stay as they are).
@@ -289,6 +291,308 @@ The short "What changed" the portal shows after an update is in
 - Plan builder → What you can use now also lists a resistance band and a foam roller: untick one and your mobility and core sessions take another exercise, such as a hamstring stretch with a towel, and say so in their notes. The AI coach can mark them away for a period too (part of #256).
 - Every Garmin sync also archives when a device last synced to Garmin, to measure whether a sync can later ask Garmin for less when nothing is new; what is fetched stays the same (part of #125).
 - Health details stay out of your public texts more reliably. The check on the AI coach's insight and workout name now also catches forms such as "pain-free", "slept badly" or "the calf held up", whatever model you use, and it now covers the name and public text that the AI coach writes in the chat or an AI app writes. Heart rate, RPE, pace and other figures of the workout stay fine. What you type yourself is never blocked, and nothing already on Strava or Garmin changes (#922).
+- The plan review follows the plan more closely: what it said about a week goes once a session leaves that week or its target changes. It uses your notes to its instruction and the thinking level you chose, and its link opens the right week.
+- The row Best efforts on an activity's page shows your best in the 90 days before next to each fastest time and best power, and marks a new best (#125).
+- Garmin's running economy (ml/kg/km) and cycling ability (aerobic endurance, aerobic capacity, anaerobic capacity) are measurements with a history, from the day Garmin set them. After the update, `vibesynergy normalise garmin -d running_economy` and `-d cycling_ability` followed by `vibesynergy derive` add the days already archived (part of #125).
+- A Garmin sync is shorter again: what rarely changes, such as your gear, devices, zones, records and Garmin's scores and race predictions, is asked for once an hour. Activities, sleep, HRV, readiness, weight and your calendar still come with every sync (part of #125).
+- Recovery & sleep has a closed row This morning's readiness with Garmin's score and its parts. After a badly measured night only the parts from that night drop out; recovery time, training load and stress still count, also for your AI coach (`readiness_parts` in `vibesynergy_today`) (part of #125).
+- AI apps no longer have the six tools that worked on intervals.icu directly (`vibesynergy_icu_events`, `_create_event`, `_update_event`, `_move_event`, `_delete_event` and `_revert`). VibeSynergy is where your plan lives: a change goes through the `vibesynergy_plan_*` tools, and the copy on intervals.icu follows. The `plan.write` permission now reads "Change my training plan" (#207).
+- Health → Lab results → **From a file** reads the results from your lab's PDF or CSV file. The file stays on your device; you check every result, save them together and can undo that (#219).
+- Health → Lab results → **From a file** also takes a scan or photo of a lab report. You cover your name and other details, and only when you tap **Let AI read this** your AI service gets the picture; it is not kept. You compare every value before you save (#219).
+- A core session that is on your Garmin is no longer reported as missing: VibeSynergy finds its
+  own workouts there by the number Garmin gave them, not by name and sport alone.
+- A planned workout that did not reach your Garmin now shows at the top of every page until it is solved, with a link to why and Try again. Before, it only stood in a closed line of the week view.
+- Tell your AI coach what you cannot use, such as "no pool next week": a small form with that filled in shows under the answer, and saving it adapts your plan, with undo (part of #256).
+- Training → Gear has a new row, What you can use: untick what you do not have, or say that something is away for a while, and the planned workouts of the coming 14 days adapt at once, with Undo; later workouts follow when they come near. When only your equipment changes, through this row or your AI coach, the season is no longer rebuilt (part of #256).
+- What you can use now also lists a hill to run on: untick it and a hill session becomes the same repeats on the flat (part of #256).
+- You can set the length of your pool under What you can use: swims then come out on whole lengths, and the workout on your watch counts with that pool (part of #256).
+- What you can use now also lists a swimming pool: untick it, or mark it away for a while, and the swims on those days are left out of your plan; they come back when the pool does (part of #256).
+- What you can use, in Training → Gear and the plan builder, now also lists a power meter or smart trainer: untick it and your rides go by heart rate, the hardest intervals go on feel, no FTP test is planned, and a method that needs power is greyed with that reason (part of #256).
+- New: a route for a planned run or ride. Open the session in Plan and choose "Make route": you see the map with your hard blocks, the length, climb, surface and traffic lights, and download the GPX. "Another route" gives a loop or out and back, paved or unpaved, preferably flat or along the water, another start point, or your own words to your AI coach. Start points are under Training → Zones & thresholds, where a place you often start from is offered. It needs a route router of your own (INSTALL.md) (#315).
+- New for AI apps: `vibesynergy_session_route_suggest` makes a route for a planned run or ride and `vibesynergy_session_route` reads it, when a route router is set up (INSTALL.md). It compares four directions and keeps traffic signals out of the hard blocks where it can. An AI sees the name of a start point, never the place (part of #315).
+- At a route you now read how to get it on your watch, also when VibeSynergy is not connected to Garmin: you open the GPX with Garmin Connect. Your AI coach knows this too (#315).
+- The morning check-in shows a face with each number, from bad to good; for soreness and stress a high number has the unhappy face.
+- The day's advice no longer needs a watch's own scores: without night measurements it follows your check-in, and when nothing is known it says so and leaves the plan as it is.
+- A low readiness score from a watch is now a note next to the advice when HRV, sleep or resting heart rate was measured; it no longer decides on its own.
+- "Dismiss" on the notice that your public address changed now closes it for good.
+- Settings → AI coach now recommends a light model for the morning and evening advice and the week review, and a balanced one for the line under a workout, after comparing models on made-up situations. Your own choices stay as they are (#552).
+- Update reports leave out every long key-like value; only a version id that git or uv names as one stays.
+- Fix: a change that an AI coach proposes for a day that already has a training shows as a change of that training, and an approved addition never replaces what came there in the meantime.
+- Fix: undoing a change and answering a proposal can no longer cross with another change at the same moment.
+- Fix: a yes to a proposal no longer puts it over a training, week or target you changed after it was made: the app says the plan changed.
+- Fix: a new training on a day no longer replaces one that was moved from that day to another.
+- Your AI coach gives advice, answers you in the chat and changes your plan only when you ask; what it changed by itself earlier stays in the history with Undo.
+- Strength workouts: an exercise your limits exclude no longer comes back as the replacement
+  for one you have no equipment for.
+- Strength workouts: step-ups go without weight when you have no dumbbells, a dumbbell in
+  pounds counts at exactly its own weight, and the workout an AI app gives an event follows
+  your equipment (#256).
+- The events an AI app reads no longer name the Strava copy of a workout in a task that is due.
+- The weekly check of the AI coach's tasks counts a run in the week it ran, so a failed
+  rewrite for an older workout is no longer missed (#61).
+- Reports: the privacy check recognises more ways a text can hold a secret, related numbers are issue numbers only, and a call to GitHub signs in with the stored token alone.
+- When the normal Garmin connection fails for a day, VibeSynergy can keep getting your workouts, sleep and recovery with your own key for Garmin's official Personal API. Save the key under Settings → Sources → Garmin → Backup with your own Garmin key; without a key nothing changes. Training readiness and training status are missing while the backup stands in (#907).
+- A ready-made plan you pick right after changing your training days stays picked (#907).
+- A question ("is that ok?") or a yes with a condition ("yes, but wait") no longer approves a change
+  of the plan; the AI coach asks again (#844).
+- Fix: undo of a week works for any spelling of the sport (#844).
+- A message in the chat with your AI coach costs less: it starts with the tools most messages need and looks up the others when your question asks for them, in the same answer (#913).
+- Every run of your AI coach costs a little less: after a change of model it keeps the cache lifetime that fits how often it runs, and data that every answer repeats is sent once (#913).
+- Each AI coach call costs less: the descriptions of its tools are about a fifth shorter, with the same tools and options. An AI app over MCP gets them unchanged (part of #913).
+- Best efforts of a trail or treadmill run show the pace next to the time (#125).
+- Today opens faster when the AI coach has written advice and your workouts also come from Strava: the training load behind that advice is worked out once instead of several times per visit (#931).
+- Pages and chat answers start sooner with years of data: VibeSynergy no longer counts the whole archive or runs the same checks twice for every page and question (#931).
+- Pages move on faster while VibeSynergy computes in the background, such as after a sync (#931).
+- A chat answer or a page no longer shows an old sync status or plan that an earlier request left behind on a shared database connection.
+- Today and Calendar open faster: Today asks for the AI coach's advice once instead of twice, and the week view only for the part of your plan it shows (#931).
+- Pages wait much less while VibeSynergy computes in the background: Today and Plan read far fewer rows for your resting heart rate, and background work makes room for a page sooner (#931).
+- Share links, connected AI apps and the AI coach's public texts keep more strictly to what each may show.
+- The start page and other pages open faster on an install with a long history: the AI coach's log is
+  read once instead of once per entry, and the state of the archive once per page.
+- For AI apps: `vibesynergy_harness_runs` also gives each run's output tokens and why the model stopped. The cost of the newest strong and medium models is counted at their own price; the medium one counted double (#921).
+- An AI app can no longer copy your own private words into the public insight or name of a workout: text from your notes, check-in, complaints, limits, private workout text and corrections of that day is refused, as it was for the built-in AI coach with part of these. Ordinary training words such as "10 km in zone 2" pass (#937).
+- The check on what an AI coach writes for others to read is stricter: it also looks at the name of an own workout or event that becomes a session's name, and at private texts of a workout that were changed later.
+- The AI coach and AI apps can no longer put a health detail in the name of a planned session or an own workout, such as "Easy run, calf still sore": your watch can use that name as the title of the activity on Garmin and Strava. The description is not checked, and what you type yourself is never blocked (#937).
+- When you move, skip or change several planned sessions shortly after each other, the AI coach rewrites the week note once instead of after every change: about 20 minutes later for this week, in the evening for a later week. Your change itself is still immediate (#942).
+- Routes can pass a place of your choice: under "Another route" choose one of your saved places, or tap a spot on the map for this route only. Start points are now called Places, because a route can start there or pass there (#944).
+- For AI apps: `vibesynergy_session_route_suggest` takes `via_id`, a saved place to pass. An AI still sees only the name of a place, never where it is (#944).
+- Routes for a planned run or ride: choose flat or hilly, busy roads to cross in your hard blocks count as a stop just like traffic lights, and one line tells where to expect headwind or tailwind on the day (#944).
+- For AI apps: `vibesynergy_session_route_suggest` takes `hills` (any, flat, hilly) instead of `flat`, and `vibesynergy_session_route` also gives busy crossings and the wind on the route. `vibesynergy_weather` gives the wind direction (#944).
+- Health → Body has a row **Girths and skinfolds**: type in what you measured, see each girth and the sum of your skinfolds change over time, and edit, delete or undo. Quick add (+) has it under Measurement too (#955).
+- Typed input on Lab results is no longer offered back after you saved or cancelled it.
+- Today: on the tile of an open complaint you can now also change today's pain score and mark the complaint as resolved, with Undo (#959).
+- Fixed: "better / same / worse today" on a complaint no longer clears what the day's entry already said, such as "changes how you move", and that warning stays on the next days until an entry says otherwise or a day ended without pain. Undo of closing an illness also takes back the extra sick days (#959).
+- Each screen remembers which sections you opened and closed, and Compact or All open, the same
+  in every browser and on every device; the start page too (#960).
+- Two changes of one body measurement at the same moment no longer leave an old day value behind, and a kept change of a deleted measurement asks before it becomes a new one. An AI coach's change that is refused no longer changes the workout first.
+- Strength sessions in the coming four weeks always carry their weights: VibeSynergy fills in every weight it can work out from your last sessions and keeps it current; where it cannot, the exercise says how heavy it should feel. Weights from workouts you followed on your watch now count too, and a weight never jumps far above your last one, nor goes up in a recovery week or with a limit on that exercise (#963).
+- Ask your AI coach why a day has no training and it now has the recorded reason at hand: what was taken off that day, when and why, instead of a guess (#964).
+- Lists in an answer of your AI coach stay below the sentence they belong to, instead of all together at the end (#965).
+- Opening a share link in the tab where you are signed in no longer clears text you had not saved yet, and the pages also open in a browser that blocks storage (part of #968).
+- A replan from a later week goes on from the weeks before it: the hours build on from your last planned load week, and a B or C race just before it still gets its recovery days (part of #968).
+- When you let a week's hours follow what the week can hold, the goals per sport move along. A workout you skipped stays skipped after you undo a revision, with Put back (part of #968).
+- A plan change that only changes the workouts in a week also shows what that means for the week's hours (part of #968).
+- Replanning keeps more of what is already there: a coached group training keeps the workout that came from RunSynergy, a replan up to a day in the middle of a week leaves the rest of that week alone, and a rebuild of agreed weeks that you undid can be applied again (part of #968).
+- The plan builder lays out a season more evenly: the rhythm of load and recovery weeks runs on when a plan is rebuilt halfway, a recovery week of a block plan stays one after a race, spare minutes go to every session with room, and core and mobility use all their templates also when one session a week fits (#969).
+- Around races: no heavy strength in the days before a B race, also when those fall in the week before; strength taken out of the days after a race does not come back in a lighter form; which sessions a full race week gives up first is now in the season method (`[races.B] give_up`) (#969).
+- Methods without strength sessions of their own (CSS, Norwegian, 80/20) take those of the season method when you turn strength on, and strength stays in the plan when your hours are for endurance only (#969).
+- A custom distance takes its kilometres from your race, sets the length of the long session at every distance and refreshes the methods you can choose (#969).
+- The preview and the revision say why weeks got more hours, why the first weeks are below your average, that a race changed the rhythm and which standard distance a custom one follows, in Dutch and English (#969).
+- Interval names show the real length ("8x30s", "5x3.5'"), a title such as "1 hour 30 min or 2 hours" is read as a choice, a progression never asks more than your own workout, and mobility sessions fit their minutes with the change-overs included (#969).
+- A substitute for an exercise you cannot do now follows all your limits: one you allow by name is used, another limit's instruction goes with it, and an exercise already in the workout is not added twice. A quotation mark in its name no longer keeps the workout off your watch (#970).
+- Your own strength workouts show the explanation and pictures of an exercise with a text of your own too (#970).
+- A Pilates class under another name, such as "Evening class", counts as done when you did it (#971).
+- A complaint with pain below 3/10 that gets worse no longer says that the pain itself counts for today's advice (#971).
+- The day's advice takes your training load from the same moment as its other numbers, also when an activity arrives meanwhile (#971).
+- A weekly RunSynergy training that stops, or whose role you untick, now also takes its planned sessions out of the plan (#971).
+- Deleting a weekly event also removes the session of a date you had changed on its own. Undoing such a change keeps the date, its session and its place in the RunSynergy list (#971).
+- A weekly RunSynergy training that comes back after it was gone returns to your calendar with its workouts, and a weekly event you made yourself goes on when RunSynergy no longer gives that training (#971).
+- The max heart rate suggestion looks at every session of the last year. A sensor spike no longer hides a real maximum, backs up another spike or passes as one because the stream has few readings (#971).
+- Time in zones: with a maximum heart rate below zone 5, time at that maximum counts in the highest zone that exists, not in the empty zone 5 (#971).
+- The warnings and the starting point of a plan come from the same word list as the rest of the app, in Dutch and English: "1 week" instead of "1 weken", "hardlopen" and "kernsessie" as elsewhere, and numbers with your own decimal separator (#972).
+- Plan warnings in English write numbers with the decimal separator of your Localisation region (6,5 h with a Dutch region) (#972).
+- A changed knowledge base note shows "Departs from" as a heading instead of the internal field name (#972).
+- `vibesynergy plan audit --against` refuses a report of an older version at once, with what to
+  do, instead of stopping after the whole audit; the report shows the simplest failing example
+  again (#973).
+- The plan checks find more: a run of training days with a race in it, an easy and a hard session
+  at the same single target (such as Z2), a jump in hours to a week that is nearly full, and a
+  week note that gives your main race the wrong priority. They no longer read "a race" in an
+  English note as an A race, and a long fixed session no longer hides a week that is too hard
+  (#973).
+- The plan checks read a week's hours better: a session outside its limits no longer hides that
+  the week's target does not fit, a race week that kept all its hours is found, rounding around a
+  race gives no false recovery warning, and a week without configured hours shows no target. A
+  long brick counts only when the run comes straight after the ride. Plan → Calendar
+  now also says so when your sessions together take more time than the week's target because one
+  is shorter than its minimum (#973).
+- The route of a planned run or ride now goes to your watch by itself. It becomes a private course in your own Garmin account, named after the day and the workout, and arrives at the next sync. A new route replaces it and Take off Garmin deletes it. Rather not? Switch it off under Route on your watch at the route (#988).
+- For AI apps: `vibesynergy_session_route` says whether the route is on Garmin or on its way there (#988).
+- No more notice that your plan runs out while it goes on after a rest day or a race. An AI app reads the plan's real last day as `planned_through` (#991).
+- Your AI coach sees which weights VibeSynergy filled in, which were written, and by whom and why, so it no longer calls a weight you agreed to an error (#992).
+- The summary of your older chat keeps only what still holds, with dates (#993).
+- The chest press is in the exercise library, so your AI coach can keep your weight for it (#994).
+- In the chat, your AI coach can now publish a done activity on Strava or Garmin: it asks, the chat shows the exact text, and does it only after your yes, each time again. It can also look at your lab results, photos and videos when your question asks for it; changing or deleting them stays yours (#995).
+- The chat with your AI coach can do what an AI app can over MCP: also add, change or end a limit, save your check-in, change plan builder settings, replan, remove a race or put it back, undo a plan revision, comment on a change and fetch new data (#995).
+- New page Training → Routes: all your routes together, also those of your workouts. Make a route for any day, give it a name, send it to your watch, or use it for a workout. At a workout you can now also choose one of your routes (#1000).
+- Your places for routes moved from Zones & thresholds to the Routes page (#1000).
+- The AI coach reads a knowledge-base article as it is now, without the text of every older
+  version. That makes plan revisions, reports and the chat cheaper; the advice does not change.
+  An AI app gets the older versions with `versions=true` in `vibesynergy_kb_get` (#1002).
+- When the AI coach only rewrites a week note after a small plan change, it now reads just that
+  week and the writing style, and it knows beforehand how the totals must add up. That costs less
+  and the note is right the first time more often. After a rebuild it still checks the whole
+  plan (#1002).
+- `vibesynergy db upgrade` and `update` now warn clearly when the database was upgraded but the
+  knowledge base was not, and running the upgrade again repairs its search index.
+  `vibesynergy kb sync` exits with code 1 when an article or the index failed (#1004).
+- Add a photo, a picture from the camera or a file (PDF, CSV or text) to your message in the chat, and find everything back in the new Files tab: put it in the conversation again, download it or remove it. It goes to your AI service only when you send it, without the place of a photo (#1014).
+- Ask your AI coach in the chat for a list or table to keep: it puts a text file, or a CSV that opens in your spreadsheet, under its answer. You find it back in the Files tab (#1014).
+- The AI coach, in the chat and in an AI app, can now see all your routes and make, rename, delete and restore a route without a workout, or use one of your routes for a workout. It sees names and measures, never where they are. On the Routes page you can also ask in your own words, and put back a route you deleted in the last 30 days (#1015).
+- Replanning halfway with the reverse method keeps its order: from the intensity phase the volume phase still follows, and from the volume phase you do not go back to intensity unless a race with recovery weeks starts the plan anew (#1020).
+- A check-in answer shows as chosen the moment you press it, also on a slow connection, and a
+  failed save on the start page says so.
+- The start page no longer hangs in Safari on a large screen: its two columns are now plain
+  elements. A tile you open also stays in its own column.
+- A redraw of the check-in no longer takes the cursor out of the text box you are typing in.
+- Archive and Delete in a separate conversation with your AI coach work at once, also while its messages still load.
+- The small calendar behind the month in the Calendar works in Safari and on an iPhone: a tap on a week or a day opens it.
+- The training load in the Calendar, your records, the complaints chart and the activity list is VibeSynergy's own, as in Form, so it also shows without a Garmin watch. An activity's page names Garmin's figure as Garmin's.
+- Load and fitness work before you set any zones: until then they use the highest heart rate your workouts show.
+- The server log says where the time went when a page takes more than three seconds.
+- The sleep check also looks at nights that Withings or an imported file measured, not only at Garmin nights.
+- The start page and the planning open faster when the plan is copied to your calendar: they no longer read the whole list of copies each time.
+- The start page opens faster after a sync: the best efforts of an activity are worked out once, not again for a whole year of activities.
+- **Coach screen uses the room on a wide screen**: beside the conversation you now see your week, the activities of the last 7 days and the month, exactly as elsewhere in the app. On a phone they are folded behind one row (#1045).
+- **Coach screen**: a button in the header switches to one simple screen with how you are, what to do today and next, a few buttons that fit the moment, and the chat with your AI coach (#1045).
+- **Coach screen on a phone**: the message field stays above the keyboard while you type, and the messages get the room (#1045).
+- The AI coach can show an interactive chart in the chat: tap a day for its value, choose another period, or open it in Metrics. The app draws your stored values.
+- **Exercise drawings in the chat**: when your AI coach explains exercises, their drawings stand under the answer; tap one for the full explanation (#1046).
+- Speech with the paid service: your words now appear in the message field while you talk, and the whole recording is written out once more when you are done. For listening, for the words during the talking and for reading aloud you can each choose the model, from the provider's own list. The chat says what is going on: listening, writing down, reading aloud.
+- Speech in the chat can use OpenAI for listening and reading aloud, with your own key (paid, chosen per device). Listening then also works in the app on a phone's home screen.
+- Talk to your AI coach: with **Speech** on (Settings → AI coach) the chat has a microphone that
+  puts your words in the message field, and "Read aloud" under each answer. An answer to a
+  question you spoke is read by itself. Your own device listens and reads; it is off by default.
+- Live talking: choose how long a conversation goes on in the background (5 minutes unless you change it). The chat says when your device paused the microphone and takes it again when you return, and the server ends a conversation that a page no longer keeps.
+- Talk live with your AI coach: choose in Settings → AI coach → Speech between talking in steps and a live conversation. You see what is said while you talk, and your AI coach answers with everything the chat can do. The time and the cost show, it ends by itself after a silence, and there is a monthly maximum that you can change or turn off.
+- The chat shows one activity in full, a night of sleep and the check-in of today, as on their own pages; "show my last workout", "show last night" and "show my check-in" work without an AI call (#1049).
+- In the chat you can add your weight, blood pressure or girths and an activity, with the same forms as the + button; "enter my weight" and "add an activity" work without an AI call (#1049).
+- **The app in the chat**: ask your AI coach for your week, a month, a day with its workouts or your activities, and it shows them under the answer, looking and working as on their own page; for the rest it gives a button to the right page (#1049).
+- Tell the AI coach your weight, blood pressure, girths or an activity ("I weigh 75.2") and it saves it, with Undo under the answer; AI apps can do it too with `vibesynergy_manual_add` (#1049).
+- The chat shows your gear, lab results, form, best efforts, progress and races under the answer, as on their own pages: change them there too. "Show my gear" is answered by the app itself, without an AI call (#1049).
+- What you type on Gear and have not saved comes back after you leave the page (#266).
+- The first steps (a source, zones, an AI coach and now also a goal) stand on the coach screen too, and in the chat when you ask for them; zones and thresholds are a part in the chat (#1049).
+- A new threshold you typed and did not save comes back after you leave the page (#266).
+- On a computer the window to change a race, a workout or a starting weight opens above the chat instead of behind it, and unsaved changes under What you can use come back (#1049).
+- A proposed threshold in the chat that is still loading while you decide on it in another answer shows the outcome (#1049).
+- A threshold your AI coach proposes in the chat stands under its answer with Take over, Ignore and Undo, as on Zones & thresholds; before, only a link to that page (#1049).
+- **Faster chat**: today, your recovery and your week are at hand with every message, so an ordinary question needs no looking up; for hard work the chat's model calls in a helper model that finishes the same answer. Choose both in Settings → AI coach → Tasks (#1053).
+- **Known parts at once and free**: tap your sleep, recovery or week on the coach screen, or write "show my week", and the app shows it itself, without a call to the AI model; one tap asks your AI coach what it says (#1053).
+- While the helper model takes over an answer in the chat, the line under it says that it is
+  looking further.
+- "What is planned tomorrow?", "What does my week look like?" and the fitness button on the coach
+  screen are answered by the app itself: at once, without using your AI coach.
+- The run log keeps for each answer in the chat how long the preparation took and when the first words came (#1053).
+- When the helper model or the fallback model takes an answer over, it is told of everything already
+  saved, so nothing is saved twice; what tools answered is marked as information. Stopping while a
+  provider is busy ends as stopped, not as an error.
+- A connected AI app that supports MCP Apps can show your week, a day, an activity, a night and other parts under its answer, drawn as in VibeSynergy itself; other AI apps get a link.
+- A share link to Zones & thresholds shows the page again, without buttons to change it.
+- **Choose AI models per group**: the tasks of your AI coach are in five groups: chat, daily advice, training plan, reviews and races, and background. Each group has a main model and, for heavier work, a helper model. One tap brings a group or everything back to the recommendation or puts one model on every task, and any task can still have its own provider, model and thinking level. What runs now does not change (#1058).
+- **A recommended model for every AI provider**: the recommendation now comes from the list of the provider you choose, by name and with a thinking level that model really takes. With a provider that offers models of many makers, well-known makers go first (#1061).
+- With an OpenAI key the newest models can now use the coach's tools (#1061).
+- **A fallback model**: choose under AI coach one model that takes over when the provider of a task gives an error, in the chat and for every report. The answer, your notices and the run log say that it happened and why, and show which model answered (#1062).
+- When the fallback model takes over, a tap shows why more exactly: a used-up limit or only busy, the provider's code, when the limit starts again if the provider says so, and whether the fallback is paid per use. A provider that is busy for a moment is asked once more first (#1062).
+- On a phone the name in the header no longer runs under the coach screen's button; where there is no room only the mark shows.
+- Foam rolling, the Pallof hold and standing on one leg now show an exercise name on your watch instead of "Go", also in sessions already planned (#1066).
+- The monthly limit of the AI coach can be switched off: Settings → AI coach → Limits and provider → Monthly limit for API keys. Without it your AI coach never pauses or warns about the month's use; the amount now has its own Save button beside it.
+- The app no longer shows what your AI coach costs: with a subscription those amounts were wrong. The monthly limit stays, folded in, only for use on an API key (#1068).
+- The sport filter you choose in the week on the coach screen stays when that week is read again at the same moment.
+- The bell counts the notices you have not read as well as the proposals that wait on you, with the same rule as the list under it.
+- Notices are read one by one when you follow them, or all at once with "Mark all as read". Opening the page no longer marks them.
+- A notice at the top of the screen goes away by itself after a while; it stays unread under the bell.
+- Connect any OpenAI-compatible API or gateway as an AI provider: its address, a key when it asks for one, its own model list, and the thinking level for the models it is known for (Settings → AI coach → Limits and provider). Costs count only when the service reports them.
+- Strava: "Fetch partial months again" works for an old run. It fetches only what is missing and waits when Strava's limit is reached, instead of being refused.
+- Chat: an answer that is being written no longer holds up a restart of the app. The page waits until the app is back and then shows the answer, instead of an error.
+- Chat: the AI coach starts on your question sooner. The app keeps its tools at hand between messages instead of building them again for each one, also for the first message after a start.
+- Strength, core and mobility sessions state the time their exercises really take, and get enough sets to come close to the length you asked for (#1111).
+- Once you did the same exercises completely twice, the planned time follows how long they took; the sets do not change (#1111).
+- An exercise session with every set done is no longer called shorter than planned (#1111).
+- An AI insight that the monthly limit held back is still written once there is room again, for workouts of the last three days.
+- The core sessions for runners and swimmers and the anti-rotation session have more exercises, so a session of 20 minutes really takes about 20 minutes (#1111).
+- Coming core and mobility sessions that planned more time than their exercises take are filled up with sets and exercises to that time, visibly and with undo; before, only their time was made shorter (#1111).
+- Lab results from a scan: a result whose own column date could not be read asks for its date instead of taking another column's, a result of another sample than blood keeps asking for its name after the unit is filled in, Cancel works while a file is still being prepared, and an older scan no longer replaces a newer file you are checking.
+- A weight you wrote in a strength session stays when you change another line of the same exercise, and when you change the session just while its weights are worked out again.
+- A strength, mobility or core session that an AI coach puts in the plan from the workout library now keeps to your limits right away.
+- Weights for coming strength sessions are never rounded up above what is allowed, follow the equipment you have on that day, and are no longer held back for an exercise your limit names as fine.
+- An equals sign in the text of a strength exercise no longer stops the workout from reaching Garmin.
+- A week's target can be lowered to nothing when no session is left in it.
+- A session you skipped stays skipped when the plan is rebuilt after an undo, and a filled group session stays with its own event.
+- Choosing a session's own route again keeps the version before it for undo.
+- The AI coach keeps the usable parts of the morning readiness after an incomplete night, and the explanation only says a value does not count when that is so.
+- The route on your Garmin follows your choice more exactly: a route you take away while it is being sent goes off again, switching the sending off also stops what was waiting, and when your settings cannot be read nothing is sent by itself. When Garmin does not keep a course private and does not delete it, the route says so and VibeSynergy keeps trying.
+- A half-typed chat message and results read from a lab scan stay with your own session, and the server's access log no longer holds the numbers of map tiles.
+- The plan checks and the marks on key sessions no longer stop for the whole plan when one planned workout has no stored template: it is recognised by its text, as intended.
+- You decide about your plan. A complaint or illness you log is a diary entry: the plan stays as it is. After a complaint, missed weeks or poor recovery for days the AI coach may make one proposal under Waiting for you, with its reason, and you approve it or leave your plan as it is. A limit you set still changes your sessions at once.
+- An open complaint no longer slows the build of a new plan. The plan builder offers "Build up more calmly in the first weeks" while one is open, off until you choose it.
+- A mild, steady complaint no longer makes the day's advice stricter: it is named as something to weigh, and you decide. A complaint that gets worse, high pain and illness still give clear advice.
+- The Routes page shows a replaced route at once, also when the new one has the same length, climb and start.
+- An empty day keeps its reason when you moved a session by hand and then undid the plan revision that had taken it off that day.
+- What the plan check finds is no longer a list of notices you can only ignore: your AI coach handles it in the evening. A text that is out of date it corrects itself, with undo in the plan's history; for a change of the training you get one proposal with its reason, to carry out or turn down. Turned down, it stays away. What it still looks at is on the task's card under Coach.
+- Barbell weights the app fills in are weights you can load: rounded down in steps of 5 kg (2.5 kg on both sides), or of twice your own smallest plate when you entered one with your equipment. Machines, cables and dumbbells keep their own steps.
+- What you ask for in the chat now stays when your plan is built again, like your own changes:
+  a training set, moved or skipped, a week's hours and a weekly goal.
+- What the AI coach changed with a reason stays too, as long as that place in your season is
+  the same. If it no longer fits, the revision says what was not kept and why it was made.
+- The chat can change your whole plan, not only the coming days.
+- The chat can now do what you can do in the app: gear and its upkeep, start points, a threshold,
+  a lab result, a photo's caption, a proposal that waits, your settings, undoing a change. It uses
+  the same checks and the same undo as the buttons.
+- What leaves VibeSynergy, cannot be brought back or lets others see something waits for your
+  typed yes. Keys, connections, access and what the AI may cost stay with you.
+- Build a plan has a list "Standing agreements": another exercise in the place of one, every week or
+  every other week, or variation in strength, core or mobility. An agreement holds for this plan,
+  every rebuild and every new plan until you change or stop it.
+- You first see which trainings change and what to weigh, then save, with one undo. The AI coach can
+  change the same list in the chat after your yes. Limits and equipment always come first.
+- The knowledge base explains when variation helps, when it costs build-up, and which exercises are
+  equals.
+- What waits for your yes in the chat: the app now asks that question itself, and your yes counts only
+  for what that window showed you: the same activity, places and texts, or exactly that action.
+- With "keep texts the same" on, the chat shows your own name and text that go along with a
+  publication before you say yes.
+- The chat takes a race or event away only after your typed yes.
+- What you or an AI app puts in a chat file, and what a file with lab results is about, is kept
+  apart in more cases: also when the conversation that said so is deleted.
+- A PDF with some scanned pages is no longer read in part without saying so.
+- A file you take out just before sending no longer goes along with the message.
+- The chat says it plainly when a change follows by itself after a running plan change, and no
+  longer reports a change when nothing was changed.
+- When the AI coach changes a note or check-in you had just edited, the answer keeps your own
+  latest words.
+- Your own Garmin backup key: a key of another Garmin account is no longer accepted, the key is not
+  used at all while Garmin is disconnected, and one that Garmin refuses shows as refused right away.
+- With the backup key a day without a step count keeps its heart rate, stress and Body Battery, and
+  the backup also steps in when you only fetch your weight from Garmin.
+- Choosing another main race no longer keeps the kilometres of the race before it: a custom distance asks for its own.
+- Strength on a method's fixed weekdays follows the days you train, with at least two days between two sessions.
+- A method that does not say when strength stops before the main race takes the season method's rule, in the builder and in the plan check.
+- The plan check counts a race in an ordinary last week of a plan in that week's hours.
+- Skipping a workout takes its route off Garmin, and putting it back sends the route again (#1125).
+- A route made for another sport than the workout has now does not go to Garmin; the route says why (#1125).
+- Before you publish a workout from its page, the preview also shows your own name and text and
+  the gear that go along to Strava and Garmin.
+- After logging in, the page you came for opens only when it is a page of your portal (#1139).
+- You can add a sign-in service of your own (OpenID Connect) as an extra way to log in. It is off
+  until you set it up with `vibesynergy sign-in-service`; the other ways keep working.
+- **Fixed**: "Available again" in the chat ends only the absence of now, not a later one, and says what ends and what stays. The form saves nothing when what you can use was changed elsewhere in the meantime, and an unsaved pool length stays on screen when a newer form changes only the dates. A season that lays intensity before volume keeps its division when it is rebuilt halfway after base weeks of another method. (#1140)
+- The plan builder no longer puts a test in the three days before or after a race simulation, nor
+  on the day before a long ride or run in a load week when another day is free (#1141).
+- The plan check now also says when the longest ride, run or swim of the season stays short of
+  what your race distance asks, for methods whose base or build has several parts (#1141).
+- Internal review of your plan: after a new or rebuilt plan, or with "Have it reviewed" under
+  Plan → Build a plan, several AI models look at the whole plan apart from each other and one
+  brings it together. What has to change comes as one proposal; you decide. It runs once you
+  choose the models under Settings → AI coach → Tasks (#1142).
+- A calendar item with a workout, such as a training you give, has a switch "Counts toward your weekly hours". Off: it comes on top of the hours you chose, so your own training keeps its room. The AI coach can set it for you too.
+- A plan fits your goal or it is not stored: the builder first makes the longest run, ride and swim long enough within your hours, and when that does not work your current plan stays and you see what falls short and what helps (#1145).
+- Fewer notices: only what you must know or decide. Changed coaching texts, changes you made or agreed to yourself, and a single hiccup of your AI coach or Garmin no longer ring the bell; health and broken connections come first (#1146).
+- A race simulation you planned yourself, with a long ride and a run straight after it, counts as one of the long bricks your distance asks. What helps no longer names a training you give that has already ended (#1147).
+- A plan change is checked as a whole before it is stored, whoever makes it: a combined workout never loses one of its parts, blocks a session promises are really in its steps, and a change is never written over a plan that moved meanwhile. An undo puts a combined workout back whole or leaves it alone. A settings change the plan cannot take is not saved either, and a session that disappears for a limit of yours never blocks it. The undo button only shows when the undo can really do something. What you see in a preview is what is carried out: when your plan changed since, you see it again first, and a concept your plan cannot take says so on its card. A session you moved to another week stays there when the plan is built again.
+- The plan builder makes your first plan itself: choose a race and your hours, look at the preview and save (#1158).
+- When a goal needs more hours than you have, the preview says how many hours a week are enough (#1158).
+- A plan that starts later can now start earlier (#1158).
+- A new triathlon gets the distances of the format you choose: sprint, middle and full no longer keep the Olympic distances (#1158).
+- A ready-made plan is built around your race when you have one, with extra weeks at the starting level when the race is further away (#1158).
+- No more warning that your plan stops when it only starts later (#1158).
+- The advice for today no longer contradicts itself on a day without hard training, and names an open complaint next to a hard session (#1158).
+- "Something hurts" on Health → Complaints opens the same short form as on Today and saves the complaint (#1158).
+- A maximum heart rate is only suggested after a maximal effort or well above your threshold, not from ordinary training (#1158).
+- Moving a session tells you when that day already has the same sport, or a hard session is next to it (#1158).
+- A planned workout now reads in plain words: what to do, how it should feel from 1 to 10, and your own heart rate, pace or power when your zones are set, with a bar that shows the blocks (#1159).
+- After an update the "What changed" card stays small: a long list opens with one tap (#1160).
+- Today always shows your check-in and your next workout, also before you connect a watch or on a rest day; the steps to get started come below them (#1161).
+- The preview of your first plan says in a few sentences what you get: how many weeks, the hours a week and your longest workouts, and what differs from your choices. Everything else waits under Details (#1162).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

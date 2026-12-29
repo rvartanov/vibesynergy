@@ -1,1 +1,0 @@
-- Today always shows your check-in and your next workout, also before you connect a watch or on a rest day; the steps to get started come below them (#1161).

@@ -1,1 +1,0 @@
-- The chat shows one activity in full, a night of sleep and the check-in of today, as on their own pages; "show my last workout", "show last night" and "show my check-in" work without an AI call (#1049).
