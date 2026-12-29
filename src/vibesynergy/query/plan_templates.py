@@ -177,23 +177,46 @@ def _kinds(m: dict[str, Any], taper_weeks: int, weeks: int) -> list[tuple[int, s
 
 class Gap(NamedTuple):
     """The way back after some weeks with (nearly) nothing: which ``share`` fits now of what
-    it ``was``, and how many weeks ago (``since``) the gap ended."""
+    it ``was`` (endless when the way back is over, or there was no gap), and how many weeks
+    ago the last such week was (``since``), the first one (``back``) and the first one of the
+    last row of them (``last``). ``before``: how many weeks before it say what it was."""
 
     share: float
     was: float
     since: int
+    back: int
+    last: int
+    before: int
+
+    def after(self, found: list[float], window: int) -> list[float]:
+        """The last weeks that say what follows: after a gap none from before it. With nothing
+        done since the last gap those before that one, on the same way back; empty when
+        nothing was done since the first week of the gap."""
+        if not self.back:
+            return found[-window:]
+        for ago in (self.last, self.back):
+            weeks = min(ago - 1, window)
+            if weeks and any(found[-weeks:]):
+                return found[-weeks:]
+        return []
 
 
 def after_gap(found: list[float], rules: dict[str, Any]) -> Gap:
     """Where the athlete is on the way back. The share is smaller the longer the gap, and a
-    step more each week after it; it is endless when there is no gap to come back from."""
+    step more each week after it."""
     was = share = math.inf
     kept: list[float] = []
-    gap = since = 0
+    gap = since = back = last = 0
+    window = before = rules["long_window_weeks"]
     for x in found:
-        usual = max(kept[-rules["long_window_weeks"] :], default=0)
+        usual = max(kept[-window:], default=0)
+        back, last = back + bool(back), last + bool(last)
         if x < rules["missed_share"] * usual:
-            was = was if gap else usual
+            if not gap:
+                before = min(len(kept), window) if back else window  # none from an older gap
+                was, back = usual, 1
+            if since or not last:
+                last = 1
             gap, since = gap + 1, 0
         else:
             kept.append(x)
@@ -201,9 +224,9 @@ def after_gap(found: list[float], rules: dict[str, Any]) -> Gap:
         if gap:
             shares = rules["after_gap_shares"]
             share = shares[min(gap, len(shares)) - 1] + since * rules["after_gap_step"]
-            if share >= 1:
-                gap, share = 0, math.inf
-    return Gap(share, was, since)
+            if share >= 1:  # from here on only what was done since the gap counts
+                gap, share, kept = 0, math.inf, kept[-since:]
+    return Gap(share, was, since, back, last, before)
 
 
 class _Recent:
@@ -230,24 +253,29 @@ class _Recent:
             # Never so little that nothing fits any more: then it could not start again.
             again = min(self.known + self.step, self.first)
             return max(self.known * self.rules["after_break_share"], again)
-        weeks = self.rules["long_window_weeks"]
-        most = safe(max(self.found[-weeks:]), self.growth, self.step)
-        # Who does most of a week can get that week again, or the plan would shrink for ever.
-        again = max(self.asked[-weeks:])
         gap = after_gap(self.found, self.rules)
+        # What was done since the gap says what follows, not the weeks before it.
+        weeks = self.rules["long_window_weeks"]
+        did = max(gap.after(self.found, weeks), default=0)
+        most = safe(did, self.growth, self.step)
+        # Who does most of a week can get that week again, or the plan would shrink for ever.
+        most = max(most, max(gap.after(self.asked, weeks), default=0))
         # Never less than somebody starts with, once they did that: a sport would stay away.
         least = min(self.first, max(self.found))
         if gap.share >= 1:
-            return max(most, again, least)
-        # On the way back: a step nearer to what it was, also when that is out of the window
-        # by now, counted from what was really done since; never a jump for who did little.
-        since = max(self.found[-gap.since :]) if gap.since else 0.0
+            return max(most, least)
+        fits = gap.was * gap.share
+        if not did:
+            return max(fits, least)
+        # On the way back: a step nearer to what it was, counted from what was really done;
+        # a week with only a little in it is no way back yet, and no reason for a jump.
         usual = 0.0
-        if since:
+        if gap.since:
+            since = max(self.found[-gap.since :])
             before = gap.share - self.rules["after_gap_step"]
-            again = max(again, (since + self.step) * gap.share / before)
+            most = max(most, (since + self.step) * gap.share / before)
             usual = safe(since, self.growth, self.step)  # as it follows for anybody
-        return max(min(max(most, again), gap.was * gap.share), usual, least)
+        return max(min(most, fits), usual, least)
 
     def add(self, done: float, asked: float = 0.0) -> None:
         """``asked``: what the plan held, for a week that is behind the athlete."""
@@ -257,8 +285,9 @@ class _Recent:
 
 
 def rested(found: list[float], rules: dict[str, Any]) -> bool:
-    """Whether the athlete is still coming back from a gap: then a recovery week has no use."""
-    return after_gap(found, rules).share < 1
+    """Whether the athlete is only just back from a gap: then a recovery week has no use."""
+    gap = after_gap(found, rules)
+    return gap.share < 1 and gap.since < rules["after_gap_no_rest_weeks"]
 
 
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Recent:
@@ -280,12 +309,15 @@ class _Hard:
         if not self.found:
             return math.inf
         # After some weeks without it, on a share of what it was: it never has to start over.
-        window = max(self.found[-r["long_window_weeks"] :])
-        more = window + r["hard_step_minutes"] if window else self.known * r["after_break_share"]
-        return max(
-            min(more, window * after_gap(self.weeks, r).share if window else more),
-            r["hard_first_minutes"],
-        )
+        window, gap = r["long_window_weeks"], after_gap(self.weeks, r)
+        did = max(gap.after(self.found, window), default=0)
+        more = did + r["hard_step_minutes"] if did else self.known * r["after_break_share"]
+        if gap.share < 1:
+            before = max(self.found[-gap.back - gap.before : -gap.back], default=0) * gap.share
+            fresh = gap.back <= window and not any(gap.after(self.weeks, window))
+            if before:  # fresh: nothing at all was done since the gap
+                more = before if fresh else min(more, before)
+        return max(more, r["hard_first_minutes"])
 
     def add(self, done: float, week: float) -> None:
         self.weeks.append(week)

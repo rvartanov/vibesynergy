@@ -36,7 +36,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
-- Na een of meer lege weken begint het lager en bouwt het in een paar weken weer op. Een herstelweek vervalt dan: de rust is al geweest.
+- Na een of meer lege weken begint het lager en bouwt het in een paar weken weer op. In de eerste twee weken terug vervalt een herstelweek: de rust is al geweest. Daarna komt hij gewoon weer. Wat er volgt, hangt af van wat er sinds de pauze echt gedaan is, niet van de weken ervoor.
 - Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer, en een herstelweek, piekweek of taper wordt er nooit zwaarder door.
 - Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
 - Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Of het hard was, blijkt uit de opgenomen hartslag, of op de fiets uit het vermogen. Hartslag loopt achter; daar houdt de app rekening mee. Is dat niet bekend, dan telt de sessie als gedaan: niet weten is iets anders dan niet doen. Die 70 % is onze eigen keuze.
@@ -411,6 +411,9 @@ after_break_share = 0.5
 # daarna zoveel meer. Oordeel.
 after_gap_shares = [0.75, 0.65, 0.55]
 after_gap_step = 0.15
+# In de eerste zoveel weken terug komt er geen herstelweek: de pauze was de rust. Daarna wel weer.
+# Eigen keuze.
+after_gap_no_rest_weeks = 2
 # Wie minstens dit deel van een week deed, kan dezelfde week nog eens krijgen. Oordeel.
 held_share = 0.7
 # Een sleutelsessie of een racetempoblok telt als gedaan vanaf dit deel van het harde werk dat

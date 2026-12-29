@@ -149,6 +149,109 @@ def test_the_way_back_goes_on_when_the_gap_leaves_the_window():
     assert recent.most() < 100
 
 
+def _as_done(who, shares):
+    """The season after weeks of which these shares were done, looked at again every week."""
+    names, weeks, start = who
+    player = replay.Replay(*_tools(), names)
+    done: list = []
+    for n, share in enumerate(shares):
+        week = player.look(weeks, start, done)["weeks"][n]
+        runs = [s for s in week["sessions"] if s["role"] != "strength" and share]
+        held = [(s, player.session(s, start)[1]) for s in runs]
+        done.append([{**s, "did": {k: v * share for k, v in x.items()}} for s, x in held])
+    season = player.look(weeks, start, done)
+    return player, season, done
+
+
+@pytest.mark.parametrize(
+    ("who", "less", "more"),
+    [
+        (HALF[2], (*[1] * 8, 0, 1, 1), (*[1] * 7, 0, 0, 1, 1)),
+        (TRIATHLETE, (*[1] * 8, 0), (*[1] * 7, 0, 0)),
+        (TRIATHLETE, (*[1] * 7, 0, 1), (*[1] * 7, 0, 0)),
+    ],
+    ids=["small-20", "triathlete-last", "triathlete-back"],
+)
+def test_a_longer_way_back_makes_no_better_season(who, less, more):
+    """A recovery week that keeps being a load week was a reward for missing more."""
+    states = []
+    for shares in (less, more):
+        player, season, _ = _as_done(who, shares)
+        states.append(ORDER.index(player.judge(season)[0]))
+    assert states[1] <= states[0]
+
+
+def test_only_the_first_two_weeks_back_have_no_recovery_week():
+    rules = _tools()[0]["rules"]
+    found = [200, 200, 0, 0, 0]
+    rests = []
+    for _ in range(4):
+        rests.append(not plan_templates.rested(found, rules))
+        found.append(120)
+    assert rests == [False, False, True, True]
+
+
+@pytest.mark.parametrize(
+    ("done", "most"),
+    [
+        ((200, 0, 60), 100),
+        ((200, 0, 0, 60), 100),
+        ((200, 0, 49), 70),  # a week with a little in it is no way back yet
+        ((200, 0, 0, 49), 70),
+        ((200, 0, 60, 60), 100),  # the way back is over, and 200 is still not what was done
+        ((200, 0, 60, 0), 85),
+        ((200, 0, 60, 60, 0), 85),
+        ((200, 0, 200, 0, 60, 60), 100),  # each gap by itself
+    ],
+)
+def test_what_follows_on_a_gap_counts_from_the_weeks_since(done, most):
+    rules = _tools()[0]["rules"]
+    recent = plan_templates._recent(rules, "week", done[0])
+    for week in done[1:]:
+        recent.add(week)
+    assert 60 <= recent.most() <= most
+    hard = plan_templates._Hard(rules, 40)
+    for week in done:
+        hard.add(week / 5, week)
+    since = max(hard.found[-2:] if done[-1] else [0, 12])
+    assert hard.most() <= max(since + rules["hard_step_minutes"], rules["hard_first_minutes"])
+
+
+def test_one_light_week_is_no_gap_to_come_back_from_at_its_own_level():
+    recent = plan_templates._recent(_tools()[0]["rules"], "week", 200)
+    recent.add(49)
+    assert recent.most() == pytest.approx(150)
+
+
+@pytest.mark.parametrize("who", [STARTER, RUNNER, HALF[2]], ids=["starter", "runner", "small-20"])
+@pytest.mark.parametrize("seed", range(8))
+def test_after_a_gap_nothing_grows_more_than_a_step(who, seed):
+    """The week, its longest run and its hard minutes, against what was done since the gap."""
+    dice, rules = random.Random(seed), _tools()[0]["rules"]
+    gone = dice.randint(1, 3)
+    back = [dice.choice((0.3, 0.6, 1)) for _ in range(dice.randint(1, 4))]
+    shares = [1] * dice.randint(3, 6) + [0] * gone + back
+    player, season, done = _as_done(who, shares)
+    since = [[s["did"] for s in week] for week in done[-len(back) :]]
+    now = season["weeks"][len(done)]
+    held = [player.session(s)[1] for s in now["sessions"] if s["role"] != "strength"]
+    asked = [w["asked"] for w in season["weeks"][len(done) - len(back) : len(done)]]
+    ratio = 1 + rules["after_gap_step"] / rules["after_gap_shares"][-1]  # the way back itself
+
+    def step(did: float, minutes: float) -> float:
+        return (did + minutes) * ratio
+
+    week = max(sum(x["minutes"] for x in w) for w in since)
+    most = max(step(week, rules["week_step_minutes"]), *asked, rules["first_week_minutes"])
+    assert sum(x["minutes"] for x in held) <= most
+    longest = max(x["minutes"] for w in since for x in w)
+    most = max(step(longest, rules["long_step_minutes"]), rules["first_long_minutes"])
+    assert max(x["minutes"] for x in held) <= most
+    hard = max(sum(x["work"] for x in w) for w in since)
+    most = max(hard + rules["hard_step_minutes"], rules["hard_first_minutes"])
+    assert sum(x["work"] for x in held) <= most
+
+
 @pytest.mark.parametrize("who", [STARTER, RUNNER], ids=WHO[:2])
 @pytest.mark.parametrize("seed", range(12))
 def test_an_athlete_who_does_parts_of_weeks_never_gets_a_jump(who, seed):

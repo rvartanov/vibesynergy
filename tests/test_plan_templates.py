@@ -541,7 +541,8 @@ def test_a_missed_key_session_comes_back(kb, base):
     assert len(missed) == len(whole) and missed[:2] == whole[:2]
     # The first one after the missed week is a lighter form of the one it is time for.
     assert missed[2][0] < whole[2][0] and missed[2][1] == whole[2][1]
-    assert missed[-1] == whole[-1]
+    # What follows grows from the weeks since the gap: the last one has a repeat less.
+    assert missed[-1] == (whole[-1][0] - 1, whole[-1][1])
 
 
 def test_the_check_reads_the_steps_and_not_the_name(kb, base, half):
