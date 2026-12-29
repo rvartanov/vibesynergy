@@ -14,11 +14,12 @@ import { chipsHtml, toggleChip } from "../chips.js";
 import { failedAdvice, verdictHtml } from "../daily_advice.js";
 import { esc, hoursMinutes, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
-import { isoToday, pagePeriod, periodHash } from "../period_picker.js";
+import { NO_ALL_TIME, isoToday, pagePeriod, periodHash } from "../period_picker.js";
 import { readinessParts } from "../readiness_parts.js";
 import { checksHtml, column as sleepColumn, duringSleep, hypnogramsHtml, otherHtml, perNightHtml, regularityText, stagesChart, STAGES, timesChart } from "../sleep_detail.js";
 
 const DEFAULT = { period: "last_1m" };
+const MAX_DAYS = 400; // the most /api/recovery gives: a point per day
 const CHARTS = ["hrv", "rhr", "sleep", "ready"];
 const CHART_NAMES = { hrv: N("HRV"), rhr: N("Resting heart rate"), sleep: N("Sleep"), ready: N("Readiness") };
 const NO_DATA = { hrv: N("No HRV in this period."), rhr: N("No resting heart rate in this period."), sleep: N("No sleep recorded in this period."), ready: N("No readiness in this period.") };
@@ -196,7 +197,7 @@ function chartPart(kind, { s, ranges, sleep, hasStages, hasScore }) {
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const period = pagePeriod({ screen: "recovery", route: "#/recovery", query, today, defaultValue: DEFAULT });
+  const period = pagePeriod({ screen: "recovery", route: "#/recovery", query, today, defaultValue: DEFAULT, omit: NO_ALL_TIME, maxDays: MAX_DAYS });
   // The recovery series is the page; sleep and the day's advice add to it (a share link
   // that lacks them, or a failed call, only leaves that part out).
   const [reply, sleepReply, adviceReply] = await Promise.all([

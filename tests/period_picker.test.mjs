@@ -61,6 +61,13 @@ test("a left-out or unknown period gives way to the page's default", () => {
   assert.deepEqual(allowedPeriod({ period: "all" }, fallback, ["all"]), fallback);
   assert.deepEqual(allowedPeriod({ period: "nonsense" }, fallback), fallback);
   assert.deepEqual(allowedPeriod({ period: "last_12m" }, fallback, ["all"]), { period: "last_12m" });
+  // A page that shows at most so many days: a longer one gives way too, own dates included.
+  const most = { maxDays: 400, today: "2026-11-05" };
+  assert.deepEqual(allowedPeriod({ start: "2024-01-01", end: "2026-11-05" }, fallback, [], most), fallback);
+  assert.deepEqual(allowedPeriod({ start: "2024-01-01" }, fallback, [], most), fallback);
+  assert.deepEqual(allowedPeriod({ period: "last_24m" }, fallback, [], most), fallback);
+  assert.deepEqual(allowedPeriod({ period: "last_12m" }, fallback, [], most), { period: "last_12m" });
+  assert.deepEqual(allowedPeriod({ period: "2025" }, fallback, [], most), { period: "2025" });
   assert.deepEqual(allowedPeriod({ start: "2026-01-01", end: "2026-02-01" }, fallback), { start: "2026-01-01", end: "2026-02-01" });
   assert.deepEqual(allowedPeriod(null, fallback), fallback);
 });
