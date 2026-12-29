@@ -5,16 +5,21 @@ import { get } from "./api.js";
 import { esc, userDate } from "./format.js";
 import { t } from "./i18n.js";
 
+const SHORT = 4;
+
 const items = (release) => (release.items || []).map((item) => `<li>${esc(t(item.text))}</li>`).join("");
 
 /** The card: the newest unseen version in the title, the items of every unseen one. */
 export function newsCardHtml(news) {
   const list = news?.releases || [];
   if (!list.length) return "";
+  // More than a few lines wait behind a tap: the page below is what you came for.
+  const count = list.reduce((sum, release) => sum + (release.items || []).length, 0);
+  const lines = `<ul>${list.map(items).join("")}</ul>`;
   return `<section class="card release-news" data-release-news aria-labelledby="release-news-title">
     <div class="release-news-head"><h2 id="release-news-title">${esc(t("What changed in version {version}", { version: list[0].version }))}</h2>
       <button class="btn" type="button" data-release-news-close>${esc(t("Close"))}</button></div>
-    <ul>${list.map(items).join("")}</ul>
+    ${count > SHORT ? `<details class="collapsible"><summary>${esc(t("Show {n} changes", { n: count }))}</summary>${lines}</details>` : lines}
     <p class="sub">${esc(t("You find this later under"))} <a href="#/inbox">${esc(t("Waiting for you → Notices"))}</a>.</p>
   </section>`;
 }
