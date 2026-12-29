@@ -1,0 +1,1 @@
+- The preview of your first plan says in a few sentences what you get: how many weeks, the hours a week and your longest workouts, and what differs from your choices. Everything else waits under Details (#1162).
