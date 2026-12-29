@@ -1388,6 +1388,14 @@ def test_the_choice_for_a_template_can_be_taken_back(runtime, on, seeded, monkey
     }
     record = _record(runtime)
     assert record["kind"] == "weeks" and record["reasons"] == [template_season.NOT_CHOSEN]
+    # The undo gives both back: the plan, and the choice that made it.
+    plan_revision.revert(runtime.engine, done["revision"], author="athlete", today=LATER)
+    assert template_season.restore(runtime.engine, data_dir, done["revision"])
+    assert plan_builder.chosen_settings(data_dir)["builder"] == "template"
+    assert not template_season.restore(runtime.engine, data_dir, done["revision"])
+    assert _record(runtime)["kind"] == "template"
+    edits = [{"subject": "settings", "settings": {"builder": None}}]
+    assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None
     # Chosen again: no template in the middle of the season.
     edits = [{"subject": "settings", "settings": {"builder": "template"}}]
     assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None

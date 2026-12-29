@@ -190,6 +190,35 @@ def stored(engine: Engine, plan_id: str | None) -> dict[str, Any] | None:
     return None
 
 
+def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
+    """After the undo of a revision (``plan_revision.revert``): when it took back the choice
+    for a template and the plan is one from a template again, the choice comes back too, or
+    the next rebuild would undo the undo. A newer choice stays."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+    from vibesynergy.store.schema import plan_revision
+
+    if data_dir is None or not enabled():
+        return False
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(plan_revision.c.cause, plan_revision.c.plan_id).where(
+                plan_revision.c.id == int(revision)
+            )
+        ).first()
+    made = (row.cause or {}).get(RECORD) if row else None
+    if row is None or not isinstance(made, dict) or made.get("reasons") != [NOT_CHOSEN]:
+        return False
+    if (stored(engine, row.plan_id) or {}).get("kind") != TEMPLATE:
+        return False
+    with prefs.LOCK:
+        now = plan_builder.chosen_settings(data_dir)
+        if SETTING in now:
+            return False
+        prefs.save(data_dir, {"plan_builder": {**now, SETTING: TEMPLATE}})
+    return True
+
+
 # --- the answer -------------------------------------------------------------------------------
 
 

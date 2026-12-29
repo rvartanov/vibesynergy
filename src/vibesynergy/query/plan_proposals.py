@@ -558,7 +558,12 @@ def _execute(
             **{k: a[k] for k in WEEK_SEASON_FIELDS if k in a},
         )
     if tool == "vibesynergy_plan_revision_revert":
-        from vibesynergy.query import equipment_plan, plan_revision, standing_agreements
+        from vibesynergy.query import (
+            equipment_plan,
+            plan_revision,
+            standing_agreements,
+            template_season,
+        )
 
         try:
             done = plan_revision.revert(
@@ -571,6 +576,7 @@ def _execute(
             where = data_dir if rt is None else rt.settings.data_dir
             equipment_plan.restore(engine, where, int(a["revision_id"]))
             standing_agreements.restore(engine, where, int(a["revision_id"]))
+            template_season.restore(engine, where, int(a["revision_id"]))
             return done
         except LookupError as exc:
             raise ValueError(str(exc)) from exc

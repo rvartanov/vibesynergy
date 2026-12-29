@@ -670,6 +670,7 @@ def register(kit: PortalKit) -> None:
             plan_model,
             plan_revision,
             standing_agreements,
+            template_season,
         )
 
         try:
@@ -686,6 +687,7 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         equipment_plan.restore(engine, rt.settings.data_dir, revision_id)
         standing_agreements.restore(engine, rt.settings.data_dir, revision_id)
+        template_season.restore(engine, rt.settings.data_dir, revision_id)
         plan_model.mirror_soon(rt.jobs)
         return envelope(done)
 
@@ -725,6 +727,7 @@ def register(kit: PortalKit) -> None:
             plan_model,
             plan_revision,
             standing_agreements,
+            template_season,
         )
 
         try:
@@ -738,6 +741,7 @@ def register(kit: PortalKit) -> None:
                 )
                 equipment_plan.restore(engine, rt.settings.data_dir, change_id)
                 standing_agreements.restore(engine, rt.settings.data_dir, change_id)
+                template_season.restore(engine, rt.settings.data_dir, change_id)
                 plan_model.mirror_soon(rt.jobs)
             elif subject == change_entry.KB_CHANGE:
                 done = knowledge.revert_change(engine, change_id, author="user")
