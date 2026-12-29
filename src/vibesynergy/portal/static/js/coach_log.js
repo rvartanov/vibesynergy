@@ -103,7 +103,7 @@ function entryHtml(entry, names) {
   </li>`;
 }
 
-function diffHtml(diff) {
+function diffHtml(diff, canAct) {
   const parts = diff.changes.map((change) => {
     const label = esc(t(FIELDS[change.field] || change.field));
     if (change.type === "text") {
@@ -113,7 +113,9 @@ function diffHtml(diff) {
   });
   if (!parts.length) parts.push(`<p class="sub">${esc(t("Nothing changed in this version."))}</p>`);
   let action = "";
-  if (diff.latest && diff.previous_version) {
+  if (!canAct) {
+    // A shared view reads only.
+  } else if (diff.latest && diff.previous_version) {
     action = `<button class="btn" type="button" data-revert="${diff.previous_version}">${esc(t("Undo this change"))}</button>`;
   } else if (!diff.latest) {
     action = `<button class="btn" type="button" data-revert="${diff.version}">${esc(t("Go back to this version"))}</button>`;
@@ -121,7 +123,7 @@ function diffHtml(diff) {
   return `${parts.join("")}${action ? `<div class="kb-actions">${action}</div>` : ""}`;
 }
 
-export async function renderLog(view, { query, stale }) {
+export async function renderLog(view, { query, stale, share = null }) {
   const kind = query?.get("kind") || "";
   const target = query?.get("target") || "";
   const params = {};
@@ -129,19 +131,19 @@ export async function renderLog(view, { query, stale }) {
   if (target) params.target = target;
   const [logReply, archiveReply, clientReply] = await Promise.all([
     get("coach-log", params),
-    get("knowledge/archive"),
+    share ? { data: { articles: [] } } : get("knowledge/archive"), // the owner's to bring back
     get("mcp_clients").catch(() => ({ data: { names: {} } })),
   ]);
   if (stale()) return;
   const names = clientReply.data?.names || {};
   const archive = archiveReply.data.articles || [];
   const body = coachShell(view, "log", {
-    intro: t("Every change to what your AI coach knows and remembers. Open one to see what changed or to go back."),
+    intro: share ? "" : t("Every change to what your AI coach knows and remembers. Open one to see what changed or to go back."),
   });
   const filter = target
     ? `<p>${esc(t("Changes to {name}", { name: target }))} · <a href="#/coach/log">${esc(t("Show everything"))}</a></p>`
     : `<div class="settings-field"><label for="log-filter">${esc(t("Show"))}</label>
-        <select class="btn" id="log-filter">${FILTERS.map(([id, label]) => `<option value="${id}"${id === kind ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select></div>`;
+        <select class="btn" id="log-filter">${FILTERS.filter(([id]) => !share || id !== "memory").map(([id, label]) => `<option value="${id}"${id === kind ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select></div>`;
   body.innerHTML = `
     <section class="card" aria-labelledby="log-title">
       <h2 id="log-title">${esc(t("Changes"))}</h2>
@@ -150,7 +152,7 @@ export async function renderLog(view, { query, stale }) {
       <ol class="coach-log" data-log-list></ol>
       <button class="btn" type="button" data-log-more hidden>${esc(t("Show older changes"))}</button>
     </section>
-    ${target ? "" : `<section class="card" id="coach-archive" aria-labelledby="archive-title">
+    ${target || share ? "" : `<section class="card" id="coach-archive" aria-labelledby="archive-title">
       <h2 id="archive-title" tabindex="-1">${esc(t("Archive"))}</h2>
       <p class="sub">${esc(t("Archived articles are hidden from your coach pages. Their history stays here."))}</p>
       ${archive.length
@@ -197,7 +199,7 @@ export async function renderLog(view, { query, stale }) {
     const details = event.target;
     if (!details.open || details.dataset.loaded) return;
     details.dataset.loaded = "1";
-    loadDiff(details).catch(() => {
+    loadDiff(details, !share).catch(() => {
       delete details.dataset.loaded;
       details.querySelector("[data-diff]").innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load right now."))}</p>`;
     });
@@ -252,12 +254,12 @@ export async function renderLog(view, { query, stale }) {
   });
 }
 
-async function loadDiff(details) {
+async function loadDiff(details, canAct) {
   const { data } = await get("coach-log/diff", {
     kind: details.dataset.kind,
     target: details.dataset.target,
     version: details.dataset.version,
   });
   if (!details.isConnected) return;
-  details.querySelector("[data-diff]").innerHTML = diffHtml(data);
+  details.querySelector("[data-diff]").innerHTML = diffHtml(data, canAct);
 }

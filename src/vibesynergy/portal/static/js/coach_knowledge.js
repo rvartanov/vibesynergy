@@ -205,7 +205,8 @@ export async function renderPrompts(view, { args = [], stale, share = null }) {
   const { data } = await get("knowledge/methods");
   if (stale()) return;
   const body = coachShell(view, "prompts", {
-    intro: t("What your AI coach does and how it works. Change a text here and your AI coach uses it from the next run."),
+    share,
+    intro: share ? "" : t("What your AI coach does and how it works. Change a text here and your AI coach uses it from the next run."),
   });
   paintPrompts(view, body, data, { stale, share });
 }
@@ -224,7 +225,7 @@ function paintPrompts(owner, body, data, { stale, share }) {
   const h = owner === body ? 3 : 2; // in a row of the settings page, one level below its row
   body.innerHTML = GROUPS.map(([key, label, hint]) => {
     const articles = (data.groups?.[key] || []).filter(ours);
-    const empty = key === "prompts"
+    const empty = key === "prompts" && !share
       ? `<p class="empty">${esc(t("The routine instructions are not here yet."))}</p>
          <button class="btn" type="button" data-seed-prompts>${esc(t("Add the routine instructions"))}</button>
          <p class="sub" data-seed-status role="status" aria-live="polite"></p>`
@@ -232,10 +233,11 @@ function paintPrompts(owner, body, data, { stale, share }) {
     return `<section class="card" aria-labelledby="methods-${key}">
       <h${h} id="methods-${key}">${esc(t(label))}</h${h}>
       <p class="sub">${esc(t(hint))}</p>
-      ${articles.length ? articles.map((article) => methodCard(article)).join("") : empty}
+      ${articles.length ? articles.map((article) => methodCard(article, { readOnly: Boolean(share) })).join("") : empty}
     </section>`;
   }).join("");
   cleanups.get(owner)?.();
+  if (share) return;
   const refresh = () => (owner === body ? fillPrompts(body, { stale, share }) : renderPrompts(owner, { args: [], stale, share }));
   cleanups.set(owner, bindRules(body, refresh));
   body.querySelector("[data-seed-prompts]")?.addEventListener("click", async (event) => {
@@ -268,7 +270,7 @@ export function changesCard(changes, { canAct }) {
   if (!changes?.length) return "";
   return `<section class="card" aria-labelledby="methods-changes" data-methods-changes>
     <h2 id="methods-changes">${esc(t("Recently changed"))}</h2>
-    <p class="sub">${esc(t("Applied at once because you asked for it, or because it rests on a source, your own data or your settings. You can restore the previous version or leave a comment for your AI coach."))}</p>
+    ${canAct ? `<p class="sub">${esc(t("Applied at once because you asked for it, or because it rests on a source, your own data or your settings. You can restore the previous version or leave a comment for your AI coach."))}</p>` : ""}
     ${changes.map((change) => `<article class="kb-change">
       <h3>${esc(t("Knowledge base changed: {title}", { title: change.title }))}</h3>
       <p class="sub">${esc(changeAuthor(change.author))} · ${esc(userDateTime(change.at))}</p>
@@ -278,7 +280,7 @@ export function changesCard(changes, { canAct }) {
   </section>`;
 }
 
-function methodCard(article) {
+function methodCard(article, { readOnly = false } = {}) {
   const rules = article.rules || [];
   const recent = article.recent_change || rules.some((rule) => rule.recent_change);
   const meta = [
@@ -293,7 +295,7 @@ function methodCard(article) {
     <h3><a href="${articleHref("prompts", article.slug)}">${esc(article.title)}</a>${mark}</h3>
     <p class="sub">${esc(meta.join(" · "))}</p>
     ${rules.length ? `<details name="method-rules" data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length}) ${summarySpan(t("{n} rules", { n: rules.length }))}</summary>
-      ${rules.map((rule) => ruleEditor(rule, { level: 4 })).join("")}
+      ${rules.map((rule) => ruleEditor(rule, { level: 4, readOnly })).join("")}
     </details>` : ""}
   </article>`;
 }
@@ -335,7 +337,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
   body.innerHTML = `
     <p><a href="#/coach/${tab}">${esc(t("Back to the list"))}</a></p>
     ${archived ? `<p class="notice info" role="status">${esc(t("This article is archived. Your coach pages no longer show it."))}</p>` : ""}
-    ${changesCard(article.changes, { canAct: !share || share.can_write })}
+    ${changesCard(article.changes, { canAct: !share })}
     <section class="card" data-article aria-labelledby="kb-article-text" data-version="${esc(String(article.version))}">
       <h2 id="kb-article-text">${esc(t("Article"))}</h2>
       <p class="sub">${esc([article.topic, statusLabel(article.status), gradeLabel(article.evidence_grade), t("Changed {when}", { when: userDateTime(article.updated_at) })].join(" · "))}</p>
