@@ -1388,7 +1388,8 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
             language=_plan_language(rt.settings.data_dir),
             data_dir=rt.settings.data_dir,
         )
-        out["revision"] = out["revision"] or out["limits"].get("revision")
+        # Its own when the run's was undone meanwhile.
+        out["revision"] = out["limits"].get("revision") or out["revision"]
     if "rerender" in actions and first is None and plan_model.current_plan_id(rt.engine):
         # New values, same structure (#259): the planned sessions built again from their
         # templates; hand edits and agreements stay. The builder's replan would do it too.
@@ -1417,6 +1418,7 @@ def _rerender(
     from vibesynergy.store.schema import plan_session
 
     plan_id = plan_model.current_plan_id(rt.engine)
+    read_at = plan_model.version_now(rt.engine, plan_id)
     try:
         found = workout_rerender.changes(
             rt.engine, today + timedelta(days=1), today, data_dir=rt.settings.data_dir
@@ -1465,6 +1467,7 @@ def _rerender(
                 horizon_end=horizon_end,
                 sessions=items,
                 language=_plan_language(rt.settings.data_dir),
+                read_at=read_at,
             )
             out["revision"] = int(revision)
         else:
@@ -1477,6 +1480,7 @@ def _rerender(
                 horizon_end=horizon_end,
                 sessions=items,
                 language=_plan_language(rt.settings.data_dir),
+                read_at=read_at,
             )
             out["revision"] = done.get("revision")
     except (LookupError, ValueError) as exc:
@@ -2080,6 +2084,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             (i["agreements_before"] for i in follows if i.get("agreements_before") is not None),
             None,
         )
+        agreed_to = [i["agreements_after"] for i in follows if i.get("agreements_after")]
         request = " / ".join(words)[: plan_changes.REQUEST_LIMIT] or None
         if equipment_plan.KEY in keys and (races or held_limits or len(keys) > 1):
             # On its own it adapts the coming days and leaves the season (#256).
@@ -2105,6 +2110,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             interrupted=stopped,
             equipment_before=before,
             agreements_before=agreed,
+            agreements_after=agreed_to[-1] if agreed_to else None,
         )
     _audit(
         rt,
