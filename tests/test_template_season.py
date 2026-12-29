@@ -17,11 +17,14 @@ from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     garmin_endurance,
+    kb_seeds,
     limits,
     plan_builder,
+    plan_changes,
     plan_goal,
     plan_guard,
     plan_model,
+    plan_replan,
     plan_revision,
     plan_templates,
     race_events,
@@ -54,6 +57,12 @@ _IDS = itertools.count(1)
 @pytest.fixture
 def on(monkeypatch):
     monkeypatch.setenv(template_season.ENV, "1")
+
+
+@pytest.fixture
+def seeded(runtime):
+    """The knowledge base as shipped: the week calculation needs its methods."""
+    kb_seeds.sync(runtime.engine, create_only=True)
 
 
 @pytest.fixture
@@ -134,6 +143,52 @@ def _activity(rt, day: date, sport: str, minutes: float) -> None:
         )
 
 
+def _trained(rt, *days: tuple[int, float]) -> None:
+    """Four weeks of running before the plan: (weekday, minutes)."""
+    for week in range(1, 5):
+        for day, minutes in days or ((1, 40), (3, 45), (6, 75)):
+            _activity(rt, MONDAY - timedelta(weeks=week, days=-day), "running", minutes)
+
+
+def _run_as_planned(rt, until: date) -> None:
+    for row in _rows(rt):
+        if row["date"] < until and row["sport"] == "Run":
+            _activity(rt, row["date"], "running", row["duration_s"] / 60)
+
+
+def _synchronised(rt, first: date, until: date) -> None:
+    """A daily value on every day: the watch was read, so a day without a run is known."""
+    with rt.engine.begin() as conn:
+        for n in range((until - first).days):
+            values = {"metric": "steps", "value": 4000.0, "unit": "count", "source": "garmin"}
+            conn.execute(
+                daily_unified.insert(),
+                {"subject_id": 1, "date": first + timedelta(days=n), **values},
+            )
+
+
+def _choose(rt, **chosen: Any) -> None:
+    """Builder settings as they are stored, without a plan that follows; None takes one out."""
+    now = {**prefs.load(rt.settings.data_dir)["plan_builder"], **chosen}
+    kept = {k: v for k, v in now.items() if v is not None}
+    prefs.save(rt.settings.data_dir, {"plan_builder": kept})
+
+
+def _record(rt) -> dict[str, Any]:
+    found = template_season.stored(rt.engine, "season")
+    assert found is not None
+    return found
+
+
+def _notes(out: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return [f for f in out["flags"] if f["kind"] == kind]
+
+
+def _made_by_template(rt, since: date = MONDAY) -> set[bool]:
+    rows = [r for r in _rows(rt) if r["date"] >= since and r["sport"] == "Run"]
+    return {template_season.MEASURED in _stamp(r) for r in rows}
+
+
 def _thresholds(rt) -> None:
     for sport, metric, value in (
         ("run", "threshold_pace", 300),
@@ -165,6 +220,11 @@ def test_switched_off_the_builder_does_what_it_did(runtime, off):
     assert template_season.stored(runtime.engine, "season") is None
     assert all(template_season.MEASURED not in _stamp(r) for r in _rows(runtime))
     assert out["revision"]
+
+
+def test_a_wrong_builder_is_refused_when_switched_off_too(off):
+    with pytest.raises(ValueError, match=r"plan_builder\.builder"):
+        plan_builder.validate({"builder": "nonsense"})
 
 
 def test_the_setting_is_checked_when_switched_on(on):
@@ -463,8 +523,9 @@ def test_a_plan_under_way_keeps_its_builder(runtime, on):
     before = _plan(runtime)
     # What a template cannot hold: the plan stays, it is not made by the week calculation.
     add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
-    with pytest.raises(plan_builder.InputError, match="plan template"):
+    with pytest.raises(plan_builder.Stays, match="another race before your main race") as said:
         _apply(runtime, LATER, whole=True)
+    assert "een andere race vóór je hoofdrace" in said.value.said("nl")
     assert _plan(runtime) == before
 
 
@@ -500,3 +561,245 @@ def test_the_goal_check_counts_the_bricks_of_the_template(runtime, on):
         weeks, sessions = plan_goal._rows(conn.engine, "season", None)
     found = plan_goal._reached(weeks, sessions, season["goal"]["asks"], pair, season["race_date"])
     assert found == []
+
+
+def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    ill = MONDAY + timedelta(weeks=9)
+    _run_as_planned(runtime, ill)
+    before = _plan(runtime)
+    # Two weeks missed: it is made again, and the athlete reads that it is tight and why.
+    today = ill + timedelta(weeks=2)
+    _synchronised(runtime, ill, today)
+    tight = _notes(_apply(runtime, today, dry_run=True, whole=True), "template_outlook")
+    assert [f["state"] for f in tight] == ["tight"]
+    assert "krap" in tight[0]["text"] and "langste loop" in tight[0]["text"]
+    assert [w["kind"] for w in plan_changes._warnings(tight, "en")] == ["template_outlook"]
+    # Six weeks missed: the plan there is stays, with the reason and what helps.
+    later = ill + timedelta(weeks=6)
+    _synchronised(runtime, today, later)
+    with pytest.raises(plan_builder.Stays, match=r"longest run .* a later race or") as said:
+        _apply(runtime, later, whole=True)
+    assert "Je schema blijft zoals het is" in said.value.said("nl")
+    assert "weken gemist" in said.value.said("nl")
+    assert _plan(runtime) == before
+    # A limit holds at once: then it is stored, and said.
+    out = _apply(runtime, later, cause={"kind": "limit"})
+    assert out["revision"]
+    assert [f["state"] for f in _notes(out, "template_outlook")] == ["not_enough"]
+
+
+def test_a_part_of_a_plan_keeps_the_builder_that_made_the_plan(runtime, on, seeded, monkeypatch):
+    monkeypatch.delenv(template_season.ENV)
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    monkeypatch.setenv(template_season.ENV, "1")
+    assert template_season.stored(runtime.engine, "season") is None
+    asked = (runtime.engine, runtime.settings.data_dir, LATER)
+    more = {"reason": "busy", "author": "athlete"}
+    _choose(runtime, builder="template", hours_max=3)
+    until = LATER + timedelta(days=18)
+    assert plan_replan.apply(*asked, to_day=until, **more)["revision"]
+    assert _made_by_template(runtime) == {False}
+    assert template_season.stored(runtime.engine, "season") is None  # it was only a part
+    # As a whole it goes on with the week calculation too, and that is now known.
+    _choose(runtime, hours_max=6)
+    assert plan_replan.apply(*asked, **more)["revision"]
+    assert _made_by_template(runtime) == {False}
+    assert _record(runtime)["kind"] == "weeks"
+    assert _record(runtime)["first"] == MONDAY.isoformat()
+
+
+def test_a_part_of_a_template_plan_stays_with_the_template(runtime, on):
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    record = _record(runtime)
+    _choose(runtime, builder=None, strength=False)
+    out = _apply(runtime, LATER, until=LATER + timedelta(days=18))
+    assert out["revision"] and _made_by_template(runtime) == {True}
+    assert _record(runtime) == record
+
+
+def test_a_template_plan_the_week_calculation_takes_over(runtime, on, seeded):
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    _choose(runtime, builder=None)
+    assert _apply(runtime, LATER)["revision"]
+    record = _record(runtime)
+    assert record["kind"] == "weeks" and record["first"] == MONDAY.isoformat()
+    # Chosen again: the season is not started anew in the middle.
+    _choose(runtime, builder="template")
+    assert _answer(runtime, LATER).reasons == (template_season.RUNNING_PLAN,)
+    assert _answer(runtime, LATER + timedelta(weeks=1)).reasons == (template_season.RUNNING_PLAN,)
+
+
+def test_the_switch_itself_turned_off_leaves_no_stale_record(runtime, on, seeded, monkeypatch):
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    monkeypatch.delenv(template_season.ENV)
+    assert _apply(runtime, LATER)["revision"]
+    assert _record(runtime)["kind"] == "weeks"
+
+
+def test_a_limit_builds_up_calmly_whatever_else_there_is(runtime, on):
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=12, days=2)
+    _run_as_planned(runtime, today)
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=1), "C")
+    words = "no running for 3 weeks"
+    limits.add(runtime.engine, words, author="portal", today=today, confirm_sports=True)
+    ident = limits.active_rows(runtime.engine)[0]["id"]
+
+    def minutes(week: int) -> float:
+        first = MONDAY + timedelta(weeks=week)
+        days = [first + timedelta(days=n) for n in range(7)]
+        rows = [r for r in _rows(runtime) if r["sport"] == "Run" and r["date"] in days]
+        return sum(r["duration_s"] for r in rows) / 60
+
+    full = minutes(16)
+    done = plan_changes.follow(
+        runtime,
+        author="athlete",
+        today=today,
+        limits={"added": [ident], "sports": ["run"]},
+        queue=False,
+    )
+    assert done["error"] is None and done["revision"]
+    assert minutes(13) == 0 and 0 < minutes(16) < 0.7 * full
+    note = _notes(done, "template_unfit")
+    assert note and "een andere race vóór je hoofdrace" in note[0]["text"]
+    assert _record(runtime)["kind"] == "template"
+
+
+def test_a_limit_a_template_cannot_follow_at_all(runtime, on, seeded, monkeypatch):
+    _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    monkeypatch.setattr(plan_templates, "faults", lambda *a, **k: ["made up"])
+    with pytest.raises(plan_builder.Stays, match="days and limits together"):
+        _apply(runtime, LATER)
+    out = _apply(runtime, LATER, cause={"kind": "limit"})
+    assert out["revision"] and _record(runtime)["kind"] == "weeks"
+    assert "without a template" in str(
+        [w.get("text") for w in plan_changes._warnings(out["flags"], "en")]
+    )
+
+
+@pytest.mark.parametrize("days", [-7, -1, 1, 7])
+def test_another_date_for_the_race_keeps_the_season(runtime, on, days):
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=9, days=2)
+    _run_as_planned(runtime, today)
+    moved = race + timedelta(days=days)
+    _choose(runtime, goal={"new": {"name": "Made-up Race", "date": moved.isoformat()}})
+    old, before = _record(runtime), _plan(runtime)
+    out = _apply(runtime, today, whole=True)
+    if days == -1:  # the same week: every session stays as it was
+        assert out["revision"] is None and _plan(runtime) == before
+        return
+    new = _record(runtime)
+    assert new["first"] == old["first"] and new["sports"] == old["sports"]
+    assert new["key"].endswith(moved.isoformat())
+    assert new["weeks"] == (moved - MONDAY).days // 7 + 1
+    # It goes on with key sessions; a season from scratch would start with weeks of strides.
+    third = MONDAY + timedelta(weeks=13)
+    roles = {
+        _stamp(r)[template_season.MEASURED]["role"]
+        for r in _rows(runtime)
+        if today < r["date"] < third and r["sport"] == "Run"
+    }
+    assert "key" in roles
+
+
+def test_the_same_goal_after_the_race_is_a_new_season(runtime, on):
+    race = _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    today = race + timedelta(days=10)
+    again = race + timedelta(weeks=16)
+    _choose(runtime, goal={"new": {"name": "Made-up Again", "date": again.isoformat()}})
+    found = _answer(runtime, today).season
+    assert found is not None
+    assert found["builder"]["first"] == found["weeks"][0]["start"]
+
+
+def test_a_lower_maximum_under_way(runtime, on):
+    _trained(runtime, (1, 75), (3, 75), (5, 70), (6, 100))
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    old = _record(runtime)
+    assert old["size"] != "small"
+    today = MONDAY + timedelta(weeks=2, days=2)
+    _run_as_planned(runtime, today)
+    found = _answer(runtime, today).season
+    assert found is not None and found["builder"]["size"] == old["size"]
+    # A smaller size fits: that is what the plan goes on with.
+    _choose(runtime, hours_min=2, hours_max=5)
+    out = _apply(runtime, today)
+    assert out["revision"] and _notes(out, "template_hours") == []
+    assert _record(runtime) == {**old, "size": "small"}
+    found = _answer(runtime, today).season
+    assert found is not None and max(w["hours"] for w in found["weeks"]) <= 5.25
+    # No size fits: the weeks above the maximum are named, also when nothing changes.
+    _choose(runtime, hours_min=1, hours_max=2)
+    note = _notes(_apply(runtime, today, dry_run=True), "template_hours")
+    assert note and note[0]["weeks"] and "Je maximum van 2 uur per week" in note[0]["text"]
+    assert _record(runtime)["size"] == "small"
+
+
+def test_in_the_race_week_the_reason_is_the_race(runtime, on):
+    race = _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    with pytest.raises(plan_builder.InputError, match="too close to build a plan"):
+        _apply(runtime, race - timedelta(days=5))
+
+
+def test_the_record_goes_in_with_the_revision_it_is_added_to(runtime, on, seeded, monkeypatch):
+    _settings(runtime, **RUN_10K, builder="")
+    into = _apply(runtime)["revision"]
+    _choose(runtime, builder="template")
+    hold = plan_model.hold
+
+    def another_first(conn, plan_id, read_at=None):
+        """Somebody else changes the cause just before this writer has the database."""
+        monkeypatch.setattr(plan_model, "hold", hold)
+        plan_revision.note_agreements(runtime.engine, into, {"after": "made up"})
+        hold(conn, plan_id, read_at)
+
+    monkeypatch.setattr(plan_model, "hold", another_first)
+    _apply(runtime, into_revision=into)
+    with runtime.engine.connect() as conn:
+        cause = conn.execute(
+            select(revision_table.c.cause).where(revision_table.c.id == into)
+        ).scalar_one()
+    assert cause["agreements"] == {"after": "made up"}
+    assert cause[template_season.RECORD]["kind"] == "template"
+    # A write that fails half-way leaves neither the sessions nor the record.
+    before = _plan(runtime)
+    _choose(runtime, strength=False)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr(plan_revision, "_update_feed", broken)
+    _choose(runtime, builder=None)
+    with pytest.raises(RuntimeError, match="made up"):
+        _apply(runtime, into_revision=into)
+    assert _plan(runtime) == before and _record(runtime)["kind"] == "template"
+
+
+def test_with_the_shipped_knowledge_base_a_goal_without_a_template_gets_a_whole_plan(
+    runtime, on, seeded
+):
+    _thresholds(runtime)
+    _trained(runtime, (1, 50), (3, 60), (5, 45), (6, 100))
+    _settings(runtime, distance="marathon", weeks=18, hours_min=4, hours_max=8)
+    out = _apply(runtime)  # the guard and the goal check of the week calculation
+    assert out["revision"] and out["counts"]["weeks"] == 18
+    record = _record(runtime)
+    assert record["kind"] == "weeks" and record["reasons"] == [template_season.GOAL]
+    assert _made_by_template(runtime) == {False}

@@ -392,13 +392,136 @@ def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     )
 
 
+# --- a plan from a plan template (``template_season``) ---
+
+TEMPLATE_NOTES = ("template_outlook", "template_unfit", "template_hours")
+
+
+def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
+    """What a plan template cannot hold, in words."""
+    words = {
+        "too_far": tr("a race more than two years away"),
+        "goal": tr("this distance"),
+        "method": tr("this training method"),
+        "sport_methods": tr("a method of its own per sport"),
+        "road_type": tr("this type of course"),
+        "race_between": tr("another race before your main race"),
+        "race_after": tr("another race after your main race"),
+        "fixed_moments": tr("fixed training moments"),
+        "events": tr("an event in these weeks"),
+        "race_blocks": tr("a training block for another race"),
+        "agreements": tr("agreements about exercises"),
+        "mobility": tr("mobility sessions"),
+        "core": tr("core sessions"),
+        "equipment": tr("equipment or a pool that you do not have"),
+        "rhythm": tr("another rhythm of recovery weeks"),
+        "taper_weeks": tr("another length of the taper"),
+        "recent": tr("a plan that does not build on your recent training"),
+        "calm_start": tr("a calm start"),
+        "faults": tr("these training days and limits together"),
+        "not_enough": tr("a season this far from your goal"),
+    }
+    return ", ".join(str(words.get(c, c)) for c in codes)
+
+
+def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
+    """What a season lacks of its goal (``plan_templates.outlook``), in words."""
+    out = []
+    for r in reasons:
+        code = str(r["code"])
+        values = {k: _number(float(r[k]), tr) for k in ("reached", "wanted") if k in r}
+        if code in ("long", "run"):
+            out.append(tr("longest run {reached} of {wanted} minutes", **values))
+        elif code == "ride":
+            out.append(tr("longest ride {reached} of {wanted} minutes", **values))
+        elif code == "minutes":
+            out.append(tr("fullest week {reached} of {wanted} minutes", **values))
+        elif code == "bricks":
+            out.append(tr("{reached} of {wanted} long rides with a run after it", **values))
+        elif code == "continuous":
+            out.append(tr("{reached} of {wanted} long swims without a rest", **values))
+        elif code == "missed":
+            weeks = _n_weeks(r["weeks"], tr)
+            if r.get("sport"):
+                weeks = f"{weeks} {sport_word(r['sport'], tr)}"
+            out.append(tr("{weeks} missed shortly before the race", weeks=weeks))
+        elif code == "race_day":
+            out.append(tr("a limit on the day of the race"))
+        elif code == "no_key":
+            out.append(tr("too few key sessions in the last weeks"))
+        elif code.endswith("_sessions"):
+            sport = sport_word(code.removesuffix("_sessions"), tr)
+            out.append(tr("{sport} {reached} of {wanted} times a week", sport=sport, **values))
+    return "; ".join(str(x) for x in out)
+
+
+def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """Why a plan from a template is not made again, and what the athlete can do."""
+    if flag.get("outlook"):
+        return tr(
+            "Your plan stays as it is. Made again from what you did, it would not reach your "
+            "goal: {lacks}. What helps: a later race or another goal.",
+            lacks=_template_lacks(flag["outlook"], tr),
+        )
+    return tr(
+        "Your plan stays as it is. It was made from a plan template, which cannot hold: {what}. "
+        "Take that out to have the plan changed.",
+        what=_template_unfit(flag["reasons"], tr),
+    )
+
+
+def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    lacks = _template_lacks(flag["reasons"], tr)
+    if flag["state"] == "tight":
+        return tr(
+            "It is tight for your goal: {lacks}. You can follow this plan; a later race gives "
+            "more room.",
+            lacks=lacks,
+        )
+    return tr(
+        "There is not enough time left for your goal: {lacks}. What helps: a later race or "
+        "another goal.",
+        lacks=lacks,
+    )
+
+
+def _template_note(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    what = _template_unfit(flag["reasons"], tr)
+    if flag.get("weeks"):
+        return tr(
+            "Your plan was made again because of your limit. The plan template could "
+            "not hold everything ({what}), so the weeks were made without a template.",
+            what=what,
+        )
+    return tr(
+        "Your plan was made again because of your limit. The weeks do not take into "
+        "account: {what}. A plan template cannot hold that.",
+        what=what,
+    )
+
+
+def _template_hours(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    from vibesynergy.query import plan_week_hours
+
+    endurance = flag["covers"] == plan_week_hours.COVERS_ENDURANCE
+    return tr(
+        "Your maximum of {hours} hours per week ({what}) does not fit in {count} (week of "
+        "{weeks}): there is no smaller plan that reaches your goal. Raise your maximum, or "
+        "choose a later race or another goal.",
+        hours=_number(flag["max"], tr),
+        what=tr("endurance only") if endurance else tr("all training"),
+        count=_n_weeks(len(flag["weeks"]), tr),
+        weeks=_weeks(flag["weeks"]),
+    )
+
+
 def shown(flag: dict[str, Any]) -> bool:
     """Whether a note about the whole season is said to the athlete, in the preview and in the
     revision: weeks above or below what he asked, a race that changes the rhythm, and the
     standard distance a custom one was built as (a distance he chose himself is no news)."""
     kind = flag.get("kind")
     return bool(flag.get("text")) and (
-        kind in ("minima", "recent_floor", "race_rhythm")
+        kind in ("minima", "recent_floor", "race_rhythm", *TEMPLATE_NOTES)
         or (kind == "goal_build" and bool(flag.get("custom_km")))
     )
 
@@ -888,6 +1011,10 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "beyond_window": _beyond_window,
     "coach_gone": _coach_gone,
     "recent": _recent,
+    "template_stays": _template_stays,
+    "template_outlook": _template_outlook,
+    "template_unfit": _template_note,
+    "template_hours": _template_hours,
 }
 
 

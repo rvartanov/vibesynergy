@@ -304,6 +304,29 @@ class InputError(ValueError):
         self.values = values
 
 
+class Stays(InputError):
+    """The plan under way was made from a plan template and cannot be made again from one with
+    what changed (``template_season``): nothing is stored. ``flag`` holds why, as a flag of
+    ``plan_texts``; ``said`` is its sentence in a language."""
+
+    code = "template_stays"
+
+    def __init__(self, flag: dict[str, Any]) -> None:
+        self.flag = flag
+        super().__init__(self.said("en"))
+
+    def said(self, language: str) -> str:
+        return plan_texts.build(self.flag, language) or "The current plan stays as it is."
+
+
+def too_close() -> InputError:
+    """No full week is left before the race."""
+    return InputError(
+        "The race is too close to build a plan for: the plan starts next Monday and no "
+        "full week is left before it."
+    )
+
+
 _TRUE = ("true", "yes", "ja", "on", "1")
 _FALSE = ("false", "no", "nee", "off", "0")
 
@@ -504,9 +527,10 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             from vibesynergy.query import template_season
 
             # The plan's own choice of builder; while plan templates are switched off it
-            # does not exist, so it is not stored.
+            # does not exist, so it is checked and not stored.
+            checked = template_season.setting(item)
             if template_season.enabled():
-                out[key] = template_season.setting(item)
+                out[key] = checked
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):
@@ -6295,7 +6319,13 @@ def _refuse_unfit(
 
 
 def _season(
-    engine: Any, data_dir: Any, today: date, from_day: date | None = None
+    engine: Any,
+    data_dir: Any,
+    today: date,
+    from_day: date | None = None,
+    *,
+    limit: bool = False,
+    partial: bool = False,
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
@@ -6305,15 +6335,16 @@ def _season(
     from any day, so a replan changes nothing it need not.
 
     Behind a switch that is off (``template_season``) a plan template is asked first: it gives
-    the season, or the reasons why no template fits, and then the weeks are calculated here."""
+    the season, or the reasons why no template fits, and then the weeks are calculated here.
+    ``limit``: a limit of the athlete asks for this build; ``partial``: only a part of it is
+    stored."""
     from vibesynergy.query import template_season
 
-    if not template_season.enabled():
-        return _season_weeks(engine, data_dir, today, from_day)
-    asked = template_season.answer(engine, data_dir, today, from_day)
+    asked = template_season.answer(engine, data_dir, today, from_day, limit=limit, partial=partial)
     if asked.season is not None:
         return asked.season
     found = _season_weeks(engine, data_dir, today, from_day)
+    found["notes"].extend(asked.notes)
     if asked.record is not None:
         found[template_season.RECORD] = asked.record
     return found
@@ -6472,10 +6503,7 @@ def _season_once(
     notes = method_notes + recent_notes + notes
     notes.insert(0, goal_note(current, custom, plan))
     if not frame:
-        raise InputError(
-            "The race is too close to build a plan for: the plan starts next Monday and no "
-            "full week is left before it."
-        )
+        raise too_close()
     if len(frame) > MAX_PLAN_WEEKS:
         raise InputError(
             "The race is more than two years away. A plan covers at most {weeks} weeks: "
@@ -8286,7 +8314,10 @@ def apply(
     if plan_id is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     read_at = plan_model.version_now(engine, plan_id)  # all that follows rests on this plan
-    season = _season(engine, data_dir, today, from_day)
+    only = local_slots(cause)
+    limit = "limit" in ((cause or {}).get("kinds") or [(cause or {}).get("kind")])
+    partial = until is not None or only is not None
+    season = _season(engine, data_dir, today, from_day, limit=limit, partial=partial)
     first = from_day or date.fromisoformat(season["start"])
     found = merge(
         engine,
@@ -8294,11 +8325,11 @@ def apply(
         season,
         first=first,
         today=today,
-        only=local_slots(cause),
+        only=only,
         release_agreed=release_agreed,
         until=until,
     )
-    if until is not None and local_slots(cause) is None:
+    if until is not None and only is None:
         beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)
         if beyond is not None:
             season["notes"].append(beyond)
@@ -8307,12 +8338,13 @@ def apply(
     from vibesynergy.query import plan_changes
 
     language = plan_changes.plan_language(data_dir)
-    # Which builder made the plan, kept with the revision (``template_season``).
-    made_by = {"builder": season["builder"]} if season.get("builder") else {}
+    # Which builder made the plan, kept with the revision (``template_season``). A part of a
+    # season says nothing about the whole plan.
+    made_by = None if partial else season.get("builder")
     revision: dict[str, Any] = {
         "reason": reason,
         "author": author,
-        "cause": {**(cause or {"kind": "build"}), **made_by},
+        "cause": {**(cause or {"kind": "build"}), **({"builder": made_by} if made_by else {})},
         "today": today,
         "horizon_end": horizon_end,
         "weeks": found["weeks"],
@@ -8325,7 +8357,7 @@ def apply(
     tried = plan_revision.apply(engine, dry_run=True, **revision)
     if tried["faults"]:  # a preview says so too, before anything of the change is saved
         raise plan_guard.Broken(tried["faults"])
-    if judge and "limit" not in ((cause or {}).get("kinds") or [(cause or {}).get("kind")]):
+    if judge and not limit:
         plan_goal.refuse(
             engine,
             plan_id,
@@ -8349,11 +8381,8 @@ def apply(
             notes=season["notes"],
             language=language,
             read_at=read_at,
+            builder=made_by,
         )
-        if made_by and out.get("version") is not None:
-            from vibesynergy.query import template_season
-
-            template_season.remember(engine, into_revision, season["builder"])
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}

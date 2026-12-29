@@ -530,3 +530,33 @@ def test_dutch_sentences_word_for_word():
 def test_a_warning_without_its_values_does_not_stop_the_plan(caplog):
     flag = plan_texts.with_text({"kind": "incomplete", "problem": "unknown"})
     assert flag["text"] == "" and "no sentence" in caplog.text
+
+
+def test_every_reason_of_a_plan_template_has_words_in_both_languages():
+    """A code of ``template_season`` or an outlook never reaches the athlete as a code."""
+    from vibesynergy.query import template_season
+
+    unsaid = {
+        template_season.NOT_CHOSEN,
+        template_season.NO_RACE,
+        template_season.TOO_CLOSE,
+        template_season.HOURS,
+        template_season.RUNNING_PLAN,
+    }  # these never keep a plan as it is
+    for code in set(template_season.REASONS) - unsaid:
+        flag = {"kind": "template_stays", "reasons": [code], "outlook": None}
+        english, dutch = plan_texts.build(flag, "en"), plan_texts.build(flag, "nl")
+        assert english and dutch and english != dutch
+        assert f": {code}." not in english
+    both = {"reached": 1.5, "wanted": 2}
+    reasons = [
+        *({"code": c, **both} for c in ("long", "run", "ride", "minutes", "bricks", "continuous")),
+        {"code": "swim_sessions", **both},
+        {"code": "missed", "sport": "run", "weeks": 2},
+        {"code": "race_day"},
+        {"code": "no_key"},
+    ]
+    for reason in reasons:
+        flag = {"kind": "template_outlook", "state": "tight", "reasons": [reason]}
+        dutch = plan_texts.build(flag, "nl")
+        assert dutch and "doel: ." not in dutch and "{" not in dutch, reason
