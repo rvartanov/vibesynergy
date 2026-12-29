@@ -313,6 +313,13 @@ a.week-day:hover { background: var(--wash); }
 /* Start page blocks: in the chosen order; wide blocks span the page, the others flow
    in two columns on a large screen (down the first column, then the second), no holes. */
 .dash-blocks { display: grid; gap: var(--space-4); }
+/* Today before anything is measured: one column, the check-in on top. */
+#view .first-days { display: flex; flex-direction: column; gap: var(--space-4); max-width: 46rem; }
+#view .first-days > * { order: 0; margin: 0; }
+.next-workout > p { margin: 0; }
+.next-workout h2, .next-workout h3 { margin: var(--space-1) 0; }
+.next-workout details { margin-top: var(--space-2); }
+.next-workout details > summary.btn { display: inline-flex; align-items: center; width: fit-content; }
 .dash-flow { display: grid; gap: var(--space-4); min-width: 0; }
 .dash-col { display: contents; }
 .dash-block { min-width: 0; }

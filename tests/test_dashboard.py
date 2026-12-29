@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from vibesynergy.query import dashboard
+from vibesynergy.query import dashboard, journal
 
 
 def _b(value, mean, sd):
@@ -539,6 +539,15 @@ def test_no_sources_and_no_data_is_onboarding(runtime) -> None:
     assert data["onboarding"] is True
     assert data["date"] == "2026-10-16"
     assert set(data) == {"onboarding", "date", "updated_at"}
+
+
+def test_a_check_in_without_measurements_says_so(runtime) -> None:
+    day = date(2026, 10, 16)
+    journal.set_checkin(runtime.engine, day, mood=4)
+    data = dashboard.dashboard(
+        runtime.engine, day, timezone="Europe/Amsterdam", athlete=None, sources=[]
+    )
+    assert data["onboarding"] is False and data["nothing_measured"] is True
 
 
 def test_one_failing_block_stays_in_that_block(runtime, monkeypatch) -> None:

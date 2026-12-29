@@ -263,6 +263,9 @@ Details: [SOURCES.md](SOURCES.md).
 
 ## The day and the start page
 
+- **Check-in and next workout, always**: the start page asks how you feel and shows your next
+  workout, with how it should feel, also before any source is connected and on a day without
+  training. The steps to get started stand below them.
 - **Planned workouts open on the start page**: click one under Planned to fold open its
   steps, as in This week.
 - **Reading a workout**: everywhere a planned workout opens, it says in plain words what to do,

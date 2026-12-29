@@ -1,4 +1,4 @@
-"""A planned workout in plain words at phone width: on Today and in the item sheet it says what
+"""A planned workout in plain words at phone width: in the week and in the item sheet it says what
 to do, how it should feel and the athlete's own heart rate and pace, with the plan's own
 notation behind a tap. Axe clean and nothing sideways at 375 and 320 px. A throwaway portal
 with synthetic data."""
@@ -66,7 +66,7 @@ def test_a_workout_reads_in_plain_words(runtime) -> None:
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
-            page.goto(f"{base}/#/dashboard?section=week")
+            page.goto(f"{base}/#/schedule?view=week")
             row = page.locator("[data-item-open]", has_text="Drempelintervallen, 4 keer 8 minuten")
             row.first.wait_for(timeout=20000)
             row.first.click()
