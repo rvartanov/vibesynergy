@@ -38,6 +38,7 @@ UNGROUPED = {
     "pages/sql.js": 1,
     "pages/zones.js": 3,  # counting choice in a form, power curve, history inside a sport
     "plan_builder.js": 1,  # the method card under the method choice
+    "plan_preview.js": 1,  # Details of the first plan's preview
     "quicklog.js": 1,
     "race_predictions.js": 1,
     "settings_access.js": 3,  # the token form; "Other apps and tokens"; each connection's

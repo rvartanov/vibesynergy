@@ -22,6 +22,7 @@
 import { get, post } from "./api.js";
 import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { lengthText } from "./workout_read.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
@@ -341,7 +342,65 @@ function summaryText(data) {
   });
 }
 
+function longestText(longest) {
+  const time = Object.fromEntries(Object.entries(longest).map(([sport, minutes]) => [sport, lengthText({ seconds: minutes * 60 })]));
+  if (time.ride && time.run) return t("Your longest ride gets to {ride}, your longest run to {run}.", time);
+  if (time.ride) return t("Your longest ride gets to {ride}.", time);
+  if (time.run) return t("Your longest run gets to {run}.", time);
+  return time.swim ? t("Your longest swim gets to {swim}.", time) : "";
+}
+
+/** A first plan in a few sentences: how long, the hours it starts and peaks at next to what
+ * you do now, and the longest sessions. */
+export function glanceText(data) {
+  const g = data.glance;
+  const from = hoursText(g.first_hours);
+  const to = hoursText(g.peak_hours);
+  const now = data.start_point?.used ? data.start_point.average : null;
+  const grows = g.peak_hours - g.first_hours >= 0.5;
+  const near = isNum(now) && Math.abs(now - g.first_hours) <= 0.1 * now;
+  const start = near ? t("You start with {hours} hours a week, which is about what you do now", { hours: from })
+    : isNum(now) ? t("You start with {hours} hours a week; lately you did {now}", { hours: from, now: hoursText(now) })
+      : t("You start with {hours} hours a week", { hours: from });
+  return [
+    t("{n} weeks to your race on {date}.", { n: g.weeks, date: longDate(g.race_date) }),
+    grows ? t("{start}, and grow to {hours}.", { start, hours: to }) : `${start}.`,
+    longestText(g.longest),
+  ].filter(Boolean);
+}
+
+// What the athlete should know before choosing: their own choices the plan could not follow.
+// Everything else the builder noted waits under Details.
+const TO_KNOW = new Set(["block", "equipment", "preference"]);
+
+function toKnowHtml(data) {
+  const g = data.glance;
+  const lines = [];
+  if (g.moved) lines.push(esc(g.moved === 1 ? t("1 workout is on another day than you chose.") : t("{n} workouts are on another day than you chose.", { n: g.moved })));
+  if (g.over_max) lines.push(esc(t("In {n} weeks the plan goes over your maximum of {hours} hours.", { n: g.over_max.weeks, hours: hoursText(g.over_max.hours) })));
+  data.warnings.forEach((w, i) => { if (TO_KNOW.has(w.kind) && warningText(w)) lines.push(`${esc(warningText(w))}${choicesHtml(w, i)}`); });
+  if (!lines.length) return "";
+  return `<div class="notice plan-preview-know"><h3>${esc(t("Good to know"))}</h3><ul>${lines.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
+}
+
+function firstPlanHtml(data) {
+  const rest = data.warnings.filter((w) => !TO_KNOW.has(w.kind) && !["relocated", "hours_cap"].includes(w.kind));
+  return `<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
+    ${toKnowHtml(data)}
+    ${newSportsHtml(data)}
+    <details class="collapsible plan-preview-details"><summary>${esc(t("Details"))}</summary>
+      ${startPointHtml(data)}
+      ${warningsHtml({ ...data, warnings: rest })}
+      ${blocksHtml(data)}
+      ${weeksHtml(data)}
+      ${listsHtml(data)}
+      ${racesHtml(data)}
+      <p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>
+    </details>`;
+}
+
 function bodyHtml(data) {
+  if (data.glance) return firstPlanHtml(data);
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
@@ -395,17 +454,17 @@ export async function fetchPreview({ edits = [], drafts = [] }) {
  */
 export function choose(data, { edits = [], drafts = [], opener = null, allowDraft = true, draftId = null, title = "" } = {}) {
   const el = dialog();
-  const draftable = allowDraft && edits.length === 1 && !drafts.length;
-  el.innerHTML = `<div class="quick-head"><h2 id="plan-preview-title" tabindex="-1">${esc(t("What changes in your plan"))}</h2></div>
+  const draftable = allowDraft && !data.new_plan && edits.length === 1 && !drafts.length;
+  el.innerHTML = `<div class="quick-head"><h2 id="plan-preview-title" tabindex="-1">${esc(data.new_plan ? t("Your new plan") : t("What changes in your plan"))}</h2></div>
     ${title ? `<p class="sub">${esc(title)}</p>` : ""}
     <div id="plan-preview-summary">${bodyHtml(data)}</div>
     <p class="notice warning" data-preview-error role="alert" hidden></p>
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(t("Carry out"))}</button>
+      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(data.new_plan ? t("Make this plan") : t("Carry out"))}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
-      <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
+      <button class="btn" type="button" data-preview-cancel>${esc(data.new_plan ? t("Go back") : t("Cancel"))}</button>
     </p>`;
   if (opened) opened.resolve({ action: "cancel" });
   let shown = data;

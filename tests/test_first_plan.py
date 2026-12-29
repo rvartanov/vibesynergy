@@ -50,6 +50,11 @@ def test_the_settings_make_the_first_plan(runtime):
     assert shown["new_plan"] and not shown["plan"] and shown["error"] is None
     assert shown["sessions"]["added"] > 30 and len(shown["weeks"]) == 12
     assert plan_model.current_plan_id(runtime.engine) is None  # a preview writes nothing
+    glance = shown["glance"]
+    race = edit["settings"]["goal"]["new"]["date"]
+    assert glance["weeks"] == 12 and glance["race_date"] == race
+    assert 0 < glance["first_hours"] <= glance["peak_hours"]
+    assert set(glance["longest"]) == {"run"} and glance["longest"]["run"] >= 30
 
     done = _commit(runtime, today, edit)
     assert done["revision"] and done["new_plan"]

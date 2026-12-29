@@ -8244,6 +8244,30 @@ def _beyond_note(
     )
 
 
+def glance(season: dict[str, Any]) -> dict[str, Any]:
+    """The season in a few numbers, for the athlete who chooses it: how long, the hours a
+    week it starts and peaks at, its longest ride and run, and what differs from a choice."""
+    weeks = season["weeks"]
+    loads = [w for w in weeks if w["kind"] == "load"] or weeks
+    longest: dict[str, int] = {}
+    for w in weeks:
+        for s in w["sessions"]:
+            family = _family(s)
+            if family in ("swim", "ride", "run") and s.get("minutes") and not s.get("fixed"):
+                longest[family] = max(longest.get(family, 0), int(s["minutes"]))
+    notes = {n["kind"]: n for n in season["notes"]}
+    over = notes.get("hours_cap") or {}
+    return {
+        "weeks": len(weeks),
+        "race_date": season["race_date"],
+        "first_hours": loads[0]["hours"],
+        "peak_hours": max(w["hours"] for w in loads),
+        "longest": {k: longest[k] for k in ("ride", "run") if k in longest} or longest,
+        "moved": (notes.get("relocated") or {}).get("count") or 0,
+        "over_max": {"weeks": len(over["weeks"]), "hours": over["max"]} if over else None,
+    }
+
+
 # What a revision's result carries of the season it was built from.
 SEASON_KEYS = ("start", "race_date", "end_date", "method", "start_point", "blocks", "block_methods")
 
@@ -8372,4 +8396,6 @@ def apply(
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
+    if dry_run:
+        out["season"]["glance"] = glance(season)
     return out
