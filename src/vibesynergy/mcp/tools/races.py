@@ -443,7 +443,7 @@ def register(kit: ToolKit) -> None:
             request=request,
             equipment_before=kit_before if "equipment" in saved["changed"] else None,
             agreements_before=agreements_before if "agreements" in saved["changed"] else None,
-            agreements_after=wrote.get("agreements"),
+            agreements_after=wrote.get("agreements") if "agreements" in saved["changed"] else None,
         )
         try:
             plan_changes.take_back(rt.settings.data_dir, before, wrote, followed)
