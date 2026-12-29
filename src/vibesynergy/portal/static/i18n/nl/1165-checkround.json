@@ -24,7 +24,6 @@
  "choose a period of at most two months": "Kies een periode van hoogstens twee maanden.",
  "{name}: give a number.": "{name}: vul een getal in.",
  "{name}: give a number from {low} to {high}.": "{name}: vul een getal in van {low} tot en met {high}.",
- "{name}: give a value from {low} to {high}.": "{name}: vul een waarde in van {low} tot en met {high}.",
  "The upper pressure must be higher than the lower pressure.": "De bovendruk moet hoger zijn dan de onderdruk.",
  "an activity cannot start in the future": "Een activiteit kan niet in de toekomst beginnen.",
  "unknown sport: {sport}": "Onbekende sport: {sport}",
@@ -136,5 +135,8 @@
  "Courses, favourites and each course's route (history of changes)": "Routes en favorieten, met het verloop van elke route (geschiedenis van wijzigingen)",
  "Gear list and each piece of gear's details (history of changes)": "Materiaallijst met de gegevens van elk item (geschiedenis van wijzigingen)",
  "Health Snapshot sessions with their samples (archive only)": "Health Snapshot-metingen met alle meetpunten (alleen bewaard)",
- "ECG recordings per day (archive only)": "ECG-opnames per dag (alleen bewaard)"
+ "ECG recordings per day (archive only)": "ECG-opnames per dag (alleen bewaard)",
+ "{name}: give a value from {low} to {high} {unit}.": "{name}: vul een waarde in van {low} tot en met {high} {unit}.",
+ "{name}: give a number from {low} to {high} {unit}.": "{name}: vul een getal in van {low} tot en met {high} {unit}.",
+ "GitHub did not answer. Try again later.": "GitHub gaf geen antwoord. Probeer het later nog eens."
 }

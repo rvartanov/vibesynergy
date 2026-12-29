@@ -341,6 +341,14 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         told = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
         return JSONResponse({"detail": told}, status_code=422)
 
+    from vibesynergy.query.views import NoActivity
+
+    @app.exception_handler(NoActivity)
+    async def no_activity(_request: Request, _exc: NoActivity) -> JSONResponse:
+        # An old link, or an activity that was removed. The page translates it (js/api.js).
+        gone = "This activity is not here, or not any more."
+        return JSONResponse({"error": gone, "code": "no_activity"}, status_code=404)
+
     @app.exception_handler(ValueError)
     async def bad_input(request: Request, exc: ValueError) -> JSONResponse:
         # Input problems (unknown metric, bad date or id); the message is meant for people.

@@ -76,7 +76,8 @@ def _checked(values: Mapping[str, Any]) -> dict[str, float]:
         if value is None or not str(value).strip():
             continue
         name = catalog.KNOWN[metric].label
-        out[metric] = round(manual_entries._number(value, name, *_limits(metric), at=metric), 2)
+        number = manual_entries._number(value, name, *_limits(metric), unit(metric), at=metric)
+        out[metric] = round(number, 2)
     if not out:
         raise ValueError("fill in at least one place")
     return out

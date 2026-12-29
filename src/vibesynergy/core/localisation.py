@@ -18,6 +18,7 @@ of the active install (:func:`activate`); the portal's twin is ``static/js/forma
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -287,6 +288,35 @@ def weight(kg: float, loc: Localisation | None = None) -> str:
     if loc.weight == "lb":
         return f"{number(kg / KG_PER_LB, 1, loc)} lb"
     return f"{number(kg, 1, loc)} kg"
+
+
+def limits(
+    low: float, high: float, unit: str, loc: Localisation | None = None
+) -> tuple[str, str, str]:
+    """The lowest and highest value a field takes and their unit, as the athlete fills them in:
+    ("20", "400", "kg") or ("44.1", "881.8", "lb"). ``unit`` is the stored one; rounded to the
+    inside, so that both ends are accepted."""
+    loc = _loc(loc)
+    shown, per = {
+        "kg": (loc.weight, KG_PER_LB),
+        "cm": (loc.height, CM_PER_INCH),
+        "km": (loc.distance, M_PER_MILE / 1000),
+    }.get(unit, (unit, 1.0))
+    if shown == unit:
+        return f"{low:g}", f"{high:g}", unit
+    ends = math.ceil(round(low / per * 10, 6)) / 10, math.floor(round(high / per * 10, 6)) / 10
+    least, most = (number(end, 0 if end == int(end) else 1, loc) for end in ends)
+    return least, most, shown
+
+
+def pace_limits(
+    low: float, high: float, unit: str, loc: Localisation | None = None
+) -> tuple[str, str, str]:
+    """The same for a pace in seconds per ``unit`` (km or 100 m): ("2:00", "15:00", "min/km")."""
+    if unit == "km" and _loc(loc).distance == "mi":
+        unit, low, high = "mi", low * M_PER_MILE / 1000, high * M_PER_MILE / 1000
+    first, last = math.ceil(low), math.floor(high)
+    return f"{first // 60}:{first % 60:02d}", f"{last // 60}:{last % 60:02d}", f"min/{unit}"
 
 
 def height(cm: float, loc: Localisation | None = None) -> str:

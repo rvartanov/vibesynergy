@@ -31,6 +31,7 @@ from typing import Any
 
 from sqlalchemy import Engine, and_, desc, func, or_, select, update
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.i18n import ENGLISH, Refusal
 from vibesynergy.query import athlete_threshold, hr_peak
@@ -161,24 +162,22 @@ def to_canonical(sport: str, metric: str, value: float, unit: str | None) -> flo
     return float(value)
 
 
-def _limit_text(metric: str, value: float) -> str:
-    """A limit as the athlete fills it in: a pace as 2:00, another value as a number."""
-    if metric in {"threshold_pace", "css"}:
-        return f"{int(value) // 60}:{int(value) % 60:02d}"
-    return f"{value:g}"
-
-
 def validate(sport: str, metric: str, value: float) -> None:
     if sport not in SPORT_METRICS and sport != "general":
         raise ValueError(f"sport must be one of {', '.join((*SPORTS, 'general'))}")
-    unit_for(sport, metric)
+    unit = unit_for(sport, metric)
     low, high = RANGES.get(metric, (0, math.inf))
     if not (isinstance(value, int | float) and math.isfinite(value) and low <= value <= high):
+        if metric in {"threshold_pace", "css"}:
+            least, most, shown = localisation.pace_limits(low, high, unit.removeprefix("s/"))
+        else:
+            least, most, shown = localisation.limits(low, high, unit)
         raise Refusal(
-            "{name}: give a value from {low} to {high}.",
+            "{name}: give a value from {low} to {high} {unit}.",
             name=ENGLISH(METRIC_NAMES.get(metric, metric)),
-            low=_limit_text(metric, low),
-            high=_limit_text(metric, high),
+            low=least,
+            high=most,
+            unit=shown,
         )
 
 

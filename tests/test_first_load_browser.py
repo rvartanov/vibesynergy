@@ -168,3 +168,49 @@ def test_a_page_asks_the_same_thing_once_while_it_is_loading(runtime) -> None:
             assert not twice, (route, twice)
             page.close()
         browser.close()
+
+
+def test_a_page_drawn_again_does_not_wait_for_a_read_that_hangs(runtime) -> None:
+    """Leaving a page whose read hangs, and coming straight back, asks again."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(service_workers="block").new_page()
+        asked: list[str] = []
+
+        def answer(route) -> None:
+            asked.append(route.request.url)
+            if len(asked) > 1:  # the first one is never answered
+                route.continue_()
+
+        page.route("**/api/recovery*", answer)
+        with page.expect_request("**/api/recovery*"):
+            page.goto(f"{base}/#/recovery")
+        page.evaluate("location.hash = '#/nonexistent'")
+        page.wait_for_function("() => document.querySelector('#view h1')")
+        page.evaluate("location.hash = '#/recovery'")
+        page.locator("#view[data-page=recovery] [data-period-picker]").first.wait_for()
+        assert len(asked) == 2
+        browser.close()
+
+
+def test_check_for_updates_says_when_there_was_no_answer(runtime, monkeypatch) -> None:
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.query import about
+
+    never = {"at": 0.0, "value": None, "failed_at": None, "running": None}
+    monkeypatch.setattr(about, "_UPDATES", never)
+    monkeypatch.setattr(about, "_ask", lambda: None)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport={"width": 375, "height": 800})
+        page.goto(f"{base}/#/settings/system?section=about")
+        page.locator("[data-update-check]").click()
+        page.get_by_text("GitHub did not answer. Try again later.").wait_for()
+        assert page.evaluate("document.activeElement.matches('[data-update-check]')")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        browser.close()

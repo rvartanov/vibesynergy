@@ -22,7 +22,7 @@ function row(label, value) {
 function updatesHtml(u) {
   return `${u ? updatesState(u) : esc(t("Not known yet"))} <span class="update-check"><button class="btn" type="button" data-update-check>${esc(t("Check for updates"))}</button>${
     u?.checked_at ? ` <span class="sub" data-update-checked>${esc(t("Checked {when}", { when: ago(u.checked_at) }))}</span>` : ""
-  }</span>`;
+  } <span class="sub" data-update-answer role="status"></span></span>`;
 }
 
 function updatesState(u) {
@@ -112,10 +112,11 @@ function bindUpdate(el, info) {
       el.innerHTML = aboutHtml(data, { open: true });
       bindUpdate(el, data);
       el.querySelector("[data-update-check]")?.focus();
+      if (data.no_answer) el.querySelector("[data-update-answer]").textContent = t("GitHub did not answer. Try again later.");
     } catch (error) {
       check.disabled = false;
       check.textContent = t("Check for updates");
-      if (status) status.textContent = t("Could not check: {error}", { error: t(error.message) });
+      el.querySelector("[data-update-answer]").textContent = t("Could not check: {error}", { error: t(error.message) });
     }
   });
   el.querySelector("[data-update-form]")?.addEventListener("submit", async (event) => {

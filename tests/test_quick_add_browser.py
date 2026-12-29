@@ -232,5 +232,5 @@ def test_the_focus_stays_in_quick_add_after_save(session) -> None:
     dialog.get_by_label("Weight (kg)").fill("900")
     dialog.get_by_role("button", name="Save", exact=True).focus()
     page.keyboard.press("Enter")
-    dialog.get_by_text("Weight: give a number from 20 to 400.").wait_for()
+    dialog.get_by_text("Weight: give a number from 20 to 400 kg.").wait_for()
     _focused(page, "input[name=kg]")

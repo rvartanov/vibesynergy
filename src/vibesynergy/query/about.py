@@ -28,6 +28,12 @@ _ROOT = Path(__file__).resolve().parents[3]  # src/vibesynergy/query → reposit
 
 
 def _git(*args: str) -> str | None:
+    """What git says; None when it says nothing or the command fails."""
+    return _run_git(*args) or None
+
+
+def _run_git(*args: str) -> str | None:
+    """As ``_git``, with "" for a command that succeeds without saying anything."""
     try:
         out = subprocess.run(
             ["git", "-C", str(_ROOT), *args],
@@ -38,7 +44,7 @@ def _git(*args: str) -> str | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.stdout.strip() or None
+    return out.stdout.strip()
 
 
 def schema_revision(engine: Any) -> str | None:
@@ -110,8 +116,8 @@ def _ask() -> dict[str, Any] | None:
 
     if updater.installed()["kind"] != "checkout":
         return updater.check()
-    if _git("fetch", "-q", "origin", "main") is None and _git("rev-parse", "origin/main") is None:
-        return None
+    if _run_git("fetch", "-q", "origin", "main") is None:
+        return None  # what origin/main was at the last fetch says nothing about now
     log = _git("log", "--merges", "--format=%b", "HEAD..origin/main") or ""
     titles = [line for line in log.splitlines() if line.strip()]
     commits = _git("rev-list", "--count", "HEAD..origin/main")
@@ -293,6 +299,8 @@ def about(rt, *, fresh: bool = False) -> dict[str, Any]:
         "deploy": last_deploy(rt.settings.data_dir),
         "repo_url": REPO_URL,
         "updates": news,
+        # Asked just now, by the button, and GitHub did not answer: "updates" is what was known.
+        "no_answer": fresh and _UPDATES["failed_at"] is not None,
         "update": unit,
         # With the portal login on, the session is the check; without it, the account's
         # password, or the coach passphrase while there is no account (#298).

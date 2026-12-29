@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, delete, select
 
+from vibesynergy.core import localisation
 from vibesynergy.core.ids import new_id
 from vibesynergy.i18n import ENGLISH, Refusal
 from vibesynergy.model import Activity, BodyMeasurement, DailyMetric, Record
@@ -74,20 +75,39 @@ def _moment(
     return aware.astimezone(UTC), local_day, int(offset.total_seconds()) if offset else 0
 
 
-def _number(value: Any, name: str, low: float, high: float, at: str | None = None) -> float:
-    """``name`` is the field's label (a catalogue text), ``at`` its name in the form."""
+def _number(
+    value: Any,
+    name: str,
+    low: float,
+    high: float,
+    unit: str | None = None,
+    *,
+    at: str | None = None,
+) -> float:
+    """``name`` is the field's label (a catalogue text), ``at`` its name in the form. ``unit``
+    is the one of ``low`` and ``high``, left out where the label says it."""
     label = ENGLISH(name)
     try:
         number = float(str(value).replace(",", "."))
     except (TypeError, ValueError) as exc:
         raise Refusal("{name}: give a number.", at=at, name=label) from exc
     if not low <= number <= high:
+        least, most, shown = localisation.limits(low, high, unit or "")
+        if not shown:
+            raise Refusal(
+                "{name}: give a number from {low} to {high}.",
+                at=at,
+                name=label,
+                low=least,
+                high=most,
+            )
         raise Refusal(
-            "{name}: give a number from {low} to {high}.",
+            "{name}: give a number from {low} to {high} {unit}.",
             at=at,
             name=label,
-            low=f"{low:g}",
-            high=f"{high:g}",
+            low=least,
+            high=most,
+            unit=shown,
         )
     return number
 
@@ -137,7 +157,7 @@ def _store(
 
 def add_weight(rt: Any, *, day: str, clock: str | None, kg: Any) -> dict[str, Any]:
     """A weigh-in of ``kg`` on a local day (``clock`` HH:MM; midday when left out)."""
-    value = _number(kg, "Weight", *WEIGHT_KG, at="kg")
+    value = _number(kg, "Weight", *WEIGHT_KG, "kg", at="kg")
     when, local_day, _ = _moment(rt.settings, day, clock)
     entry_id = _new_id()
     extra = {"manual": True, "local_date": local_day.isoformat()}
@@ -153,15 +173,15 @@ def add_blood_pressure(
     rt: Any, *, day: str, clock: str | None, systolic: Any, diastolic: Any, pulse: Any = None
 ) -> dict[str, Any]:
     """A blood pressure reading (mmHg) with an optional pulse (bpm)."""
-    sys_value = _number(systolic, "Upper pressure (systolic)", *SYSTOLIC, at="systolic")
-    dia_value = _number(diastolic, "Lower pressure (diastolic)", *DIASTOLIC, at="diastolic")
+    sys_value = _number(systolic, "Upper pressure (systolic)", *SYSTOLIC, "mmHg", at="systolic")
+    dia_value = _number(diastolic, "Lower pressure (diastolic)", *DIASTOLIC, "mmHg", at="diastolic")
     if sys_value <= dia_value:
         raise Refusal("The upper pressure must be higher than the lower pressure.", at="systolic")
     when, local_day, _ = _moment(rt.settings, day, clock)
     entry_id = _new_id()
     values = [("bp.systolic", sys_value, "mmHg"), ("bp.diastolic", dia_value, "mmHg")]
     if pulse not in (None, ""):
-        values.append(("bp.pulse", _number(pulse, "Pulse", *PULSE, at="pulse"), "bpm"))
+        values.append(("bp.pulse", _number(pulse, "Pulse", *PULSE, "bpm", at="pulse"), "bpm"))
     extra = {"manual": True, "local_date": local_day.isoformat()}
     records: list[Record] = []
     for metric, value, unit in values:
@@ -193,7 +213,7 @@ def add_activity(
         raise Refusal("unknown sport: {sport}", at="sport", sport=sport)
     length = _number(minutes, "Minutes", 1, MAX_MINUTES, at="minutes")
     metres = (
-        _number(distance_km, "Distance", 0, MAX_KM, at="distance") * 1000
+        _number(distance_km, "Distance", 0, MAX_KM, "km", at="distance") * 1000
         if distance_km not in (None, "")
         else None
     )

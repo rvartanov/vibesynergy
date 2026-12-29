@@ -174,7 +174,7 @@ def test_a_refusal_is_written_in_a_language_with_its_field_name() -> None:
 @pytest.mark.parametrize(
     ("path", "sent", "dutch", "field"),
     [
-        ("manual/weight", {"kg": 900}, "Gewicht: vul een getal in van 20 tot en met 400.", "kg"),
+        ("manual/weight", {"kg": 900}, "Gewicht: vul een getal in van 20 tot en met 400 kg.", "kg"),
         (
             "manual/blood-pressure",
             {"systolic": 80, "diastolic": 120},
@@ -184,19 +184,19 @@ def test_a_refusal_is_written_in_a_language_with_its_field_name() -> None:
         (
             "manual/sizes",
             {"values": {"body.girth.waist": 900}},
-            "Taille: vul een getal in van 5 tot en met 300.",
+            "Taille: vul een getal in van 5 tot en met 300 cm.",
             "body.girth.waist",
         ),
         (
             "thresholds/set",
             {"sport": "bike", "metric": "lthr", "value": 20, "method": "field"},
-            "Drempelhartslag (LTHR): vul een waarde in van 80 tot en met 220.",
+            "Drempelhartslag (LTHR): vul een waarde in van 80 tot en met 220 bpm.",
             None,
         ),
         (
             "thresholds/set",
             {"sport": "run", "metric": "threshold_pace", "value": 20, "method": "field"},
-            "Drempeltempo: vul een waarde in van 2:00 tot en met 15:00.",
+            "Drempeltempo: vul een waarde in van 2:00 tot en met 15:00 min/km.",
             None,
         ),
         (
@@ -223,3 +223,45 @@ def test_a_day_in_the_future_names_the_date_field(runtime) -> None:
     day = today_in(runtime.settings.timezone).replace(year=2999).isoformat()
     body = client.post("/api/manual/weight", json={"kg": 80, "date": day}, headers=headers).json()
     assert body == {"error": "Deze datum ligt in de toekomst.", "values": {"field": "date"}}
+
+
+def test_the_limits_are_in_the_units_you_fill_in(runtime) -> None:
+    from vibesynergy.portal import prefs
+
+    prefs.save(runtime.settings.data_dir, {"localisation": {"region": "us", "custom": {}}})
+    client = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    headers = {"x-vibesynergy": "portal", "origin": "http://localhost"}
+
+    def refused(path: str, sent: dict) -> str:
+        reply = client.post(f"/api/{path}", json=sent, headers=headers)
+        assert reply.status_code == 400
+        return reply.json()["error"]
+
+    assert refused("manual/weight", {"kg": 18.14}) == (
+        "Weight: give a number from 44.1 to 881.8 lb."
+    )
+    assert refused("manual/sizes", {"values": {"body.girth.waist": 900}}) == (
+        "Waist: give a number from 2 to 118.1 in."
+    )
+    pace = {"sport": "run", "metric": "threshold_pace", "value": 20, "method": "field"}
+    assert refused("thresholds/set", pace) == (
+        "Threshold pace: give a value from 3:14 to 24:08 min/mi."
+    )
+
+
+NOT_HERE = {"error": "This activity is not here, or not any more.", "code": "no_activity"}
+
+
+@pytest.mark.parametrize("activity", ["garmin:999", "nonsense"])
+def test_a_missing_activity_gets_one_answer_everywhere(runtime, activity) -> None:
+    client = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    headers = {"x-vibesynergy": "portal", "origin": "http://localhost"}
+    for path in ("", "-route", "-weather", "-efforts", "-media", "-texts"):
+        reply = client.get(f"/api/activity{path}", params={"id": activity}, headers=headers)
+        assert (reply.status_code, reply.json()) == (404, NOT_HERE), path
+    for path, sent in (
+        ("diary/note", {"text": "Legs heavy", "activity_id": activity}),
+        ("activity-media/remove", {"id": activity, "media": "media-not-there"}),
+    ):
+        reply = client.post(f"/api/{path}", json=sent, headers=headers)
+        assert (reply.status_code, reply.json()) == (404, NOT_HERE), path

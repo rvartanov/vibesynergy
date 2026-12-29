@@ -65,7 +65,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   added and last used) and remove them with one confirmation (the password keeps working),
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
-  bring (checked hourly in the background, or at once with **Check for updates**; when GitHub does not answer, the next check is ten minutes later) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
+  bring (checked hourly in the background, or at once with **Check for updates**; when GitHub does not answer, the button says so and the next check is ten minutes later) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
   `vibesynergy update` (`--check`; `--rev <commit|tag>` installs that revision instead of the newest `main`; it never pushes, tags or releases). An update waits for a running AI coach answer or report
   (#422; `--no-wait`, `--force`); one cut off anyway keeps what it made and a plan goes on by
   itself after the restart. Each update backs up the database right before the migrations and logs what

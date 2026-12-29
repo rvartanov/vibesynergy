@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import threading
 
 import pytest
@@ -124,6 +125,7 @@ def test_updates_counts_commits_and_lists_pr_titles(monkeypatch) -> None:
         return ""
 
     monkeypatch.setattr(about, "_git", fake_git)
+    monkeypatch.setattr(about, "_run_git", fake_git)
     monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
     out = about.updates(now=10_000.0)
     assert out and out["behind"] == 5
@@ -193,3 +195,33 @@ def test_last_update_log(runtime) -> None:
     (reports / "autodeploy-20261106-120000.log").write_text("a\nb\nhealth ok\n")
     out = about.last_update_log(runtime.settings.data_dir, lines=2)
     assert out == {"file": "autodeploy-20261106-120000.log", "tail": ["b", "health ok"]}
+
+
+def test_a_fetch_that_fails_is_no_answer(tmp_path, monkeypatch) -> None:
+    """In a git checkout: what ``main`` was at the last fetch says nothing about now."""
+    from vibesynergy import updater
+
+    def git(*args: str) -> None:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", *who, *args], check=True, capture_output=True)
+
+    origin, copy = tmp_path / "origin", tmp_path / "copy"
+    git("init", "-q", "-b", "main", str(origin))
+    git("-C", str(origin), "commit", "-q", "--allow-empty", "-m", "one")
+    git("clone", "-q", str(origin), str(copy))
+    monkeypatch.setattr(about, "_ROOT", copy)
+    monkeypatch.setattr(updater, "installed", lambda: {"kind": "checkout"})
+    monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
+    found = about.updates(now=10_000.0)
+    assert found and found["behind"] == 0
+    origin.rename(tmp_path / "gone")
+    monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
+    assert about.updates(now=10_000.0) is None
+
+
+def test_the_check_button_hears_that_there_was_no_answer(runtime, monkeypatch) -> None:
+    monkeypatch.setattr(about, "_UPDATES", _no_answer_yet())
+    monkeypatch.setattr(about, "_ask", lambda: None)
+    assert about.about(runtime, fresh=True)["no_answer"] is True
+    monkeypatch.setattr(about, "_ask", lambda: {"behind": 0, "titles": [], "checked_at": ""})
+    assert about.about(runtime, fresh=True)["no_answer"] is False

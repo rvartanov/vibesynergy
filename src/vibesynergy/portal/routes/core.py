@@ -272,10 +272,7 @@ def register(kit: PortalKit) -> None:
         """A light route for a card in the activities list: at most ``points`` positions."""
         from vibesynergy.query import activity_feed
 
-        try:
-            group = views.resolve_activity(engine, id)
-        except (KeyError, ValueError) as exc:
-            return JSONResponse(status_code=404, content={"error": str(exc)})
+        group = views.resolve_activity(engine, id)
         line = activity_feed.route(engine, rt.parquet, group, points=max(20, min(points, 500)))
         reply = JSONResponse(envelope({"id": group, "route": line}))
         # A route does not change; the browser may keep it for a day.
@@ -283,19 +280,10 @@ def register(kit: PortalKit) -> None:
         return reply
 
     @router.get("/activity")
-    def activity_page(id: str, max_points: int = 1500) -> Any:
+    def activity_page(id: str, max_points: int = 1500) -> dict[str, Any]:
         """One activity: the merged summary, each source's copy, laps, zones, and its
         streams (averaged into at most max_points samples) for the map and charts."""
-        try:
-            detail = views.activity_detail(engine, rt.parquet, id)
-        except views.NoActivity:
-            return JSONResponse(
-                status_code=404,
-                content={
-                    "error": "This activity is not here, or not any more.",
-                    "code": "no_activity",
-                },
-            )
+        detail = views.activity_detail(engine, rt.parquet, id)
         streams = None
         if detail["streams"]:
             streams = views.activity_streams(
@@ -942,6 +930,8 @@ def register(kit: PortalKit) -> None:
         }.get(type(exc), "invalid")
 
     def _media_error(exc: Exception) -> JSONResponse:
+        if isinstance(exc, views.NoActivity):
+            raise exc  # one answer for every route (portal/app.py)
         status = 404 if isinstance(exc, LookupError) else 400
         return JSONResponse(
             status_code=status, content={"error": str(exc), "code": _media_code(exc)}
@@ -953,10 +943,7 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import media_pull, workout_media
 
         shared = bool(request.scope.get("vibesynergy_share"))
-        try:
-            data = workout_media.photos(engine, id, shared=shared)
-        except ValueError as exc:
-            return JSONResponse(status_code=404, content={"error": str(exc)})
+        data = workout_media.photos(engine, id, shared=shared)
         if not shared:
             data["from"] = media_pull.readable(rt)
             data["max_mb"] = workout_media.MAX_BYTES // (1024 * 1024)
