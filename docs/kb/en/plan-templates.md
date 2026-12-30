@@ -29,12 +29,14 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - `[goal_time]`: how a goal time is judged. The gain per 12 weeks is judgement.
 - `[rules]`: limits for every template. `[goals]`: what a goal asks, per size. `[methods]`: how a method trains.
 - Key sessions are written as workout, repetitions, minutes (swimming: metres). Weeks count back from the race.
+- Who does not do the sport at all (a zero, which is not the same as not given) begins with the first steps in `[rules]` and never with the first week of a template as if it were done. The plan is complete and the outlook says that this is no plan for a first run (`from_nothing`, tight at best).
 - An easy run with strides is a third of the week long, at least 20 minutes, and in a load week at most 10 minutes longer than the shortest easy run (`[rules] strides`). Practice and judgement.
 - A triathlon week is written as day, sport, role and rank (1 matters most).
 
 ## For whom
 - The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes at least eight months; the outlook says so. Most of a year leaves more room for a missed week.
-- What is not known starts with the first steps of a beginner, per sport.
+- What is not known starts with the first steps of a beginner, per sport. So does a sport the athlete does not do at all, and the outlook says so per sport (`from_nothing`).
+- The shortest technique swim always fits, also for someone who swims little and slowly: swimming begins there and grows from it.
 - In a short week every sport stays in. The long ride and the long run then wait with growing.
 - Hard work grows in small steps per week. A missed key session moves on to the next week.
 - Per length (the week, the longest session, the hard work; in triathlon per sport and together) the plan keeps what you are good for now. Training holds it and lets it grow by the normal step. A week that was missed, or mostly, leaves a share of it, less the longer ago it was (`after_gap_shares`, after a month `after_break_share`); after that each week may hold a step more (`after_gap_step`), counted from what you really did, until you are back at what the plan asks.

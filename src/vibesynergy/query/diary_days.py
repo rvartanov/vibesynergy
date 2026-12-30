@@ -5,12 +5,18 @@ number linking to where it is explained."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Engine
 
 from vibesynergy.core.timeutil import Window
 from vibesynergy.query import series as qs
+
+# Fitness follows from all training before it. Counted from this many days back it is the same
+# to the decimal as from the start of a longer period.
+SETTLED_DAYS = 420
+WARMUP_DAYS = 126
 
 METRICS = ("hrv.night_avg", "hr.resting", "sleep.score", "sleep.duration")
 
@@ -23,13 +29,16 @@ def day_numbers(
     engine: Engine,
     window: Window,
     *,
+    period_start: date | None = None,
     athlete: dict[str, Any] | None = None,
     raw=None,
     parquet=None,
 ) -> dict[str, dict[str, Any]]:
     """``{"2026-12-13": {"hrv": 52.0, "rhr": 48.0, "sleep_score": 82.0, "sleep_s": 25920.0,
     "ctl": 61.2, "tsb": -5.1}}``: only the days with at least one number, only the numbers
-    the day has."""
+    the day has. ``period_start``: where the whole period starts, when ``window`` is a part of
+    it; fitness and form are then those of the whole period."""
+    earlier = (window.start - period_start).days if period_start else 0
     found = qs.series(engine, list(METRICS), window, granularity="day", max_points=10_000)
     names = dict(zip(METRICS, ("hrv", "rhr", "sleep_score", "sleep_s"), strict=True))
     columns = found.get("columns") or []
@@ -45,7 +54,13 @@ def day_numbers(
         from vibesynergy.query import training
 
         load = training.training_load(
-            engine, window, athlete=athlete, load="vibesynergy", raw=raw, parquet=parquet
+            engine,
+            window,
+            athlete=athlete,
+            load="vibesynergy",
+            warmup_days=min(earlier + WARMUP_DAYS, SETTLED_DAYS),
+            raw=raw,
+            parquet=parquet,
         )
     except Exception:  # no load model yet (no thresholds): the other numbers still show
         load = {"rows": []}

@@ -52,7 +52,8 @@ def test_compact_toggle_and_collapsed_more(runtime, width: int) -> None:
         assert compact.get_attribute("aria-pressed") == "true"
 
         # All open: a second part can be opened without closing the first.
-        compact.click()
+        with page.expect_response(lambda r: r.url.endswith("/api/open-parts") and r.ok):
+            compact.click()  # saved before the page is loaded again below
         assert compact.get_attribute("aria-pressed") == "false"
         days = page.locator("details[data-group]")
         assert days.count() >= 2

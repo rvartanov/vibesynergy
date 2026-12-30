@@ -48,6 +48,9 @@ TARGET = {"pace": "pct_pace", "heart_rate": "pct_lthr", "power": "pct_ftp"}
 MISSED = "missed"  # a session of a week behind the athlete that was not done at all
 SHOWN = "shown"  # in what was done: hard minutes above the work that counts, for the room only
 STRENGTH = "strength"
+# With a session that is behind the athlete: what was really done, next to ``did`` that holds
+# what counts of it. So a season given back as ``done`` is counted from the same values again.
+AS_DONE = "as_done"
 DAYS_A_WEEK = len(DAYS)
 Past = Sequence[list[dict[str, Any]]]
 
@@ -351,6 +354,12 @@ def counted(rules: dict[str, Any], done: float, planned: float) -> float:
     return planned * min(low + (share - low) * (1 - low) / (high - low), 1.0)
 
 
+def from_nothing(start: Start | None) -> bool:
+    """Whether the athlete said, or the archive shows, that they do not do the sport at all:
+    a zero, which is something else than a start that was not given."""
+    return start is not None and start.longest == 0 and not start.week
+
+
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Level:
     growth, step = rules[f"{what}_growth"], rules[f"{what}_step_minutes"]
     long = what == "long"
@@ -398,11 +407,21 @@ def as_counted(
 ) -> dict[str, Any]:
     """A session that is behind the athlete, with what counts of what was done in it
     (:func:`counted`, for all it holds): nearly all of a session is the session. Its minutes,
-    its hard work, its race pace and the metres of a swim are read like that everywhere."""
+    its hard work, its race pace and the metres of a swim are read like that everywhere.
+    What was really done stays with it (``AS_DONE``), so counting it twice changes nothing."""
     if "did" not in s or s["role"] == STRENGTH:
         return s  # strength is no endurance: its row stays as it is
     was = planned(method, s, css)
-    return {**s, "did": {k: counted(rules, v, was.get(k, 0.0)) for k, v in s["did"].items()}}
+
+    def count(raw: dict[str, float]) -> dict[str, float]:
+        return {k: counted(rules, v, was.get(k, 0.0)) for k, v in raw.items()}
+
+    # Counted before, and ``did`` still is what came of it: count from the same values, or
+    # every round would lift it further. A ``did`` that was changed since is the new truth.
+    raw = s.get(AS_DONE)
+    if raw is None or count(raw) != s["did"]:
+        raw = s["did"]
+    return {**s, "did": count(raw), AS_DONE: raw}
 
 
 def _most(level: _Level) -> float:
@@ -729,6 +748,7 @@ def season(
     template, start = start is None, start or Start(quality=z.get("quality", 1))
     start = replace(start, days=start.days or tuple(z.get("days") or ()))
     rules = kb["rules"]
+    nothing = not template and from_nothing(start)
     if not template:
         start = known(rules, start)
         # Room for the least runs a week, or one run a week is all there ever is.
@@ -1008,6 +1028,7 @@ def season(
         "sport": g["sport"],
         "race": g["race"],
         "start": None if template else start,
+        "from_nothing": nothing,
         "kept": sorted(i for i in start.never if i not in m["instead"]),
         "weeks": out,
     }
@@ -1373,6 +1394,9 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     if start and (0, start.race_day) in start.off:
         reasons.append({"code": "race_day"})
         worst = 0.0
+    if template.get("from_nothing"):  # complete, and said: this is no plan for a first run
+        reasons.append({"code": "from_nothing"})
+        worst = min(worst, rules["tight_share"])
     if not any(r["key_work"] for r in last if r["to_race"] > taper):
         reasons.append({"code": "no_key"})
         worst = min(worst, rules["tight_share"])
@@ -1397,7 +1421,7 @@ def start_of(engine: Engine, today: date, sport: str = "run", **chosen: Any) -> 
     )
     longest = max((w[sport] for w in long.values()), default=0.0)
     week = sum(w[sport] for w in weeks.values()) * 60 / 4
-    return Start(longest=longest or None, week=week or None, **chosen)
+    return Start(longest=longest, week=week, **chosen)  # nothing done is a zero, and known
 
 
 def days_off(

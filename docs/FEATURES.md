@@ -1871,7 +1871,10 @@ Details: [SOURCES.md](SOURCES.md).
   entries one compact line holds that day's own numbers: overnight HRV, resting heart rate,
   the night's sleep, fitness and form, each a link to where it is explained (the metric's
   chart, the day page, Training → Form). A share link sees them only when it also shows
-  Insight → Metrics.
+  Insight → Metrics. A period longer than a month opens with its newest month; **Load more**
+  adds the month before it and skips a month without entries, and a line says from which date
+  the entries are shown. The loaded months stay when you save or delete something, refresh or
+  reload the page.
 - **Lab results** (#219): Health → Lab results has one row per test with the latest value,
   its date, a small trend and a quiet icon when it is outside its range (those rows first).
   A row opens a chart with the latest reference range as a band and every result with Edit

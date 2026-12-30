@@ -29,12 +29,14 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - `[goal_time]`: hoe een doeltijd beoordeeld wordt. De winst per 12 weken is oordeel.
 - `[rules]`: grenzen voor elk sjabloon. `[goals]`: wat een doel vraagt, per maat. `[methods]`: hoe een methode traint.
 - Sleutelsessies staan als workout, herhalingen, minuten (zwemmen: meters). Weken tellen terug vanaf de race.
+- Wie de sport helemaal niet doet (nul, iets anders dan niet opgegeven) begint bij de eerste stappen uit `[rules]` en nooit bij de eerste week van een sjabloon alsof die al gedaan is. Het schema is compleet en het oordeel zegt erbij dat dit geen schema voor een eerste loop is (`from_nothing`, hooguit krap).
 - Een rustige loop met versnellingen is een derde van de week lang, minstens 20 minuten, en in een belastingsweek hooguit 10 minuten langer dan de kortste rustige loop (`[rules] strides`). Praktijk en oordeel.
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
 
 ## Voor wie
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
-- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport.
+- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`).
+- De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
 - Per lengte (de week, de langste sessie, het harde werk; bij triatlon per sport en samen) houdt het schema bij wat je nu aankunt. Trainen houdt dat vast en laat het met de gewone stap groeien. Een gemiste of grotendeels gemiste week laat er een deel van over, minder naarmate het langer geleden is (`after_gap_shares`, na een maand `after_break_share`); daarna mag er elke week een stap bij (`after_gap_step`), geteld vanaf wat je echt deed, tot je terug bent bij wat het schema vraagt.
