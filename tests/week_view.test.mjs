@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { dayViewHtml } from "../src/vibesynergy/portal/static/js/day_view.js";
+import { phaseText } from "../src/vibesynergy/portal/static/js/plan_phase.js";
 import { conclusionParts, conclusionText, dayItems, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
 
 const progress = {
@@ -54,6 +56,49 @@ test("the conclusion has a status in a few words and the figures after it", () =
   assert.match(detail, /^You did .* planned so far\. Only /);
   assert.equal(conclusionText(progress), `${headline} ${detail}`);
   assert.deepEqual(conclusionParts({ has_plan: false }), { headline: "", detail: "" });
+});
+
+test("more done than planned so far says so, with figures that add up", () => {
+  const sport = (over) => ({ family: "run", goal_s: 16200, done_s: 8640, expected_s: 2520, state: "ahead", behind_s: 0, ...over });
+  const ahead = { has_plan: true, totals: { goal_s: 16200, done_s: 8640, expected_s: 2520, state: "ahead" }, sports: [sport()] };
+  assert.equal(conclusionText(ahead), "Ahead of schedule. 2.4 h done, 0.7 h planned so far.");
+  // The same figures once rounded: nothing is ahead that you can see.
+  const even = { ...ahead, totals: { ...ahead.totals, done_s: 2530 } };
+  assert.equal(conclusionText(even), "On schedule. You did 0.7 h of the 0.7 h planned so far.");
+  // One sport behind while the whole is ahead.
+  const mixed = { ...ahead, sports: [sport(), sport({ family: "ride", state: "behind", behind_s: 1800 })] };
+  assert.match(conclusionText(mixed), /^Almost on schedule\. 2\.4 h done, 0\.7 h planned so far\. Only [^ ]+ is 30 min behind\.$/);
+});
+
+test("a week that is over is not said to start", () => {
+  const past = { has_plan: true, end: "2026-12-06", today: "2026-12-10", totals: { goal_s: 16200, done_s: 0, expected_s: 0 }, sports: [{ family: "run", goal_s: 16200, done_s: 0, expected_s: 0, state: "on_track", behind_s: 0 }] };
+  assert.equal(conclusionText(past), "None of the 4.5 h planned was done.");
+  assert.equal(conclusionText({ ...past, totals: { ...past.totals, done_s: 7200 } }), "2.0 h done, 4.5 h planned.");
+  const short = { ...past, totals: { ...past.totals, done_s: 7200, expected_s: 16200 }, sports: [{ ...past.sports[0], done_s: 7200, expected_s: 16200, state: "behind", behind_s: 9000 }] };
+  assert.match(conclusionText(short), /^2\.0 h done, 4\.5 h planned\. Less than planned: [^ ]+ 2 h 30 min\.$/);
+  // On its last day the week still runs; a coming week starts.
+  for (const today of ["2026-12-06", "2026-11-29"]) assert.equal(conclusionText({ ...past, today }), "The week starts: 4.5 h planned.");
+});
+
+test("a phase the builder stored reads as a word; a phase with its own name stays", () => {
+  assert.equal(phaseText("base"), "Base");
+  assert.equal(phaseText("race"), "Race week");
+  assert.equal(phaseText("Base 1"), "Base 1");
+  assert.equal(phaseText(null), "");
+  const data = { weeks: [], week_planned: {}, week_goal_s: {} };
+  assert.match(weekBarHtml("2026-12-07", data, { number: 1, phase: "base", kind: "load" }), /Base · Load week/);
+});
+
+test("the day view says what is done today when nothing else is planned", () => {
+  const view = (planned, date = "2026-12-10") => dayViewHtml(
+    { date, timezone: "Europe/Amsterdam", planning: null, data: { ...week.data, events: [], days: [day(date, { planned })] } },
+    { today: "2026-12-10" },
+  );
+  const done = { title: "Easy run", sport: "running", status: "done", planned_s: 1800, done: [{ id: "a1", moving_s: 1800 }] };
+  const open = { title: "Strength A", sport: "strength", status: "today", planned_s: 1800, session_id: "s2" };
+  assert.match(view([done]), /Done: Easy run\. Nothing else planned\./);
+  assert.match(view([done, open]), /Planned: Strength A\./);
+  assert.match(view([]), /Nothing planned\./);
 });
 
 test("in the calendar plan against done sits in the week's note; the Overview folds no day", () => {

@@ -8,6 +8,7 @@ import { mount, series, token, tooltipBase } from "./charts.js";
 import { esc, hoursMinutes, isNum, number, shortDate, sportName } from "./format.js";
 import { summarySpan } from "./accordion.js";
 import { t } from "./i18n.js";
+import { phaseText } from "./plan_phase.js";
 import { sportKey } from "./symbols.js";
 
 const FAMILY_SPORT = { swim: "swimming", ride: "cycling", run: "running", strength: "strength_training", walk: "walking" };
@@ -53,12 +54,12 @@ export function planDoneHtml(trend) {
     </section>`;
   }
   const rows = weeks.map((w) => `<tr${w.when === "current" ? ' aria-current="date"' : ""}>${tableRow(
-    `<th scope="row"><a href="#/schedule?view=week&amp;date=${esc(w.start)}">${esc(weekName(w))}</a>${w.phase ? `<div class="sub">${esc(w.phase)}</div>` : ""}</th>`,
+    `<th scope="row"><a href="#/schedule?view=week&amp;date=${esc(w.start)}">${esc(weekName(w))}</a>${w.phase ? `<div class="sub">${esc(phaseText(w.phase))}</div>` : ""}</th>`,
     w,
   )}</tr>`).join("");
   const phases = (trend.phases || []).filter((p) => p.phase);
   const phaseRows = phases.map((p) => `<tr>${tableRow(
-    `<th scope="row">${esc(p.phase)}<div class="sub">${esc(`${shortDate(p.start)} – ${shortDate(p.end)}`)}</div></th>`,
+    `<th scope="row">${esc(phaseText(p.phase))}<div class="sub">${esc(`${shortDate(p.start)} – ${shortDate(p.end)}`)}</div></th>`,
     p,
   )}</tr>`).join("");
   const head = (first) => `<thead><tr><th scope="col">${esc(first)}</th><th scope="col">${esc(t("Planned"))}</th><th scope="col">${esc(t("Done"))}</th><th scope="col">${esc(t("Of plan"))}</th><th scope="col">${esc(t("Workouts as planned"))}</th><th scope="col">${esc(t("Time as planned"))}</th></tr></thead>`;

@@ -62,7 +62,7 @@ ADVICE = "Keep today's easy run. You are recovered enough to do it as planned."
 # the inputs sits behind the earlier-advice disclosure, in the active language.
 DASHBOARD_COPY = {
     "nl": {
-        "advice": "Easy run van vandaag is gedaan; herstel goed.",
+        "advice": "Easy run van vandaag is gedaan. Rust nu goed uit.",
         "earlier": "Dit advies is opgeslagen voordat er nieuwere gegevens binnenkwamen.",
         "label": "Eerder advies",
     },

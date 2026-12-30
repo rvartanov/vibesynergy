@@ -42,7 +42,7 @@ test("a session links to its activity once done, opens to its workout while plan
     html,
     /<details class="collapsible workout-ref" name="workout-refs" data-workout-steps><summary><span>Duurloop <span class="sub">rustig<\/span><\/span>/,
   );
-  assert.match(html, /<ul class="workout-steps"><li>10m /);
+  assert.match(html, /<ul class="workout-steps"><li>10 min /);
   assert.match(html, /<span class="chip recovery">Skip<\/span> Zwemmen<\/li>/);
   assert.equal((html.match(/<details/g) || []).length, 1);
   assert.equal((html.match(/<a /g) || []).length, 1);
