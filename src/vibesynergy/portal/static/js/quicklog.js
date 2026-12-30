@@ -107,11 +107,58 @@ function keepSayFocus(el) {
   };
 }
 
+// A redraw replaces the button that has the focus: call before the redraw, and the result
+// after it. The focus goes to the same answer again; where that is folded away or was another
+// button, to the button that opens the answers, else to the first answer button. Never from a
+// field to a button: the next key you type would press it.
+function keepFocus(el) {
+  const active = document.activeElement;
+  if (!el.contains(active)) return () => {};
+  if (el._say?.contains(active)) return keepSayFocus(el);
+  const { field, value, pain, open } = active.dataset;
+  if (!pain && active.matches("input, select, textarea")) return () => {};
+  const same = field
+    ? `.ql-dot[data-field="${field}"][data-value="${value}"]`
+    : pain ? `[data-pain="${CSS.escape(pain)}"]` : open && `[data-open="${CSS.escape(open)}"]`;
+  return () => {
+    const next = (same && el.querySelector(same)) || el.querySelector("[data-edit-checkin]") || el.querySelector(".ql-dot");
+    next?.focus({ preventScroll: true });
+  };
+}
+
 // Words not sent yet, or an open card, in the say-it box: the page waits until they are done.
 function sayingSomething(el) {
   const box = el._say;
   if (!box) return false;
   return Boolean(box.querySelector("textarea[name=text]")?.value.trim()) || box.querySelectorAll("form").length > 1;
+}
+
+// A note or niggle that is open, or was folded away with words in it: a redraw would lose it.
+function fillingIn(el) {
+  return [...el.querySelectorAll("[data-form]")].some(
+    (form) => !form.hidden || [...form.querySelectorAll("textarea, input:not([type=checkbox])")].some((field) => field.value.trim()),
+  );
+}
+
+// Saved: the form is empty and folded away, and its button has the focus that was in it.
+function closeForm(el, form) {
+  form.reset();
+  setPain(form, false);
+  const active = document.activeElement;
+  if (form.contains(active) && !active.matches("textarea")) el.querySelector(`[data-open="${form.dataset.form}"]`)?.focus({ preventScroll: true });
+  form.hidden = true;
+}
+
+// What was saved, on a card that is not drawn again now.
+function sayAbove(el, message) {
+  let line = el.querySelector("[data-said]");
+  if (!line) {
+    line = document.createElement("div");
+    line.className = "sub ok-text";
+    line.dataset.said = "";
+    el.querySelector(".ql-questions").before(line);
+  }
+  line.textContent = message;
 }
 
 function bindFlashUndo(el, undo, refresh) {
@@ -143,10 +190,14 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
     const press = el._press;
     const reply = await get("diary", { period: "last_7d" });
     if (stale()) return;
+    if (fillingIn(el)) {
+      sayAbove(el, message);
+      return;
+    }
     // An answer given while this loaded is newer than what came back: its own reply draws.
     if (press === el._press) {
       if (dashboard && !keep) delete el.dataset.editing;
-      const refocus = keepSayFocus(el);
+      const refocus = keepFocus(el);
       draw(el, reply.data, today, stale, message, variant, undoNow);
       refocus();
       const now = reply.data.checkins.find((c) => c.date === today) || {};
@@ -159,7 +210,9 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       <div data-say-slot></div>`;
     el.querySelector("[data-edit-checkin]").addEventListener("click", () => {
       el.dataset.editing = "1";
+      const refocus = keepFocus(el);
       draw(el, diary, today, stale, "", variant);
+      refocus();
     });
     bindFlashUndo(el, undo, refresh);
     saySlot(el, diary, today, (message, undoNow) => refresh(message, false, undoNow, true));
@@ -167,7 +220,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   }
   el.innerHTML = `
     ${dashboard || only ? "" : `<div class="page-head"><h2>${t("Quick log")}</h2><a class="sub" href="#/diary">${t("Diary")}</a></div>`}
-    ${dashboard ? flashHtml(flash, undo) : flash ? `<div class="sub ok-text">${esc(flash)}</div>` : ""}
+    ${dashboard ? flashHtml(flash, undo) : flash ? `<div class="sub ok-text" data-said>${esc(flash)}</div>` : ""}
     <div class="ql-questions">${questions.map(
       ([field, name, lowText, highText]) => {
         const [label, low, high] = [t(name), t(lowText), t(highText)];
@@ -219,7 +272,9 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
   }
   el.querySelector("[data-checkin-done]")?.addEventListener("click", () => {
     delete el.dataset.editing;
+    const refocus = keepFocus(el);
     draw(el, diary, today, stale, "", variant);
+    refocus();
   });
   el.querySelectorAll(".ql-dot").forEach((button) =>
     button.addEventListener("click", async () => {
@@ -260,8 +315,12 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       form.querySelector("textarea, input, select")?.focus();
     }),
   );
-  bindNoteForm(el.querySelector('[data-form="note"]'), {
-    onSaved: (message) => refresh(message),
+  const noteForm = el.querySelector('[data-form="note"]');
+  bindNoteForm(noteForm, {
+    onSaved: (message, _saved, { typedOn }) => {
+      if (!typedOn) closeForm(el, noteForm);
+      refresh(message);
+    },
   });
   el.querySelector('[data-form="niggle"]')?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -278,7 +337,9 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
         note: field("note").value || null,
         ...patternValues(form),
       });
-      refresh(t("Logged: pain {n}/10.", { n: number(Number(field("pain").value)) }));
+      const message = t("Logged: pain {n}/10.", { n: number(Number(field("pain").value)) });
+      closeForm(el, form);
+      refresh(message);
     } catch (error) {
       fail(form, error);
     }
@@ -428,7 +489,8 @@ export function bindNoteForm(form, { onSaved } = {}) {
       const message = pain
         ? t("Note saved; pain {n}/10 is in your pain log.", { n: number(Number(field("pain").value)) })
         : t("Note saved.");
-      onSaved?.(message, saved.data);
+      // What was typed on while it was saved is not in the note yet.
+      onSaved?.(message, saved.data, { typedOn: field("text").value !== text });
     } catch (error) {
       status.textContent = error.message;
       status.classList.add("error-text");

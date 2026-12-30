@@ -110,8 +110,6 @@ def build_thresholds_router(rt: Runtime) -> APIRouter:
             )
         except LookupError as exc:
             return bad(exc, 404)
-        except ValueError as exc:
-            return bad(exc)
         return overview(pushed(row["sport"], body.push))
 
     @router.post("/thresholds/ignore")

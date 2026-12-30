@@ -23,6 +23,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.i18n import Refusal
 from vibesynergy.query import (
     item_sports,
     key_sessions,
@@ -245,7 +246,7 @@ def items(
         raise ValueError("end before start")
     workout_method.use_athlete_css(engine)  # a stored-less swim is sized at the athlete's CSS
     if (end - start).days + 1 > MAX_DAYS:
-        raise ValueError(f"at most {MAX_DAYS} days")
+        raise Refusal("Choose at most {n} days.", n=MAX_DAYS)
     plan_id = plan_model.leading_plan(engine)
     with engine.connect() as conn:
         rows = _rows(conn)

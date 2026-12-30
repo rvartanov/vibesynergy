@@ -58,7 +58,7 @@ export function bindIcuConnect(view) {
       status.textContent = t("intervals.icu connected as {name}.", { name: data.athlete_id });
     } catch (error) {
       status.textContent = t(error.message);
-      const field = /API key/.test(error.message) ? key : athlete;
+      const field = /API key/.test(error.english) ? key : athlete;
       field.setAttribute("aria-invalid", "true");
       field.focus();
     } finally {

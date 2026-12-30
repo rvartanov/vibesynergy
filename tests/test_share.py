@@ -87,7 +87,8 @@ def test_the_best_efforts_follow_the_activities_page(public) -> None:
     activities, _ = share.create(rt.engine, "person-a", ["activities"])
     training, _ = share.create(rt.engine, "person-a", ["training"])
     # Allowed, but there is no such activity.
-    assert client.get(f"/vibesynergy/share/{activities}{path}").status_code == 400
+    missing = client.get(f"/vibesynergy/share/{activities}{path}")
+    assert missing.status_code == 404 and missing.json()["code"] == "no_activity"
     assert client.get(f"/vibesynergy/share/{training}{path}").status_code == 403
     assert client.get(f"/vibesynergy{path}").status_code == 404  # no share link
     # The comparison tells about other activities, which a link need not show.

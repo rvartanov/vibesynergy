@@ -23,8 +23,18 @@ from vibesynergy.query import gear_map, workout_gear
 pytestmark = pytest.mark.integration
 
 COPY = {
-    "nl": {"saved": "Opgeslagen.", "linked": "Gekoppeld: Speedgoat 5.", "none": "Geen materiaal"},
-    "en": {"saved": "Saved.", "linked": "Linked: Speedgoat 5.", "none": "No gear"},
+    "nl": {
+        "saved": "Opgeslagen.",
+        "linked": "Gekoppeld: Speedgoat 5.",
+        "none": "Geen materiaal",
+        "what": "Vul in wat het onderhoud is",
+    },
+    "en": {
+        "saved": "Saved.",
+        "linked": "Linked: Speedgoat 5.",
+        "none": "No gear",
+        "what": "Say what the maintenance is",
+    },
 }
 
 
@@ -148,6 +158,11 @@ def test_workout_gear_and_mapping_by_keyboard_and_axe(runtime):
                     f"Pullbuoy {language} {theme}"
                     in page.locator("[data-gear-row][open]").inner_text()
                 )
+                # Maintenance without a name asks for one, in a sentence.
+                own = page.locator("[data-gear-row][open]").last
+                own.locator("[data-service-add]").click()
+                own.locator("[data-service-status]", has_text=copy["what"]).wait_for()
+                assert page.evaluate("document.activeElement?.name === 'svc_what'")
                 names = [i["name"] for i in gear_map.own_items(runtime.engine)]
                 assert f"Pullbuoy {language} {theme}" in names
                 page.evaluate("window.scrollTo(0, 0)")

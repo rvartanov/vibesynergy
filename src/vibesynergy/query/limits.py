@@ -52,7 +52,7 @@ from sqlalchemy.engine import Engine
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.i18n import ENGLISH, Translator
+from vibesynergy.i18n import ENGLISH, Refusal, Translator
 from vibesynergy.store.schema import athlete_limit, athlete_limit_change
 
 SUBJECT = 1
@@ -695,7 +695,7 @@ def _text(text: Any) -> str:
         raise ValueError("write the limit in your own words (a request or a question)")
     text = " ".join(text.split()) if "\n" not in text else text.strip()
     if len(text) > MAX_TEXT:
-        raise ValueError(f"keep a limit within {MAX_TEXT} characters")
+        raise Refusal("keep a limit within {n} characters", n=MAX_TEXT)
     return text
 
 

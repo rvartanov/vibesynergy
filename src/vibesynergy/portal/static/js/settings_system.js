@@ -299,7 +299,7 @@ export function bindPortalHosts(view, ctx, draw) {
   const status = root.querySelector("[data-host-status]");
   const say = (error) => {
     status.classList.add("error-text");
-    status.textContent = HOST_MESSAGES.includes(error.message) ? t(error.message) : t("Not saved: {error}", { error: error.message });
+    status.textContent = HOST_MESSAGES.includes(error.english) ? error.message : t("Not saved: {error}", { error: error.message });
   };
   const done = (reply, message) => {
     if (ctx.stale()) return;
@@ -330,7 +330,7 @@ export function bindPortalHosts(view, ctx, draw) {
         try {
           reply = await send(current);
         } catch (error) {
-          if (error.message !== CURRENT_HOST_WARNING || !window.confirm(`${t(CURRENT_HOST_WARNING)} ${t("Remove {host} anyway?", { host })}`)) throw error;
+          if (error.english !== CURRENT_HOST_WARNING || !window.confirm(`${t(CURRENT_HOST_WARNING)} ${t("Remove {host} anyway?", { host })}`)) throw error;
           reply = await send(true);
         }
         done(reply, t("{host} removed. This applies after a restart.", { host }));

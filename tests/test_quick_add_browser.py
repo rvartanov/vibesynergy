@@ -209,3 +209,28 @@ def test_a_checkin_answer_shows_at_once_and_a_failed_save_says_so(session) -> No
     card.get_by_text("The diary is busy").wait_for()
     assert [mood.evaluate(pressed), other.evaluate(pressed)] == ["true", "false"]
     _clean(page)
+
+
+def _focused(page, what: str) -> None:
+    page.wait_for_function("(what) => document.activeElement?.matches(what)", arg=what)
+
+
+def test_the_focus_stays_in_quick_add_after_save(session) -> None:
+    """Save is switched off while it sends, which drops the focus: with the keyboard you would
+    be back at the start of the page. It goes to Undo, to the field that was refused, and to
+    Save once Undo is used."""
+    page, _, _ = session
+    dialog = _open_menu(page)
+    _choose(dialog, "Measurement")
+    dialog.get_by_label("Weight (kg)").fill("81")
+    dialog.get_by_role("button", name="Save", exact=True).focus()
+    page.keyboard.press("Enter")
+    _focused(page, "[data-quick-undo]")
+    page.keyboard.press("Enter")
+    dialog.get_by_text("Removed again.").wait_for()
+    _focused(page, f"{DIALOG} [type=submit]")
+    dialog.get_by_label("Weight (kg)").fill("900")
+    dialog.get_by_role("button", name="Save", exact=True).focus()
+    page.keyboard.press("Enter")
+    dialog.get_by_text("Weight: give a number from 20 to 400 kg.").wait_for()
+    _focused(page, "input[name=kg]")

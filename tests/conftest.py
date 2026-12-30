@@ -147,6 +147,14 @@ def _no_live_model_lists(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_background_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page that shows the version starts no check for updates on GitHub in tests."""
+    from vibesynergy.query import about
+
+    monkeypatch.setattr(about, "_in_background", lambda check: None)
+
+
+@pytest.fixture(autouse=True)
 def _models_as_before(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """No model is chosen in code (the AI list): a new install chooses its models first. Tests
     that are not about that choice run as an install from before it, on the model those ran

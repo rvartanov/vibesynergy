@@ -1,0 +1,11 @@
+- Health → Recovery & sleep no longer offers "All time", which made the page fail on every visit; a page that remembered it, or another period it cannot show, opens on its usual period again (#1165).
+- A page no longer waits for the update check, and when GitHub does not answer it is asked again after ten minutes instead of on every page (#1165).
+- Check for updates says so when GitHub did not answer, instead of "Up to date" (#1165).
+- With the keyboard you stay where you were after an answer in the check-in, after Save in Quick add and after a choice in the filters of Activities (#1165).
+- What the app refuses, such as a weight that cannot be right, is now said in Dutch too, with the limits in your own units (#1165).
+- An activity that is not there any more, and an address that leads nowhere, now get a heading, a sentence and a link to go on (#1165).
+- Adding maintenance to your gear without saying what it is asks for that, instead of showing an error code (#1165).
+- Pages load with fewer requests: parts of a page that need the same answer share it (#1165).
+- A long result on the SQL page can be scrolled with the keyboard and has a name for a screen reader (#1165).
+- The descriptions of ten kinds of Garmin data under Settings → Sources are now in Dutch too (#1165).
+- The names in the Feel choice of an activity stay inside their button on a narrow phone (#1165).

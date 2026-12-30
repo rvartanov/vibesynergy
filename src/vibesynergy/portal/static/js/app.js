@@ -1,5 +1,5 @@
 // Portal shell: hash routes (#/dashboard, #/dashboard/2026-09-25, …), theme switch, footer.
-import { get, invalidateMeta, post, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
+import { get, invalidateMeta, newReads, post, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
@@ -324,6 +324,7 @@ async function render() {
   // A hash navigation can keep the previous page visible while this render awaits data.
   // A heading (or networkidle from the previous navigation) does not mean it is ready.
   delete view.dataset.renderedRoute;
+  newReads();
   // Who is looking comes first: a share link changes where an old address leads.
   if (!sharedPages) {
     try {
@@ -385,7 +386,7 @@ async function render() {
   else if (gear) gear.removeAttribute("aria-current");
   const loader = PAGE_LOADERS[name];
   if (!loader) {
-    view.innerHTML = `<div class="card empty">${esc(t("Page not found."))} <a href="#/dashboard">${esc(t("Go to the Dashboard"))}</a></div>`;
+    view.innerHTML = `<h1>${esc(t("Page not found"))}</h1><div class="card empty">${esc(t("This address does not lead to a page."))} <a href="#/dashboard">${esc(t("Go to the Dashboard"))}</a></div>`;
     document.title = "VibeSynergy";
     return;
   }
