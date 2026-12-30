@@ -207,6 +207,10 @@ def test_hard_work_besides_the_plan_makes_its_day_a_hard_one():
     assert not plan_templates._demanding(rules, easy)
     assert not plan_templates._demanding(rules, {**easy, plan_templates.SHOWN: enough - 1})
     assert plan_templates._demanding(rules, {**easy, plan_templates.SHOWN: enough})
+    # On top of the work that counts: a short block and what the recording showed besides.
+    some = {**easy, "threshold": enough - 5, "work": enough - 5}
+    assert not plan_templates._demanding(rules, some)
+    assert plan_templates._demanding(rules, {**some, plan_templates.SHOWN: 5.0})
     for sport, hard in (("run", {0}), ("ride", {0}), ("swim", set())):
         row = ({"sport": sport, "day": "mon"}, {**easy, plan_templates.SHOWN: enough})
         assert triathlon_templates._heavy(rules, [row])[0] == hard

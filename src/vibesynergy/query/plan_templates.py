@@ -41,7 +41,7 @@ THRESHOLD = {
     ("swim", "pace"): "css",
 }
 TARGET = {"pace": "pct_pace", "heart_rate": "pct_lthr", "power": "pct_ftp"}
-SHOWN = "shown"  # in what was done: hard minutes besides the plan, for the room only
+SHOWN = "shown"  # in what was done: hard minutes above the work that counts, for the room only
 STRENGTH = "strength"
 DAYS_A_WEEK = len(DAYS)
 Past = Sequence[list[dict[str, Any]]]
@@ -996,11 +996,10 @@ def _hard(rules: dict[str, Any], x: dict[str, float]) -> bool:
 
 def _demanding(rules: dict[str, Any], x: dict[str, float]) -> bool:
     """A hard or a long day: both ask the same room around them. Hard minutes a recording
-    showed in training done besides the plan (``shown``) make the day hard too; they count
-    for the room around the day only, never as work that was done."""
-    if x.get(SHOWN, 0.0) >= rules["hard_threshold_minutes"]:
-        return True
-    return _hard(rules, x) or x["minutes"] >= rules["long_day_run_minutes"]
+    showed above the work that counts (``SHOWN``: in an easy session, or besides the plan) make
+    the day hard as threshold work does; they count for the room around the day only."""
+    hard = _hard(rules, {**x, "threshold": x["threshold"] + x.get(SHOWN, 0.0)})
+    return hard or x["minutes"] >= rules["long_day_run_minutes"]
 
 
 def _week_limit(method: Method, week: dict[str, Any]) -> dict[str, float]:
