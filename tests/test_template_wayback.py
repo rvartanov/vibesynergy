@@ -173,6 +173,25 @@ def test_most_of_a_week_lies_evenly_between_mostly_and_all():
     assert below == pytest.approx(plain.most())
 
 
+def test_what_follows_is_bound_by_what_the_plan_laid_out():
+    """The season asks 80 by now, the athlete's own plan laid out far less and most of that
+    was done: what follows is a step above what the plan laid out, not above the season."""
+    rules = _rules()
+    level, plans = _level(60, "long"), [55.0, 60.0, 45.0, 60.0]
+    for n, (plan, share) in enumerate(zip(plans, (0.75, 0.85, 0.8, 0.85), strict=True)):
+        asked = level.asks(65 + 5 * n)
+        assert asked[1] >= plan  # the plan was within what the season allowed
+        level.add(plan_templates.counted(rules, share * plan, plan), asked, plan)
+    assert level.meant[-4:] == plans
+    step = plan_templates.safe(max(plans), level.growth, level.step)
+    assert level.most() <= step < 80
+    # A week that was missed altogether says nothing of what the plan laid out.
+    before = list(level.meant)
+    level.add(0, level.asks(85), 70)
+    assert level.meant == before
+    assert level.most() <= step
+
+
 def test_what_a_gap_leaves_is_rounded_to_the_nearest():
     rules = _rules()
     share, to = rules["after_gap_shares"][0], rules["round_minutes"]
@@ -327,7 +346,8 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         now = min(max(((done / meant if meant else 0.0) - low) / (1 - low), 0.0), 1.0)
         add(twin, max(done, min(laid, whole(other))) if now else done, at, laid, other)
         add(own, done, at, laid, room)
-        plans.append(min(laid, whole(room)))  # what the week was laid out for at most
+        if done:  # what the plan laid out; a week missed altogether says nothing of it
+            plans.append(min(laid, whole(room), max(done, meant)))
         lift = now
     return both()
 
@@ -475,6 +495,8 @@ def _sizes(player, week: dict[str, Any], start: Any) -> dict[str, float]:
         out[f"{sport} week"] = sum(x["minutes"] for x in mine)
         out[f"{sport} longest"] = max((x["minutes"] for x in mine), default=0.0)
         out[f"{sport} hard"] = sum(x["work"] - (x["pace"] if player.three else 0) for x in mine)
+        if player.three:
+            out[f"{sport} race pace"] = sum(x["pace"] for x in mine)
     return out
 
 
@@ -681,6 +703,93 @@ def test_skipping_one_kind_of_session_gives_no_more_of_another(name, role):
         assert week.faults == [], (n, week.faults[:3])
         if n % 2 == 0:
             _within_the_first(name, week.season, n)
+
+
+def _excess(name: str, doing: replay.Doing) -> float:
+    """The most a longest run to come was above what follows on the longest one done in the
+    weeks before it: a step, the room after a gap, or the share a break leaves."""
+    who, rules = WHO[name], _rules()
+    player, first = _player(who), _first(name)
+    found = player.run(who[1], who[2], doing)
+    window, worst = rules["long_window_weeks"], 0.0
+
+    def longest(sessions: list[dict[str, Any]], key: str = "") -> float:
+        runs = [s for s in sessions if s["role"] != "strength" and not s.get(plan_templates.MISSED)]
+        return max(
+            (s["did"]["minutes"] if key else player.session(s, who[2])[1]["minutes"] for s in runs),
+            default=0.0,
+        )
+
+    for n in range(window, who[1]):
+        done = max(longest(week.done, "did") for week in found[n - window : n])
+        top = max(longest(week["sessions"]) for week in first["weeks"][: n + 1])
+        if not done:
+            continue
+        follows = max(
+            plan_templates.safe(done, rules["long_growth"], rules["long_step_minutes"]),
+            done + rules["after_gap_step"] * top,
+            rules["after_break_share"] * top,
+        )
+        worst = max(worst, longest(found[n].season["weeks"][n]["sessions"]) - follows)
+    return worst
+
+
+EXCESS = 10  # minutes: what the lift between mostly and all of a week can add, measured
+
+
+@pytest.mark.parametrize("name", ["half", "starter"])
+def test_the_longest_run_stays_near_what_was_done(name):
+    """Not a "never": who does between ``held_share`` and ``done_share`` of the plan is
+    lifted towards the season, so the longest run can be some minutes above what follows
+    on the longest one done. Measured over steady shares, skipped long runs and gaps."""
+    weeks = WHO[name][1]
+    doings = [replay.more(share) for share in (0.72, 0.75, 0.8, 0.85)]
+    doings += [replay.without("long", every) for every in (2, 3)]
+    doings += [replay.nothing_in(left, left - 1) for left in range(weeks - 3, 4, -4)]
+    assert max(_excess(name, doing) for doing in doings) <= EXCESS
+
+
+def test_most_of_one_week_holds_and_most_of_every_week_shrinks():
+    """What ``held_share`` gives: one such week keeps what was reached, every week at that
+    share is laid out a little smaller each time, and the goal gets out of reach."""
+    rules = _rules()
+    share = rules["held_share"]
+    for what, top in (("week", 200.0), ("long", 100.0)):
+        level = _level(top, what)
+        for _ in range(3):
+            level.add(top, level.asks(top), top)
+        level.add(plan_templates.counted(rules, share * top, top), level.asks(top), top)
+        assert level.most() >= top, what
+    who = WHO["starter"]
+    player = _player(who)
+    found = player.run(who[1], who[2], replay.more(share))
+    sizes = [_sizes(player, week.season["weeks"][n], who[2]) for n, week in enumerate(found)]
+    weeks, longs = [x["minutes"] for x in sizes], [x["run longest"] for x in sizes]
+    assert max(weeks) == weeks[0] and max(longs) == longs[0]
+    assert weeks[10] < weeks[2] < weeks[0] and longs[10] < longs[2] < longs[0]
+    assert found[-1].state == "not_enough"
+
+
+def test_everything_for_longer_keeps_a_full_triathlon_on_course():
+    """A brick whose run was longer than one is laid out for is a brick done."""
+    who = WHO["full"]
+    found = _player(who).run(who[1], who[2], replay.more(1.3))
+    assert [week.state for week in found if week.state != "on_course"] == []
+    assert found[-1].faults == []
+
+
+@pytest.mark.parametrize("sport", ["swim", "run"])
+def test_a_skipped_sport_gives_no_more_race_pace(sport):
+    """Without its swims or runs a week has room: not for more race pace in the long ride
+    than the same week of the season from the start."""
+    who = WHO["full"]
+
+    def doing(n: int, left: int, s: dict[str, Any]) -> float:
+        return 0.0 if s["sport"] == sport else 1.0
+
+    for n, week in enumerate(_player(who).run(who[1], who[2], doing)):
+        if n % 3 == 0 or week.left <= 4:
+            _within_the_first("full", week.season, n)
 
 
 @pytest.mark.parametrize("name", list(WHO))

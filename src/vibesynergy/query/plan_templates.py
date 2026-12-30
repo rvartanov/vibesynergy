@@ -226,7 +226,7 @@ class _Level:
         self.levels: list[float] = [] if start is None else [float(start)]
         self.asked: list[float] = list(self.levels)  # what the weeks asked, on all their days
         self.real: list[float] = list(self.levels)  # what the weeks held, as it was done
-        self.meant: list[float] = list(self.levels)  # what the weeks were laid out for
+        self.meant: list[float] = list(self.levels)  # what the plan laid out, week by week
         self.growth, self.step, self.rules, self.first, self.always = growth, step, r, first, always
         self.near, self.grid = near, grid
         self.twin = (
@@ -258,7 +258,7 @@ class _Level:
         other = self.twin.most() if self.twin is not None and self.lift else None
         if own is None or other is None:
             return own
-        # No more than a step above what the last weeks were laid out for: no jump.
+        # No more than a step above what the plan laid out in the last weeks that were done.
         step = safe(max(self.meant[-self.rules["long_window_weeks"] :]), self.growth, self.step)
         return max(own, min(own + self.lift * (other - own), step))
 
@@ -310,8 +310,11 @@ class _Level:
         stands, laid = asked or (math.inf, math.inf)
         self.asked.append(laid if asked else done)
         self.real.append(float(done))
-        # What the week was laid out for at most: the season's own week, as far as it went.
-        self.meant.append(float(min(asked[1], self._whole(cap)) if asked else done))
+        # What the plan laid out for the week, and no more than the season's own week as far
+        # as it went. A week that was missed altogether says nothing of what was laid out.
+        if done:
+            most = min(asked[1], self._whole(cap)) if asked else done
+            self.meant.append(float(most if planned is None else min(most, max(done, planned))))
         if not self.levels:
             self.levels, self.shown, self.stands = [float(done)], float(done), stands
             return
