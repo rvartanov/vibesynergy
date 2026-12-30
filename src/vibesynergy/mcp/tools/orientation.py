@@ -1182,8 +1182,9 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """Run the plan builder's replan (#643): the deterministic step the
         built-in AI coach's replan task starts with, from from_date (default next Monday) as one
-        plan revision with your reason as its cause, a notice and one undo
-        (vibesynergy_plan_revision_revert). Preview it first with
+        plan revision with your reason as its cause and one undo
+        (vibesynergy_plan_revision_revert). The athlete gets a notice only of a
+        revision they did not make or ask for. Preview it first with
         vibesynergy_plan_replan_preview. The builder changes no setting and no race; fine-tune
         the revision afterwards with the plan tools and read vibesynergy_plan_check (the
         result carries its findings). A plan tool: the athlete's own agent writes at once, the

@@ -8,6 +8,7 @@
 // where the answer can be replied to; the sport profile of the method says which fields a
 // step of a sport can have, and one that does not fit is greyed with its reason.
 import { summarySpan } from "../accordion.js";
+import { afterChat } from "../after_chat.js";
 import { get, post } from "../api.js";
 import { calIcon } from "../calendar_icons.js";
 import { openItemSheet } from "../calendar_item.js";
@@ -146,7 +147,7 @@ function restoreAsks(host) {
   }
 }
 
-async function sendAsk(form, onClosed) {
+async function sendAsk(form) {
   const box = form.closest("[data-ask]");
   const words = form.elements.request.value.trim();
   const wish = form.querySelector("[name=wish]:checked")?.value || "";
@@ -169,8 +170,6 @@ async function sendAsk(form, onClosed) {
   if (!(await askChat(form.querySelector("[type=submit]"), { text, form: { function: "workout", answers } }))) return;
   form.reset();
   keepAsk(form);
-  // The coach saves in the chat: draw the library again when it closes.
-  document.querySelector("dialog.chat-dialog[open]")?.addEventListener("close", onClosed, { once: true });
 }
 
 function detailHtml(found, { owner, coach }) {
@@ -213,13 +212,18 @@ function flashHtml() {
   return `<div class="notice" role="status" tabindex="-1" data-flash>${esc(text)}${change ? ` <button class="btn small" type="button" data-undo="${esc(change)}">${esc(t("Undo"))}</button>` : ""}</div>`;
 }
 
+const read = async () => (await get("workouts", { lang: language() })).data;
+
 export async function render(view, ctx) {
-  const { stale, query } = ctx;
   document.title = `${t("Workouts")} · ${t("Training")} · VibeSynergy`;
+  const data = await read();
+  if (!ctx.stale()) draw(view, ctx, data);
+}
+
+function draw(view, ctx, data) {
+  const { stale, query } = ctx;
   const owner = !ctx.meta?.data?.share;
   const coach = owner && Boolean(ctx.meta?.data?.coach_chat);
-  const { data } = await get("workouts", { lang: language() });
-  if (stale()) return;
   const wanted = query?.get?.("sport") || "";
   const all = data.workouts.filter((item) => !wanted || templateFits(item.sport, wanted));
   const order = [...Object.keys(SPORTS), ...new Set(all.map((w) => w.sport).filter((s) => !SPORTS[s]))];
@@ -281,11 +285,33 @@ export async function render(view, ctx) {
   root.addEventListener("submit", (event) => {
     if (!event.target.matches(".wk-ask-form")) return;
     event.preventDefault();
-    sendAsk(event.target, () => {
-      // Not over an open editor: what is typed there stays on screen.
-      if (root.isConnected && !root.querySelector("form.wk-edit")) again();
-    });
+    sendAsk(event.target);
   });
+  if (coach) {
+    // The coach saves in the chat: draw the library again. This drawing's own watch ends with it.
+    afterChat({
+      gone: () => stale() || !root.isConnected,
+      // The list does not tell the steps: the open workout is read along.
+      read: async () => {
+        const row = root.querySelector("details[data-workout][data-loaded][open]");
+        const [fresh, one] = await Promise.all([read(), row && readOne(row).catch(() => null)]);
+        return { fresh, row, one };
+      },
+      parts: () => [root],
+      draw: ({ fresh, row, one }) => {
+        // Not over an open editor: what is typed there stays on screen.
+        if (root.querySelector("form.wk-edit")) return;
+        if (JSON.stringify(fresh) === JSON.stringify(data)) {
+          for (const other of root.querySelectorAll("[data-loaded]")) if (other !== row) delete other.dataset.loaded;
+          if (one) showDetail(row, one, env);
+          return;
+        }
+        opened = root.querySelector("details[data-workout][open]")?.dataset.workout || null;
+        draw(view, ctx, fresh);
+        opened = null;
+      },
+    });
+  }
   root.addEventListener("input", (event) => {
     const form = event.target.closest(".wk-ask-form");
     if (form) keepAsk(form);
@@ -337,15 +363,27 @@ export async function render(view, ctx) {
   });
 }
 
+const readOne = async (row) => (await get("workouts/one", { id: row.dataset.workout, lang: language() })).data;
+const shown = new WeakMap(); // the place of an open workout -> what is drawn in it
+
+function showDetail(row, data, env) {
+  const body = row.querySelector("[data-body]");
+  const html = detailHtml(data, env);
+  if (shown.get(body) === html) return; // the same: what you opened in it stays
+  shown.set(body, html);
+  body.innerHTML = html;
+  restoreAsks(body);
+}
+
 async function loadDetail(row, env, { editing = false } = {}) {
   row.dataset.loaded = "1";
   const body = row.querySelector("[data-body]");
+  shown.delete(body);
   body.textContent = t("Loading…");
   try {
-    const { data } = await get("workouts/one", { id: row.dataset.workout, lang: language() });
+    const data = await readOne(row);
     if (!editing) {
-      body.innerHTML = detailHtml(data, env);
-      restoreAsks(body);
+      showDetail(row, data, env);
       return;
     }
     mountEditor(body, data, {

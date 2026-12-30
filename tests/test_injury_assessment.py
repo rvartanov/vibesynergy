@@ -273,6 +273,13 @@ def test_the_restrictions_say_what_triggered_what_and_how_to_resume_in_dutch():
     english = " ".join(view[0]["lines"])
     assert "Before runs and walks return: the provoking movement hurts" in english
     assert "zwemtrainingen" in text and "fysiotherapeut" in text
+    # The default title is in the reader's language; one you wrote stays as it is.
+    left = {**_item(pattern=SCOPED), "side": "left"}
+    for title, shown in (("Left calf", "Kuit links"), (None, "Kuit links"), ("My calf", "My calf")):
+        restrictions = _floor({**left, "title": title})["restrictions"]
+        found = dashboard.restriction_view(restrictions, Translator("nl"))[0]
+        assert found["title"] == shown and shown in " ".join(found["lines"])
+        assert "Left calf" not in " ".join(found["lines"])
     strict = _floor(_item(pattern={**SCOPED, "pain_rest": 8}))
     why = dashboard._floor_reason(strict["reasons"][0], Translator("en"))
     assert why == "Pain 8/10 at rest, so rest today."

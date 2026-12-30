@@ -101,6 +101,10 @@ class Runtime:
         from vibesynergy.query import agent_events
 
         agent_events.after_derive(self)
+        from vibesynergy.query import training_ready
+
+        # The figures of the Form page, so its first visit after new data does not wait.
+        training_ready.after_derive(self)
 
     def worker(self, *, lane: str = "all") -> Worker:
         from vibesynergy import alerts, dropfolder, history
@@ -156,6 +160,9 @@ class Runtime:
         from vibesynergy.query import kb_editorial
 
         handlers[kb_editorial.JOB] = lambda _job: kb_editorial.run(self)
+        from vibesynergy.query import training_ready
+
+        handlers[training_ready.JOB] = lambda job: training_ready.run(self, job.payload)
         handlers["dropfolder"] = lambda _job: dropfolder.scan(self)
         from vibesynergy.query import plan_model
 

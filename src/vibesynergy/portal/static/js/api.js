@@ -62,7 +62,13 @@ const running = new Map();
  * page that is drawn (app.js): opening or refreshing a page reads afresh. */
 export function newReads() {
   running.clear();
+  changes += 1;
 }
+
+let changes = 0;
+/** A number that is another one once something changed (`newReads`): a page that finds that
+ * after its read knows that the answer may be from before the change. */
+export const changeCount = () => changes;
 
 // Each caller gets its own copy, so one that changes it does not change the others'.
 function shared(target) {
