@@ -396,7 +396,13 @@ def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
 
 # The notes a plan from a template carries as flags of its revision: each is shown with its
 # own sentence wherever a revision is read (``shown``; in the page: plan_flags.js, SAID).
-TEMPLATE_NOTES = ("template_outlook", "template_unfit", "template_hours", "template_lighter_own")
+TEMPLATE_NOTES = (
+    "template_outlook",
+    "template_unfit",
+    "template_hours",
+    "template_lighter_own",
+    "template_threshold",
+)
 
 
 def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
@@ -522,6 +528,16 @@ def _template_lighter_own(flag: dict[str, Any], tr: i18n.Translator) -> str:
     return tr(
         "With this change your plan gets the lighter weeks that follow on what you did; "
         "your goal stays out of reach."
+    )
+
+
+def _template_threshold(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """Key sessions that were done in full and look easy next to the threshold."""
+    return tr(
+        "Check your threshold ({sports}): your key sessions look easy next to it, so the next "
+        "ones stay smaller. If they felt hard, it is probably set too high; change it under "
+        "Zones & thresholds.",
+        sports=", ".join(sport_word(s, tr) for s in flag["sports"]),
     )
 
 
@@ -1092,6 +1108,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,
+    "template_threshold": _template_threshold,
 }
 
 

@@ -1868,6 +1868,40 @@ def test_easy_key_sessions_lead_to_no_harder_ones(runtime, on):
     assert work(after) <= work(keys[0]) < work(planned)
 
 
+def _warned(rt, value: float) -> list[dict[str, Any]]:
+    """The threshold note of the preview after three key sessions at this heart rate."""
+    keys = _keys(rt)
+    done = {k["date"] for k in keys[:3]}
+    today = keys[2]["date"] + timedelta(days=7 - keys[2]["date"].weekday())
+    for row in _rows(rt):
+        if row["date"] < today and row["sport"] == "Run":
+            hr = {"hr": [value] * int(row["duration_s"])} if row["date"] in done else {}
+            _activity(rt, row["date"], "running", row["duration_s"] / 60, **hr)
+    return _notes(_apply(rt, today, dry_run=True, whole=True), "template_threshold")
+
+
+@pytest.mark.parametrize(
+    ("known", "value", "warns"), [(True, EASY, True), (True, HARD, False), (False, EASY, False)]
+)
+def test_a_threshold_that_looks_too_high_is_said_and_blocks_nothing(
+    runtime, on, known, value, warns
+):
+    """Key sessions done in full that count as easy: the preview says to check the threshold."""
+    if known:
+        _thresholds(runtime)
+    _trained(runtime, (1, 50), (3, 50), (5, 40), (6, 80))
+    _settings(runtime, **HALF)
+    assert _notes(_apply(runtime), "template_threshold") == []
+    found = _warned(runtime, value)
+    assert bool(found) is warns
+    if warns:
+        (note,) = found
+        assert note["sports"] == ["run"]
+        assert "Check your threshold (running)" in str(plan_texts.text(note, "en"))
+        (shown,) = plan_changes._warnings([note], "nl")
+        assert "Controleer je drempel (hardlopen)" in shown["text"]
+
+
 def _week_of_key(rt) -> tuple[dict[str, Any], dict[date, dict[str, Any]]]:
     """The first key session of a plan, and the runs of its week by day."""
     _thresholds(rt)

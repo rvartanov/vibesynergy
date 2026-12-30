@@ -1,1 +1,2 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a proposal of lighter weeks that belongs to another plan is refused in your own language (#1187).
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a proposal of lighter weeks that belongs to another plan is refused in your own language, and the preview says so when your key sessions look easy next to your threshold, which may then be set too high (#1187).
+- Around midnight a link to a day opens the right page: the calendar for a day to come, by your own date (#1187).

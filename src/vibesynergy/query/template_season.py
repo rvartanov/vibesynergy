@@ -782,6 +782,7 @@ class _Maker:
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = False
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
+        self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
         self.rows: list[dict[str, Any]] = []  # the stored sessions of the weeks behind
         self.anew: dict[str, list[dict[str, Any]]] = {}  # per sport the running week, lighter
         self.lang = plan_changes.plan_language(data_dir)
@@ -913,6 +914,7 @@ class _Maker:
         athlete = self._athlete()
         behind = (self.asked.start - self.first).days // 7
         done = self._behind(behind) if behind else []
+        self.easy_keys = self._easy_keys(done)
         most = plan_builder.high_hours(self.asked.current) + plan_builder.HOURS_TOLERANCE
         why: list[str] = []
         own: tuple[Any, ...] | None = None  # a plan under way above the athlete's hours
@@ -1092,6 +1094,9 @@ class _Maker:
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":
             notes.append(plan_texts.with_text({"kind": "template_outlook", **outlook}))
+        if self.easy_keys:
+            flag = {"kind": "template_threshold", "sports": self.easy_keys}
+            notes.append(plan_texts.with_text(flag))
         if self.own and outlook["state"] == NOT_ENOUGH:
             # The athlete's own change stores the lighter weeks: the preview says so first.
             notes.append(plan_texts.with_text({"kind": "template_lighter_own"}))
@@ -1203,6 +1208,39 @@ class _Maker:
             # In the order in which they were done; what is still to come by its rank.
             held.sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
             out.append(held)
+        return out
+
+    def _easy_keys(self, done: list[list[dict[str, Any]]]) -> list[str]:
+        """The sports of which every key session that was done for its full time counts as easy
+        by its recording, so the next ones stay small: the athlete held back, or the threshold
+        is set too high. One that counts, or a threshold that was changed since, ends it."""
+        rules, out = self.kb["rules"], []
+        for sport in self.asked.sports:
+            metrics = [
+                metric
+                for measure, (_, metric) in RECORDED.get(sport, {}).items()
+                if measure != "pace"  # speed never says that a session was easy
+            ]
+
+            def now(day: date, sport: str = sport, metrics: list[str] = metrics) -> bool:
+                values = [
+                    [self._timeline.value(sport, m, d) for m in metrics] for d in (day, self.today)
+                ]
+                return values[0] == values[1]
+
+            counted = [
+                pt.achieved(self.plain[sport], s, "work", rules, self.css)
+                for n, week in enumerate(done)
+                for s in week
+                if s["sport"] == sport
+                and s["role"] == "key"
+                and "at" in s  # done, and not still to come
+                and s["planned"]["work"] > 0
+                and s["did"]["minutes"] >= rules["done_share"] * s["planned"]["minutes"]
+                and now(self.first + timedelta(days=7 * n + pt.DAYS.index(s["day"])))
+            ]
+            if counted and not any(counted):
+                out.append(sport)
         return out
 
     def _to_come(
