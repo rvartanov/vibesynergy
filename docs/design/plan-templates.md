@@ -165,9 +165,11 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   evenly between what the rule gives each of them: at `held_share` of a week and below it is the
   first, from all of it (`done_share` of every session) the second. The twin is asked the
   season's own week as far as the twin may go, so the twin is the season for who keeps coming.
-  The lift is never more than a normal step above what the last weeks were laid out for, so a
-  full week after poor ones gives no jump. A session that was skipped altogether is handed over
-  as missed and belongs to what its week asked.
+  The lift is at most a normal step above what the athlete's own plan laid out in the last
+  `long_window_weeks` weeks that were trained in: what the plan really held, not the room there
+  was, and a week that was missed altogether says nothing of it. A full week after poor ones
+  therefore gives no jump. A session that was skipped altogether is handed over as missed and
+  belongs to what its week asked.
 - **One rule says what follows safely.** Per length (the week, the longest session, the hard
   minutes; with three sports per sport and for all together) the season keeps what the athlete is
   good for now. Each week that follows from what it was and from what was done, read against what
@@ -182,29 +184,43 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   skipped session weighs as one session. What the season from the start asked is the same for
   every history: two athletes are compared with the same yardstick.
 - **No week above the season from the start.** A week to come holds no more than the same week
-  of that season: in minutes, in the longest session and in hard work, per sport. What was done
+  of that season: in minutes, in the longest session, in hard work and in race pace, per sport.
+  The race pace has its own comparison: the season from the start can have given up a block of
+  it because the week was too hard as a whole, and a week that is lighter elsewhere now (a sport
+  skipped, its hard session gone) would else keep that block. What was done
   can make a week lighter and not heavier, whether the athlete did more, skipped one kind of
   session or missed weeks. A season that is held as planned is therefore the season from the
   start, week for week.
-- **A longest session follows on what was really done.** It is at most the normal step, or
-  `after_gap_step`, above the longest of the last `long_window_weeks` weeks, whatever the
-  shorter sessions of the weekends between held. That limit is never under what a month
+- **A longest session follows on what was really done.** The rule for what was done gives at
+  most the normal step, or `after_gap_step`, above the longest of the last `long_window_weeks`
+  weeks, whatever the shorter sessions of the weekends between held. The lift comes on top of
+  that, after weeks between `held_share` and `done_share` and in the first weeks after a gap,
+  so a longest session can be more than a step above the longest that was done. Measured over
+  a few hundred made-up seasons (steady shares, random shares, skipped kinds of session, one
+  and two gaps): about 10 minutes at most for the long run of a 10 km or half marathon season;
+  for the full triathlon about 20 minutes for the long run, 25 for the long swim and an hour
+  for the long ride. After two missed weeks at seven and six to go and everything done since, the long
+  ride goes 135, 95 (recovery), 215. The limit of the rule itself is never under what a month
   without the sport leaves (`after_break_share` of what it was), so a month away does not send a
   long run back to the first steps, and a little in that month is never worse than nothing.
   What a missed week leaves of a longest session is rounded to the nearest `round_minutes`.
 - **A week keeps its kind.** A recovery week stays a recovery week, also on the way back: it is
   then a share of what the athlete is good for now. The season under way has the weeks of the
   season from the start, each as heavy as it was or lighter.
-- **Most of a week done** (`held_share`) counts as that week: it may come again. At exactly that
-  share the plan does not grow, and a longest session shrinks, since it follows on what was
-  really done; towards `done_share` more and more of the season's growth comes with it. Who
-  skips the long run every week sees the week stay where it was and later shrink.
+- **Most of a week done** (`held_share`) holds what the season had reached for that one week.
+  Who does that share of every week gets each week a little smaller, since it follows on what
+  was really done: the 10 km season that starts at a week of 85 minutes and a long run of 35 is
+  at 60 and 20 after ten such weeks. Towards `done_share` more and more of the season's growth
+  comes with it. Who skips the long run every week sees the week stay where it was and later
+  shrink.
 - **More done** is no reason for more: that is an offer.
   Days off count once: that comparison is made before a limit takes its days out.
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
   session moves for it.
 - **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
 - **A brick counts when it was one**: first the ride, then the run, both with race pace. The
+  most a run after the ride is to be (`run_minutes`) is for laying one out: a run that was done
+  for longer was a brick too. The
   sessions of a day are handed over in the order in which they were done.
 - **What was done goes with the session it fits.** The sessions of a sport in a week and what was
   recorded are matched all at once, by length, by recorded hard minutes and by day; parts of one
@@ -222,7 +238,8 @@ that a season held as planned stays what it was. These are tests over many seaso
 
 Open: the twin is a count of what was asked and not of what was done, so between `held_share`
 and `done_share` a week can ask more than a step above the longest session that was really
-done. Whether a changed season is offered, and when, is step 6.
+done; how much is measured above and held by a test for the long run, not for the long ride.
+Whether a changed season is offered, and when, is step 6.
 
 ## A season with three sports
 

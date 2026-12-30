@@ -539,14 +539,25 @@ class _Season:
         """The week, no heavier in any sport than it was in the season from the start. What
         was done says what the athlete can take; more of it is no reason for a harder rest."""
         self.limit = {x: {"minutes": 0.0, "longest": 0.0, "hard": 0.0} for x in SPORTS}
+        pace = dict.fromkeys(SPORTS, 0.0)
         for s in first["sessions"]:
             if s["role"] != STRENGTH:
                 x, most = self.size(s), self.limit[s["sport"]]
                 most["minutes"] += x["minutes"]
                 most["longest"] = max(most["longest"], x["minutes"])
                 most["hard"] += _above(x)
+                pace[s["sport"]] += x["pace"]
         sessions = self.lighten(sessions)
         self.limit = {}
+        # Race pace too. In the season from the start a week that was too hard as a whole
+        # gave up a block of it; a week that is lighter elsewhere now, with a sport skipped
+        # and its hard session gone, would keep that block.
+        for sport in SPORTS:
+            for _ in range(len(sessions) * 8):
+                paced = [s for s in sessions if s["sport"] == sport and self.size(s)["pace"]]
+                if sum(self.size(s)["pace"] for s in paced) <= pace[sport] + 1e-6:
+                    break
+                self._softer_one(max(paced, key=lambda s: self.size(s)["pace"]))
         return sessions
 
     def _without(self, sessions: list[dict[str, Any]], gone: dict[str, Any]) -> list[dict]:
@@ -989,14 +1000,16 @@ def _brick(
 ) -> bool:
     """Whether the week holds a long brick as the goal means it: a long enough ride and right
     after it a run of the right length, both with their race pace. The sessions of a day stand
-    in the order in which they are done, also in a week that is behind the athlete."""
+    in the order in which they are done, also in a week that is behind the athlete. The most
+    a run is to be is for laying one out: a run that was done for longer was a brick too."""
     rule = g[BRICK]
     low, high = rule["run_minutes"]
     return any(
         (ride["sport"], run["sport"]) == ("ride", "run")
         and ride["day"] == run["day"]
         and x["minutes"] >= rule["ride_minutes"]
-        and low <= y["minutes"] <= high
+        and low <= y["minutes"]
+        and ("did" in run or y["minutes"] <= high)
         and plan_templates.achieved(made["ride"], ride, "pace", rules)
         and plan_templates.achieved(made["run"], run, "pace", rules)
         for (ride, x), (run, y) in pairwise(found)
