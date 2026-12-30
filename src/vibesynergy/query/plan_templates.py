@@ -52,7 +52,18 @@ STRENGTH = "strength"
 # what counts of it. So a season given back as ``done`` is counted from the same values again.
 AS_DONE = "as_done"
 DAYS_A_WEEK = len(DAYS)
-Past = Sequence[list[dict[str, Any]]]
+# The weeks behind the athlete, the first first: each the sessions as they went, or the week
+# of a season that was returned (its sessions, and under ``MISSED`` what was not done at all).
+Past = Sequence[list[dict[str, Any]] | dict[str, Any]]
+
+
+def behind(done: Past) -> list[list[dict[str, Any]]]:
+    """``done`` as sessions per week. A week of a season that was returned brings what was
+    missed in it along, so giving a season back says the same as the first time."""
+    return [
+        [*week["sessions"], *week.get(MISSED, ())] if isinstance(week, dict) else list(week)
+        for week in done
+    ]
 
 
 class Unknown(LookupError):
@@ -736,6 +747,7 @@ def season(
     the start, in its minutes, its longest session or its hard work, and every week keeps
     its kind: a recovery week stays one, also on the way back."""
     check_weeks(weeks)
+    done = behind(done)
     first_plan = None
     if done:
         first_plan = season(kb, base, method, goal, size, weeks=weeks, start=start)
@@ -1019,6 +1031,8 @@ def season(
                 "sessions": sessions,
                 "off": lost,
                 "past": past,
+                # Asked and not done at all: no session of the week, and read back from here.
+                MISSED: skipped[len(out)] if past else [],
                 "asked": asked,
                 "meant": meant,
             }
