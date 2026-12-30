@@ -16,11 +16,13 @@ export function afterChat({ gone, read, draw, parts, failed = () => {} }) {
   let turn = 0;
   let field = null; // the one waited for
   let answer = null;
+  let given = null; // the field the closing chat gave the focus back to, until you type in it
 
   const stop = () => {
     turn += 1;
     answer?.disconnect();
     document.removeEventListener("close", closed, true);
+    document.removeEventListener("input", typed, true);
   };
   const ended = () => {
     if (gone()) stop();
@@ -29,7 +31,7 @@ export function afterChat({ gone, read, draw, parts, failed = () => {} }) {
   // True while you are in a field that would be drawn again; then `refresh` follows after it.
   const typing = () => {
     const at = document.activeElement;
-    if (!at?.matches?.(FIELDS) || !parts().some((part) => part?.contains(at))) return false;
+    if (!at?.matches?.(FIELDS) || at === given || !parts().some((part) => part?.contains(at))) return false;
     if (field !== at) {
       field = at;
       at.addEventListener("blur", () => {
@@ -55,6 +57,10 @@ export function afterChat({ gone, read, draw, parts, failed = () => {} }) {
     } catch (error) {
       if (mine === turn && !ended()) failed(error);
     }
+    if (mine === turn) given = null; // an answer that ends later waits for you to leave it
+  }
+  function typed(event) {
+    if (event.target === given) given = null;
   }
   // Follow the answer in a chat that is closed; open again, closing it refreshes.
   const follow = (dialog) => {
@@ -71,10 +77,12 @@ export function afterChat({ gone, read, draw, parts, failed = () => {} }) {
   };
   function closed(event) {
     if (!event.target.matches?.("dialog.chat-dialog") || ended()) return;
+    given = document.activeElement;
     refresh();
     follow(event.target);
   }
   document.addEventListener("close", closed, true); // a dialog's close does not bubble
+  document.addEventListener("input", typed, true);
   const chat = document.querySelector("dialog.chat-dialog");
   if (chat) follow(chat);
   return stop;

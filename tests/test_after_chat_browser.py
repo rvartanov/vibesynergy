@@ -105,9 +105,15 @@ def test_a_workout_changed_after_the_chat_closed_shows(runtime, page_of):
     row = page.locator("details.wk-row", has=page.locator("summary:has-text('My synthetic run')"))
     row.locator("> summary").click()
     row.get_by_text("First cue.").first.wait_for()
-    page.evaluate(LEAVE_THE_CHAT)
+    # Asked from a field: the closing chat gives the focus back to it, and that is not typing.
     row.locator(".wk-ask > summary").click()
     wish = row.locator(".wk-ask-form [name=request]")
+    wish.focus()
+    _workout(runtime.engine, "Cue in between.")
+    page.evaluate(LEAVE_THE_CHAT)
+    row.get_by_text("Cue in between.").first.wait_for()
+    if not wish.is_visible():
+        row.locator(".wk-ask > summary").click()
     wish.fill("A bit shor")
     _workout(runtime.engine, "Second cue.")  # the list itself stays the same
     page.evaluate(DONE)

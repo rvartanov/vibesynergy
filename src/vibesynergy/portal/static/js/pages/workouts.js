@@ -301,14 +301,18 @@ function draw(view, ctx, data) {
       draw: ({ fresh, row, one }) => {
         // Not over an open editor: what is typed there stays on screen.
         if (root.querySelector("form.wk-edit")) return;
+        const held = root.contains(document.activeElement) ? document.activeElement.id : "";
+        const refocus = () => held && document.activeElement === document.body && document.getElementById(held)?.focus({ preventScroll: true });
         if (JSON.stringify(fresh) === JSON.stringify(data)) {
           for (const other of root.querySelectorAll("[data-loaded]")) if (other !== row) delete other.dataset.loaded;
           if (one) showDetail(row, one, env);
+          refocus();
           return;
         }
         opened = root.querySelector("details[data-workout][open]")?.dataset.workout || null;
         draw(view, ctx, fresh);
         opened = null;
+        refocus();
       },
     });
   }
