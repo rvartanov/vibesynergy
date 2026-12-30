@@ -35,7 +35,8 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 
 ## Voor wie
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er een klein jaar voor nodig; het oordeel zegt dat.
-- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport.
+- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`).
+- De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
 
@@ -538,7 +539,8 @@ other_share = 0.72
 # Wie al verder is, begint op hooguit dit deel van de langste sessie en groeit daar vandaan.
 start_share_max = 0.8
 # Zwemtechniek voor wie nog kort zwemt [oefeningen, keer 100 m], tot de maat hieronder.
-technique_steps = [[2, 2], [4, 3], [6, 4]]
+# De kortste past altijd, ook als een langzame zwemmer er langer over doet: anders komt er nooit een eerste.
+technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 # Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en een loop erachter.
 [goals.full.brick]
 last_weeks = 10

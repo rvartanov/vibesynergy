@@ -35,6 +35,7 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 
 ## For whom
 - The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes most of a year; the outlook says so.
-- What is not known starts with the first steps of a beginner, per sport.
+- What is not known starts with the first steps of a beginner, per sport. So does a sport the athlete does not do at all, and the outlook says so per sport (`from_nothing`).
+- The shortest technique swim always fits, also for someone who swims little and slowly: swimming begins there and grows from it.
 - In a short week every sport stays in. The long ride and the long run then wait with growing.
 - Hard work grows in small steps per week. A missed key session moves on to the next week.

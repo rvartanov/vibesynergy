@@ -70,6 +70,14 @@ def _rules(kb: dict[str, Any], sport: str) -> dict[str, Any]:
     return {**kb["rules"], **kb["rules"]["by_sport"][sport]}
 
 
+def _least_swim(made: dict[str, Method], g: dict[str, Any], css: float | None) -> int:
+    """The minutes this swimmer needs for the shortest swim there is. It always fits, also
+    when a slow swimmer needs more time for it: else there would never be a first one."""
+    drills, sets = g["technique_steps"][0]
+    params = {"drills": drills, "sets": sets}
+    return plan_templates._minutes(made["swim"], EASY["swim"], params, css)
+
+
 def _params(entry: list[Any]) -> dict[str, Any]:
     """The parameters of a key session or a swim, as the article writes them."""
     if entry[0] == "swim_continuous":
@@ -99,9 +107,16 @@ class _Season:
             raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
         self.kb, self.rules = kb, kb["rules"]
         self.template = athlete is None
-        self.athlete = athlete.known(kb) if athlete else Athlete()
-        self.before: int | None = None  # the last hard or long day of the week before
         self.methods = methods(kb, base, self.g["race"])
+        self.athlete = athlete.known(kb) if athlete else Athlete()
+        if athlete:
+            swim = self.athlete.start("swim")
+            least = _least_swim(self.methods, self.g, self.athlete.css)
+            swim = replace(
+                swim, longest=max(swim.longest or 0, least), week=max(swim.week or 0, least)
+            )
+            self.athlete.sports["swim"] = swim
+        self.before: int | None = None  # the last hard or long day of the week before
         self.kinds = plan_templates._kinds(self.m, self.g["taper_weeks"], weeks or self.m["weeks"])
         self.work = [left for left, kind, _ in self.kinds if kind in ("load", "peak")]
         turns = ("ride", "run")
@@ -685,6 +700,10 @@ def season(
         "sport": made.g["sport"],
         "race": made.g["race"],
         "start": None if athlete is None else made.athlete,
+        # The sports the athlete does not do at all: a zero, not a start that was not given.
+        "from_nothing": [
+            s for s in SPORTS if athlete and plan_templates.from_nothing(athlete.sports.get(s))
+        ],
         "kept": sorted(i for i in made.athlete.never if i not in made.m["instead"]),
         "weeks": made.make(),
     }
@@ -953,6 +972,9 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
         if missed >= rules["missed_tight"]:
             reasons.append({"code": "missed", "sport": sport, "weeks": missed})
             worst = min(worst, rules["tight_share"] if missed < rules["missed_most"] else 0.0)
+    for sport in template.get("from_nothing", ()):  # complete, and said: no plan for a first time
+        reasons.append({"code": "from_nothing", "sport": sport})
+        worst = min(worst, rules["tight_share"])
     start = template["start"]
     if start and any((0, start.race_day) in start.start(s).off for s in SPORTS):
         reasons.append({"code": "race_day"})
