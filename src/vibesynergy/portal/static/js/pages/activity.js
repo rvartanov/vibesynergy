@@ -80,13 +80,27 @@ function multisportHtml(ms) {
   return rows ? `<section class="card"><h2>${esc(t("Parts"))}</h2><ul class="plain">${rows}</ul></section>` : "";
 }
 
+// An old link, or an activity that was removed.
+function drawGone(view) {
+  document.title = `${t("Activity not found")} · VibeSynergy`;
+  view.innerHTML = `<h1>${esc(t("Activity not found"))}</h1>
+    <div class="card empty">${esc(t("This activity is not here, or not any more."))} <a href="#/activities">${esc(t("Go to your activities"))}</a></div>`;
+}
+
 export async function render(view, { args, meta, stale }) {
   const id = args[0];
   if (!id) {
     location.hash = "#/activities";
     return;
   }
-  const reply = await get("activity", { id, max_points: 1500 });
+  let reply;
+  try {
+    reply = await get("activity", { id, max_points: 1500 });
+  } catch (error) {
+    if (error.code !== "no_activity") throw error;
+    if (!stale()) drawGone(view);
+    return;
+  }
   if (stale()) return;
   const { activity: a, sources, laps, zones, stream_data: streams, notes, effort } = reply.data;
   const tz = reply.meta.timezone;

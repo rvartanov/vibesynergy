@@ -112,7 +112,7 @@ const ERRORS = {
 };
 
 function errorText(error) {
-  const known = ERRORS[error?.message];
+  const known = ERRORS[error?.english];
   return known ? t(known) : t("Couldn't save. Check your connection and try again.");
 }
 

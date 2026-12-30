@@ -338,7 +338,7 @@ export function bindCoachApps(view, ctx, draw) {
     } catch (error) {
       status.textContent = t(error.message);
       // A password or passphrase problem: mark the field and put the cursor back in it.
-      if (secret && /passphrase|password|attempts/i.test(error.message)) {
+      if (secret && /passphrase|password|attempts/i.test(error.english)) {
         secret.value = "";
         secret.setAttribute("aria-invalid", "true");
         secret.focus();
@@ -419,7 +419,7 @@ function bindMediaRights(view, refresh) {
       } catch (error) {
         box.checked = !on;
         if (status) status.textContent = t(error.message);
-        if (secret && /passphrase|password|attempts/i.test(error.message)) {
+        if (secret && /passphrase|password|attempts/i.test(error.english)) {
           secret.setAttribute("aria-invalid", "true");
           secret.focus();
         }

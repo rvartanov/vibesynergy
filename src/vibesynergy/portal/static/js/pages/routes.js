@@ -3,7 +3,7 @@
 // as at a workout. A route of your own also has a name to change, "Use for a workout" and Delete with
 // Undo. "New route" asks run or ride and the length first; the rest starts from what you chose last.
 // Below the list your places, to start from or to pass. Only the owner sees this page.
-import { get, post } from "../api.js";
+import { get, newReads, post } from "../api.js";
 import { esc, fromInput, inputUnit, km, longDate, shortDay, sportName } from "../format.js";
 import { t } from "../i18n.js";
 import { routeStarts } from "../route_starts.js";
@@ -117,6 +117,7 @@ export async function render(view, { stale }) {
     const field = view.querySelector("#route-name");
     const row = view.querySelector("[data-route-row][open]")?.dataset.routeRow;
     typed = field && field.value !== field.defaultValue ? { row, name: field.value } : null;
+    newReads(); // the coach changed something: not what was on its way before that
     try {
       if (!(await load(row, true))) return;
       const made = rows.find((r) => r.own && !known.has(r.id));

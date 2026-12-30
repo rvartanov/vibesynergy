@@ -457,10 +457,14 @@ def sports(engine: Engine) -> list[dict[str, Any]]:
     )
 
 
+class NoActivity(ValueError):
+    """There is no activity with this id."""
+
+
 def resolve_activity(engine: Engine, activity_id: str) -> str:
     """Accept a group id or any member ``source:source_id``; return the group id."""
     if ":" not in activity_id:
-        raise ValueError("activity ids look like 'garmin:123' or 'strava:456'")
+        raise NoActivity("activity ids look like 'garmin:123' or 'strava:456'")
     source, source_id = activity_id.split(":", 1)
     with engine.connect() as conn:
         group = conn.execute(
@@ -469,7 +473,7 @@ def resolve_activity(engine: Engine, activity_id: str) -> str:
             )
         ).scalar()
     if group is None:
-        raise ValueError(f"no activity {activity_id!r} (see vibesynergy_activities)")
+        raise NoActivity(f"no activity {activity_id!r} (see vibesynergy_activities)")
     return group
 
 

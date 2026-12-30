@@ -139,7 +139,7 @@ def test_pause_resume_and_cancel(runtime, monkeypatch) -> None:
     assert calls == [] and history.get(runtime, fill["id"])["status"] == "paused"
     with pytest.raises(ValueError, match="already being filled"):
         history.start_api(runtime, "demo", date(2025, 1, 1), date(2025, 2, 1), today=TODAY)
-    with pytest.raises(ValueError, match="this run is paused"):
+    with pytest.raises(ValueError, match="this run is past that point"):
         history.act(runtime, fill["id"], "pause")
     history.act(runtime, fill["id"], "resume")
     history.run_step(runtime, fill["id"])
@@ -439,7 +439,7 @@ def test_a_resumable_upload(client, tmp_path, monkeypatch) -> None:
     assert wrong.status_code == 409 and wrong.json()["received"] == half
     assert http.get(upload).json()["data"]["received"] == half
     early = http.post(f"{upload}/finish", headers=WRITE)
-    assert early.status_code == 400 and "of" in early.json()["error"]
+    assert early.status_code == 400 and "not complete" in early.json()["error"]
     http.post(f"{upload}?offset={half}", content=data[half:], headers=WRITE)
     fill = http.post(f"{upload}/finish", headers=WRITE).json()["data"]
     assert fill["source"] == "garmin_export"

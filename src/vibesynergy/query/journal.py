@@ -24,7 +24,7 @@ from sqlalchemy.engine import Engine
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.core.user_datetime import format_user_date
-from vibesynergy.i18n import ENGLISH, Translator
+from vibesynergy.i18n import ENGLISH, Refusal, Translator
 from vibesynergy.query import injury_assessment, injury_method, request_memo
 from vibesynergy.store.schema import (
     activity,
@@ -537,9 +537,9 @@ def log_injury(
         elif pain is None:
             raise ValueError("give pain (0-10, the day's maximum) with the pattern")
         if scores and isinstance(pain, int) and pain < max(scores):
-            raise ValueError(
-                f"pain is the day's maximum; it cannot be lower than a pattern score "
-                f"({max(scores)})"
+            raise Refusal(
+                "pain is the day's maximum; it cannot be lower than a pattern score ({score})",
+                score=max(scores),
             )
         timing = timing or _timing_from(found_pattern)
     when = when or today
@@ -1197,7 +1197,7 @@ def _pattern(pattern: dict[str, Any] | None) -> dict[str, Any]:
             if text and text not in words:
                 words.append(text)
         if len(words) > MAX_PROVOKING:
-            raise ValueError(f"provoking has at most {MAX_PROVOKING} movements")
+            raise Refusal("give at most {n} movements that bring the pain on", n=MAX_PROVOKING)
         if words:
             out["provoking"] = words
     return out
@@ -1277,7 +1277,7 @@ def _text(text: str | None) -> str:
     if not text:
         raise ValueError("text is empty")
     if len(text) > MAX_TEXT:
-        raise ValueError(f"text is longer than {MAX_TEXT} characters")
+        raise Refusal("text is longer than {n} characters", n=MAX_TEXT)
     return text
 
 

@@ -126,7 +126,7 @@ def test_portal_note_about_an_activity_with_pain_tag(runtime) -> None:
     unknown = client.post(
         "/api/diary/note", json={"text": "x", "activity_id": "garmin:nope"}, headers=headers
     )
-    assert unknown.status_code == 400
+    assert unknown.status_code == 404 and unknown.json()["code"] == "no_activity"
 
 
 def test_your_entry_wins_over_garmin_and_clearing_brings_garmin_back(runtime) -> None:

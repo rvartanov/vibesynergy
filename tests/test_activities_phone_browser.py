@@ -191,3 +191,28 @@ def test_a_wide_screen_can_show_the_table(runtime):
         page.locator("details.act-filter > summary").click()
         assert page.locator("select[name=sport]").is_visible()
         browser.close()
+
+
+def test_a_sport_chip_keeps_the_focus(runtime):
+    """The choice redraws the page and folds the filters: the keyboard is on their row, not
+    at the start of the page."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    release_news.news(runtime.engine)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_page(viewport=PHONE)
+        page.goto(f"{base}/#/activities")
+        for sport in ("cycling", "running"):
+            page.locator("details.act-filter > summary").click()
+            page.locator(f"[data-chips=sport] [data-chip-value={sport}]").focus()
+            page.keyboard.press("Enter")
+            page.wait_for_function(
+                "(sport) => location.hash.includes(`sport=${sport}`)"
+                " && document.querySelector('#view').dataset.renderedRoute === location.hash",
+                arg=sport,
+            )
+            assert page.evaluate("document.activeElement.matches('.act-filter > summary')")
+        browser.close()

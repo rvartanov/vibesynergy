@@ -38,6 +38,7 @@ from sqlalchemy import Engine, select
 
 from vibesynergy import ai_view
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import Refusal
 from vibesynergy.store.schema import (
     activity,
     activity_link,
@@ -362,17 +363,15 @@ def _clean(field: str, text: Any) -> str:
     if field == "name":
         clean = " ".join(text.split())
         if len(clean) > MAX_NAME:
-            raise ValueError(f"the name is longer than {MAX_NAME} characters")
+            raise Refusal("the name is longer than {n} characters", n=MAX_NAME)
         return clean
     clean = publication_format.normalize_newlines(text).strip()
     if field == CORRECTION and len(clean) > MAX_CORRECTION:
-        raise ValueError(f"the correction is longer than {MAX_CORRECTION} characters")
+        raise Refusal("the correction is longer than {n} characters", n=MAX_CORRECTION)
     if len(clean) > MAX_TEXT:
-        raise ValueError(f"the {field} text is longer than {MAX_TEXT} characters")
+        raise Refusal("the text is longer than {n} characters", n=MAX_TEXT)
     if publication_format.find_blocks(clean) or publication_format.orphan_markers(clean):
-        raise ValueError(
-            f"the {field} text holds VibeSynergy's block markers; write only your own text"
-        )
+        raise ValueError("the text holds VibeSynergy's block markers; write only your own text")
     return clean
 
 

@@ -261,6 +261,16 @@ def test_the_coach_screen(runtime, monkeypatch, width, height, scheme):
             shown.first.click()
             page.locator(".focus-page dialog[open] .ql-dot").first.wait_for(timeout=10000)
             page.locator("[data-checkin-close]").click()
+            # An answer can have changed what the screen is reading right now: it reads again.
+            held = []
+            page.route("**/api/upcoming*", lambda route: held.append(route))
+            for _ in range(2):  # the second while the first is still on its way
+                with page.expect_request("**/api/upcoming*", timeout=10000):
+                    page.evaluate(answered)
+            for route in held:
+                route.continue_()
+            page.unroute("**/api/upcoming*")
+            page.wait_for_timeout(500)
             # A question goes out as a message; its button makes room for the next.
             sent: list[str] = []
             page.on(
