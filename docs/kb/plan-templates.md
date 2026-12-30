@@ -26,6 +26,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - `[goal_time]`: hoe een doeltijd beoordeeld wordt. De winst per 12 weken is oordeel.
 - `[rules]`: grenzen voor elk sjabloon. `[goals]`: wat een doel vraagt, per maat. `[methods]`: hoe een methode traint.
 - Sleutelsessies staan als workout, herhalingen, minuten. Weken tellen terug vanaf de race.
+- Een rustige loop met versnellingen is een derde van de week lang, minstens 20 minuten, en in een belastingsweek hooguit 10 minuten langer dan de kortste rustige loop (`[rules] strides`). Praktijk en oordeel.
 
 ```toml
 # Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
@@ -207,6 +208,10 @@ missed_share = 0.25
 missed_tight = 2
 missed_most = 3
 round_minutes = 5
+# Een rustige loop met versnellingen: één van zoveel delen van de week (3 is een derde), minstens
+# zoveel minuten, en in een belastingsweek hooguit zoveel minuten boven de kortste rustige loop.
+# Praktijk en oordeel.
+strides = { week_parts = 3, least_minutes = 20, above_easy_minutes = 10 }
 # De tijd voluit in een looptest.
 test_minutes = 30
 
