@@ -328,6 +328,8 @@ class _Season:
                 return False  # a test moves; the other sessions wait for the limit
             if len(here) >= 2 or any(x["sport"] == s["sport"] for x in here):
                 return False
+            if not here and len({x["day"] for x in out}) >= len(DAYS) - 1:
+                return False  # one day a week without training
             if s["role"] == "long" and s["sport"] != "swim":
                 if any(x["role"] == "long" and x["sport"] != "swim" for x in here):
                     return False
