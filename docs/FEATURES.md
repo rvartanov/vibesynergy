@@ -2334,7 +2334,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   8,000 characters (`[coach_runner] chat_tool_result_chars`), so each run costs less.
 - **One view per advice** (#138, #147): every advice is named after the day it is for and
   says when and why a version came, in plain words: "Advies voor vandaag – za 21 nov",
-  "Bijgewerkt 13:48, na je training" (or na je check-in, nacht binnen, plan gewijzigd,
+  "Bijgewerkt 13:48, na je training" (or na je check-in, nacht binnen, schema gewijzigd,
   avondvooruitblik). The banner, the push, the mail, Meldingen, the start page, the Coach
   page, the report page ("Advies") and the AI apps show the same words, made from the stored
   advice when they are read, so an old notice never shows an old wording. The banner is one

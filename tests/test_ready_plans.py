@@ -91,6 +91,19 @@ def test_too_few_weeks_or_days_greys_the_plan(engine):
     }
 
 
+def test_the_sources_read_as_titles_and_studies(engine):
+    choice = ready_plans.Choice(days=DAYS, long_day=5)
+    for lang, title in (("nl", "Methode: Piramidaal"), ("en", "Method: Pyramidal")):
+        plan = next(
+            p
+            for p in ready_plans.catalogue(engine, None, TODAY, choice, lang)
+            if p["id"] == "run-10k"
+        )
+        assert plan["sources"][0] == title
+        assert plan["sources"][-1].startswith("Casado et al. 2022")
+        assert not {"method-pyramidal", "season-method"} & set(plan["sources"])
+
+
 def test_a_race_date_counts_back_and_keeps_race_day_free(engine):
     race = date(2027, 3, 20)  # a Saturday
     choice = ready_plans.Choice(days=DAYS, long_day=5, race=race)

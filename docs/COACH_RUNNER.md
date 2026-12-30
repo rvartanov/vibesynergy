@@ -566,7 +566,7 @@ green."); the Coach page lists the earlier versions under the advice card.
 `query/advice_view.view(entry)`: `label` ("Advies voor vandaag – za 21 nov"), `stamp`
 ("Bijgewerkt 13:48, na je training", or "Geschreven 21:46, avondvooruitblik" for a first
 version), `why` (from `meta.harness.changes` and `trigger`: na je training, na je
-check-in, nacht binnen, plan gewijzigd, na je notitie, na je pijnmelding, na je reactie,
+check-in, nacht binnen, schema gewijzigd, na je notitie, na je pijnmelding, na je reactie,
 op je verzoek, ochtendupdate, avondvooruitblik), `state`, `verdict`, `recovery`, `notice`
 and `push`. The banner, the push, the mail, Meldingen, the start page, the Coach feed, the
 report page and the MCP (`advice.view`, `advice_tomorrow.view`, `advice_view` in

@@ -3,6 +3,7 @@
 // this list by itself.
 import { shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
+import { thresholdText } from "../purpose_mark.js";
 import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { fallbackHtml } from "../model_fallback.js";
@@ -69,7 +70,7 @@ function chatChangeHtml(item) {
   const why = item.by === "full_ai"
     ? t("Changed by {name} in full AI mode.", { name })
     : t("Agreed in the chat with {name}: “{words}”", { name, words: item.confirmation || "" });
-  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item.unread === undefined ? { ...item, unread: false } : item)}
+  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Training plan"))}</span>${stampHtml(item.unread === undefined ? { ...item, unread: false } : item)}
     <span>${esc(planChangeText(item.change))}</span>
     <p class="sub">${esc(why)} ${esc(item.why || "")}</p>
     <p class="actions">${undo} <span class="sub" data-chat-status role="status"></span></p></li>`;
@@ -84,7 +85,7 @@ function proposalHtml(item) {
     : "";
   const adjust = item.change?.action === "adjust";
   const lines = adjust ? `<ul class="sub">${adjustLines(item.change).map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : "";
-  return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
+  return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Training plan"))}</span>${stampHtml(item)}
     <span>${esc(planChangeText(item.change))}</span>
     <p class="sub">${esc(who)} ${esc(item.why || "")}</p>${lines}${text}
     <p class="actions"><button class="btn primary" type="button" data-proposal-approve="${esc(String(item.id))}">${esc(adjust ? t("Carry out") : t("Approve and carry out"))}</button>
@@ -118,9 +119,8 @@ function groupHtml(item) {
 function decisionHtml(item) {
   if (item.kind === "plan_proposal") return proposalHtml(item);
   if (item.kind === "group_training") return groupHtml(item);
-  const value = `${number(item.value, item.value % 1 ? 1 : 0)} ${item.unit || ""}`.trim();
   return `<li><span class="chip planned">${esc(t("Thresholds"))}</span>${stampHtml(item)}
-    <a href="${esc(item.link)}">${esc(t("New value for {sport}: {metric} {value}", { sport: sportLabel(item.sport), metric: item.metric, value }))}</a></li>`;
+    <a href="${esc(item.link)}">${esc(t("New threshold for {sport}: {value}", { sport: sportLabel(item.sport).toLowerCase(), value: thresholdText(item) }))}</a></li>`;
 }
 
 function noticeText(item) {
@@ -174,7 +174,7 @@ function conflictHtml(item) {
     ? `<p class="actions"><button class="btn primary" type="button" data-conflict-resume="${esc(item.mirror)}">${esc(t("The other app is stopped: put my plan back"))}</button>
       <span class="sub" data-conflict-status role="status"></span></p>`
     : "";
-  return `<li data-plan-conflict="${esc(item.mirror)}"><span class="chip warning">${esc(t("Plan"))}</span>${stampHtml(item)}
+  return `<li data-plan-conflict="${esc(item.mirror)}"><span class="chip warning">${esc(t("Training plan"))}</span>${stampHtml(item)}
     <span>${esc(conflictText(item))}</span> <a href="${esc(item.link)}">${esc(t("Open your plan"))}</a>${resume}</li>`;
 }
 

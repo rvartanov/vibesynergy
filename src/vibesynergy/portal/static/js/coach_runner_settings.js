@@ -117,7 +117,9 @@ const CONTEXT_NAMES = {
   recent_reports: N("recent reports"),
   fitness: N("fitness"),
   activity: N("the activity"),
+  test_result: N("the test result"),
   plan_match: N("what was planned that day"),
+  insight_rewrite: N("the current public line and your corrections"),
   month: N("last month"),
   races: N("races"),
   block: N("the block that ends"),
@@ -127,6 +129,16 @@ const CONTEXT_NAMES = {
   revision: N("the plan revision"),
   revision_comments: N("your comments on plan revisions"),
   kb_comments: N("your comments on knowledge-base changes"),
+  day_thread: N("earlier versions of the advice"),
+  done_laps: N("the laps you did"),
+  coach_team: N("what other AI coaches said"),
+  diary: N("your diary"),
+  plan_methods: N("the training methods"),
+  plan_season: N("your season plan"),
+  plan_settings: N("your plan settings"),
+  race_change: N("the changed race"),
+  thresholds: N("your thresholds"),
+  training_history: N("your training of the last weeks"),
 };
 // The kinds of model in a task's recommendation (#421); their meaning is one line above the tasks.
 const KIND_PHRASE = { light: N("a light model"), medium: N("a medium model"), heavy: N("a heavy model") };

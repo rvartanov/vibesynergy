@@ -139,7 +139,7 @@ const SUBPAGES = {
   log: async (view, ctx) => (await import("../coach_log.js")).renderLog(view, ctx),
   chats: async (view, ctx) => (await import("../coach_chats.js")).renderChats(view, ctx),
   memory: (view, { stale }) =>
-    renderSection(view, stale, "memory", t("What your AI coach keeps about you. It reads this before every piece of advice; only you can change it."), coachMemory),
+    renderSection(view, stale, "memory", t("What your AI coach remembers. It reads this before every piece of advice and adds to it. What you write stays in your own words."), coachMemory),
   // The tasks are a row of Settings → AI coach (#463; the old address redirects there). A
   // shared view has no settings: the plain list.
   tasks: (view, { stale, share }) =>
@@ -473,7 +473,7 @@ function coachDetailsHtml(entry, names) {
     bits.push(`${t(COACH_ADVICE_LABEL)}: ${esc((meta.coach_text || entry.entry_text).split("\n")[0])}`);
   }
   if (!bits.length) return "";
-  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("{n} facts", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
+  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("Facts: {n}", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
 }
 
 function retractorLabel(author, names) {
