@@ -1792,6 +1792,10 @@ Details: [SOURCES.md](SOURCES.md).
   against your own normal band (each night in the colour of where it falls, below the band
   also marked), resting heart rate, sleep per night (stages and score) and readiness with
   Body Battery. The chart opens on HRV, or on Sleep when the last night was marked bad.
+  Over more than a year (366 days) sleep is an average per week, Monday to Sunday, instead of
+  every night: missing nights are left out, a week without nights stays a gap, the tooltips name
+  the week and its number of nights, and a table lists every week. The period's averages stay
+  over all its nights.
   Closed rows hold the detail: this morning's readiness (Garmin's score and its six parts;
   after a night marked bad or incomplete the parts from that night are greyed with the reason,
   and recovery time, training load and stress still count, for your AI coach too), sleep stages and regularity (bed and wake times, hypnograms),

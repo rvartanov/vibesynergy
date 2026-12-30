@@ -409,6 +409,8 @@ SLEEP_METRICS = [
     "sleep.avg_respiration",
 ]
 HYPNOGRAM_NIGHTS = 31
+# Over this many days (a leap year) the sleep page shows the average night per week.
+SLEEP_WEEKS_AFTER_DAYS = 366
 
 # Body page: weight and composition from the scale, blood pressure from the monitor.
 BODY_METRICS = [

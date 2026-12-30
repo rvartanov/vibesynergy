@@ -73,6 +73,7 @@ SORTS = {
     "avg_hr": "avg_hr",
     "ascent": "ascent_m",
 }
+SLEEP_DURING = ("sleep.avg_hrv", "sleep.avg_hr", "sleep.avg_respiration")
 DAY_BASELINE_METRICS = (
     "hrv.night_avg",
     "hr.resting",
@@ -162,16 +163,30 @@ def _sleep_sources() -> list[str]:
 
 
 def _best_sleep(engine: Engine, when: date) -> dict[str, Any] | None:
-    sessions = _rows(engine, select(sleep_session).where(sleep_session.c.local_date == when))
-    if not sessions:
-        return None
+    return next(iter(_best_nights(engine, Window(when, when))), None)
+
+
+def _best_nights(engine: Engine, window: Window) -> list[dict[str, Any]]:
+    """The night of every date in ``window`` that has one, from the best source, by date."""
+    found = _rows(
+        engine,
+        select(sleep_session)
+        .where(sleep_session.c.local_date.between(window.start, window.end))
+        .order_by(sleep_session.c.local_date),
+    )
+    by_date: dict[str, list[dict[str, Any]]] = {}
+    for session in found:
+        by_date.setdefault(session["local_date"], []).append(session)
     order = _sleep_sources()
-    sessions.sort(key=lambda s: order.index(s["source"]) if s["source"] in order else 99)
-    best = sessions[0]
-    best.pop("raw_item_id", None)
-    best.pop("updated_at", None)
-    best["other_sources"] = [s["source"] for s in sessions[1:]]
-    return best
+    nights = []
+    for sessions in by_date.values():
+        sessions.sort(key=lambda s: order.index(s["source"]) if s["source"] in order else 99)
+        best = sessions[0]
+        best.pop("raw_item_id", None)
+        best.pop("updated_at", None)
+        best["other_sources"] = [s["source"] for s in sessions[1:]]
+        nights.append(best)
+    return nights
 
 
 def sleep(
@@ -187,10 +202,8 @@ def sleep(
     something to say about carries ``check``: the mark, why, and what does not count."""
     nights = []
     marks = sleep_quality.nights(engine, raw, window, timezone or "UTC")
-    for d in window.days():
-        night = _best_sleep(engine, d)
-        if night is None:
-            continue
+    for night in _best_nights(engine, window):
+        d = date.fromisoformat(night["local_date"])
         night.pop("extra", None)
         if (words := sleep_quality.describe(marks.get(d), tr)) is not None:
             night["check"] = words
@@ -214,23 +227,94 @@ def sleep(
     return out
 
 
+def sleep_weeks(
+    engine: Engine,
+    window: Window,
+    metrics: list[str],
+    *,
+    timezone: str,
+    raw=None,
+    tr: Translator = ENGLISH,
+) -> dict[str, Any]:
+    """``sleep`` for a long period: the average night per week (Monday to Sunday) from the
+    same nights. ``weeks`` has the number of nights and the average bedtime and wake time,
+    ``series`` the average of ``metrics``. A missing night is left out of the average; a week
+    without nights is there with 0 nights and no values. ``nights`` holds only the ones still
+    shown one by one: the latest, and those with a ``check``. ``summary``, ``regularity`` and
+    ``during`` stay over all nights of the period."""
+    out = sleep(engine, window, timezone=timezone, raw=raw, tr=tr)
+    nights = out["nights"]
+    zone = ZoneInfo(timezone)
+    per_week: dict[date, list[dict[str, Any]]] = {}
+    for night in nights:
+        monday = qs.bucket(date.fromisoformat(night["local_date"]), "week")
+        per_week.setdefault(monday, []).append(night)
+    series = qs.series(engine, metrics, window, granularity="week", max_points=len(window))
+    rows = {
+        date.fromisoformat(r[0]): (r, n) for r, n in zip(series["rows"], series["n"], strict=True)
+    }
+    known = sorted(per_week.keys() | rows.keys())
+    mondays = list(Window(known[0], known[-1]).days())[::7] if known else []
+    for monday in mondays:  # a week without a value is a row too, so a chart shows the gap
+        rows.setdefault(monday, ([str(monday), *[None] * len(metrics)], dict.fromkeys(metrics, 0)))
+    series["rows"] = [rows[monday][0] for monday in mondays]
+    series["n"] = [rows[monday][1] for monday in mondays]
+    weeks = []
+    for monday in mondays:
+        mine = per_week.get(monday, [])
+        timed = [n for n in mine if n.get("start_utc") and n.get("end_utc")]
+        bed = _mean_clock([_minutes_from_noon(n["start_utc"], zone) for n in timed])
+        wake = _mean_clock([_minutes_from_noon(n["end_utc"], zone) for n in timed])
+        if bed is not None and wake is not None and wake < bed:
+            wake += 24 * 60
+        weeks.append(
+            {
+                "week": str(monday),
+                "nights": len(mine),
+                "timed_nights": len(timed),
+                "bed_min": bed,  # minutes from noon, local clock
+                "wake_min": wake,
+            }
+        )
+    latest = nights[-1:] + [n for n in nights if n["duration_s"] is not None][-1:]
+    out["nights"] = [n for n in nights if n.get("check") or n in latest]
+    out |= {"by": "week", "weeks": weeks, "series": series}
+    out["during"] = qs.stats(engine, [m for m in metrics if m in SLEEP_DURING], window)
+    return out
+
+
+def _minutes_from_noon(value: Any, zone: ZoneInfo) -> int:
+    """Local clock time counted from noon, so 23:30 and 00:30 are an hour apart."""
+    moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    local = moment.astimezone(zone)
+    return (local.hour * 60 + local.minute - 12 * 60) % (24 * 60)
+
+
+def _mean_clock(minutes: list[int]) -> float | None:
+    """The average of clock times on a 24-hour circle: each is taken at most 12 hours from
+    their common direction, so no hour of the day splits the average, also for who sleeps by
+    day. For ordinary nights it is the plain average of the minutes from noon."""
+    if not minutes:
+        return None
+    day = 24 * 60
+    turns = [2 * math.pi * m / day for m in minutes]
+    around = math.atan2(sum(map(math.sin, turns)), sum(map(math.cos, turns))) * day / (2 * math.pi)
+    near = [around + (m - around + day / 2) % day - day / 2 for m in minutes]
+    return round(statistics.fmean(near), 1) % day
+
+
 def sleep_regularity(nights: list[dict[str, Any]], timezone: str) -> dict[str, Any] | None:
     """Average bedtime, wake time and midpoint (local clock) and how much they vary (standard
     deviation in minutes). Clock times are counted from noon, so 23:30 and 00:30 are an hour
     apart, not 23 hours."""
     zone = ZoneInfo(timezone)
 
-    def minutes_from_noon(value: Any) -> float:
-        moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
-        local = moment.astimezone(zone)
-        return (local.hour * 60 + local.minute - 12 * 60) % (24 * 60)
-
     def clock(minutes: float) -> str:
         total = round(minutes + 12 * 60) % (24 * 60)
         return f"{total // 60:02d}:{total % 60:02d}"
 
     times = [
-        (minutes_from_noon(n["start_utc"]), minutes_from_noon(n["end_utc"]))
+        (_minutes_from_noon(n["start_utc"], zone), _minutes_from_noon(n["end_utc"], zone))
         for n in nights
         if n.get("start_utc") and n.get("end_utc")
     ]

@@ -16,7 +16,7 @@ import { esc, hoursMinutes, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
 import { NO_ALL_TIME, isoToday, pagePeriod, periodHash } from "../period_picker.js";
 import { readinessParts } from "../readiness_parts.js";
-import { checksHtml, column as sleepColumn, duringSleep, hypnogramsHtml, otherHtml, perNightHtml, regularityText, stagesChart, STAGES, timesChart } from "../sleep_detail.js";
+import { checksHtml, column as sleepColumn, duringSleep, hypnogramsHtml, otherHtml, perNightHtml, regularityText, stagesChart, STAGES, timesChart, weeksHtml, weekTimesChart } from "../sleep_detail.js";
 
 const DEFAULT = { period: "last_1m" };
 const MAX_DAYS = 400; // the most /api/recovery gives: a point per day
@@ -187,10 +187,10 @@ function chartPart(kind, { s, ranges, sleep, hasStages, hasScore }) {
   }
   const range = sleep.data.ranges?.["sleep.duration"];
   return {
-    html: `${perNightHtml(hasStages, hasScore)}${hasStages && sleep.data.series.granularity === "day" ? limitKeyHtml(range, hoursMinutes) : ""}`,
+    html: `${perNightHtml(hasStages, hasScore, sleep.data.by === "week")}${hasStages && sleep.data.series.granularity === "day" ? limitKeyHtml(range, hoursMinutes) : ""}`,
     draw: (el) => {
       const chart = el.querySelector(".sleep-stages");
-      if (chart) stagesChart(chart, sleep.data.series, hasStages, range);
+      if (chart) stagesChart(chart, sleep.data.series, hasStages, range, { weekly: sleep.data.by === "week" });
     },
   };
 }
@@ -202,7 +202,7 @@ export async function render(view, { query, meta, stale }) {
   // that lacks them, or a failed call, only leaves that part out).
   const [reply, sleepReply, adviceReply] = await Promise.all([
     get("recovery", period.api()),
-    get("sleep", period.api()).catch(() => null),
+    get("sleep", { ...period.api(), weeks: 1 }).catch(() => null),
     get("advice").catch(() => null),
   ]);
   if (stale()) return;
@@ -211,7 +211,10 @@ export async function render(view, { query, meta, stale }) {
   const s = data.series;
   const ranges = data.ranges || {};
   const sleep = sleepReply ? { data: sleepReply.data, tz: sleepReply.meta.timezone } : null;
+  // Over about a year the server gives weekly averages; `nights` then holds only the latest
+  // night and the ones the sleep check marked.
   const nights = sleep?.data.nights || [];
+  const weeks = sleep?.data.by === "week" ? sleep.data.weeks : null;
   const hasStages = !!sleep && STAGES.some(([, metric]) => sleepColumn(sleep.data.series, metric).some(isNum));
   const hasScore = !!sleep && sleepColumn(sleep.data.series, "sleep.score").some(isNum);
   const has = {
@@ -228,7 +231,7 @@ export async function render(view, { query, meta, stale }) {
   let current = first;
 
   const markers = markerItems(data.markers);
-  const during = sleep ? duringSleep(sleep.data.series) : [];
+  const during = sleep ? duringSleep(sleep.data.series, sleep.data.during) : [];
   const marked = nights.filter((n) => n.check);
   const rows = [];
   const parts = readinessParts(data.readiness_parts);
@@ -239,7 +242,8 @@ export async function render(view, { query, meta, stale }) {
     const summary = [avg && t("Asleep {time} on average", { time: hoursMinutes(avg.mean) }), r && t("bedtime around {time}", { time: r.bedtime.mean })].filter(Boolean).join(", ");
     rows.push(row("sleep", t("Sleep stages and regularity"), summary || t("Bedtimes and wake times"), `
       <h3>${t("When you sleep")}</h3>
-      <div class="chart sleep-times" role="img" aria-label="${esc(t("Bedtime to wake time per night"))}"></div>${regularityText(r)}
+      <div class="chart sleep-times" role="img" aria-label="${esc(weeks ? t("Average bedtime to wake time per week") : t("Bedtime to wake time per night"))}"></div>${regularityText(r)}
+      ${weeks ? weeksHtml(weeks, sleep.data.series) : ""}
       ${nights.some((n) => n.stages?.length) ? `<h3>${t("Hypnograms")}</h3>${hypnogramsHtml(nights, sleep.tz)}` : ""}`));
   }
   if (during.length) rows.push(row("during", t("During sleep"), during.slice(0, 2).map((d) => `${t(d.label)} ${number(d.mean)} ${d.unit}`).join(" · "), otherHtml(during)));
@@ -270,6 +274,7 @@ export async function render(view, { query, meta, stale }) {
     <div class="page-head"><h1>${t("Recovery & sleep")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))}</div></div>
     <form class="filters">${period.html()}</form>
+    ${weeks ? `<p class="sub" data-sleep-by-week>${esc(t("Sleep is shown as an average per week; a shorter period shows each night."))}</p>` : ""}
     ${advice}
     ${chipsRowHtml(s, nights)}
     <section class="card health-chart-card" aria-label="${esc(t("Chart shown"))}">
@@ -317,7 +322,8 @@ export async function render(view, { query, meta, stale }) {
       if (!details.open || details.dataset.drawn) return;
       details.dataset.drawn = "1";
       const el = details.querySelector(".sleep-times");
-      if (el) timesChart(el, nights, sleep.tz);
+      if (el && weeks) weekTimesChart(el, weeks);
+      else if (el) timesChart(el, nights, sleep.tz);
       if (details.dataset.healthRow === "day") await mountDay(details, { today, meta, stale });
     });
   }

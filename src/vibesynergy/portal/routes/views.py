@@ -16,6 +16,7 @@ from vibesynergy.portal.api import (
     HYPNOGRAM_NIGHTS,
     MAX_SLEEP_NIGHTS,
     SLEEP_METRICS,
+    SLEEP_WEEKS_AFTER_DAYS,
     TRAINING_SPORTS,
     PlanSessionChange,
     PlanWeekHoursChoice,
@@ -675,30 +676,33 @@ def register(kit: PortalKit) -> None:
         start: str | None = None,
         end: str | None = None,
         lang: str = "en",
+        weeks: bool = False,
     ) -> dict[str, Any]:
         """Sleep page: every night with its stages (hypnograms), regularity, and the nightly
-        metrics as a series; the same query as the MCP tool vibesynergy_sleep."""
+        metrics as a series; the same query as the MCP tool vibesynergy_sleep. With ``weeks``
+        a period over SLEEP_WEEKS_AFTER_DAYS gives averages per week (``by`` is "week")."""
         span = periods.resolve(period, start, end, today=today(), default="last_28d")
         first = qs.first_date(engine, ["sleep.duration"])
         if first and span.start < first <= span.end:
             span = Window(first, span.end)
         if len(span) > MAX_SLEEP_NIGHTS:
             raise Refusal("Choose at most {n} days.", n=MAX_SLEEP_NIGHTS)
-        data = views.sleep(
-            engine,
-            span,
-            stages=len(span) <= HYPNOGRAM_NIGHTS,
-            timezone=settings.timezone,
-            raw=rt.raw,
-            tr=translator(lang),
-        )
-        data["series"] = qs.series(
-            engine,
-            SLEEP_METRICS,
-            span,
-            granularity="day" if len(span) <= 120 else "week",
-            max_points=400,
-        )
+        how: dict[str, Any] = {
+            "timezone": settings.timezone,
+            "raw": rt.raw,
+            "tr": translator(lang),
+        }
+        if weeks and len(span) > SLEEP_WEEKS_AFTER_DAYS:
+            data = views.sleep_weeks(engine, span, SLEEP_METRICS, **how)
+        else:
+            data = views.sleep(engine, span, stages=len(span) <= HYPNOGRAM_NIGHTS, **how)
+            data["series"] = qs.series(
+                engine,
+                SLEEP_METRICS,
+                span,
+                granularity="day" if len(span) <= 120 else "week",
+                max_points=400,
+            )
         # Where a night is short, for the chart (#218).
         data["ranges"] = chart_ranges.daily(engine, span.end)
         return envelope(data, period={"start": str(span.start), "end": str(span.end)})
