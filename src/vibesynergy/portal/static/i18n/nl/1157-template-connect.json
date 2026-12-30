@@ -25,6 +25,8 @@
  "{weeks} missed shortly before the race": "{weeks} gemist kort voor de race",
  "a limit on the day of the race": "een beperking op de dag van de race",
  "too few key sessions in the last weeks": "te weinig sleuteltrainingen in de laatste weken",
+ "{sport} from nothing": "{sport} vanaf nul",
+ "a start from nothing": "een start vanaf nul",
  "{sport} {reached} of {wanted} times a week": "{sport} {reached} van {wanted} keer per week",
  "Your plan stays as it is. Made again from what you did, it would not reach your goal: {lacks}. What helps: a later race or another goal.": "Je schema blijft zoals het is. Opnieuw gemaakt vanuit wat je hebt gedaan, zou het je doel niet halen: {lacks}. Wat helpt: een latere race of een ander doel.",
  "Your plan stays as it is. It was made from a plan template, which cannot hold: {what}. Take that out to have the plan changed.": "Je schema blijft zoals het is. Het is gemaakt van een schemasjabloon, en daar past dit niet in: {what}. Haal dat weg om het schema te laten aanpassen.",

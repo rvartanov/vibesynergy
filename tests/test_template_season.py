@@ -2176,3 +2176,41 @@ def test_a_recovery_week_after_a_gap_stays_one_and_counts(runtime, on, day):
         assert all(mine[k][1] >= other[k][1] for k in mine)
         _, was, counts = _held(runtime, today)
         assert counts[rest] == was[rest] and all(s["did"]["minutes"] for s in was[rest])
+
+
+def test_every_note_of_a_template_is_shown_with_its_sentence():
+    """The notes a plan from a template carries are one list: the server shows them
+    (``plan_texts.shown``, so ``plan_changes._warnings``) and the page does (plan_flags.js).
+    A kind that is made as a note and missing from a list would be saved and never said."""
+    import re
+    from pathlib import Path
+
+    src = Path(plan_texts.__file__).parent
+    made = set(re.findall(r'"kind": "(template_\w+)"', (src / "template_season.py").read_text()))
+    no_notes = {"template_stays", "template_lighter"}  # an error and the text of a proposal
+    assert made - no_notes == set(plan_texts.TEMPLATE_NOTES)
+    page = (src.parent / "portal/static/js/plan_flags.js").read_text()
+    said = set(re.findall(r'"(\w+)"', page[page.index("const SAID") : page.index("]);")]))
+    assert set(plan_texts.TEMPLATE_NOTES) <= said
+    for kind in plan_texts.TEMPLATE_NOTES:
+        assert kind in plan_texts._BUILD, kind
+
+
+def test_the_preview_says_that_saving_takes_the_lighter_weeks():
+    """A settings change on a plan with lighter weeks on offer: the preview's warnings hold
+    the sentence that saving also accepts them."""
+    flag = plan_texts.with_text({"kind": "template_lighter_own"})
+    for language in ("nl", "en"):
+        found = plan_changes._warnings([flag], language)
+        assert [w["kind"] for w in found] == ["template_lighter_own"]
+        assert found[0]["text"] == plan_texts.text(flag, language)
+        assert found[0]["text"]
+
+
+def test_a_start_from_nothing_is_said_in_words():
+    from vibesynergy import i18n
+
+    tr = i18n.translator("nl")
+    lacks = [{"code": "from_nothing"}, {"code": "from_nothing", "sport": "swim"}]
+    said = plan_texts._template_lacks(lacks, tr)
+    assert "vanaf nul" in said and said.count(";") == 1

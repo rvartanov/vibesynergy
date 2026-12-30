@@ -394,7 +394,9 @@ def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
 
 # --- a plan from a plan template (``template_season``) ---
 
-TEMPLATE_NOTES = ("template_outlook", "template_unfit", "template_hours")
+# The notes a plan from a template carries as flags of its revision: each is shown with its
+# own sentence wherever a revision is read (``shown``; in the page: plan_flags.js, SAID).
+TEMPLATE_NOTES = ("template_outlook", "template_unfit", "template_hours", "template_lighter_own")
 
 
 def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
@@ -449,6 +451,10 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
             out.append(tr("a limit on the day of the race"))
         elif code == "no_key":
             out.append(tr("too few key sessions in the last weeks"))
+        elif code == "from_nothing" and r.get("sport"):
+            out.append(tr("{sport} from nothing", sport=sport_word(r["sport"], tr)))
+        elif code == "from_nothing":
+            out.append(tr("a start from nothing"))
         elif code.endswith("_sessions"):
             sport = sport_word(code.removesuffix("_sessions"), tr)
             out.append(tr("{sport} {reached} of {wanted} times a week", sport=sport, **values))
