@@ -144,7 +144,7 @@ def test_without_an_ai_coach_the_same_form_links_to_the_setting(rt) -> None:
         assert (
             page.locator("[data-plan-request] [data-fn-send]").inner_text() == "Make a draft plan"
         )
-        assert "AI coach is needed" in page.locator("[data-fn-coachless]").inner_text()
+        assert "No AI coach is on" in page.locator("[data-fn-coachless]").inner_text()
         assert "makes a draft" in page.locator("[data-fn-coachless]").inner_text()
         assert page.locator("[data-plan-settings-link]").count() == 0
         assert page.evaluate(SIDEWAYS) <= 0
