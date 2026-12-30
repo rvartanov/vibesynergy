@@ -262,6 +262,23 @@ def test_a_brick_stays_whole_when_the_week_must_shrink(kb, base):
             assert brick == bool(ride & {"ride_brick", "ride_to_run"})
 
 
+@pytest.mark.parametrize("days", [("mon", "wed", "fri"), ("mon", "fri"), ("tue", "thu", "sat")])
+def test_a_sport_on_its_own_days_leaves_a_day_without_training(kb, base, days):
+    """Swimming only on certain days moves its sessions; none of them takes the last free
+    day of the week. What then fits nowhere is left out and named."""
+    sports = {
+        "swim": Start(longest=60, week=150, quality=10, days=days),
+        "ride": Start(longest=150, week=300, quality=30),
+        "run": Start(longest=75, week=160, quality=20),
+    }
+    found = _season(kb, base, "large", athlete=Athlete(sports=sports))
+    for week in found["weeks"]:
+        assert len({s["day"] for s in week["sessions"]}) < 7, week["to_race"]
+        assert all(s["day"] in days for s in week["sessions"] if s["sport"] == "swim")
+    assert any(week["dropped"] for week in found["weeks"])
+    assert triathlon_templates.faults(kb, base, found) == []
+
+
 def test_strength_counts_as_a_training(kb, base):
     for days in ((), ("tue", "thu", "sat", "sun"), ("tue", "wed", "thu"), DAYS):
         found = _own(kb, base, 20, Athlete(sports=FIT, days=days))

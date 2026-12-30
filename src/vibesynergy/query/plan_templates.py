@@ -399,8 +399,8 @@ def as_counted(
     """A session that is behind the athlete, with what counts of what was done in it
     (:func:`counted`, for all it holds): nearly all of a session is the session. Its minutes,
     its hard work, its race pace and the metres of a swim are read like that everywhere."""
-    if "did" not in s:
-        return s
+    if "did" not in s or s["role"] == STRENGTH:
+        return s  # strength is no endurance: its row stays as it is
     was = planned(method, s, css)
     return {**s, "did": {k: counted(rules, v, was.get(k, 0.0)) for k, v in s["did"].items()}}
 
@@ -838,7 +838,10 @@ def season(
         free_second = now["second"] and not blocks and entry
         if kind == "load" and phase == "build" and free_second and seconds < len(keys["second"]):
             second = _wanted(m, start, keys["second"][seconds])
-        short = min(top if kind == "recovery" else low + 10, max(_round(wanted / 3, to), 20))
+        # An easy run with strides: its length is the knowledge base's (``[rules] strides``).
+        stride = rules["strides"]
+        most = top if kind == "recovery" else low + stride["above_easy_minutes"]
+        short = min(most, max(_round(wanted / stride["week_parts"], to), stride["least_minutes"]))
         short = min(short, top)
 
         def week(

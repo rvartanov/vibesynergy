@@ -29,6 +29,7 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - `[goal_time]`: how a goal time is judged. The gain per 12 weeks is judgement.
 - `[rules]`: limits for every template. `[goals]`: what a goal asks, per size. `[methods]`: how a method trains.
 - Key sessions are written as workout, repetitions, minutes (swimming: metres). Weeks count back from the race.
+- An easy run with strides is a third of the week long, at least 20 minutes, and in a load week at most 10 minutes longer than the shortest easy run (`[rules] strides`). Practice and judgement.
 - A triathlon week is written as day, sport, role and rank (1 matters most).
 
 ## For whom

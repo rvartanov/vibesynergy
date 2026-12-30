@@ -134,6 +134,36 @@ def _after(who, planned_weeks: int, missed: int):
     return season, player.judge(season)
 
 
+@pytest.mark.parametrize("who", [RUNNER, TRIATHLETE], ids=["runner", "triathlete"])
+def test_strength_in_the_weeks_behind_stays_as_it_is(who):
+    """Weeks behind the athlete may hold their strength sessions, done or as planned: the rows
+    stay as they are and only the endurance is counted, so what follows is the same."""
+    names, weeks, start = who
+    player = replay.Replay(*_tools(), names)
+    whole = player.look(weeks, start, [])["weeks"][:3]
+
+    def done(strength):
+        return [
+            [
+                {**s, **strength} if s["role"] == "strength" else {**s, "did": player.session(s)[1]}
+                for s in w["sessions"]
+                if strength is not None or s["role"] != "strength"
+            ]
+            for w in whole
+        ]
+
+    assert any(s["role"] == "strength" for w in whole for s in w["sessions"])
+    without = player.look(weeks, start, done(None))
+    for strength in ({}, {"did": {}}, {"did": {"minutes": 30.0}}):
+        season = player.look(weeks, start, done(strength))
+        for week, was, given in zip(season["weeks"], whole, done(strength), strict=False):
+            rows = [s for s in week["sessions"] if s["role"] == "strength"]
+            assert rows == [s for s in given if s["role"] == "strength"], was["to_race"]
+        assert [w["meant"] for w in season["weeks"]] == [w["meant"] for w in without["weeks"]]
+        assert season["weeks"][3:] == without["weeks"][3:]
+        assert player.judge(season) == player.judge(without)
+
+
 HALF = [
     RUNNER,
     (("pyramidal", "half", "middle"), 20, Start(longest=60, week=230, quality=15)),

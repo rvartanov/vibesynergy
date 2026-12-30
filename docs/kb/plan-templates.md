@@ -29,6 +29,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - `[goal_time]`: hoe een doeltijd beoordeeld wordt. De winst per 12 weken is oordeel.
 - `[rules]`: grenzen voor elk sjabloon. `[goals]`: wat een doel vraagt, per maat. `[methods]`: hoe een methode traint.
 - Sleutelsessies staan als workout, herhalingen, minuten (zwemmen: meters). Weken tellen terug vanaf de race.
+- Een rustige loop met versnellingen is een derde van de week lang, minstens 20 minuten, en in een belastingsweek hooguit 10 minuten langer dan de kortste rustige loop (`[rules] strides`). Praktijk en oordeel.
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
 
 ## Voor wie
@@ -462,6 +463,10 @@ missed_share = 0.25
 missed_tight = 2
 missed_most = 3
 round_minutes = 5
+# Een rustige loop met versnellingen: één van zoveel delen van de week (3 is een derde), minstens
+# zoveel minuten, en in een belastingsweek hooguit zoveel minuten boven de kortste rustige loop.
+# Praktijk en oordeel.
+strides = { week_parts = 3, least_minutes = 20, above_easy_minutes = 10 }
 # Zwemmen op drempel telt vanaf zoveel minuten als zware dag; een rit vanaf deze lengte is een lange dag.
 hard_swim_minutes = 20
 # Zo houdt een gewone drempelzwemles er ruimte onder, ook voor wie langzamer zwemt.
