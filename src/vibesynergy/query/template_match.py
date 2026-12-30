@@ -23,6 +23,10 @@ EXTRA = 0.15  # something done besides the plan, or it would never stand alone
 MISSED = 2.0  # more than the worst match: what was done is first of all the plan
 MATTERS = 0.05  # when it is all the same, rather an easy session missed than this one
 SMOOTH_S = 60.0  # power jumps from second to second and stops downhill: averaged over this
+# Every session more doubles the sets of sessions to weigh. Up to this many sets after each part
+# all are kept, so the answer is the best there is (ten sessions of one sport in a week); above
+# it the most promising ones.
+SETS = 1024
 
 
 _Step = tuple[float, tuple[int | None, range, int] | None]
@@ -86,6 +90,21 @@ def _cost(plan: Planned, day: date, minutes: float, hard: Hard) -> float:
     return out
 
 
+def _promising(sets: dict[int, _Step], sessions: int, parts: int) -> list[tuple[int, _Step]]:
+    """The sets of matched sessions to go on from: all of them, or the ``SETS`` that can still
+    end best. A session for which no part is left will be missed, whatever follows."""
+    found = list(sets.items())
+    if len(found) <= SETS:
+        return found
+
+    def least(item: tuple[int, _Step]) -> tuple[float, int]:
+        matched, (cost, _) = item
+        lost = max(sessions - matched.bit_count() - parts, 0)
+        return cost + MISSED * lost, matched
+
+    return sorted(found, key=least)[:SETS]
+
+
 def match(
     plans: Sequence[Planned],
     done: Sequence[tuple[date, float]],
@@ -113,7 +132,7 @@ def match(
             for n, plan in enumerate(plans):
                 held[n] = held[n] + hard(n, j)
                 costs.append((n, j + 1, _cost(plan, day, minutes, held[n])))
-        for matched, (cost, _came) in list(table[i].items()):
+        for matched, (cost, _came) in _promising(table[i], len(plans), len(done) - i):
             keep(i + 1, matched, cost + EXTRA, (None, range(i, i + 1), matched))
             for n, end, more in costs:
                 if not matched & 1 << n:

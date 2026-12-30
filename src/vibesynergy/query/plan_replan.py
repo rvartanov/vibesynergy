@@ -87,6 +87,7 @@ def preview(
     from_day: date | None = None,
     release_agreed: bool = False,
     to_day: date | None = None,
+    lighter: bool = False,
 ) -> dict[str, Any]:
     """What a replan from ``from_day`` would do to the season plan: a dry run of the one
     engine, nothing written. ``to_day`` (#807): a local replan; later sessions stay as stored
@@ -130,6 +131,7 @@ def preview(
             release_agreed=release_agreed,
             until=until,
             whole=until is None,
+            lighter=lighter,
         )
     except ValueError as exc:  # no race chosen: nothing to build; or no whole plan
         out["error"] = str(exc)
@@ -165,10 +167,12 @@ def apply(
     request: str | None = None,
     release_agreed: bool = False,
     to_day: date | None = None,
+    lighter: bool = False,
 ) -> dict[str, Any]:
     """Run the engine from ``from_day`` (to ``to_day`` when given, #807) for real: one plan
     revision with the reason as its cause, its notice and its undo. Raises ``ValueError`` (no
-    plan, no race, a past day)."""
+    plan, no race, a past day). ``lighter``: the athlete chose the weeks that follow on what
+    was done, also when the goal is then out of reach (``plan_builder.apply``)."""
     from vibesynergy.query import horizon, plan_builder, plan_changes
 
     first = first_day(today, from_day)
@@ -185,6 +189,7 @@ def apply(
         release_agreed=release_agreed,
         until=until,
         whole=until is None,
+        lighter=lighter,
     )
     out: dict[str, Any] = {
         "written": True,

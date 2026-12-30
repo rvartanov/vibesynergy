@@ -457,6 +457,13 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
 
 def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """Why a plan from a template is not made again, and what the athlete can do."""
+    if flag.get("outlook") and flag.get("offered"):
+        return tr(
+            "Your goal is out of reach: {lacks}. Your plan stays as it is until you choose: "
+            "a proposal with lighter weeks waits for you. A later race or another goal helps "
+            "too.",
+            lacks=_template_lacks(flag["outlook"], tr),
+        )
     if flag.get("outlook"):
         return tr(
             "Your plan stays as it is. Made again from what you did, it would not reach your "
@@ -467,6 +474,16 @@ def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
         "Your plan stays as it is. It was made from a plan template, which cannot hold: {what}. "
         "Take that out to have the plan changed.",
         what=_template_unfit(flag["reasons"], tr),
+    )
+
+
+def _template_lighter(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """The proposal after weeks that were missed when the goal is out of reach."""
+    return tr(
+        "Lighter weeks that follow on what you did. Your plan asks more now than is wise "
+        "after the weeks you missed, and your goal is out of reach: {lacks}. A later race or "
+        "another goal helps too.",
+        lacks=_template_lacks(flag["outlook"], tr),
     )
 
 
@@ -1012,6 +1029,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "coach_gone": _coach_gone,
     "recent": _recent,
     "template_stays": _template_stays,
+    "template_lighter": _template_lighter,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,

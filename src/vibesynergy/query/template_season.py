@@ -29,8 +29,9 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_templates as pt
 from vibesynergy.query import template_match as tm
 from vibesynergy.query import triathlon_templates as tt
@@ -44,6 +45,11 @@ SETTING = "builder"  # the builder setting: the plan's own choice
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
+LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
+WHY = "outlook"  # in that proposal: what the goal lacked when it was made
+OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
+ACTIVITIES = "activities"  # the dataset of a source that holds what was done
+FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
 MEASURED = "measured"  # in a stamp and in a built session: how its workout was made
 RECORD = "builder"  # in a season and in the cause of the revision that stored it
 
@@ -409,6 +415,66 @@ def _stays(reasons: list[str], outlook: dict[str, Any] | None = None) -> Excepti
     return plan_builder.Stays({"kind": "template_stays", "reasons": reasons, "outlook": lacks})
 
 
+def offer_lighter(engine: Engine, data_dir: Any, flag: dict[str, Any]) -> bool:
+    """After a plan that stays because its goal is out of reach (``flag``, of ``_stays``): the
+    weeks to come made again from what was done, as the one proposal that waits for the
+    athlete. The plan there is can ask far more than follows safely on missed weeks, and it
+    is the athlete who decides about it. An open replan of the whole season makes way: it can
+    not be carried out. A no is not asked again while the goal lacks the same.
+    Returns whether such a proposal waits now."""
+    from sqlalchemy import update
+
+    from vibesynergy.mcp import roles
+    from vibesynergy.query import plan_changes, plan_proposals, plan_texts
+    from vibesynergy.store.schema import plan_proposal as p
+
+    lacks = flag.get("outlook")
+    if not lacks:
+        return False
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(p.c.id, p.c.status, p.c.arguments, p.c.author)
+            .where(p.c.tool == plan_proposals.REPLAN_TOOL)
+            .order_by(p.c.id.desc())
+        ).all()
+    mine = [r for r in rows if r.author == OFFERED_BY and (r.arguments or {}).get(LIGHTER)]
+    if any(r.status == plan_proposals.OPEN for r in mine):
+        return True
+    if mine and mine[0].status == plan_proposals.REJECTED and mine[0].arguments.get(WHY) == lacks:
+        return False
+    text = plan_texts.build(
+        {"kind": "template_lighter", "outlook": lacks}, plan_changes.plan_language(data_dir)
+    )
+    made = plan_proposals.propose(
+        engine,
+        tool=plan_proposals.REPLAN_TOOL,
+        arguments={LIGHTER: True, WHY: lacks},
+        reason=text or "lighter weeks",
+        author=OFFERED_BY,
+        author_name=None,
+        role=roles.PRIMARY,
+    )
+    whole = [
+        r.id
+        for r in rows
+        if r.status == plan_proposals.OPEN
+        and r.id != made["id"]
+        and not (r.arguments or {}).get("to_date")
+    ]
+    if whole:
+        with engine.begin() as conn:
+            conn.execute(
+                update(p)
+                .where(p.c.id.in_(whole), p.c.status == plan_proposals.OPEN)
+                .values(
+                    status=plan_proposals.REJECTED,
+                    decided_at=utc_now(),
+                    result={"replaced_by": made["id"]},
+                )
+            )
+    return True
+
+
 def answer(
     engine: Engine,
     data_dir: Any,
@@ -417,10 +483,16 @@ def answer(
     *,
     limit: bool = False,
     partial: bool = False,
+    lighter: bool = False,
 ) -> Answer:
     """The season from next Monday from a plan template, or why no template fits. A plan
     from a template that is under way is made from its own start with the weeks behind the
     athlete as they went; when that is not possible the plan stays (``plan_builder.Stays``).
+
+    What the weeks to come may hold follows from what was done, whether or not the goal is
+    still within reach. When it is not, the season is not stored by itself: the plan stays
+    and the lighter weeks are offered (``offer_lighter``). ``lighter``: the athlete's yes to
+    that offer, so the season is stored and its notes say what the goal lacks.
 
     ``limit``: a limit of the athlete holds at once, so the season is always made: without
     what a template cannot hold, and at worst by the week calculation; its notes say so.
@@ -471,7 +543,7 @@ def answer(
     reasons = unfit
     if not isinstance(asked, str) and (not unfit or (limit and running is not None)):
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
-        made_now.limit, made_now.partial = limit, partial
+        made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
         reasons, outlook = made_now.make(), made_now.outlook
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
     if made_now is not None and not reasons:
@@ -520,13 +592,15 @@ def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]
 
 
 class _Act(NamedTuple):
-    """What was done in one go: when (``start``: a moment), and the stream it was recorded in."""
+    """What was done in one go: from when to when (``start`` and ``end``: moments), and the
+    stream it was recorded in."""
 
     day: date
     minutes: float
     sport: str
     start: float
     stream: str | None
+    end: float = 0.0
 
 
 class _Maker:
@@ -550,7 +624,7 @@ class _Maker:
         self.origin, self.plan_id = origin, plan_id
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
-        self.limit = self.partial = False
+        self.limit = self.partial = self.lighter = False
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.lang = plan_changes.plan_language(data_dir)
         # The method as the athlete can carry it out, as a later rebuild of a workout has it.
@@ -661,6 +735,12 @@ class _Maker:
 
     # --- the weeks ---
 
+    @property
+    def _safe_first(self) -> bool:
+        """Whether the season is stored also when it does not reach its goal: after a limit,
+        which holds at once, and when the athlete chose the lighter weeks."""
+        return self.limit or self.lighter
+
     def make(self) -> list[str]:
         """Fill ``season``, or say why not. A plan under way keeps its size, unless its weeks
         are above the athlete's most hours: then the first smaller one within them, else the
@@ -685,7 +765,7 @@ class _Maker:
             if faults:
                 log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
                 why.append(FAULTS)
-            elif lacking and (own is not None or self.origin is None or not self.limit):
+            elif lacking and (own is not None or self.origin is None or not self._safe_first):
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
             else:
@@ -911,8 +991,10 @@ class _Maker:
     def _behind(self, weeks: int) -> list[list[dict[str, Any]]]:
         """The first ``weeks`` weeks of the plan as they really went: every stored session
         of the plan's sports with what was done of it, and what was done besides. A day that
-        is still to come, and a week of which nothing at all is known, count as planned:
-        not known is not the same as not done."""
+        is still to come counts as planned, and so does a day of which nothing is known: one
+        with nothing from any source on it or after it (``_done``). Not known is not the same
+        as not done; an empty week with training or a reading of the watch after it was
+        missed."""
         from vibesynergy.query import plan_model
         from vibesynergy.query.plan import family
         from vibesynergy.store.schema import plan_session
@@ -932,16 +1014,16 @@ class _Maker:
                 ).mappings()
             ]
         did, seen = self._done(self.first, last)
+        known = max(seen, default=None)  # the last day of which anything is known
         out = []
         for n in range(weeks):
             monday = self.first + timedelta(days=7 * n)
             days = [monday + timedelta(days=i) for i in range(7)]
-            unknown = not any(d in seen for d in days)
             held: list[dict[str, Any]] = []
             for sport in self.asked.sports:
                 mine = [r for r in rows if r["date"] in days and family(r["sport"]) == sport]
                 acts = [x for x in did if x.day in days and x.sport == sport]
-                held += self._held(sport, mine, acts, unknown)
+                held += self._held(sport, mine, acts, known)
             # In the order in which they were done; what is still to come by its rank.
             held.sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
             out.append(held)
@@ -988,11 +1070,15 @@ class _Maker:
 
     def _done(self, first: date, last: date) -> tuple[list[_Act], set[date]]:
         """What was done before today, in the order it was done, and the days of which
-        anything at all is known: an activity of any kind or a daily value."""
+        anything at all is known: an activity of any kind, a daily value, or a day that was
+        over when a source of activities was last read with success. That reading is counted
+        a day short, for it is stored without the athlete's time zone. A recording that goes
+        on over midnight where the one before it stopped counts on the day that one began."""
         from vibesynergy.query import own_load
         from vibesynergy.query.plan import family
         from vibesynergy.store.schema import activity_unified as a
         from vibesynergy.store.schema import daily_unified as d
+        from vibesynergy.store.schema import dataset_state as state
 
         until = min(last, self.today - timedelta(days=1))
         with self.engine.connect() as conn:
@@ -1004,11 +1090,19 @@ class _Maker:
                     a.c.elapsed_s,
                     a.c.start_utc,
                     a.c.stream_key,
-                ).where(a.c.local_date.between(first, until))
+                )
+                .where(a.c.local_date.between(first, until))
+                .order_by(a.c.start_utc, a.c.group_id)
             ).all()
             days = {
                 r[0] for r in conn.execute(select(d.c.date).where(d.c.date.between(first, until)))
             }
+            read = conn.execute(
+                select(func.max(state.c.last_success_at)).where(state.c.dataset == ACTIVITIES)
+            ).scalar()
+        if read is not None:
+            over = min(read.date() - timedelta(days=2), until)
+            days |= {first + timedelta(days=n) for n in range((over - first).days + 1)}
         out = []
         for day, sport, moving, elapsed, start, stream in acts:
             days.add(day)
@@ -1016,20 +1110,30 @@ class _Maker:
                 continue
             found = family(sport)
             if found in self.asked.sports:
-                minutes = float(moving or elapsed or 0) / 60
-                out.append(_Act(day, minutes, found, start.timestamp(), stream))
+                minutes, began = float(moving or elapsed or 0) / 60, start.timestamp()
+                end = began + float(max(moving or 0, elapsed or 0))
+                out.append(_Act(day, minutes, found, began, stream, end))
+        ended: dict[str, _Act] = {}  # per sport the recording before this one
+        for n, act in enumerate(out):  # in the order they began
+            before = ended.get(act.sport)
+            if before and act.day > before.day and 0 <= act.start - before.end <= FOLLOWS_S:
+                # It goes on over midnight where the one before stopped: the same training,
+                # on the day it began.
+                out[n] = act = act._replace(day=before.day)
+            ended[act.sport] = act
         return sorted(out, key=lambda x: (x.day, x.start)), days
 
     def _held(
-        self, sport: str, rows: list[dict[str, Any]], acts: list[_Act], unknown: bool
+        self, sport: str, rows: list[dict[str, Any]], acts: list[_Act], known: date | None
     ) -> list[dict[str, Any]]:
         """The sessions of one sport in one week with what each held, and what it held as
         ``planned``. What was done is matched with all of them at once (``template_match``);
-        one that was done stands on the day and the time (``at``) it was done."""
+        one that was done stands on the day and the time (``at``) it was done. ``known``: the
+        last day of which anything is known; a session after it counts as planned."""
         out, past = [], []
         for row in rows:
             session, planned = self._planned(sport, row)
-            if unknown or row["date"] >= self.today:
+            if known is None or row["date"] > known or row["date"] >= self.today:
                 out.append({**session, "did": planned, "planned": planned})
             else:
                 matters = session["role"] != "easy"
@@ -1050,14 +1154,24 @@ class _Maker:
             when = {"day": pt.DAYS[at.day.weekday()], "at": at.start}
             if n is None:  # done besides the plan
                 extra = {"sport": sport, "role": "easy", "rank": 9, "template": "", "params": {}}
-                did, planned = self._easy(minutes), self._easy(0)
+                did, planned = self._besides(extra, mine, self._easy(minutes)), self._easy(0)
                 out.append({**extra, **when, "did": did, "planned": planned})
                 continue
             session, planned, _ = past[n]
             hard = sum((seen[n][i] for i in parts), tm.Hard())
             did = self._really(_share(planned, minutes), planned["work"], hard)
+            did = self._besides(session, mine, did)
             out.append({**session, **when, "did": did, "planned": planned})
         return out
+
+    def _besides(
+        self, session: dict[str, Any], acts: list[_Act], did: dict[str, float]
+    ) -> dict[str, float]:
+        """``did`` with the hard minutes its recordings show above the work that counts
+        (``plan_templates.SHOWN``): in an easy session, or done besides the plan. They are no
+        work of the plan, and their day is a hard one all the same."""
+        shown = sum(self._hard(session, act).shown for act in acts) - did["work"]
+        return {**did, pt.SHOWN: shown} if shown > 1e-6 else did
 
     def _really(self, did: dict[str, float], asked: float, hard: tm.Hard) -> dict[str, float]:
         """``did`` with no more hard work than there can have been, and with no less than was

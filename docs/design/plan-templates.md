@@ -264,9 +264,13 @@ it did.
 - **A plan keeps its builder.** The revision that stores a plan records, in the same transaction,
   which builder made it and, for a template, the method, goal, size, first week, measures and the
   athlete's start. A plan that is under way is made again from that start, with the weeks behind
-  the athlete as they were really done; a week of which nothing is known counts as done as
-  planned. Undoing the revision takes the record with it. A plan from before there were records
+  the athlete as they were really done. Undoing the revision takes the record with it. A plan from before there were records
   counts as made by the week calculation.
+- **Not known is not the same as not done.** A day counts as planned only when nothing at all
+  is known of it or of any day after it: no training of any kind, no daily value, and no
+  successful reading of a source of activities after that day. An empty week with training or
+  such a reading after it was missed, also for who has no watch that gives daily values. The
+  reading is counted a day short, because it is stored without the athlete's time zone.
 - **Hard work is read from the recording**: the minutes above easy, by the heart rate or, on the
   bike, the power, against the athlete's own threshold of that day. Heart rate lags, so its
   minutes count for a little more (`heart_rate_shows`), and the top of easy is still easy
@@ -275,10 +279,16 @@ it did.
   recorded count as hard. What was shown counts in full, also after a short warm-up. Without such a recording
   or a threshold, in the water, and when the hard steps are hardly above easy (the race pace of a
   full triathlon), it is not known, and the session counts as done for the minutes it took.
+  Hard minutes a recording shows above the work that counts, in an easy session or in training
+  besides the plan, are no work of the plan: they make that day a hard one for the room the
+  next hard session needs, and nothing else.
 - **The running week** counts what was done of it, and for the days still to come at most what
   follows from the weeks before it. The stored week can be too much after missed weeks, and it is
   not done yet. For who does the plan that is the stored week itself.
-- **A session done on another day** counts on the day and at the time it was done.
+- **A session done on another day** counts on the day and at the time it was done. A recording
+  that goes on over midnight where the one before it stopped is the same training, on the day
+  it began. A week with more sessions of one sport than can all be weighed against each other
+  (more than ten) is matched by the most promising ways only, so it never takes long.
 - **A part is no new plan.** A replan of some days, or of one kind of session, is made by the
   builder of the whole plan and records nothing. When the choice for a template is taken back,
   the next whole rebuild goes to the week calculation and says so in the record; choosing it
@@ -294,6 +304,14 @@ it did.
   what helps. A setting that causes this is refused before it is saved. A race or an event is
   saved, as always, and named at the next rebuild. A season that is tight is stored, and its notes
   say what is short.
+- **Safe, and within reach, are two questions.** What the weeks to come may hold follows from
+  what was done, whether or not the goal can still be reached. When it cannot, the app stores
+  nothing by itself, and it does not leave the athlete with the old weeks in silence either: it
+  says plainly that the goal is out of reach and what it lacks, and the weeks that follow on
+  what was done wait as one proposal. A yes stores them, with what the goal lacks in the notes
+  of the plan; a no is not asked again until the goal lacks something else. At most one such
+  proposal waits, and an open proposal to make the whole season again makes way for it, because
+  it could not be carried out. A look at what a rebuild would do proposes nothing.
 - **A limit always holds.** It rebuilds the weeks after it step by step, whatever else is in the
   way: what a template cannot hold is left out and named, also when the goal is out of reach. Only
   when no template can be made at all does the week calculation make the weeks.

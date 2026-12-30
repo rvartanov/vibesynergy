@@ -6335,6 +6335,7 @@ def _season(
     *,
     limit: bool = False,
     partial: bool = False,
+    lighter: bool = False,
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
@@ -6346,10 +6347,13 @@ def _season(
     Behind a switch that is off (``template_season``) a plan template is asked first: it gives
     the season, or the reasons why no template fits, and then the weeks are calculated here.
     ``limit``: a limit of the athlete asks for this build; ``partial``: only a part of it is
-    stored."""
+    stored; ``lighter``: the athlete chose the weeks that follow on what was done, also when
+    the goal is then out of reach."""
     from vibesynergy.query import template_season
 
-    asked = template_season.answer(engine, data_dir, today, from_day, limit=limit, partial=partial)
+    asked = template_season.answer(
+        engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter
+    )
     if asked.season is not None:
         return asked.season
     found = _season_weeks(engine, data_dir, today, from_day)
@@ -8374,6 +8378,7 @@ def apply(
     whole: bool = False,
     judge: bool = True,
     create: bool = False,
+    lighter: bool = False,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8392,6 +8397,9 @@ def apply(
     A plan that is not whole is not stored (``plan_goal.refuse``, a ``ValueError``): with
     ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
     comes no further from the goal than the plan there is. A limit always applies.
+    ``lighter``: the athlete's yes to weeks that follow on what was done although the goal is
+    then out of reach (a plan from a template under way); without it such a plan stays, and
+    those weeks are offered as the one open proposal (``template_season.offer_lighter``).
     ``judge``: False only for the plan audit, which reads plans that fall short too.
     ``create``: without a plan yet, make it in the same transaction (the athlete chose the
     settings to build from); else that is an error."""
@@ -8404,7 +8412,18 @@ def apply(
     only = None if plan_id is None else local_slots(cause)
     limit = "limit" in ((cause or {}).get("kinds") or [(cause or {}).get("kind")])
     partial = until is not None or only is not None
-    season = _season(engine, data_dir, today, from_day, limit=limit, partial=partial)
+    from vibesynergy.query import template_season
+
+    # Only a plan from a template knows these weeks: any other plan holds its goal or stays.
+    lighter = lighter and not partial and template_season.in_use(engine)
+    try:
+        season = _season(
+            engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter
+        )
+    except Stays as exc:
+        if dry_run or partial or not template_season.offer_lighter(engine, data_dir, exc.flag):
+            raise
+        raise Stays({**exc.flag, "offered": True}) from exc
     new_plan = None
     if plan_id is None:
         plan_id = f"season-{season['race_date'][:4]}"
@@ -8454,7 +8473,7 @@ def apply(
     tried = plan_revision.apply(engine, dry_run=True, **revision)
     if tried["faults"]:  # a preview says so too, before anything of the change is saved
         raise plan_guard.Broken(tried["faults"])
-    if judge and not limit:
+    if judge and not limit and not lighter:
         plan_goal.refuse(
             engine,
             plan_id,

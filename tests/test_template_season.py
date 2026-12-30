@@ -25,6 +25,7 @@ from vibesynergy.query import (
     plan_goal,
     plan_guard,
     plan_model,
+    plan_proposals,
     plan_replan,
     plan_revision,
     plan_templates,
@@ -38,7 +39,13 @@ from vibesynergy.query import (
     workout_model,
     workout_rerender,
 )
-from vibesynergy.store.schema import activity_unified, daily_unified, plan_session
+from vibesynergy.store.schema import (
+    activity_unified,
+    daily_unified,
+    dataset_state,
+    plan_proposal,
+    plan_session,
+)
 from vibesynergy.store.schema import plan as plan_table
 from vibesynergy.store.schema import plan_revision as revision_table
 
@@ -521,7 +528,7 @@ def test_a_missed_week_is_followed_from_the_plans_own_start(runtime, on):
     now = {r["id"]: r for r in _rows(runtime)}
     third = MONDAY + timedelta(weeks=2)
     assert all(now[i] == r for i, r in planned.items() if r["date"] < third)  # not rewritten
-    until = third + timedelta(weeks=3)
+    until = third + timedelta(weeks=1)
     was = sum(r["duration_s"] for r in planned.values() if third <= r["date"] < until)
     new = sum(r["duration_s"] for r in now.values() if third <= r["date"] < until)
     assert new < was  # it goes on from what was done
@@ -584,24 +591,30 @@ def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
     ill = MONDAY + timedelta(weeks=9)
     _run_as_planned(runtime, ill)
     before = _plan(runtime)
-    # One week missed: it is made again, and the athlete reads that it is tight and why.
+    # One week missed with ten to go: it is made again and still on course.
     today = ill + timedelta(weeks=1)
     _synchronised(runtime, ill, today)
-    tight = _notes(_apply(runtime, today, dry_run=True, whole=True), "template_outlook")
+    assert not _notes(_apply(runtime, today, dry_run=True, whole=True), "template_outlook")
+    # Two weeks missed: made again too, and the athlete reads that it is tight and why.
+    later = ill + timedelta(weeks=2)
+    _synchronised(runtime, today, later)
+    tight = _notes(_apply(runtime, later, dry_run=True, whole=True), "template_outlook")
     assert [f["state"] for f in tight] == ["tight"]
     assert "krap" in tight[0]["text"] and "langste loop" in tight[0]["text"]
     assert [w["kind"] for w in plan_changes._warnings(tight, "en")] == ["template_outlook"]
-    # Two weeks missed is too much this late: what follows grows from what was done since.
-    # Six weeks missed: the plan there is stays, with the reason and what helps.
-    later = ill + timedelta(weeks=2)
+    # Three weeks missed is too much this late: what follows grows from what was done since.
+    today, later = later, ill + timedelta(weeks=3)
     _synchronised(runtime, today, later)
-    with pytest.raises(plan_builder.Stays, match=r"longest run"):
-        _apply(runtime, later, whole=True)
+    with pytest.raises(plan_builder.Stays, match=r"longest run .* a later race or"):
+        _apply(runtime, later, dry_run=True, whole=True)
+    # Six weeks missed: nothing is stored by itself, and the athlete reads why and what waits.
     today, later = later, ill + timedelta(weeks=6)
     _synchronised(runtime, today, later)
-    with pytest.raises(plan_builder.Stays, match=r"longest run .* a later race or") as said:
+    with pytest.raises(
+        plan_builder.Stays, match=r"out of reach: longest run .* later race"
+    ) as said:
         _apply(runtime, later, whole=True)
-    assert "Je schema blijft zoals het is" in said.value.said("nl")
+    assert "Je doel is niet meer haalbaar" in said.value.said("nl")
     assert "weken gemist" in said.value.said("nl")
     assert _plan(runtime) == before
     # A limit holds at once: then it is stored, and said.
@@ -952,6 +965,215 @@ def test_a_missed_first_week_is_held(runtime, on):
     _apply(runtime)
     _synchronised(runtime, MONDAY, MONDAY + timedelta(weeks=1))
     assert _verdict(runtime, MONDAY + timedelta(weeks=1))
+
+
+# --- what is known of a week, and a goal that is out of reach ---------------------------------
+
+
+def _gap(rt, weeks: int = 9, missed: int = 3) -> tuple[date, date]:
+    """A half marathon plan done as planned for ``weeks`` weeks, and then nothing: the first
+    day of that, and the Monday ``missed`` weeks later."""
+    _trained(rt)
+    _settings(rt, **HALF)
+    _apply(rt)
+    ill = MONDAY + timedelta(weeks=weeks)
+    _run_as_planned(rt, ill)
+    return ill, ill + timedelta(weeks=missed)
+
+
+def _read_at(rt, at: date) -> None:
+    """The source of activities was read with success on the morning of ``at``."""
+    stamp = datetime.combine(at, time(6), UTC)
+    values = {"source": "garmin", "dataset": "activities"}
+    with rt.engine.begin() as conn:
+        conn.execute(
+            dataset_state.insert(), {**values, "last_attempt_at": stamp, "last_success_at": stamp}
+        )
+
+
+def _minutes_done(rt, today: date) -> list[int]:
+    return [round(sum(s["did"]["minutes"] for s in week)) for week in _held(rt, today)[1]]
+
+
+def _waiting(rt) -> list[dict[str, Any]]:
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(plan_proposal).where(plan_proposal.c.status == "open"))
+        return [dict(r) for r in rows.mappings()]
+
+
+def test_empty_weeks_with_nothing_known_after_them_are_not_known(runtime, on):
+    _ill, back = _gap(runtime)
+    done = _minutes_done(runtime, back)
+    assert all(done[9:12]), done  # as planned: nothing says they were missed
+    assert _verdict(runtime, back) == 2
+
+
+def test_a_reading_of_the_source_after_empty_weeks_says_they_were_missed(runtime, on):
+    """Without daily values too: who only has a source of activities."""
+    _ill, back = _gap(runtime)
+    _read_at(runtime, back + timedelta(days=1))
+    assert _minutes_done(runtime, back)[9:12] == [0, 0, 0]
+    assert _verdict(runtime, back) < 2
+
+
+def test_a_reading_says_nothing_of_the_days_after_it(runtime, on):
+    ill, back = _gap(runtime)
+    _read_at(runtime, ill + timedelta(days=9))  # the days of the first week were over then
+    done = _minutes_done(runtime, back)
+    assert done[9] == 0 and all(done[10:12]), done
+
+
+def test_training_after_empty_weeks_says_they_were_missed(runtime, on):
+    _ill, back = _gap(runtime)
+    _activity(runtime, back + timedelta(days=1), "running", 30)
+    assert _minutes_done(runtime, back + timedelta(days=2))[9:12] == [0, 0, 0]
+
+
+def test_a_goal_out_of_reach_offers_the_lighter_weeks(runtime, on, monkeypatch):
+    """What follows safely on what was done, and whether the goal is still within reach, are
+    two questions: the athlete decides about the plan, and is not left with the old load."""
+    ill, back = _gap(runtime, weeks=12, missed=6)
+    _synchronised(runtime, ill, back)
+    before = _plan(runtime)
+    asked = [r for r in _rows(runtime) if r["sport"] == "Run" and r["date"] >= back]
+    assert _apply(runtime, back, dry_run=True, cause={"kind": "limit"})["revision"] is None
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, back, dry_run=True, whole=True)
+    assert not _waiting(runtime)  # looking at it proposes nothing
+    with pytest.raises(plan_builder.Stays, match=r"out of reach: longest run") as said:
+        _apply(runtime, back, whole=True)
+    assert "voorstel met lichtere weken" in said.value.said("nl")
+    assert _plan(runtime) == before
+    waiting = _waiting(runtime)
+    assert [(p["author"], p["tool"]) for p in waiting] == [("builder", plan_proposals.REPLAN_TOOL)]
+    assert waiting[0]["arguments"]["lighter"] is True
+    assert "niet meer haalbaar" in waiting[0]["reason"] and "langste loop" in waiting[0]["reason"]
+    assert waiting[0]["summary"]["lighter"] is True
+    # Asked again, it is the same one: at most one waits.
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, back, whole=True)
+    assert [p["id"] for p in _waiting(runtime)] == [waiting[0]["id"]]
+    # The athlete's yes stores the weeks that follow on what was done, and says what lacks.
+    monkeypatch.setattr("vibesynergy.core.timeutil.today_in", lambda zone: back)
+    monkeypatch.setattr(plan_proposals, "utc_now", lambda: datetime.combine(back, time(9), UTC))
+    done = plan_proposals.approve(runtime, waiting[0]["id"])
+    assert done["status"] == "approved" and not _waiting(runtime)
+    now = [r for r in _rows(runtime) if r["sport"] == "Run" and r["date"] >= back]
+    first = back + timedelta(weeks=1)
+
+    def week(rows: list[dict[str, Any]], n: int) -> float:
+        monday = first + timedelta(weeks=n)
+        return sum(r["duration_s"] for r in rows if 0 <= (r["date"] - monday).days < 7) / 60
+
+    assert week(now, 0) < 0.7 * week(asked, 0)
+    assert all(week(now, n + 1) <= 1.35 * week(now, n) + 15 for n in range(3))
+    with runtime.engine.connect() as conn:
+        last = (
+            conn.execute(select(revision_table).order_by(revision_table.c.id.desc()).limit(1))
+            .mappings()
+            .one()
+        )
+    said_now = [f for f in last["flags"] if f["kind"] == "template_outlook"]
+    assert [f["state"] for f in said_now] == ["not_enough"]
+
+
+def test_a_no_to_lighter_weeks_is_not_asked_again(runtime, on):
+    ill, back = _gap(runtime, weeks=10, missed=6)
+    _synchronised(runtime, ill, back)
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, back, whole=True)
+    plan_proposals.reject(runtime.engine, _waiting(runtime)[0]["id"])
+    with pytest.raises(plan_builder.Stays) as said:
+        _apply(runtime, back, whole=True)
+    assert "Je schema blijft zoals het is" in said.value.said("nl")
+    assert not _waiting(runtime)
+    # Another week missed is a new cause.
+    later = back + timedelta(weeks=1)
+    _synchronised(runtime, back, later)
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, later, whole=True)
+    assert len(_waiting(runtime)) == 1
+
+
+def test_an_open_replan_makes_way_for_the_lighter_weeks(runtime, on):
+    ill, back = _gap(runtime, weeks=12, missed=6)
+    _synchronised(runtime, ill, back)
+    asked = {"tool": plan_proposals.REPLAN_TOOL, "arguments": {}, "reason": "after your illness"}
+    who = {"author": "client:agent-a", "author_name": "agent-a", "role": "primary"}
+    other = plan_proposals.propose(runtime.engine, **asked, **who)
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, back, whole=True)
+    assert [p["author"] for p in _waiting(runtime)] == ["builder"]
+    assert plan_proposals.get(runtime.engine, other["id"])["status"] == "rejected"
+
+
+def test_a_recording_that_goes_on_over_midnight_is_one_training(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=5)
+    rows = [r for r in _rows(runtime) if r["sport"] == "Run" and r["date"] < today]
+    # The long run on the Sunday of the week before last: it ends on the Monday of the last.
+    long = max((r for r in rows if r["date"] < today - timedelta(days=7)), key=lambda r: r["date"])
+    assert long["date"].weekday() == 6
+    for r in rows:
+        minutes = r["duration_s"] / 60
+        if r is not long:
+            _activity(
+                runtime, r["date"], "running", minutes, datetime.combine(r["date"], time(8), UTC)
+            )
+            continue
+        # Stopped a quarter of an hour before midnight, and on in a new recording after it.
+        began = datetime.combine(r["date"], time(23, 45), UTC) - timedelta(minutes=minutes / 2)
+        _activity(runtime, r["date"], "running", minutes / 2, began)
+        after = datetime.combine(r["date"] + timedelta(days=1), time(0, 5), UTC)
+        _activity(runtime, r["date"] + timedelta(days=1), "running", minutes / 2, after)
+    week = (long["date"] - MONDAY).days // 7
+    held = [s for s in _held(runtime, today)[1][week] if s["did"]["minutes"]]
+    longest = max(held, key=lambda s: s["planned"]["minutes"])
+    assert longest["did"]["minutes"] == pytest.approx(long["duration_s"] / 60)
+    for done in _held(runtime, today)[1][week : week + 2]:
+        assert all(s["planned"]["minutes"] for s in done)  # nothing was done besides the plan
+
+
+def test_hard_work_in_an_easy_run_makes_its_day_hard_and_counts_for_nothing(runtime, on):
+    key, runs = _week_of_key(runtime)
+    easy = next(r for d, r in runs.items() if d > key["date"])
+    for r in runs.values():
+        minutes = r["duration_s"] / 60
+        rates = [EASY] * int(r["duration_s"])
+        if r["date"] == key["date"]:
+            rates = _hard_run(minutes)
+        elif r is easy:  # the day after the key session, and nearly all of it hard
+            rates = _hard_run(minutes, before=3, after=2)
+        _activity(runtime, r["date"], "running", minutes, hr=rates)
+    monday = key["date"] - timedelta(days=key["date"].weekday())
+    maker, was, _ = _held(runtime, monday + timedelta(days=8))
+    held = {s["day"]: s for s in was[(monday - MONDAY).days // 7]}
+    did = held[plan_templates.DAYS[easy["date"].weekday()]]["did"]
+    rules = maker.kb["rules"]
+    assert did["work"] == 0 and did[plan_templates.SHOWN] >= rules["hard_threshold_minutes"]
+    assert plan_templates._demanding(rules, did)
+    assert not plan_templates._hard(rules, did)  # by what the recording showed alone
+
+
+def test_many_sessions_of_one_sport_are_matched_in_time(monkeypatch):
+    """Every session more doubles what there is to weigh: above a number it is the most
+    promising matches that go on, so a week of fourteen takes a moment and not minutes."""
+    planned, day = template_match.Planned, [MONDAY + timedelta(days=n) for n in range(7)]
+    plans = [planned(day[n // 2], 30 + 5 * n, 0, n % 2 == 0) for n in range(14)]
+    done = [(p.day, p.minutes) for p in plans]
+    weighed, real = [], template_match._promising
+
+    def counted(sets, sessions, parts):
+        weighed.append((len(sets), len(found := real(sets, sessions, parts))))
+        return found
+
+    monkeypatch.setattr(template_match, "_promising", counted)
+    found = list(template_match.match(plans, done, lambda n, i: template_match.Hard()))
+    assert [(n, list(parts)) for n, parts in found] == [(n, [n]) for n in range(14)]
+    assert max(n for n, _ in weighed) > template_match.SETS  # there was more than is weighed
+    assert max(n for _, n in weighed) == template_match.SETS
 
 
 def _held(rt, today: date) -> tuple[Any, list[list[dict[str, Any]]], list[list[dict[str, Any]]]]:
