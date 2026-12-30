@@ -166,9 +166,9 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   first, from all of it (`done_share` of every session) the second. The twin is asked the
   season's own week as far as the twin may go, so the twin is the season for who keeps coming.
   The lift is at most a normal step above what the athlete's own plan laid out in the last
-  `long_window_weeks` weeks that were trained in: what the plan really held, not the room there
-  was, and a week that was missed altogether says nothing of it. A full week after poor ones
-  therefore gives no jump. A session that was skipped altogether is handed over as missed and
+  `long_window_weeks` weeks: what the plan really held, not the room there was. A week that was
+  missed altogether keeps its place in that window and counts for nothing, so after a gap the
+  lift starts from the first weeks back. A full week after poor ones therefore gives no jump. A session that was skipped altogether is handed over as missed and
   belongs to what its week asked.
 - **One rule says what follows safely.** Per length (the week, the longest session, the hard
   minutes; with three sports per sport and for all together) the season keeps what the athlete is
@@ -194,13 +194,13 @@ again from scratch: that would forget the recovery weeks and shrink after every 
 - **A longest session follows on what was really done.** The rule for what was done gives at
   most the normal step, or `after_gap_step`, above the longest of the last `long_window_weeks`
   weeks, whatever the shorter sessions of the weekends between held. The lift comes on top of
-  that, after weeks between `held_share` and `done_share` and in the first weeks after a gap,
-  so a longest session can be more than a step above the longest that was done. Measured over
+  that, after weeks between `held_share` and `done_share`, so a longest session can be more than a step above the longest that was done. Measured over
   a few hundred made-up seasons (steady shares, random shares, skipped kinds of session, one
-  and two gaps): about 10 minutes at most for the long run of a 10 km or half marathon season;
-  for the full triathlon about 20 minutes for the long run, 25 for the long swim and an hour
-  for the long ride. After two missed weeks at seven and six to go and everything done since, the long
-  ride goes 135, 95 (recovery), 215. The limit of the rule itself is never under what a month
+  and two gaps): 6 minutes at most for the long run of a 10 km season and 16 for a half
+  marathon; for the full triathlon about 20 minutes for the long run, 15 for the long swim and
+  55 for the long ride. The largest are after weeks of which most but not nearly all was done. After two missed weeks at seven and six to go and everything done since, the long
+  ride goes 135, 95 (recovery), 175; after three missed weeks at 23 to 21 to go it goes 50
+  (recovery), 85, 115. The limit of the rule itself is never under what a month
   without the sport leaves (`after_break_share` of what it was), so a month away does not send a
   long run back to the first steps, and a little in that month is never worse than nothing.
   What a missed week leaves of a longest session is rounded to the nearest `round_minutes`.
