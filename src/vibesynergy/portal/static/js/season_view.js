@@ -10,6 +10,7 @@ import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { bindDrafts, draftsHtml, loadDrafts } from "./plan_preview.js";
+import { phaseText } from "./plan_phase.js";
 import { flagIsSaid } from "./plan_flags.js";
 import { hoursInfoHtml } from "./plan_hours_line.js";
 
@@ -34,7 +35,7 @@ function hoursText(hours) {
 
 function stateText(state) {
   if (!state) return t("none");
-  const bits = [state.phase, state.kind ? t(KINDS[state.kind] || state.kind) : "", hoursText(state.hours) || state.hours_label].filter(Boolean);
+  const bits = [phaseText(state.phase), state.kind ? t(KINDS[state.kind] || state.kind) : "", hoursText(state.hours) || state.hours_label].filter(Boolean);
   return bits.join(" · ") || t("none");
 }
 

@@ -123,6 +123,9 @@ test("names without shorthand", () => {
 test("a walk is said as a walk, not as easy running", () => {
   set();
   const walk = "Warmup\n- Brisk walk (RPE 1-2) 5m free intensity=warmup\n\nMain set 8x\n- Easy run (RPE 3-4) 1m free\n- Walk (RPE 1-2) 2m free intensity=recovery\n\nCooldown\n- Easy walk (RPE 1-2) 5m free intensity=cooldown";
-  assert.equal(readLine(walk, "Run"), "5 min Brisk walk · 8 times 1 min easy running · 5 min Easy walk");
+  assert.equal(readLine(walk, "Run"), "5 min brisk walk · 8 times 1 min easy running · 5 min easy walk");
   assert.doesNotMatch(readHtml(walk, "Run"), /running to|: Easy/);
+  // Inside a sentence without a capital; at the start of a row with one.
+  assert.match(text(readHtml(walk, "Run")), /1 min easy running, then 2 min walk/);
+  assert.match(text(readHtml(walk, "Run")), /5 min Brisk walk/);
 });

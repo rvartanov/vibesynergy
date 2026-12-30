@@ -65,7 +65,7 @@ function figures(s, mode, total) {
 }
 
 const amount = (f, v) => (f.distance ? dist(v) : hours(v));
-const unit = (f) => (f.distance ? distanceUnit() : "h");
+const unit = (f) => (f.distance ? distanceUnit() : t("h"));
 
 function rowHtml(s, { filter, interactive, total = false, mode = "time" }) {
   const f = figures(s, mode, total);
