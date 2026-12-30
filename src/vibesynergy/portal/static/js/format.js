@@ -431,6 +431,17 @@ export function clockOfMinutes(minutes) {
   return isNum(minutes) ? clockTime(Math.floor(minutes / 60) % 24, minutes % 60) : "";
 }
 
+/** A stored clock time ("19:30") as the region writes it; other text stays as it is. */
+export function clockOfText(text) {
+  const minutes = parseClock(text);
+  return minutes === null ? String(text ?? "") : clockOfMinutes(minutes);
+}
+
+/** True with the 12-hour clock, whose times are wider ("10:30 PM"): a chart gives them room. */
+export function wideClock() {
+  return loc.clock === "12";
+}
+
 // "2026-09-05" -> "05-09-2026" (or "09/05/2026")
 export function userDate(iso) {
   if (!iso) return "–";

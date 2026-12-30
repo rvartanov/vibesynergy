@@ -6,7 +6,7 @@
 // from the provider's fetched list, with a recommendation (kind of model, thinking level) as a
 // quiet hint. A task's choices save at once; a suggestion shown is saved only when confirmed.
 import { ApiError, get, post } from "./api.js";
-import { esc, longDate, number, userDateTime } from "./format.js";
+import { clockOfText, esc, longDate, number, userDateTime } from "./format.js";
 import { auditHtml } from "./harness_audit.js";
 import { N, t } from "./i18n.js";
 import { fallbackMore, fallbackText } from "./model_fallback.js";
@@ -569,7 +569,7 @@ function taskCardHtml(entry, data) {
   const rules = WITH_REPORT.includes(task)
     ? `<details class="settings-more"><summary>${esc(t("Always added for {report}", { report: t(JOBS[task]).toLowerCase() }))}</summary><pre class="prompt-rules">${esc((data.rules || {})[task] || "")}</pre></details>`
     : "";
-  const when = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event")].join(" · ");
+  const when = [on ? t("On") : t("Off"), sched ? clockOfText(sched.time) : t("after an event")].join(" · ");
   return `<details class="settings-field coach-task" name="coach-tasks" data-task-card="${esc(task)}">
     <summary><strong>${name}</strong> <span class="sub">${esc(when)} · <span data-task-line>${esc(modelLine(data, task))}</span></span></summary>
     ${purposeHtml(task)}

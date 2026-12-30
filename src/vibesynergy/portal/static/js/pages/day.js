@@ -5,6 +5,7 @@ import { alpha, mount, series, sparkline, token, tooltipBase } from "../charts.j
 import {
   addDays,
   clock,
+  clockOfMinutes,
   esc,
   hoursMinutes,
   isNum,
@@ -303,8 +304,7 @@ export function sleepHtml(sleep, timeZone) {
 // Timeline -------------------------------------------------------------------------------
 
 function clockLabel(minutes) {
-  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return clockOfMinutes(((Math.round(minutes) % 1440) + 1440) % 1440);
 }
 
 function timeline(el, tl) {

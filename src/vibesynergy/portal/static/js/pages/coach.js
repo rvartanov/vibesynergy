@@ -3,7 +3,7 @@
 import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
-import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
+import { clockOfText, dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
 import { coachMemory } from "../coach_settings.js";
 import { coachHeadHtml, coachShell } from "../coach_tabs.js";
 import { coachSettingsPage } from "../coach_setup.js";
@@ -109,7 +109,7 @@ function taskWhen(task) {
   const days = task.schedule === "weekly" || task.schedule === "days"
     ? (task.days || []).map((d) => t(DAY_NAMES[d])).join(", ")
     : t(SCHEDULES[task.schedule] || task.schedule);
-  const at = task.due ? ` · ${t("at {time}", { time: task.due })}` : "";
+  const at = task.due ? ` · ${t("at {time}", { time: clockOfText(task.due) })}` : "";
   const off = task.on === false ? ` · ${t("Off")}` : "";
   return `${days}${at}${off}`;
 }

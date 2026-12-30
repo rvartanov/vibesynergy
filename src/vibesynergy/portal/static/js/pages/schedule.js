@@ -18,7 +18,7 @@
 // on that day (calendar_item.js); a tap on an item opens its sheet, a workout of the plan too.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
-import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, mondayOf, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
+import { addDays, clockOfText, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, mondayOf, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
@@ -263,7 +263,7 @@ function dayBodyHtml(day, { data, canEdit = false }) {
   };
   const races = [
     ...racesOn(day, data).map((r) => eventLink(r.id, "chip race", r.priority ? `${r.priority} · ${r.title}` : r.title, { sport: r.sport })),
-    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [e.start_time, e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy, sport: e.sport })),
+    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [clockOfText(e.start_time), e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy, sport: e.sport })),
   ].join("");
   // A planned session that was done shows once: the activity, with what was planned.
   // A multisport is one holder with its parts inside; a part keeps what was planned.

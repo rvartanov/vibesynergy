@@ -10,7 +10,7 @@
 // workout of the plan too (#424 phase d2); a done one opens its activity.
 import { summarySpan, workoutLine } from "./accordion.js";
 import { get } from "./api.js";
-import { addDays, esc, hoursMinutes, isNum, km as kmText, longDate, mondayOf, number, weekday } from "./format.js";
+import { addDays, clockOfText, esc, hoursMinutes, isNum, km as kmText, longDate, mondayOf, number, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
 import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
@@ -124,7 +124,7 @@ function groupWaiting(data, today) {
 function groupRowHtml(events, canEdit) {
   if (!events.length) return "";
   const rows = events.map((e) => {
-    const when = [weekday(e.date), Number(e.date.slice(8)), e.start_time].filter(Boolean).join(" ");
+    const when = [weekday(e.date), Number(e.date.slice(8)), clockOfText(e.start_time)].filter(Boolean).join(" ");
     const name = `${e.title} · ${when}`;
     const open = canEdit && e.id
       ? `<button type="button" class="linkish" data-item-open="${esc(e.id)}" aria-label="${esc(t("Open {name}", { name: e.title }))}">${esc(name)}</button>`
@@ -198,7 +198,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
  * Day view's time line, #466). */
 export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
-  const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
+  const meta = [clockOfText(item.time), isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
   const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(plainName(item.title))}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;

@@ -4,7 +4,7 @@
 // (query/chat_changes.py: kind, action, name, date, fields from → to), so the main chat, the
 // overlay and the extra conversations show the same thing. A change that waits for the
 // athlete is never folded away: it stays above the line. Everything is set as text.
-import { hoursMinutes, km, number, userDate, weight } from "./format.js";
+import { clockOfText, hoursMinutes, km, number, userDate, weight } from "./format.js";
 import { N, t } from "./i18n.js";
 import { purposeLabel } from "./purpose_mark.js";
 import { amount, NAMES as PLACES, placeName } from "./size_names.js";
@@ -85,6 +85,7 @@ function el(tag, className, text) {
 function value(field, raw) {
   if (raw === null || raw === undefined || raw === "") return "–";
   if (field === "distance_m") return km(raw);
+  if (field === "start_time") return clockOfText(raw);
   if (field === "weight_kg") return weight(raw);
   if (field === "blood_pressure") return `${raw} mmHg`;
   if (field === "pulse") return `${number(Number(raw))} bpm`;

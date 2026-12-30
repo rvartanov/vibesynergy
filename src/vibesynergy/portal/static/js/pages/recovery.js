@@ -13,7 +13,7 @@ import { summarySpan } from "../accordion.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, markLimits, mount, rangeColour, token, tooltipBase } from "../charts.js";
 import { chipsHtml, toggleChip } from "../chips.js";
 import { failedAdvice, verdictHtml } from "../daily_advice.js";
-import { esc, hoursMinutes, isNum, number, shortDate } from "../format.js";
+import { clockOfText, esc, hoursMinutes, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod, periodHash } from "../period_picker.js";
 import { readinessParts } from "../readiness_parts.js";
@@ -270,7 +270,7 @@ export async function render(view, { query, meta, stale }) {
   if (sleep && nights.length) {
     const r = sleep.data.regularity;
     const avg = sleep.data.summary?.["sleep.duration"];
-    const summary = [avg && t("Asleep {time} on average", { time: hoursMinutes(avg.mean) }), r && t("bedtime around {time}", { time: r.bedtime.mean })].filter(Boolean).join(", ");
+    const summary = [avg && t("Asleep {time} on average", { time: hoursMinutes(avg.mean) }), r && t("bedtime around {time}", { time: clockOfText(r.bedtime.mean) })].filter(Boolean).join(", ");
     rows.push(row("sleep", t("Sleep stages and regularity"), summary || t("Bedtimes and wake times"), `
       <h3>${t("When you sleep")}</h3>
       <div class="chart sleep-times" role="img" aria-label="${esc(weeks ? t("Average bedtime to wake time per week") : t("Bedtime to wake time per night"))}"></div>${regularityText(r)}
