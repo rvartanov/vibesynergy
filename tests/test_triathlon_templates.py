@@ -300,6 +300,27 @@ def test_a_slow_swimmer_who_swims_little_still_swims(kb, base, css, swim):
     assert (("from_nothing", "swim") in said) == (longest == 0)
 
 
+SPARSE = {
+    "run": [(lo, w) for lo in (0, 20, 45, 70, 120) for w in (0, 15, 30, 60, 120, 300)],
+    "ride": [(lo, w) for lo in (0, 30, 90, 150, 240) for w in (0, 30, 60, 120, 300)],
+    "swim": [(lo, w) for lo in (0, 15, 30, 60, 90) for w in (0, 15, 30, 60, 150)],
+}
+
+
+@pytest.mark.parametrize("sport", SPORTS)
+def test_every_start_in_a_sport_gives_a_plan_without_a_fault(kb, base, sport):
+    """Also a longest session above the usual week of that sport: the season holds."""
+    fit = {
+        "swim": Start(longest=60, week=150, quality=10),
+        "ride": Start(longest=150, week=300, quality=30),
+        "run": Start(longest=75, week=160, quality=20),
+    }
+    for longest, week in SPARSE[sport]:
+        own = Start(longest=longest, week=week, quality=0)
+        found = _own(kb, base, 20, Athlete(sports={**fit, sport: own}))
+        assert triathlon_templates.faults(kb, base, found) == [], (longest, week)
+
+
 def test_strength_counts_as_a_training(kb, base):
     for days in ((), ("tue", "thu", "sat", "sun"), ("tue", "wed", "thu"), DAYS):
         found = _own(kb, base, 20, Athlete(sports=FIT, days=days))
