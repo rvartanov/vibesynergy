@@ -1,0 +1,1 @@
+- Looking for unusual days over several years is much faster, with the same result (#1179).

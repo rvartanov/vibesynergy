@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from bisect import bisect_left
 from collections.abc import Iterable
 from datetime import date, timedelta
 from typing import Any
@@ -336,14 +337,15 @@ def anomalies(
     found = []
     for metric in metrics:
         by_day = values[metric]
+        # The days that count towards a mean, in order: each day's history is one slice.
+        # fmean and stdev add up exactly, so the order of the values changes no digit.
+        counted = sorted(h for h in by_day if h not in skip)
+        counted_values = [by_day[h] for h in counted]
         for d in sorted(by_day):
             if d < window.start:
                 continue
-            history = [
-                by_day[h]
-                for h in by_day
-                if d - timedelta(days=baseline_days) <= h < d and h not in skip
-            ]
+            first = bisect_left(counted, d - timedelta(days=baseline_days))
+            history = counted_values[first : bisect_left(counted, d)]
             if len(history) < 14:
                 continue
             mean, std = statistics.fmean(history), statistics.stdev(history)

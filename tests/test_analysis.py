@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import os
+import random
+import statistics
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 
@@ -100,6 +102,79 @@ def test_correlation_finds_the_lag(runtime) -> None:
     )
     by_lag = {r["lag_days"]: r["r"] for r in out["by_lag"]}
     assert by_lag[1] == pytest.approx(-1.0) and abs(by_lag[0]) < 0.5
+
+
+def _plain_anomalies(by_day, skip, window, threshold, baseline_days) -> list[dict]:
+    """The definition written out: for each day, look at every other day."""
+    found = []
+    for d in sorted(by_day):
+        if d < window.start:
+            continue
+        since = d - timedelta(days=baseline_days)
+        history = [by_day[h] for h in by_day if since <= h < d and h not in skip]
+        if len(history) < 14:
+            continue
+        mean, std = statistics.fmean(history), statistics.stdev(history)
+        if not std:
+            continue
+        z = (by_day[d] - mean) / std
+        if abs(z) >= threshold:
+            found.append((str(d), by_day[d], mean, std, z))
+    return found
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_anomalies_equal_the_plain_definition(monkeypatch, seed) -> None:
+    """Gaps, equal values, a short history and the window's edges give the same days and the
+    same numbers, to the last bit, as looking at all days for each day."""
+    rng = random.Random(seed)
+    baseline = rng.choice([1, 14, 15, 30, 60])
+    threshold = rng.choice([0.0, 0.5, 2.0])
+    length = rng.choice([10, 15, 16, 80, 200])
+    window = Window(START, START + timedelta(days=length - 1))
+    days = [START + timedelta(days=i) for i in range(-baseline, length)]
+    kept = [d for d in days if rng.random() < rng.choice([0.4, 0.9, 1.0])]
+    rng.shuffle(kept)  # the database promises no order
+    draw = rng.choice(
+        [
+            lambda: 50.0,
+            lambda: float(rng.randint(48, 52)),
+            lambda: rng.gauss(0.1, 0.03),
+            lambda: rng.gauss(0, 1) * 10.0 ** rng.randint(-9, 9),
+        ]
+    )
+    by_day = {d: draw() for d in kept}
+    skip = {d for d in days if rng.random() < rng.choice([0.0, 0.2])}
+    monkeypatch.setattr(analysis.qs, "daily_values", lambda *a, **k: {"m": by_day})
+    monkeypatch.setattr(analysis.journal, "tagged_days", lambda *a, **k: skip)
+    monkeypatch.setattr(analysis.journal, "context", lambda *a, **k: None)
+    # Without rounding, so that a difference in the last bit shows.
+    monkeypatch.setattr(analysis, "round", lambda value, _digits: value, raising=False)
+
+    found = analysis.anomalies(None, ["m"], window, threshold=threshold, baseline_days=baseline)
+
+    plain = _plain_anomalies(by_day, skip, window, threshold, baseline)
+    assert [(a["date"], a["value"], a["baseline_mean"], a["z"]) for a in found] == [
+        (day, value, mean, z) for day, value, mean, _std, z in plain
+    ]
+    assert [a["direction"] for a in found] == ["high" if p[4] > 0 else "low" for p in plain]
+
+
+def test_anomalies_history_edges(monkeypatch) -> None:
+    """Exactly 14 days of history count; the day ``baseline_days`` back is the first in it."""
+    values = {START + timedelta(days=i): float(i % 2) for i in range(14)}
+    values[START + timedelta(days=14)] = 9.0
+    monkeypatch.setattr(analysis.qs, "daily_values", lambda *a, **k: {"m": values})
+    monkeypatch.setattr(analysis.journal, "tagged_days", lambda *a, **k: set())
+    monkeypatch.setattr(analysis.journal, "context", lambda *a, **k: None)
+    window = Window(START, START + timedelta(days=14))
+
+    def dates(baseline: int) -> list[str]:
+        found = analysis.anomalies(None, ["m"], window, baseline_days=baseline)
+        return [a["date"] for a in found]
+
+    assert dates(14) == [str(START + timedelta(days=14))]
+    assert dates(13) == []
 
 
 def test_anomalies_and_distribution(runtime) -> None:
