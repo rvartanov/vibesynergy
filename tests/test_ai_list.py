@@ -836,3 +836,17 @@ def test_streamed_parallel_tool_calls_without_index_stay_apart() -> None:
         ("call_a", "vibesynergy_today", {"a": 1}),
         ("call_b", "vibesynergy_week", {}),
     ]
+
+
+def test_everything_a_task_reads_first_has_a_name_in_words() -> None:
+    from vibesynergy.coach_runner import functions, registry
+
+    page = (STATIC / "js" / "coach_runner_settings.js").read_text(encoding="utf-8")
+    names = re.search(r"const CONTEXT_NAMES = \{(.*?)\};", page, re.S)
+    base = re.search(r"const BASE_CONTEXT = \[(.*?)\];", page)
+    assert names is not None and base is not None
+    named = set(re.findall(r"^  (\w+): N\(", names.group(1), re.M))
+    named |= set(re.findall(r'"(\w+)"', base.group(1)))
+    read = {c for task in registry.TASKS for c in task.context}
+    read |= {c for fn in functions.FUNCTIONS.values() for c in fn.context}
+    assert not read - named

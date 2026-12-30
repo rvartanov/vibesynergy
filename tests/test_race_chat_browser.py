@@ -66,7 +66,7 @@ def race_page(runtime, monkeypatch, request):
 @pytest.mark.parametrize("keyboard", [False, True], ids=["touch", "keyboard"])
 def test_open_race_change_in_chat(race_page, keyboard):
     page = race_page
-    button = page.get_by_role("button", name="Bespreek het plan met je AI-coach")
+    button = page.get_by_role("button", name="Bespreek het schema met je AI-coach")
     button.scroll_into_view_if_needed()
     assert button.is_visible()
     layout_settled(page, 375)
@@ -108,7 +108,7 @@ def test_race_button_is_greyed_with_a_way_to_set_up_the_ai_coach(race_page):
     off = page.locator(f"{SHEET} [data-coach-talk-off]")
     off.scroll_into_view_if_needed()
     assert (
-        off.get_by_role("button", name="Bespreek het plan met je AI-coach").get_attribute(
+        off.get_by_role("button", name="Bespreek het schema met je AI-coach").get_attribute(
             "aria-disabled"
         )
         == "true"

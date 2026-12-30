@@ -1,0 +1,22 @@
+{
+ "Sources: {n}": "Bronnen: {n}",
+ "Facts: {n}": "Gegevens: {n}",
+ "Activities with zone data: {n}.": "Activiteiten met zonegegevens: {n}.",
+ "Activities with power data: {n}.": "Activiteiten met vermogensgegevens: {n}.",
+ "What your AI coach remembers. It reads this before every piece of advice and adds to it. What you write stays in your own words.": "Wat je AI-coach onthoudt. Hij leest dit voor elk advies en vult het zelf aan. Wat jij opschrijft, blijft in je eigen woorden staan.",
+ "New threshold for {sport}: {value}": "Nieuwe drempel voor {sport}: {value}",
+ "earlier versions of the advice": "eerdere versies van het advies",
+ "the laps you did": "je rondes van die dag",
+ "what other AI coaches said": "wat andere AI-coaches zeiden",
+ "your diary": "je dagboek",
+ "the training methods": "de trainingsmethodes",
+ "your season plan": "je seizoensschema",
+ "your plan settings": "je schema-instellingen",
+ "the changed race": "de gewijzigde wedstrijd",
+ "your thresholds": "je drempels",
+ "your training of the last weeks": "je training van de laatste weken",
+ "You use VibeSynergy here without an account. There is nothing to set.": "Je gebruikt VibeSynergy hier zonder account. Er valt niets in te stellen.",
+ "Fill in your password.": "Vul je wachtwoord in.",
+ "Fill in your passphrase.": "Vul je wachtwoordzin in.",
+ "Give the token a name.": "Geef de token een naam."
+}

@@ -78,6 +78,11 @@ export function powerSourceHtml(a) {
   return `<p class="notice warning" data-power-source-warning>${esc(t("This run's power comes from {activity}, your running power threshold from {threshold}. Running power differs between devices, so your power zones may not fit this run.", { activity: check.activity_source, threshold: check.threshold_source }))}</p>`;
 }
 
+/** A threshold with its value the way a person reads it: "CSS 2:30 /100 m". */
+export function thresholdText(row) {
+  return `${t(VALUE_NAMES[row.metric] || row.metric)} ${thresholdValue(row)}`;
+}
+
 function thresholdValue(row) {
   if (row.unit === "s/km") return pace(1000 / row.value).replace("/", " /");
   if (row.unit === "s/100m") return `${clock(row.value)} /100 m`;

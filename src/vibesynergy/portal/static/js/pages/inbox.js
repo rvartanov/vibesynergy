@@ -3,6 +3,7 @@
 // this list by itself.
 import { shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
+import { thresholdText } from "../purpose_mark.js";
 import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { fallbackHtml } from "../model_fallback.js";
@@ -118,9 +119,8 @@ function groupHtml(item) {
 function decisionHtml(item) {
   if (item.kind === "plan_proposal") return proposalHtml(item);
   if (item.kind === "group_training") return groupHtml(item);
-  const value = `${number(item.value, item.value % 1 ? 1 : 0)} ${item.unit || ""}`.trim();
   return `<li><span class="chip planned">${esc(t("Thresholds"))}</span>${stampHtml(item)}
-    <a href="${esc(item.link)}">${esc(t("New value for {sport}: {metric} {value}", { sport: sportLabel(item.sport), metric: item.metric, value }))}</a></li>`;
+    <a href="${esc(item.link)}">${esc(t("New threshold for {sport}: {value}", { sport: sportLabel(item.sport).toLowerCase(), value: thresholdText(item) }))}</a></li>`;
 }
 
 function noticeText(item) {

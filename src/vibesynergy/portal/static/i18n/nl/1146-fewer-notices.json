@@ -1,4 +1,4 @@
 {
  "Agreed in the chat": "Akkoord gegeven in de chat",
- "Your AI coach skipped the {task} {n} times, last on {day}.": "Je AI-coach heeft de {task} {n} keer overgeslagen, het laatst op {day}."
+ "Your AI coach skipped the {task} {n} times, last on {day}.": "Overgeslagen door je AI-coach: {task}, {n} keer, het laatst op {day}."
 }

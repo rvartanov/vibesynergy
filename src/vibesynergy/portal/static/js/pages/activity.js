@@ -134,7 +134,7 @@ export async function render(view, { args, meta, stale }) {
     ${meta.data.share ? "" : `<section class="card workout-gear" aria-labelledby="wg-title" data-workout-gear hidden></section>`}
     <section class="card workout-media" aria-labelledby="wm-title" data-workout-media hidden></section>
     <section class="card activity-notes" data-activity-notes${notes.length ? "" : " hidden"}>${notesHtml(notes)}</section>
-    <details class="card collapsible activity-background" name="activity-cards"><summary>${esc(t("Weather, load and sources"))} ${summarySpan(t("{n} sources", { n: sources.length }))}</summary>
+    <details class="card collapsible activity-background" name="activity-cards"><summary>${esc(t("Weather, load and sources"))} ${summarySpan(t("Sources: {n}", { n: sources.length }))}</summary>
       <p class="sub" data-activity-weather></p>
       ${ownLoadHtml(reply.data.own_load)}
       ${sourcesHtml(sources, a)}

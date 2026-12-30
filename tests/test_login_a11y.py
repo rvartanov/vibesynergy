@@ -66,3 +66,35 @@ def test_login_and_account_by_keyboard_and_axe(runtime):
                 assert not errors, errors
                 context.close()
             browser.close()
+
+
+def test_without_an_account_settings_says_so_and_empty_forms_say_what_is_missing(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800}, locale="en-GB")
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        page.goto(f"{base}/#/settings/account")
+        page.get_by_text("You use VibeSynergy here without an account.").wait_for()
+
+        page.goto(f"{base}/#/settings/sharing")
+        page.get_by_role("button", name="Save passphrase").click()
+        line = page.locator("[data-passphrase-status]")
+        line.get_by_text("Use at least 12 characters.").wait_for()
+        field = page.locator("[data-passphrase] [name=new]")
+        assert field.get_attribute("aria-invalid") == "true"
+        assert field.evaluate("(el) => el === document.activeElement")
+
+        form = page.locator("[data-pat]")
+        status = page.locator("[data-pat-status]")
+        form.get_by_role("button", name="Create token").click()
+        status.get_by_text("Give the token a name.").wait_for()
+        form.locator("[name=name]").fill("Example app")
+        form.get_by_role("button", name="Create token").click()
+        status.get_by_text("Set the coach passphrase first.").wait_for()
+        assert form.locator("[name=name]").get_attribute("aria-invalid") is None
+        assert run_axe(page) == []
+        browser.close()
