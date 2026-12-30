@@ -904,8 +904,13 @@ def season(
         "race": made.g["race"],
         "start": None if athlete is None else made.athlete,
         # The sports the athlete does not do at all: a zero, not a start that was not given.
+        # Until the first session of it in this season is done.
         "from_nothing": [
-            s for s in SPORTS if athlete and plan_templates.from_nothing(athlete.sports.get(s))
+            sport
+            for sport in SPORTS
+            if athlete
+            and plan_templates.from_nothing(athlete.sports.get(sport))
+            and not any("did" in s and s.get("sport") == sport for week in done for s in week)
         ],
         "kept": sorted(i for i in made.athlete.never if i not in made.m["instead"]),
         "weeks": made.make(),

@@ -748,7 +748,9 @@ def season(
     template, start = start is None, start or Start(quality=z.get("quality", 1))
     start = replace(start, days=start.days or tuple(z.get("days") or ()))
     rules = kb["rules"]
-    nothing = not template and from_nothing(start)
+    # Until the first session of the season is done: after that the athlete does the sport.
+    begun = any("did" in s and s["role"] != STRENGTH for week in done for s in week)
+    nothing = not template and from_nothing(start) and not begun
     if not template:
         start = known(rules, start)
         # Room for the least runs a week, or one run a week is all there ever is.

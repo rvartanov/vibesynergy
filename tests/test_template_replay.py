@@ -236,6 +236,22 @@ def test_a_season_given_back_as_done_changes_nothing(who, share):
     assert counted[plan_templates.AS_DONE] == changed["did"]
 
 
+def test_a_start_from_nothing_is_said_until_the_sport_is_done():
+    """Who does not swim at all hears so in the outlook, until the first swim of the season
+    is done: from then on they swim."""
+    zero = Athlete(sports={**SPORTS, "swim": Start(longest=0, week=0)})
+    player = replay.Replay(*_tools(), ("friel", "full", "small"))
+    whole = player.look(28, zero, [])
+    codes = [(r["code"], r.get("sport")) for r in player.judge(whole)[1]]
+    assert ("from_nothing", "swim") in codes
+    first = [
+        {**s, "did": player.session(s)[1]} for s in whole["weeks"][0]["sessions"] if s["sport"]
+    ]
+    for done, said in (([[s for s in first if s["sport"] != "swim"]], True), ([first], False)):
+        codes = [(r["code"], r.get("sport")) for r in player.judge(player.look(28, zero, done))[1]]
+        assert (("from_nothing", "swim") in codes) is said
+
+
 HALF = [
     RUNNER,
     (("pyramidal", "half", "middle"), 20, Start(longest=60, week=230, quality=15)),
