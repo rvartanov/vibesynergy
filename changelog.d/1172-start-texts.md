@@ -1,0 +1,1 @@
+- Clearer texts at the start: the plan preview without a race says what to choose, the plan builder no longer speaks of an AI coach when none is on, and Progress says on which day your plan starts. The texts of limits, race priority, sport and equipment are shorter and plainer (#1172).

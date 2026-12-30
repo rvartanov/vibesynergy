@@ -5,7 +5,7 @@
 // Build a plan; a week in the table opens that week in the calendar. Data: the `trend` of
 // GET /planning (query/planning.py).
 import { mount, series, token, tooltipBase } from "./charts.js";
-import { esc, hoursMinutes, isNum, number, shortDate, sportName } from "./format.js";
+import { esc, hoursMinutes, isNum, longDate, number, shortDate, sportName } from "./format.js";
 import { summarySpan } from "./accordion.js";
 import { t } from "./i18n.js";
 import { sportKey } from "./symbols.js";
@@ -42,14 +42,16 @@ function tableRow(label, x) {
       <td>${esc(pct(x.compliance_avg))}</td>`;
 }
 
-/** The card: the sentence, the chart and the numbers. Empty without weeks to show. */
-export function planDoneHtml(trend) {
+/** The card: the sentence, the chart and the numbers. Without weeks to show it says
+ * when that changes: `starts`, the day a plan that is still to come begins, or once there is one. */
+export function planDoneHtml(trend, { starts = "" } = {}) {
   const weeks = shownWeeks(trend);
   if (!weeks.length) {
     return `<section class="card empty-state" aria-labelledby="plan-done-title">
       <h2 id="plan-done-title">${esc(t("Nothing to compare yet"))}</h2>
-      <p>${esc(t("Once you have a plan and train with it, you see here how the weeks went against it."))}</p>
-      <p class="actions"><a class="btn" href="#/planning/builder">${esc(t("Build a plan"))}</a></p>
+      ${starts ? `<p>${esc(t("Your plan starts on {date}. After that you see here how each week went.", { date: longDate(starts) }))}</p>`
+        : `<p>${esc(t("Once you have a plan and train with it, you see here how the weeks went against it."))}</p>
+      <p class="actions"><a class="btn" href="#/planning/builder">${esc(t("Build a plan"))}</a></p>`}
     </section>`;
   }
   const rows = weeks.map((w) => `<tr${w.when === "current" ? ' aria-current="date"' : ""}>${tableRow(

@@ -10,6 +10,7 @@
 // Nothing saves while you type; a save redraws the page with that limit open.
 import { esc, longDate, userDateTime } from "../format.js";
 import { t } from "../i18n.js";
+import { sportLabel } from "../symbols.js";
 
 const ACTIONS = {
   add: "Added",
@@ -66,7 +67,7 @@ export function limitItemHtml(item, { canWrite, open = false }) {
   const suggested = item.reading?.suggested_sports || [];
   const confirm = canWrite && active && suggested.length
     ? `<form class="limit-confirm" data-limit-confirm>
-        <p class="notice info">${esc(t("Your words also read as a pause of whole sports. The plan only leaves those sessions out after you confirm."))}</p>
+        <p class="notice info">${esc(t("Do you want to skip these sports for now: {sports}? Confirm it; until then those sessions stay in your plan.", { sports: suggested.map((s) => sportLabel(s).toLowerCase()).join(", ") }))}</p>
         <p class="actions"><button class="btn" type="submit">${esc(t("Confirm the pause"))}</button></p>
       </form>`
     : "";
@@ -82,7 +83,7 @@ export function limitItemHtml(item, { canWrite, open = false }) {
           <span class="sub" role="status" aria-live="polite" data-limit-status></span></p>
       </form>
       <form class="limit-end" data-limit-end data-keep data-dirty-key="${esc(id)}-end">
-        <label for="${id}-reason">${esc(item.reading?.kind === "advised" ? t("Who cleared it, or “my own decision”") : t("Why it ends (optional)"))}</label>
+        <label for="${id}-reason">${esc(item.reading?.kind === "advised" ? t("Who cleared it, or “my own decision”") : t("Why does this limit end? (optional)"))}</label>
         <input class="btn wide" id="${id}-reason" name="reason" maxlength="500"${item.reading?.kind === "advised" ? " required" : ""}>
         <p class="actions"><button class="btn" type="submit">${esc(t("End this limit"))}</button></p>
       </form>`
@@ -113,7 +114,7 @@ export function limitsHtml(limits, { canWrite, openId }) {
       </form>`
     : "";
   return `<section class="card limits" aria-labelledby="limits-title"><h2 id="limits-title">${esc(t("Limits ({n})", { n: active.length }))}</h2>
-    <p class="sub">${esc(t("A complaint starts, is followed and ends. A limit is something you train around for longer, such as exercises a sensitive joint rules out. Write it as you would say it; the plan leaves out what it excludes and says so in the workout."))}</p>
+    <p class="sub">${esc(t("A complaint goes away; a limit stays longer, such as a sensitive knee. Write down what you cannot or do not want to do. Your plan leaves it out."))}</p>
     ${add}
     <p class="sub" role="status" aria-live="polite" data-limits-status></p>
     ${active.length ? list(active) : `<p class="empty">${esc(t("No limits."))}</p>`}
