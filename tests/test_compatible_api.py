@@ -102,3 +102,42 @@ def test_a_key_and_list_belong_to_their_server(runtime, service):
     assert not runner_settings.save(runtime, {"compatible_url": ""}).usable("compatible")
     with pytest.raises(runner.RunnerError):
         runner._client(ai_view.runtime(runtime), None, "compatible")
+
+
+def test_a_level_in_the_name_is_not_sent_as_well(runtime, monkeypatch):
+    """A gateway lists a model once more per thinking level; a level beside it is refused."""
+    base, fixed = "sub-x/claude-opus-9-test", "sub-x/claude-opus-9-test/medium"
+    rows = [
+        {"id": x, "name": "", "created": "", "reasoning": {"kind": "effort", "values": ["high"]}}
+        for x in (base, fixed, f"{base}/max", "other/low")  # as a list fetched before had them
+    ]
+    monkeypatch.setattr(catalog, "fetch_models", lambda *a: rows)
+    runner_settings.save(runtime, {"compatible_url": "https://gateway.example.test/v1"})
+    catalog.refresh(runtime, "compatible")
+
+    assert catalog.reasoning(runtime, "compatible", base)["values"] == list(catalog.EFFORT_LEVELS)
+    for name in (fixed, f"{base}/max", "elsewhere/gpt-6-sol/low"):
+        spec = catalog.reasoning(runtime, "compatible", name)
+        assert spec["kind"] == "none"
+        level = catalog.resolve(spec, "high")
+        assert request_options("compatible", name, level, spec) == {}
+        assert request_options("compatible", name, "high") == {}
+    assert catalog.reads_images(runtime, "compatible", fixed) is True
+
+    seen = catalog.view(runtime, "compatible")
+    assert {m["id"]: m.get("level") for m in seen["models"]} == {
+        base: None,
+        fixed: "medium",
+        f"{base}/max": "max",
+        "other/low": None,  # no such model without the level: an ordinary name
+    }
+    assert seen["suggested"]["heavy"] == base
+    # Another provider's names are its own.
+    assert catalog.hinted("openai", "gpt-6-sol")["kind"] == "effort"
+
+    # A name with its level can be chosen and stays; the level of the task does not come along.
+    tasks = {"chat": {"provider": "compatible", "model": base, "reasoning": "high"}}
+    runner_settings.save(runtime, {"tasks": tasks})
+    tasks = {"chat": {"provider": "compatible", "model": fixed, "reasoning": "high"}}
+    cfg = runner_settings.save(runtime, {"tasks": tasks})
+    assert (cfg.tasks["chat"]["model"], cfg.tasks["chat"]["reasoning"]) == (fixed, "")

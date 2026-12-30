@@ -1,0 +1,1 @@
+- A model from a gateway that puts the thinking level in the name (`model/medium`) works again: VibeSynergy no longer sends a second level with it, sees that it reads images, and offers each model once in the list (#1181).

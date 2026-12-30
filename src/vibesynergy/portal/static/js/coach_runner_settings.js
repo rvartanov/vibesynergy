@@ -268,6 +268,8 @@ function listStateText(list) {
 function modelNoteText(data, provider, model) {
   const note = modelNote(data.catalog, provider, model);
   if (note.kind === "missing") return t("No longer in the provider's list; it keeps working until you choose another.");
+  const level = listedModel(data, provider, model)?.level;
+  if (level) return t("The thinking level is part of this name: {level}.", { level: t(LEVEL_NAMES[level] || level) });
   return note.kind === "name" && note.name && note.name !== model ? model : "";
 }
 
@@ -325,6 +327,7 @@ function modelControlHtml(data, { id, provider, model, task }) {
     options.push(`<option value="${esc(chosen)}" selected>${esc(t("{model} (no longer in the list)", { model: chosen }))}</option>`);
   }
   for (const m of models) {
+    if (m.level && m.id !== chosen) continue; // the same model at a fixed level: offered once
     const label = m.id === suggestion ? t("{model} (recommended)", { model: m.name || m.id }) : m.name || m.id;
     options.push(`<option value="${esc(m.id)}"${m.id === chosen ? " selected" : ""}>${esc(label)}</option>`);
   }
