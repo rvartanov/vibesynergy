@@ -15,13 +15,30 @@ const PLANNING_SHARES = ["planning", "training", "plan"];
 // Share-link pages that are now sections of the start page.
 export const START_PAGES = ["dashboard", "today", "day", "diary", "calendar"];
 
+/** Whether the start page has something to show behind a share link with these `pages`. The
+ * diary has its own page; the start page only adds the check-in, for a link that may write.
+ * The races and events of a "calendar" link are there unless the link has the full calendar. */
+export function startHasContent(pages, canWrite = false) {
+  const has = (id) => pages.includes(id);
+  return has("dashboard") || has("today") || has("day") || (has("calendar") && !has("schedule")) || (has("diary") && canWrite);
+}
+
+/** The page a share link opens on: its own content, never an empty start page. */
+export function sharedStart(pages) {
+  const first = pages[0];
+  if (!START_PAGES.includes(first)) return first;
+  if (["dashboard", "today", "day"].some((id) => pages.includes(id))) return "dashboard";
+  if (first === "diary") return "diary";
+  return pages.includes("schedule") ? "schedule" : "dashboard";
+}
+
 /* A tab: `id` (also what a hidden-page preference names), its label (= the page's h1), the
  * route it opens, the share-link pages that show it (none: only the owner) and optional
  * `subs`, a second row of pages that belong to the tab. */
 const tab = (id, label, href, shares = [href.split("/")[0]], subs = null) => ({ id, label, href, shares, subs });
 
 export const HOMES = [
-  { id: "today", label: N("Today"), tabs: [tab("dashboard", N("Today"), "dashboard", START_PAGES), tab("diary", N("Diary"), "diary")] },
+  { id: "today", label: N("Today"), tabs: [tab("dashboard", N("Today"), "dashboard"), tab("diary", N("Diary"), "diary")] },
   {
     id: "plan",
     label: N("Plan"),
@@ -30,7 +47,8 @@ export const HOMES = [
       // (#424 phase b): every other event is a calendar item in the Calendar.
       tab("schedule", N("Calendar"), "schedule"),
       tab("events", N("Races"), "planning/events", PLANNING_SHARES),
-      tab("builder", N("Build a plan"), "planning/builder", PLANNING_SHARES),
+      // Building a plan is the owner's: no share link reads what the form needs.
+      tab("builder", N("Build a plan"), "planning/builder", []),
       // Progress: plan against done as a card per week and the chart per week; it was
       // Training → Form → Plan against done (#424).
       tab("progress", N("Progress"), "planning/progress", PLANNING_SHARES),

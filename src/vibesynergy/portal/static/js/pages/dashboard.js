@@ -101,13 +101,16 @@ export async function render(view, { args, query, meta, stale }) {
   const showMeasured = showDay && !isFuture; // nothing measured yet on a coming day
   const timelinePromise = showMeasured ? get("day", { date }) : null; // slower: drawn when it arrives
   timelinePromise?.catch(() => {}); // reported where it is drawn
-  const [boardReply, dayReply, prefs, setup] = await Promise.all([
+  // The races and events a "calendar" link shares; the full calendar and the board have them.
+  const showEvents = Boolean(share?.has("calendar")) && isToday && !showBoard && !share.has("schedule");
+  const [boardReply, dayReply, prefs, setup, eventsReply] = await Promise.all([
     showBoard ? get("dashboard") : null,
     showDay ? get("today", { date }) : null,
     // Tile order, hidden and folded tiles; a shared view has no prefs and gets the defaults.
     share ? {} : loadAllPrefs().then((reply) => reply.data || {}, () => ({})),
     // The "Get started" guide: only for the owner, on today's page.
     !share && isToday ? get("setup").then((reply) => reply.data, () => null) : null,
+    showEvents ? get("calendar", { from: today, to: addDays(today, 365) }) : null,
   ]);
   if (stale()) return;
   document.title = `${isToday ? t("Today") : longDate(date)} · VibeSynergy`;
@@ -271,7 +274,8 @@ export async function render(view, { args, query, meta, stale }) {
   view.innerHTML = `
     ${headerHtml(d, zone, { date, today, showBoard })}
     ${share || !isToday ? "" : "<div data-ready-week hidden></div>"}
-    <div class="dash-blocks" data-dash-blocks>${layoutHtml(blocks, html)}</div>
+    <div class="dash-blocks" data-dash-blocks>${showEvents && !Object.keys(html).length ? "" : layoutHtml(blocks, html, share)}</div>
+    ${showEvents ? sharedEventsHtml(eventsReply.data.events) : ""}
     ${narrow ? "" : guide}
     <p class="sub dash-nodata" data-dash-nodata hidden></p>
     ${canArrange ? `<div class="dash-arrange-foot">
@@ -494,7 +498,7 @@ function balanceColumns(root) {
   }
 }
 
-function layoutHtml(blocks, html) {
+function layoutHtml(blocks, html, share = null) {
   let out = "";
   let flow = [];
   const close = () => {
@@ -513,6 +517,7 @@ function layoutHtml(blocks, html) {
     }
   }
   close();
+  if (!out && share) return `<p class="empty">${esc(t("This shared view has nothing to show for this day."))}</p>`;
   return out || `<p class="empty">${t("Every block is hidden. Choose Arrange the start page to show them again.")}</p>`;
 }
 
@@ -599,6 +604,15 @@ function bindDayPicker(view, today) {
     const value = event.target.value;
     if (value && ISO_DAY.test(value)) location.hash = dayHref(value, today);
   });
+}
+
+/** Behind a link that shares only the calendar: the coming year's races and events. */
+export function sharedEventsHtml(events) {
+  const rows = (events || []).map((e) => `<li><b>${esc(e.title)}</b> <span class="sub">${esc(longDate(e.date))}${e.is_race ? ` · ${esc(t("Race"))}` : ""}</span></li>`);
+  return `<section class="card" aria-labelledby="shared-events-title" data-shared-events>
+    <h2 id="shared-events-title">${esc(t("Races and events"))}</h2>
+    ${rows.length ? `<ul class="plain">${rows.join("")}</ul>` : `<p class="empty">${esc(t("Nothing planned in the coming year."))}</p>`}
+  </section>`;
 }
 
 function headerHtml(d, zone, { date, today, showBoard }) {

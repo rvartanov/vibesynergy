@@ -2653,6 +2653,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing. The Coach page of a link has the messages, the knowledge with its log and when
   the tasks run; the AI coach's memory, instructions and settings are on no link.
+  A link opens on its own content: only the diary on Diary, only the calendar on a list of the
+  coming year's races and events. *Build a plan* is on no link; for a shared plan its changes
+  and downloads are under Races.
 - **The address share links use** (#231, Settings → System → Addresses): the public address
   (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
   `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,

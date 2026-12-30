@@ -15,7 +15,7 @@ import { hideNews, showNews } from "./release_news.js";
 import { applyOpenParts, chooseCompact, compactOn, loadOpenParts, screenDrawn, startScreen, watchOpenParts } from "./open_parts.js";
 import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
-import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
+import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute, sharedStart, startHasContent } from "./nav.js";
 import { applyCompact, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { watchTables } from "./scroll_tables.js";
 import { alertKey, isUnread, listedAlerts } from "./screen_alerts.js";
@@ -155,6 +155,7 @@ function route() {
 // Behind a share link: only the link's pages are in the menu, and a banner says whose view
 // this is. The server enforces the same limits; this only keeps the page honest.
 let sharedPages = null;
+let sharedWrite = false;
 const openPartsLoaded = loadOpenParts(); // which sections each screen opens with (#960)
 let newsAsked = false; // the "What changed" card is asked for once per page load
 // The offline page: only in the owner's own portal at the root, never in a shared
@@ -168,13 +169,15 @@ function registerOffline(isShared) {
 function applyShare(link) {
   if (!link || sharedPages) return;
   sharedPages = new Set(link.pages);
-  const also = { today: "dashboard", day: "dashboard", diary: "dashboard", calendar: "dashboard", data: "history", history: "data", training: "planning", plan: "planning" };
-  limitTo([...link.pages, ...link.pages.map((p) => also[p]).filter(Boolean)]);
+  sharedWrite = Boolean(link.can_write);
+  const start = startHasContent(link.pages, sharedWrite) ? ["dashboard"] : [];
+  const also = { data: "history", history: "data", training: "planning", plan: "planning" };
+  limitTo([...link.pages, ...start, ...link.pages.map((p) => also[p]).filter(Boolean)]);
   drawNav(nav);
   if (!drawMore(moreMenu)) more.remove(); // only Insight pages the link shares
   header.querySelectorAll(".gear, .inbox-link").forEach((el) => el.remove()); // settings, inbox
   document.querySelector(".foot-actions")?.remove(); // reporting a bug is the owner's
-  document.querySelector(".brand").setAttribute("href", `#/${also[link.pages[0]] === "dashboard" ? "dashboard" : link.pages[0]}`);
+  document.querySelector(".brand").setAttribute("href", `#/${sharedStart(link.pages)}`);
   const banner = document.createElement("div");
   banner.className = "share-banner";
   banner.textContent = link.can_write
@@ -267,7 +270,7 @@ function shareAllows(name, args = []) {
   // Health → Recovery & sleep (#462) took in the Sleep page.
   if (page === "recovery") return sharedPages.has("recovery") || sharedPages.has("sleep");
   // The start page shows the sections a link allows (its old pages: day, diary, calendar).
-  if (page === "dashboard") return START_PAGES.some((id) => sharedPages.has(id));
+  if (page === "dashboard") return startHasContent([...sharedPages], sharedWrite);
   return sharedPages.has(page);
 }
 
@@ -301,6 +304,11 @@ function applyRedirects() {
   }
   if (name === "kb" && parts.length === 1) {
     history.replaceState(null, "", `#/kb/methods${search ? `?${search}` : ""}`);
+    return true;
+  }
+  // A link whose start page would be empty opens on its own content (the diary, the calendar).
+  if (parts.length && name === "dashboard" && sharedPages && !shareAllows("dashboard") && START_PAGES.some((id) => sharedPages.has(id))) {
+    history.replaceState(null, "", `#/${sharedPages.has("diary") ? "diary" : "schedule"}`);
     return true;
   }
   if (!parts.length || !Object.hasOwn(REDIRECTS, name)) return false;
@@ -363,7 +371,11 @@ async function render() {
       history.replaceState(null, "", `#/${REDIRECTS[first]("", [], sharedPages)}`);
       return render();
     }
-    name = START_PAGES.includes(first) ? "dashboard" : first; // no Today in this view
+    name = sharedStart([...sharedPages]); // no Today in this view
+    if (START_PAGES.includes(first) && name !== "dashboard") {
+      history.replaceState(null, "", `#/${name}`);
+      return render();
+    }
   }
   closeMore();
   markCurrent(nav, name, args, moreMenu);

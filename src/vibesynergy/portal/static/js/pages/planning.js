@@ -83,7 +83,7 @@ async function renderProgress(view, ctx) {
     return;
   }
   const start = reply.plan?.weeks?.[0]?.start || "";
-  body.innerHTML = planDoneHtml(reply.trend, { starts: start > today ? start : "" });
+  body.innerHTML = planDoneHtml(reply.trend, { starts: start > today ? start : "", share: Boolean(share) });
   planDoneChart(body.querySelector(".planning-trend"), reply.trend);
 }
 
@@ -104,20 +104,25 @@ function weekMoved(ctx) {
 // moments, preferences, other races) in closed groups (one open at a time, each with a
 // summary), a small field for anything to add, and one button (chat_function.js, the same
 // form as the plan function in the chat). Without an AI coach the same form makes a concept
-// plan the way the builder does. A shared read-only plan shows the builder's own form.
+// plan the way the builder does. The owner's alone: a shared view goes to Races, which has the
+// plan's changes and downloads there.
 async function renderBuilder(view, ctx) {
+  if (ctx.meta?.data?.share) {
+    const revision = ctx.query?.get("revision");
+    location.replace(`#/planning/events${revision ? `?revision=${encodeURIComponent(revision)}` : ""}`);
+    return;
+  }
   if (ctx.args?.[1] === "settings") {
     location.replace("#/planning/builder"); // the former Plan settings page is part of the form
     return;
   }
-  const share = Boolean(ctx.meta?.data?.share);
   const focus = ctx.query?.get("revision") || "";
   document.title = `${t("Build a plan")} · ${t("Plan")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
-    ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}
-    ${share ? "" : `<details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>`}
-    ${share ? "" : "<div data-plan-panel></div><div data-plan-agreements></div>"}
+    <section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>
+    <details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>
+    <div data-plan-panel></div><div data-plan-agreements></div>
     <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
   // The internal review of the plan: several AI models look at it, you decide.
@@ -136,7 +141,7 @@ async function renderBuilder(view, ctx) {
     }));
   }
   // Below the form (#247, the former Season page): drafts, revisions, downloads.
-  const more = mountMore(view, { stale: ctx.stale, share, focus });
+  const more = mountMore(view, { stale: ctx.stale, focus });
   // A ready-made plan (#430): loaded when you open it.
   view.querySelector("[data-ready]")?.addEventListener("toggle", async (event) => {
     const host = event.currentTarget.querySelector("[data-ready-body]");
@@ -150,15 +155,9 @@ async function renderBuilder(view, ctx) {
     if (ctx.stale()) return;
     openReady(view);
   }
-  if (share) {
-    const { mountBuilder } = await import("../plan_builder.js");
-    if (ctx.stale()) return;
-    await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);
-  } else {
-    const { mountRequest } = await import("../chat_function.js");
-    if (ctx.stale()) return;
-    await mountRequest(view.querySelector("[data-plan-request]"));
-  }
+  const { mountRequest } = await import("../chat_function.js");
+  if (ctx.stale()) return;
+  await mountRequest(view.querySelector("[data-plan-request]"));
   // The page counts as drawn once the form is (a kept scroll place is put back then); the
   // rows below may come a moment later, and a revision the address names gets the focus.
   more.then((changes) => {
@@ -168,13 +167,13 @@ async function renderBuilder(view, ctx) {
 
 // The rows below the form come in top to bottom, each after the one above it has its
 // content: what is added then lies below what you see, so a kept scroll place stays put.
-async function mountMore(view, { stale, share, focus }) {
+async function mountMore(view, { stale, share = false, downloads = true, focus }) {
   const { mountPlanChanges } = await import("../season_view.js");
   if (stale()) return null;
   const host = view.querySelector("[data-builder-more]");
   const changes = await mountPlanChanges(host.querySelector("[data-plan-changes]"), { stale, readOnly: share, focus });
   if (stale()) return null;
-  host.insertAdjacentHTML("beforeend", downloadsHtml(share));
+  if (downloads) host.insertAdjacentHTML("beforeend", downloadsHtml(share));
   return changes;
 }
 
@@ -191,7 +190,8 @@ async function renderEvents(view, ctx) {
   view.innerHTML = `<div class="page-head"><div><h1>${t("Races")}</h1>
       <p class="sub">${esc(t("Your races. Your plan builds up to them."))}</p></div></div>
     ${revisionSlot(ctx)}
-    <section class="plan-races-list" aria-label="${esc(t("Races"))}" data-races-tab><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
+    <section class="plan-races-list" aria-label="${esc(t("Races"))}" data-races-tab><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>
+    ${share ? '<div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>' : ""}`;
   mountRevisionSlot(view);
   const host = view.querySelector("[data-races-tab]");
   const sheet = await import("../calendar_item.js");
@@ -225,7 +225,14 @@ async function renderEvents(view, ctx) {
     sheet.setNotice(`${esc(t("Your fixed moments are now repeating items in your calendar: {names}.", { names }))} <button class="btn small" type="button" data-fixed-undo>${esc(t("Undo"))}</button>`);
   }
   sheet.mountNotice(notice, { reload });
-  if (share) return;
+  if (share) {
+    // Build a plan is not in a shared view: what its page has for a reader is here. Only
+    // "Planning" shares the files; the older Training links do not.
+    const downloads = (ctx.meta.data.share.pages || []).includes("planning");
+    const changes = await mountMore(view, { stale, share, downloads, focus: ctx.query?.get("revision") || "" });
+    if (!stale()) changes?.focusRevision();
+    return;
+  }
   sheet.offerKeptItem(host, { done: reload, before: notice });
   const open = (options) => sheet.openItemSheet({ ...options, done: reload });
   host.addEventListener("click", async (event) => {
