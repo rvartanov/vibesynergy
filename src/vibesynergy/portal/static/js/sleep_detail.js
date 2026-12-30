@@ -3,7 +3,7 @@
 // hypnogram per night, the other nightly measurements and the sleep check. Nights come from
 // the best sleep source.
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "./charts.js";
-import { esc, hoursMinutes, isNum, number, shortDate, value } from "./format.js";
+import { clockOfMinutes, clockOfText, esc, hoursMinutes, isNum, number, shortDate, value, wideClock } from "./format.js";
 import { N, t } from "./i18n.js";
 
 // Same colours as the Day page's sleep chart.
@@ -31,8 +31,7 @@ export function fromNoon(iso, tz) {
 }
 
 export function clockText(minutesFromNoon) {
-  const total = Math.round(minutesFromNoon + 12 * 60) % (24 * 60);
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  return clockOfMinutes(Math.round(minutesFromNoon + 12 * 60) % (24 * 60));
 }
 
 // The sleep check (#100): nights whose measurement may be off, with the reason and what
@@ -59,7 +58,7 @@ export function minutesText(m) {
 
 export function regularityText(r) {
   if (!r) return "";
-  return `<p class="sub">${esc(t("You sleep around {time}, give or take {sd} over {n} nights. Under about 30 minutes is regular.", { time: r.midpoint.mean, sd: minutesText(r.midpoint.sd_min), n: number(r.nights) }))}</p>`;
+  return `<p class="sub">${esc(t("You sleep around {time}, give or take {sd} over {n} nights. Under about 30 minutes is regular.", { time: clockOfText(r.midpoint.mean), sd: minutesText(r.midpoint.sd_min), n: number(r.nights) }))}</p>`;
 }
 
 // Charts ------------------------------------------------------------------------------
@@ -275,7 +274,7 @@ function drawTimes(el, rows, label) {
   const muted = token("muted");
   const color = series(1);
   mount(el, {
-    grid: { left: 52, right: 16, top: 12, bottom: 28 },
+    grid: { left: wideClock() ? 68 : 52, right: 16, top: 12, bottom: 28 },
     xAxis: {
       type: "category",
       data: rows.map((r) => r[0]),
@@ -320,7 +319,7 @@ export function hypnogramsHtml(nights, tz, { legend = true } = {}) {
   };
   const color = Object.fromEntries(STAGES.map(([stage, , , c]) => [stage, c]));
   const ticks = [];
-  for (let m = FROM; m <= TO; m += 120) ticks.push(`<span style="left:${((m - FROM) / span) * 100}%">${clockText(m)}</span>`);
+  for (let m = FROM; m <= TO; m += wideClock() ? 240 : 120) ticks.push(`<span style="left:${((m - FROM) / span) * 100}%">${clockText(m)}</span>`);
   const rows = [...nights]
     .reverse()
     .filter((n) => n.stages?.length)

@@ -11,7 +11,7 @@
 // the shell redirects its address there.
 import { summarySpan } from "../accordion.js";
 import { get, post, url } from "../api.js";
-import { addDays, esc, userDate } from "../format.js";
+import { addDays, esc, isoToday, mondayOf, userDate } from "../format.js";
 import { language, t } from "../i18n.js";
 
 // A running plan revision (#267): its progress under the tabs (the header's line announces).
@@ -44,10 +44,10 @@ const PROGRESS_WEEKS = 4;
 async function renderProgress(view, ctx) {
   const { meta, stale } = ctx;
   document.title = `${t("Progress")} · ${t("Plan")} · VibeSynergy`;
-  const today = meta?.data?.today || new Date().toISOString().slice(0, 10);
+  const today = meta?.data?.today || isoToday();
   const share = meta?.data?.share;
   const calendar = !share || (share.pages || []).includes("schedule");
-  const [{ mondayOf, conclusionText }, { planBarsHtml }, { planDoneChart, planDoneHtml }] = await Promise.all([
+  const [{ conclusionText }, { planBarsHtml }, { planDoneChart, planDoneHtml }] = await Promise.all([
     import("../week_view.js"),
     import("../plan_bars.js"),
     import("../plan_done.js"),
@@ -130,7 +130,7 @@ async function renderBuilder(view, ctx) {
   if (agreed) {
     import("../standing_agreements.js").then(({ mountAgreements }) => mountAgreements(agreed, {
       stale: ctx.stale,
-      today: ctx.meta?.data?.today || new Date().toISOString().slice(0, 10),
+      today: ctx.meta?.data?.today || isoToday(),
       open: Boolean(ctx.query?.get("agreements")),
       changed: () => more.then((changes) => changes?.redraw(), () => {}),
     }));

@@ -683,7 +683,9 @@ Details: [SOURCES.md](SOURCES.md).
   hour: on top one sentence (what is planned, or what you did when nothing else is; today with a link to today's
   advice), then the all-day items and sessions without a time in a band, then every timed
   item at its time (calendar items at their start and length, done activities at their
-  start), at least 44 px high; items that overlap stand side by side. Today has a line for
+  start), at least 44 px high; items that overlap stand side by side. An item past
+  midnight shows its real end, and its remainder stands on the next day (in the week view too);
+  its hours count on the day it starts (#1178). Today has a line for
   the moment now. A tap on an empty hour opens the item sheet with that date and start time;
   a tap on an item opens it. ‹ › and a swipe move a day; Today jumps to today and scrolls to
   the line for now. Overview shows the day as a list. Every day of the week view and of the
@@ -752,7 +754,9 @@ Details: [SOURCES.md](SOURCES.md).
   calendar item has its title, start and end (or **All day**), **Repeat** (never, or every
   week or few weeks on chosen days, until a date or not), location, **Kind** with one line on
   what it does to the plan (Workout, Coaching a session, Group training, Training camp,
-  Challenge, Not available, Note), its **Workout** and notes and link. A new item is a
+  Challenge, Not available, Note), its **Workout** and notes and link. The end of a new item
+  moves with its start, also past midnight, until you set the end yourself; what stops a save
+  scrolls into view and gets the focus (#1178). A new item is a
   **Workout**: its load is that of its workout, so the Workout row stands out and, until it
   has one, says "Workout still to add" with the three ways to add it. Under **Workout**, **Add** offers **Build it
   now** (sport, minutes and one line on what it is: planned on that day, so it goes to your
@@ -2712,8 +2716,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Localisation** (#436, Settings → System): one region choice (Netherlands, the default;
   United States; United Kingdom; Germany/Europe) sets how dates, times, numbers and units
   look everywhere: date order (dd-mm-yyyy, or mm/dd/yyyy in the United States), 24- or
-  12-hour clock, the first day of the week in the calendar and its mini calendar (Sunday in
-  the United States), decimal comma or point, distance with pace and speed (km or miles),
+  12-hour clock, the first day of the week in the month and its mini calendar (Sunday in
+  the United States; the week view and all that is counted per week run Monday to Sunday, as
+  the plan does), decimal comma or point, distance with pace and speed (km or miles),
   elevation (m or ft), temperature (°C or °F), wind (km/h, m/s, knots, Beaufort or mph),
   weight and height (kg and cm, or lb and in in the United States). Under **Custom choices**
   each part can be set on its own; picking a region sets them all again. Language and time

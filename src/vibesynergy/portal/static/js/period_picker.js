@@ -2,7 +2,7 @@
 // the remembered choice per screen and resolvePeriod (mirrors vibesynergy.query.periods).
 // A page never builds its own period control: it calls pagePeriod() (or, for a form field,
 // periodPickerHtml/bindPeriodPicker) and leaves out with `omit` what it cannot show.
-import { addDays, esc, shortDate, userDate } from "./format.js";
+import { addDays, esc, isoToday, mondayOf, shortDate, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const DAY_MS = 86400000;
@@ -58,9 +58,7 @@ const LEGACY_NAMED = new Set([
 
 const DISPLAY_PRESET_ALIASES = { this_year: "ytd" };
 
-export function isoToday(d = new Date()) {
-  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
-}
+export { isoToday };
 
 function parseIso(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -93,12 +91,6 @@ function addMonths(dayIso, months) {
   }
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return formatIso(new Date(Date.UTC(year, month - 1, Math.min(d.getUTCDate(), last))));
-}
-
-function mondayOf(iso) {
-  const d = parseIso(iso);
-  const row = (d.getUTCDay() + 6) % 7;
-  return formatIso(new Date(d.getTime() - row * DAY_MS));
 }
 
 /** The presets a picker offers: the shared list without what the page leaves out. */

@@ -367,6 +367,12 @@ export function isoDay(date) {
   return date.toISOString().slice(0, 10);
 }
 
+/** Today as the person's own clock has it. Not `toISOString()`: that is the day in UTC, which
+ * just after midnight is still yesterday. */
+export function isoToday(d = new Date()) {
+  return isoDay(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
+}
+
 export function addDays(iso, days) {
   const date = parseDay(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -429,6 +435,17 @@ export function parseClock(text) {
 /** Minutes after midnight as the region writes a clock time ("19:30", or "7:30 PM"). */
 export function clockOfMinutes(minutes) {
   return isNum(minutes) ? clockTime(Math.floor(minutes / 60) % 24, minutes % 60) : "";
+}
+
+/** A stored clock time ("19:30") as the region writes it; other text stays as it is. */
+export function clockOfText(text) {
+  const minutes = parseClock(text);
+  return minutes === null ? String(text ?? "") : clockOfMinutes(minutes);
+}
+
+/** True with the 12-hour clock, whose times are wider ("10:30 PM"): a chart gives them room. */
+export function wideClock() {
+  return loc.clock === "12";
 }
 
 // "2026-09-05" -> "05-09-2026" (or "09/05/2026")
@@ -509,10 +526,17 @@ export function firstWeekday() {
   return loc.week_start === "sun" ? 6 : 0;
 }
 
-// The first day of the week `iso` falls in: its Monday, or its Sunday in the United States.
-export function weekStartOf(iso) {
-  const back = (parseDay(iso).getUTCDay() + 6 - firstWeekday() + 7) % 7;
+// The first day of the week `iso` falls in, for a month's grid: its Monday, or its Sunday in
+// the United States. `first`: another first weekday, 0 = Monday.
+export function weekStartOf(iso, first = firstWeekday()) {
+  const back = (parseDay(iso).getUTCDay() + 6 - first + 7) % 7;
   return addDays(iso, -back);
+}
+
+/** The Monday of the training week of `iso`: the plan's weeks, and all that is counted per
+ * week, run Monday to Sunday in every region, as on the server. */
+export function mondayOf(iso) {
+  return weekStartOf(iso, 0);
 }
 
 // A weekday by number, 0 = Monday: "ma" / "Mon", or "maandag" / "Monday" with { long: true }.

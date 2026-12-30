@@ -27,11 +27,11 @@ export function datePickerButtonHtml(label, { mode = "month" } = {}) {
 }
 
 /** The weeks of a month by their first day: every week that has a day in it. Exported for tests. */
-export function monthWeeks(first) {
+export function monthWeeks(first, weekday = firstWeekday()) {
   const d = parseDay(first);
   const last = isoDay(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
   const out = [];
-  for (let m = weekStartOf(first); m <= last; m = addDays(m, 7)) out.push(m);
+  for (let m = weekStartOf(first, weekday); m <= last; m = addDays(m, 7)) out.push(m);
   return out;
 }
 
@@ -48,9 +48,11 @@ function dayCells(start, { month, today, mode, value }) {
 
 function gridHtml(first, { mode, value, today }) {
   const month = first.slice(0, 7);
-  const head = `<div class="date-pick-row date-pick-head" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<span>${esc(weekdayName(i + firstWeekday()))}</span>`).join("")}</div>`;
-  const chosen = weekStartOf(value);
-  const rows = monthWeeks(first).map((m) => mode === "week"
+  // A row that opens the week view is that view's week: Monday to Sunday in every region.
+  const start = mode === "week" ? 0 : firstWeekday();
+  const head = `<div class="date-pick-row date-pick-head" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<span>${esc(weekdayName(i + start))}</span>`).join("")}</div>`;
+  const chosen = weekStartOf(value, start);
+  const rows = monthWeeks(first, start).map((m) => mode === "week"
     ? `<button type="button" class="date-pick-row date-pick-week" data-week="${m}" aria-pressed="${m === chosen}" aria-label="${esc(t("Week of {date}", { date: longDate(m) }))}">${dayCells(m, { month, today })}</button>`
     : mode === "day"
       ? `<div class="date-pick-row">${dayCells(m, { month, today, mode, value })}</div>`

@@ -1,11 +1,11 @@
 // Look back on a week with the AI coach in the main chat (#382).
 import { coachTalkHtml } from "./coach_talk.js";
-import { addDays } from "./format.js";
+import { addDays, mondayOf } from "./format.js";
 import { t } from "./i18n.js";
 
 /** "this" or "last" for the week starting `start`, else "" (older and later weeks have no review). */
 export function weekChoice(start, today) {
-  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const monday = mondayOf(today);
   if (start === monday) return "this";
   return start === addDays(monday, -7) ? "last" : "";
 }

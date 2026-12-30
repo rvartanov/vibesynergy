@@ -18,7 +18,7 @@
 // on that day (calendar_item.js); a tap on an item opens its sheet, a workout of the plan too.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
-import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
+import { addDays, clockOfText, distanceUnit, esc, hoursMinutes, isNum, isoDay, isoToday, longDate, metresPerUnit, mondayOf, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
@@ -69,13 +69,6 @@ const LAYOUTS = [
 const KEEP = "vibesynergy-calendar-view";
 const MAX_BARS = 4;
 
-// Training weeks (the summary, the season overview) run Monday to Sunday, as the server
-// counts them; the calendar grid starts on the localisation's first weekday (#436).
-function monday(day) {
-  const back = (parseDay(day).getUTCDay() + 6) % 7;
-  return addDays(day, -back);
-}
-
 // The first and last day of the month of `day`.
 function monthOf(day) {
   const first = `${day.slice(0, 7)}-01`;
@@ -85,8 +78,10 @@ function monthOf(day) {
 
 function rangeFor(view, anchor) {
   if (view === "day") return { start: anchor, end: anchor };
+  // The week view is the training week, Monday to Sunday in every region: its plan, its hours
+  // and its columns. Only the month's grid starts on the region's first weekday (#436).
   if (view === "week") {
-    const start = weekStartOf(anchor);
+    const start = mondayOf(anchor);
     return { start, end: addDays(start, 6) };
   }
   const { start, end } = monthOf(anchor);
@@ -268,7 +263,7 @@ function dayBodyHtml(day, { data, canEdit = false }) {
   };
   const races = [
     ...racesOn(day, data).map((r) => eventLink(r.id, "chip race", r.priority ? `${r.priority} · ${r.title}` : r.title, { sport: r.sport })),
-    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [e.start_time, e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy, sport: e.sport })),
+    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [clockOfText(e.start_time), e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy, sport: e.sport })),
   ].join("");
   // A planned session that was done shows once: the activity, with what was planned.
   // A multisport is one holder with its parts inside; a part keeps what was planned.
@@ -357,7 +352,7 @@ function bindDays(root, { data, weather, meta, selected, href = null, reload = r
       if (on && focus) b.focus();
     }
     const host = root.querySelector("[data-sched-week]");
-    const start = monday(date);
+    const start = mondayOf(date);
     if (host.dataset.start !== start) {
       host.dataset.start = start;
       host.innerHTML = weekSummaryHtml(start, data, uid);
@@ -461,7 +456,7 @@ function listHtml(data, { start, end, today, anchor = today, canEdit, title, pla
     const current = day.date === today ? ' aria-current="date"' : "";
     const rest = isRest(day, data);
     // The month's Overview: the week's bar where each week starts (and on the first day).
-    const first = monday(day.date);
+    const first = mondayOf(day.date);
     const bar = planWeeks && (day.date === first || day.date === start) ? weekBarHtml(first, data, planWeeks.find((w) => w.start === first), { always: true }) : "";
     // Each day folded, its summary in the tile; today (and the day in the address) open.
     const open = day.date === today || day.date === anchor;
@@ -500,7 +495,7 @@ function showListDay(view, day, { focus = false } = {}) {
 }
 
 export async function render(view, { query, meta, stale }) {
-  const today = meta?.data?.today || isoDay(new Date());
+  const today = meta?.data?.today || isoToday();
   const share = Boolean(meta?.data?.share);
   const { mode, list } = viewFrom(query);
   keepView({ mode, list });
@@ -520,7 +515,7 @@ export async function render(view, { query, meta, stale }) {
     monthly ? get("schedule", span).then((r) => r.data) : null,
     monthly ? get("weather").then((r) => r.data, () => null) : null,
     // The month's Overview: the plan's week number, phase and kind per week.
-    monthly && list ? get("planning", { week: monday(anchor), week_only: true }).then((r) => r.data, () => null) : null,
+    monthly && list ? get("planning", { week: mondayOf(anchor), week_only: true }).then((r) => r.data, () => null) : null,
     isDay ? loadDay(anchor) : null,
   ]);
   if (stale()) return;
@@ -532,7 +527,7 @@ export async function render(view, { query, meta, stale }) {
   const title = monthly ? monthYear(anchor, "long") : isDay ? longDate(anchor) : t("Week of {date}", { date: longDate(grid.start) });
   const now = isDay && anchor === today ? nowMinutes(dayData.timezone) : null;
   // The running week's plan against done on top of the month, when the month holds it.
-  const showNow = monthly && monday(today) <= (list ? span.end : grid.end) && addDays(monday(today), 6) >= (list ? span.start : grid.start);
+  const showNow = monthly && mondayOf(today) <= (list ? span.end : grid.end) && addDays(mondayOf(today), 6) >= (list ? span.start : grid.start);
   const body = isDay
     ? dayViewHtml(dayData, { today, list, canEdit: !share, now })
     : week
@@ -552,7 +547,7 @@ export async function render(view, { query, meta, stale }) {
   view.dataset.canEdit = share ? "0" : "1";
   // The controls stay in view while the page scrolls, in every view.
   keepBelowHeader(view);
-  if (showNow) fillNowBars(view, monday(today), load);
+  if (showNow) fillNowBars(view, mondayOf(today), load);
   if (!share && !view.dataset.itemBound) {
     // The view stays between draws: bound once, the day from the latest draw or address.
     view.dataset.itemBound = "1";

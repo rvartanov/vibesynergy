@@ -10,7 +10,7 @@
 // workout of the plan too (#424 phase d2); a done one opens its activity.
 import { summarySpan, workoutLine } from "./accordion.js";
 import { get } from "./api.js";
-import { addDays, esc, hoursMinutes, isNum, km as kmText, longDate, number, weekday } from "./format.js";
+import { addDays, clockOfMinutes, clockOfText, esc, hoursMinutes, isNum, km as kmText, localMinutes, longDate, mondayOf, number, parseClock, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
 import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
@@ -27,11 +27,6 @@ import { choose, doneText, fitRequest, hoursLineHtml, undo } from "./plan_hours_
 
 const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 
-/** Monday of the training week of `day` (the plan's weeks run Monday to Sunday). */
-export function mondayOf(day) {
-  return addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
-}
-
 const hours = (seconds) => number((seconds || 0) / 3600, 1);
 const hoursText = (seconds) => t("{n} h", { n: hours(seconds) });
 
@@ -40,11 +35,12 @@ const hoursText = (seconds) => t("{n} h", { n: hours(seconds) });
 export async function loadWeek(day) {
   const start = mondayOf(day);
   const [calendar, progress, planning] = await Promise.all([
-    get("schedule", { start, end: addDays(start, 6) }),
+    // From the day before: an item past midnight has its remainder on the Monday.
+    get("schedule", { start: addDays(start, -1), end: addDays(start, 6) }),
     get("schedule/progress", { week: start }).then((r) => r.data, () => null),
     get("planning", { week: start, week_only: true }).then((r) => r.data, () => null),
   ]);
-  return { start, data: calendar.data, progress, planning };
+  return { start, data: calendar.data, timezone: calendar.meta?.timezone, progress, planning };
 }
 
 // The week's text from the plan (it was the Week tab), as one closed bar: on top of the week
@@ -129,7 +125,7 @@ function groupWaiting(data, today) {
 function groupRowHtml(events, canEdit) {
   if (!events.length) return "";
   const rows = events.map((e) => {
-    const when = [weekday(e.date), Number(e.date.slice(8)), e.start_time].filter(Boolean).join(" ");
+    const when = [weekday(e.date), Number(e.date.slice(8)), clockOfText(e.start_time)].filter(Boolean).join(" ");
     const name = `${e.title} · ${when}`;
     const open = canEdit && e.id
       ? `<button type="button" class="linkish" data-item-open="${esc(e.id)}" aria-label="${esc(t("Open {name}", { name: e.title }))}">${esc(name)}</button>`
@@ -199,11 +195,47 @@ export function dayItems(day, data, { today, missing = new Set() }) {
   return out;
 }
 
+const DAY_MINUTES = 24 * 60;
+
+/** Where an item starts and ends, in minutes after midnight of the day it starts on; an end
+ * past midnight is over 1440. Null without a start: an all-day item. */
+export function spanOf(item, timezone) {
+  const start = item.time ? parseClock(item.time) : item.startUtc ? localMinutes(item.startUtc, timezone) : null;
+  if (start === null || start === undefined) return null;
+  const length = isNum(item.minutes) && item.minutes > 0 ? item.minutes : isNum(item.seconds) && item.seconds > 0 ? Math.round(item.seconds / 60) : 60;
+  return { start, end: start + length };
+}
+
+/** "23:30–00:30": a span as the region writes its clock times. */
+export function spanText(span) {
+  return `${clockOfMinutes(span.start)}–${clockOfMinutes(span.end)}`;
+}
+
+/** The items of `date` as the week and the Day view show them, each with its `span`. An item
+ * past midnight shows its real end, and comes back on the next day as its remainder
+ * (`carried`). The remainder has no length: the hours count on the day it starts. */
+export function shownItems(date, data, { today, missing, timezone }) {
+  const itemsOf = (day) => {
+    const entry = data.days.find((d) => d.date === day);
+    return entry ? dayItems(entry, data, { today, missing }).map((item) => ({ ...item, span: spanOf(item, timezone) })) : [];
+  };
+  const past = (item) => (item.span?.end ?? 0) > DAY_MINUTES;
+  const own = itemsOf(date).map((item) => (past(item) ? { ...item, when: spanText(item.span) } : item));
+  const carried = itemsOf(addDays(date, -1))
+    // An item of several days stands on this day itself.
+    .filter((item) => past(item) && !(item.id && own.some((o) => o.id === item.id)))
+    .map((item) => {
+      const span = { start: 0, end: Math.min(DAY_MINUTES, item.span.end - DAY_MINUTES) };
+      return { ...item, span, when: spanText(span), seconds: null, minutes: null, carried: true };
+    });
+  return [...carried, ...own];
+}
+
 /** One item as a row: its sport, title, time and icons; a tap opens it. `style` places it (the
  * Day view's time line, #466). */
 export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
-  const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
+  const meta = [item.when ?? clockOfText(item.time), isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
   const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(plainName(item.title))}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
@@ -285,14 +317,14 @@ function pastLineHtml(days, perDay, ctx) {
  * (the chat over the calendar).
  */
 export function weekViewHtml(week, { today, anchor = today, compact = false, list = false, wide = false, phone = false, moreOpen = false, canEdit = false, filter = "", dayLinks = true, talk = null, hoursNotice = null, uid = "" }) {
-  const { start, data, progress, planning } = week;
+  const { start, data, timezone, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
   const missing = new Set((planning?.horizon?.missing || []).map((m) => m.session_id));
   const { headline, detail } = conclusionParts(progress);
   const watch = thisWeek && canEdit ? watchRowHtml(planning?.horizon) : "";
   const group = thisWeek ? groupRowHtml(groupWaiting(data, today), canEdit) : "";
-  const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
+  const perDay = new Map(data.days.map((d) => [d.date, shownItems(d.date, data, { today, missing, timezone }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
   const allOpen = list || wide;
   // The calendar's Overview (not the grid, not the tile on Today): every day open as a block,
   // none folded, so the whole period reads without a tap.

@@ -1,0 +1,5 @@
+- Calendar: when you move the start of a new item, its end moves along until you set the end yourself, also past midnight; a refusal now scrolls into view and gets the focus (#1178).
+- Calendar: with a region that starts the week on Sunday, the week view's title and its mini calendar name the week that is shown, the plan's Monday to Sunday; the month still starts on Sunday (#1178).
+- With the 12-hour clock, the week view, the chosen day, bedtimes and their charts, the day's time line, the AI coach's tasks and the changes listed in a chat write their times as 7:30 PM too (#1178).
+- Calendar: an item past midnight shows its real end, and its remainder stands on the next day in the day and week view; its hours count once, on the day it starts (#1178).
+- Just after midnight a new race or calendar item, the plan builder and the other date fields start on today, not on yesterday (#1178).

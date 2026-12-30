@@ -94,6 +94,18 @@ def test_region_fills_parts_custom_part_and_sunday_calendar(runtime) -> None:
         assert page.locator("#view .date-pick-head span").first.inner_text().strip() == "Sun"
         page.keyboard.press("Escape")
 
+        # The week view is the training week: its title, its columns and the rows of its mini
+        # calendar all start on the same Monday (#1178).
+        page.goto(f"{base}/#/schedule?view=week&date=2027-01-01")
+        first = page.locator("#view .wv-days [data-day]").first
+        first.wait_for(timeout=20000)
+        assert first.get_attribute("data-day") == "2026-12-28"
+        assert "Monday 12/28/2026" in page.locator("#view .page-head .sub").inner_text()
+        page.locator("#view [data-date-pick]").click()
+        page.locator("#view .date-pick-head span").first.wait_for(timeout=5000)
+        assert page.locator("#view .date-pick-head span").first.inner_text().strip() == "Mon"
+        page.keyboard.press("Escape")
+
         # Picking a region again fills every part, custom ones included.
         page.goto(f"{base}/#/settings/system")
         page.locator(f"{SECTION} [name=region]").wait_for(timeout=20000)

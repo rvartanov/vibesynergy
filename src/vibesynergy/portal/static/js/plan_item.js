@@ -11,7 +11,7 @@
 import { sidePanelFits } from "./side_panel.js";
 import { sessionChatRequest, sessionTalkButtonHtml } from "./session_chat.js";
 import { post } from "./api.js";
-import { esc, hoursMinutes, isNum, km, shortDay } from "./format.js";
+import { esc, hoursMinutes, isNum, isoToday, km, shortDay } from "./format.js";
 import { t } from "./i18n.js";
 import { keyIcon } from "./calendar_icons.js";
 import { sportIconHtml, sportName } from "./calendar_sport.js";
@@ -83,7 +83,7 @@ function sheetHtml(item, today) {
  * focus back.
  */
 export function openPlanSheet(item, { opener = null, done = () => {}, say = () => {} } = {}) {
-  const today = item.today || new Date().toISOString().slice(0, 10);
+  const today = item.today || isoToday();
   if (document.querySelector("dialog.item-sheet[open]")) return;
   const panel = sidePanelFits();
   const dialog = document.createElement("dialog");
