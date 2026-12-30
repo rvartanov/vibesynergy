@@ -500,11 +500,13 @@ a.week-day:hover { background: var(--wash); }
 /* Name and note share the first line; the chips are one row (ten RPE chips fit at 320 px). */
 .effort-chips { display: flex; gap: 2px; flex-basis: 100%; order: 3; }
 .effort-chip { flex: 1 1 0; }
-.effort-field[data-effort-field=feel] .effort-chips { flex: 1 1 14em; }
+/* The names of Feel differ in length, and a tick or star comes with them: each chip as wide as
+   its text needs, on a second row where one row is too narrow. */
+.effort-field[data-effort-field=feel] .effort-chips { flex: 1 1 14em; flex-wrap: wrap; }
 .effort-field[data-effort-field=feel] .effort-note { order: 4; flex-basis: 100%; }
 .effort-field[data-effort-field=feel] .effort-name { order: 0; }
 .effort-field[data-effort-field=feel] .effort-clear { order: 5; }
-.effort-field[data-effort-field=feel] .effort-chip { font-size: var(--type-secondary); }
+.effort-field[data-effort-field=feel] .effort-chip { flex: 1 1 auto; font-size: var(--type-secondary); }
 /* A chip is a label around a native radio, so arrow keys and the group name come for free.
    Checked is a filled chip with a tick (not colour alone); suggested is a dashed edge with a
    small star, and its accessible name says "suggested". Targets are at least 36 px high (WCAG 2.5.8 asks 24). */

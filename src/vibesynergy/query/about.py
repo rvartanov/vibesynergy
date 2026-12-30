@@ -13,6 +13,7 @@ import json
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
 from importlib import metadata
@@ -27,6 +28,12 @@ _ROOT = Path(__file__).resolve().parents[3]  # src/vibesynergy/query → reposit
 
 
 def _git(*args: str) -> str | None:
+    """What git says; None when it says nothing or the command fails."""
+    return _run_git(*args) or None
+
+
+def _run_git(*args: str) -> str | None:
+    """As ``_git``, with "" for a command that succeeds without saying anything."""
     try:
         out = subprocess.run(
             ["git", "-C", str(_ROOT), *args],
@@ -37,7 +44,7 @@ def _git(*args: str) -> str | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.stdout.strip() or None
+    return out.stdout.strip()
 
 
 def schema_revision(engine: Any) -> str | None:
@@ -87,43 +94,87 @@ def build() -> dict[str, Any]:
     }
 
 
-_UPDATES: dict[str, Any] = {"at": 0.0, "value": None}
-_UPDATES_LOCK = threading.Lock()
+_UPDATES: dict[str, Any] = {"at": 0.0, "value": None, "failed_at": None, "running": None}
+_UPDATES_LOCK = threading.Lock()  # guards _UPDATES only; never held during a check
 UPDATES_SECONDS = 3600
+NO_ANSWER_SECONDS = 600  # GitHub did not answer: not asked again on its own for this long
 FRESH_SECONDS = 20  # "Check for updates" asks GitHub again, but not more often than this
+CHECK_WAIT_SECONDS = 60  # the longest a caller waits for a check another one started
+
+
+def _due(now: float) -> bool:
+    """Whether GitHub is to be asked again; call with the lock held."""
+    if _UPDATES["value"] is not None and now - _UPDATES["at"] < UPDATES_SECONDS:
+        return False
+    failed_at = _UPDATES["failed_at"]
+    return failed_at is None or now - failed_at >= NO_ANSWER_SECONDS
+
+
+def _ask() -> dict[str, Any] | None:
+    """The check itself, over the network; None when GitHub does not answer."""
+    from vibesynergy import updater
+
+    if updater.installed()["kind"] != "checkout":
+        return updater.check()
+    if _run_git("fetch", "-q", "origin", "main") is None:
+        return None  # what origin/main was at the last fetch says nothing about now
+    log = _git("log", "--merges", "--format=%b", "HEAD..origin/main") or ""
+    titles = [line for line in log.splitlines() if line.strip()]
+    commits = _git("rev-list", "--count", "HEAD..origin/main")
+    return {
+        "behind": int(commits) if commits and commits.isdigit() else 0,
+        "titles": titles[:20],
+        "checked_at": utc_now().isoformat(),
+    }
 
 
 def updates(now: float | None = None, *, fresh: bool = False) -> dict[str, Any] | None:
     """How far ``main`` on GitHub is ahead of what runs: count and the PR titles. Cached for
     an hour; ``fresh`` (the Check for updates button) asks again. When GitHub can't be
-    reached on a fresh check, the last known answer stays."""
-    from vibesynergy import updater
+    reached the last known answer stays, and only ``fresh`` asks again within ten minutes.
+    Waits for the check; a page uses ``known_updates``."""
+    now = time.monotonic() if now is None else now
+    done = threading.Event()
+    with _UPDATES_LOCK:
+        value = _UPDATES["value"]
+        if fresh:
+            if value is not None and now - _UPDATES["at"] < FRESH_SECONDS:
+                return value
+        elif not _due(now):
+            return value
+        running = _UPDATES["running"]
+        if running is None:
+            _UPDATES["running"] = done
+    if running is not None:
+        running.wait(CHECK_WAIT_SECONDS)
+        return _UPDATES["value"]
+    value = None
+    try:
+        value = _ask()
+    finally:
+        with _UPDATES_LOCK:
+            if value is None:
+                _UPDATES.update(failed_at=now, running=None)
+            else:
+                _UPDATES.update(at=now, value=value, failed_at=None, running=None)
+        done.set()
+    return _UPDATES["value"]
 
+
+def _in_background(check: Callable[[], object]) -> None:
+    threading.Thread(target=check, name="update-check", daemon=True).start()
+
+
+def known_updates(now: float | None = None) -> dict[str, Any] | None:
+    """The last known answer, at once; when a check is due it runs in the background and the
+    next page has its answer."""
     now = time.monotonic() if now is None else now
     with _UPDATES_LOCK:
-        keep = FRESH_SECONDS if fresh else UPDATES_SECONDS
-        if _UPDATES["value"] is not None and now - _UPDATES["at"] < keep:
-            return _UPDATES["value"]
-        if updater.installed()["kind"] != "checkout":
-            value = updater.check()
-            if value is not None:
-                _UPDATES.update(at=now, value=value)
-            return value if value is not None else _UPDATES["value"]
-        if (
-            _git("fetch", "-q", "origin", "main") is None
-            and _git("rev-parse", "origin/main") is None
-        ):
-            return _UPDATES["value"]
-        log = _git("log", "--merges", "--format=%b", "HEAD..origin/main") or ""
-        titles = [line for line in log.splitlines() if line.strip()]
-        commits = _git("rev-list", "--count", "HEAD..origin/main")
-        value = {
-            "behind": int(commits) if commits and commits.isdigit() else 0,
-            "titles": titles[:20],
-            "checked_at": utc_now().isoformat(),
-        }
-        _UPDATES.update(at=now, value=value)
-        return value
+        value = _UPDATES["value"]
+        start = _UPDATES["running"] is None and _due(now)
+    if start:
+        _in_background(updates)
+    return value
 
 
 def last_deploy(data_dir: Path) -> dict[str, Any] | None:
@@ -230,14 +281,14 @@ def start_update(rt) -> dict[str, Any]:
 
 def about(rt, *, fresh: bool = False) -> dict[str, Any]:
     """Everything the footer and Settings → System → About this version show. ``fresh``
-    checks GitHub for updates now instead of using the hourly answer."""
+    checks GitHub for updates now and waits for it; without it the answer never waits."""
     from vibesynergy import updater
     from vibesynergy.portal.auth_gate import auth_required
     from vibesynergy.query import auth
     from vibesynergy.store import db
 
     started = STARTED_AT.astimezone(UTC)
-    news = updates(fresh=fresh)
+    news = updates(fresh=True) if fresh else known_updates()
     unit = update_unit(rt.settings.data_dir)
     return {
         **build(),
@@ -248,6 +299,8 @@ def about(rt, *, fresh: bool = False) -> dict[str, Any]:
         "deploy": last_deploy(rt.settings.data_dir),
         "repo_url": REPO_URL,
         "updates": news,
+        # Asked just now, by the button, and GitHub did not answer: "updates" is what was known.
+        "no_answer": fresh and _UPDATES["failed_at"] is not None,
         "update": unit,
         # With the portal login on, the session is the check; without it, the account's
         # password, or the coach passphrase while there is no account (#298).

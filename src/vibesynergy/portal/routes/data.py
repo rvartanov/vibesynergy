@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from vibesynergy import dropfolder, history, imports, uploads
 from vibesynergy.core.timeutil import Window
-from vibesynergy.i18n import translator
+from vibesynergy.i18n import Refusal, translator
 from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
     BodySizesEntry,
@@ -91,9 +91,10 @@ def register(kit: PortalKit) -> None:
             dropfolder.delete_archive(settings, path)
             if expect:
                 raise ValueError(translator(lang)(WRONG_ARCHIVE[expect]))
-            raise ValueError(
-                f"{path.name} isn't a Garmin or Strava account export; activity files go "
-                "under Import files"
+            raise Refusal(
+                "{file} isn't a Garmin or Strava account export; activity files go under "
+                "Import files",
+                file=path.name,
             )
         return envelope(history.start_archive(rt, path, kind))
 
@@ -296,16 +297,16 @@ def register(kit: PortalKit) -> None:
     def diary_checkin(request: CheckinRequest) -> dict[str, Any]:
         when = _date(request.date) if request.date else today()
         if when > today():
-            raise ValueError("the date is in the future")
+            raise Refusal("the date is in the future", at="date")
         scores = request.model_dump(exclude={"date"})
         return diary_changed(journal.set_checkin(engine, when, **scores))
 
     def _manual_day(request: ManualEntry | BodySizesEntry) -> str:
         day = request.date or today().isoformat()
         if _date(day) > today():
-            raise ValueError("the date is in the future")
+            raise Refusal("the date is in the future", at="date")
         if _date(day).year < 1900:  # a slip in the year, not a measurement
-            raise ValueError("the date is too long ago")
+            raise Refusal("the date is too long ago", at="date")
         return day
 
     @router.post("/manual/weight")
@@ -376,7 +377,7 @@ def register(kit: PortalKit) -> None:
         (true), "it's right" (false, beats the automatic sleep check) or undo (null)."""
         when = _date(request.date) if request.date else today()
         if when > today():
-            raise ValueError("the date is in the future")
+            raise Refusal("the date is in the future", at="date")
         return diary_changed(journal.set_sleep_incomplete(engine, when, request.incomplete))
 
     def _limit_author(http: Request) -> str:

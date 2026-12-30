@@ -1,10 +1,10 @@
-// Only wide tables enter the tab order; their own scroll area stays reachable at zoom.
+// Only tables that scroll (too wide, or long in a box of a fixed height) enter the tab order; their own scroll area stays reachable at zoom.
 import { t } from "./i18n.js";
 
 function prepare(root) {
   for (const wrap of root.querySelectorAll(".table-wrap")) {
     // A single pixel still shows a scrollbar. Axe then treats the region as scrollable.
-    if (wrap.scrollWidth > wrap.clientWidth) {
+    if (wrap.scrollWidth > wrap.clientWidth || wrap.scrollHeight > wrap.clientHeight) {
       wrap.tabIndex = 0;
       if (!wrap.getAttribute("aria-label")) {
         wrap.setAttribute("aria-label", wrap.closest(".card, section")?.querySelector("h2, h3")?.textContent || t("Data table"));

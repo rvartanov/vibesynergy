@@ -180,6 +180,9 @@ addresses on its own `https://` name. It works on the portal's canonical address
 change of address, register the new ones. [All it must do](docs/design/own-sign-in-service.md#what-the-service-must-do).
 `vibesynergy sign-in-service off` stops it.
 
+Is the secrets key a systemd credential, then `set` needs it too: see
+[Running the CLI by hand](#secrets-key-and-backups).
+
 ## Own server without Tailscale
 
 On a VPS or your own server with a domain, one name can do everything: logins, webhooks,
@@ -454,7 +457,9 @@ Exclude both `keys/` and the credential source from that backup.
 `vibesynergy` call in a shell fails with "no key at ..." and a hint about this. Run the command
 inside a transient unit that loads the same credential, as in the verification above, for example
 `systemd-run --user -P --wait -p "LoadCredential=vibesynergy-secrets-key:$dest" "$HOME/.local/bin/vibesynergy" <command>`,
-or keep that line in a small wrapper script.
+or keep that line in a small wrapper script. Does VibeSynergy run as a system service under an
+account of its own, then use `sudo systemd-run --uid=<that account>` instead of
+`systemd-run --user`, which finds no user session there.
 
 CI restores a backup of a synthetic database into a fresh directory on every run
 (`tests/test_backup_restore.py`) and checks integrity, schema and row counts. That does not replace

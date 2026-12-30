@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import Refusal
 from vibesynergy.store.schema import change_comment, kb_change, plan_revision
 
 PLAN_REVISION = "plan_revision"
@@ -109,7 +110,7 @@ def add_comment(
     if not body:
         raise ValueError("a comment needs text")
     if len(body) > COMMENT_LIMIT:
-        raise ValueError(f"a comment is at most {COMMENT_LIMIT} characters")
+        raise Refusal("a comment is at most {n} characters", n=COMMENT_LIMIT)
     now = utc_now()
     with engine.begin() as conn:
         if not exists(conn, subject, ident):
@@ -224,7 +225,7 @@ def answer_comment(
     if not body:
         raise ValueError("an answer needs text")
     if len(body) > COMMENT_LIMIT:
-        raise ValueError(f"an answer is at most {COMMENT_LIMIT} characters")
+        raise Refusal("an answer is at most {n} characters", n=COMMENT_LIMIT)
     now = utc_now()
     with engine.begin() as conn:
         row = (

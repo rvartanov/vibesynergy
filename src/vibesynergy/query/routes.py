@@ -19,6 +19,7 @@ from sqlalchemy import Engine, delete, insert, or_, select, update
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import Refusal
 from vibesynergy.query.brouter import LoopRoute
 from vibesynergy.store.schema import (
     own_route,
@@ -41,9 +42,9 @@ _KEEP_ORPHAN = timedelta(days=90)  # a route whose session left the plan
 def _name(value: str, of: str = "place") -> str:
     name = " ".join(str(value or "").split())
     if not name:
-        raise ValueError(f"give the {of} a name")
+        raise ValueError("give the route a name" if of == "route" else "give the place a name")
     if len(name) > NAME_LIMIT:
-        raise ValueError(f"the name is at most {NAME_LIMIT} characters")
+        raise Refusal("the name is at most {n} characters", n=NAME_LIMIT)
     return name
 
 

@@ -21,6 +21,7 @@ from functools import partial
 from typing import Any
 
 from vibesynergy import i18n
+from vibesynergy.i18n import Refusal
 from vibesynergy.query import equipment, plan_texts, plan_week_hours
 from vibesynergy.query.plan_preferences import is_endurance
 
@@ -281,17 +282,8 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
     return out
 
 
-class InputError(ValueError):
-    """Input the builder refuses, with a sentence the athlete can read in their language: the
-    English ``text`` is the catalogue key (``i18n.Translator``); the portal writes it in the
-    language of the request, chat and MCP read the English."""
-
-    def __init__(self, text: str, **values: Any) -> None:
-        from vibesynergy.i18n import ENGLISH
-
-        super().__init__(str(ENGLISH(text, **values)))
-        self.text = text
-        self.values = values
+class InputError(Refusal):
+    """Input the builder refuses, with a sentence the athlete can read in their language."""
 
 
 _TRUE = ("true", "yes", "ja", "on", "1")

@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from vibesynergy import dropfolder
+from vibesynergy.i18n import Refusal
 
 MAX_BYTES = 200 * 1024**3  # an account export can be many GB; free disk space is the real limit
 # Keep this much free after the upload, so an export can't fill the disk (the import itself
@@ -62,7 +63,10 @@ def start(settings: Any, name: str, size: int) -> dict[str, Any]:
     if not name.lower().endswith(".zip"):
         raise ValueError("choose the export's .zip file")
     if not 0 < size <= MAX_BYTES:
-        raise ValueError(f"the file must be between 1 byte and {MAX_BYTES // 1024**3} GB")
+        raise Refusal(
+            "the file must be between 1 byte and {n} GB",
+            n=MAX_BYTES // 1024**3,
+        )
     base = _dir(settings)
     check_space(base, size)
     upload_id = secrets.token_hex(8)
@@ -102,7 +106,7 @@ async def append(
 def finish(settings: Any, upload_id: str) -> Path:
     meta, part = _open(settings, upload_id)
     if part.stat().st_size != meta["size"]:
-        raise ValueError(f"the upload has {part.stat().st_size} of {meta['size']} bytes")
+        raise ValueError("the upload is not complete yet; choose the file again to go on")
     target = dropfolder.upload_path(settings, meta["name"])
     part.rename(target)
     (part.with_suffix(".json")).unlink(missing_ok=True)
