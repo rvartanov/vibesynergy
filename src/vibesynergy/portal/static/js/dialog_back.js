@@ -19,6 +19,12 @@ export function closeByBack(dialog, ask = askFirst) {
     ask(dialog);
     return false;
   }
+  return cancel(dialog);
+}
+
+/** What Escape does: the dialog's own `cancel` handler finishes what waits for it (the plan
+ * preview answers its caller there); without one it just closes. */
+export function cancel(dialog) {
   if (dialog.dispatchEvent(new Event("cancel", { cancelable: true })) && dialog.open) dialog.close();
   return !dialog.open;
 }
@@ -37,7 +43,7 @@ function askFirst(dialog) {
     const from = dialog.contains(document.activeElement) ? document.activeElement : null;
     const away = () => box.remove();
     box.addEventListener("click", (event) => {
-      if (event.target.closest("[data-back-close]")) dialog.close();
+      if (event.target.closest("[data-back-close]")) cancel(dialog);
       else if (event.target.closest("[data-back-stay]")) {
         away();
         if (from?.isConnected) from.focus();
