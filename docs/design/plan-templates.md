@@ -1,7 +1,7 @@
 # Plan templates
 
-Status: steps 0 to 2 of the building order are approved. `query/plan_templates.py` makes the first
-template. Nothing here changes a plan until the maintainer has seen it.
+Status: steps 0 to 3 of the building order are approved. `query/plan_templates.py` makes the first
+template in three sizes and fits it to an athlete; `query/goal_time.py` judges a goal time. Nothing here changes a plan until the maintainer has seen it.
 
 ## Purpose
 
@@ -105,6 +105,38 @@ another method's triathlon season, – shown grey with the reason.
 
 A plan that runs now stays as it is. Until a pair has a template the current builder serves it,
 so nothing disappears before its replacement is there.
+
+## The athlete's own start
+
+A template counts back from the race, so a later start means fewer weeks, not a squeezed season.
+
+- **Size** follows the days the athlete has and what they already do, not what they wish.
+- **Growth** starts from the longest session of the last 30 days and the usual week of the last
+  four. Each load week holds at most 10% (or a few minutes) more than the last four weeks held.
+  That holds for every session, not only the long one, and for every kind of week. After a month
+  without the sport it starts again at half, with strides first, also when the race is near.
+- **Hard work** starts at the rung that follows on what they did. Who did nothing faster starts
+  with three weeks of strides. That is asked, not guessed from the data.
+- **A week that is too small** for its hard work gets less of it: first the second key session
+  goes, then repeats. The easy share is never what gives.
+- **Days**: the hard days keep 48 hours between them on the athlete's own days. Without room for
+  a hard day there is none, and the outlook says so. A long day the athlete wishes counts only
+  when it is one of those days.
+- **Limits** that pause the sport take those days out; the next hard session waits. Limits on
+  exercises keep working in the workout library.
+- **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
+  named as one the goal cannot do without. Variation swaps a session only for a form with about
+  the same work and a similar longest block.
+- **Outlook**: on course, tight or not enough, with what is reached and what the goal asks. Weeks
+  missed just before the race count against it, whatever was reached before them. It is
+  information; the athlete decides.
+- **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
+  Race pace in the sessions follows the goal, never faster than the normal scenario. A goal time
+  never adds hours. With too little known there is no judgement; an old result never takes the
+  place of a recent one. A goal too far from the method's race pace does not set the pace of the
+  sessions, and that is said.
+
+Not yet: other races during the season, fixed moments in the week, and a screen for any of this.
 
 ## Check and store: one route
 

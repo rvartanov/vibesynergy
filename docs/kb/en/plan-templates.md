@@ -12,6 +12,7 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - Heart rate lags. Short fast parts therefore go by feel when heart rate is the measure.
 - The load follows from the effort, not from the measure. So the same workout always counts the same.
 - Running power only compares with a threshold from the same meter.
+- With a goal time, race pace comes from that time, but never faster than what is feasible.
 - Without a threshold in a measure the workout goes by feel (RPE).
 
 ## Where it comes from
@@ -22,5 +23,8 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 ## Shape
 - `[efforts]`: what each effort counts for. `[measures.<sport>.<effort>]`: the target per measure.
 - `[steps.<workout>]`: the effort per step. `[workouts]`: extra workouts for templates.
+- `[goal_time]`: how a goal time is judged. The gain per 12 weeks is judgement.
 - `[rules]`: limits for every template. `[goals]`: what a goal asks, per size. `[methods]`: how a method trains.
 - Key sessions are written as workout, repetitions, minutes. Weeks count back from the race.
+- Who does not do the sport at all (a zero, which is not the same as not given) begins with the first steps in `[rules]` and never with the first week of a template as if it were done. The plan is complete and the outlook says that this is no plan for a first run (`from_nothing`, tight at best).
+- An easy run with strides is a third of the week long, at least 20 minutes, and in a load week at most 10 minutes longer than the shortest easy run (`[rules] strides`). Practice and judgement.
