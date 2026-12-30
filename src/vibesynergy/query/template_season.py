@@ -1,0 +1,1469 @@
+"""A plan from a plan template, in the shape the plan builder stores
+(docs/design/plan-templates.md, "A plan from a template").
+
+:func:`answer` reads the builder's settings and gives the season as ``plan_builder._season``
+does, made from a template, or the reasons (codes) why no template fits; then the week
+calculation of before builds it. It is only asked behind a switch that is off: the environment
+variable ``VIBESYNERGY_PLAN_TEMPLATES=1`` and the builder setting ``builder = "template"``.
+When in doubt a template does not fit: a plan is whole or it is not made.
+
+A workout of a template plan is made with :func:`plan_templates.measured`: an effort per step,
+in the athlete's measure. Its stamp records that (``measured``), and :func:`method_for` gives
+the workout method for a stamp, so a session is built, checked and recognised again the way it
+was made. A stamp without it gets the method it was handed: nothing changes for it.
+
+A plan that is under way is never made again from scratch. The revision that stored it holds
+which builder made it, from which start and in which size (``builder`` in its cause);
+the weeks behind the athlete go to ``season(done=...)`` as they were really done.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+from dataclasses import dataclass
+from datetime import date, timedelta
+from functools import cached_property, lru_cache
+from itertools import pairwise
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from sqlalchemy import Engine, func, select
+
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import plan_templates as pt
+from vibesynergy.query import template_match as tm
+from vibesynergy.query import triathlon_templates as tt
+from vibesynergy.query.stream_spans import MAX_GAP_S
+from vibesynergy.query.workout_method import EFFORT, Method
+
+log = logging.getLogger(__name__)
+
+ENV = "VIBESYNERGY_PLAN_TEMPLATES"
+SETTING = "builder"  # the builder setting: the plan's own choice
+TEMPLATE = "template"
+WEEKS = "weeks"  # the week calculation of before
+BUILDERS = (TEMPLATE,)
+LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
+WHY = "outlook"  # in that proposal: what the goal lacked when it was made
+FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
+SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
+OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
+ACTIVITIES = "activities"  # the dataset of a source that holds what was done
+FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
+MEASURED = "measured"  # in a stamp and in a built session: how its workout was made
+RECORD = "builder"  # in a season and in the cause of the revision that stored it
+
+# Why no template fits, as codes.
+NOT_CHOSEN = "not_chosen"
+NO_RACE = "no_race"
+TOO_CLOSE = "too_close"
+TOO_FAR = "too_far"
+GOAL = "goal"
+METHOD = "method"
+SPORT_METHODS = "sport_methods"
+ROAD_TYPE = "road_type"
+RACE_BETWEEN = "race_between"
+RACE_AFTER = "race_after"
+FIXED_MOMENTS = "fixed_moments"
+EVENTS = "events"
+RACE_BLOCKS = "race_blocks"
+AGREEMENTS = "agreements"
+MOBILITY = "mobility"
+CORE = "core"
+EQUIPMENT = "equipment"
+RHYTHM = "rhythm"
+TAPER = "taper_weeks"
+RECENT = "recent"
+CALM_START = "calm_start"
+HOURS = "hours"
+FAULTS = "faults"
+NOT_ENOUGH = "not_enough"
+RUNNING_PLAN = "running_plan"
+REASONS = (
+    NOT_CHOSEN,
+    NO_RACE,
+    TOO_CLOSE,
+    TOO_FAR,
+    GOAL,
+    METHOD,
+    SPORT_METHODS,
+    ROAD_TYPE,
+    RACE_BETWEEN,
+    RACE_AFTER,
+    FIXED_MOMENTS,
+    EVENTS,
+    RACE_BLOCKS,
+    AGREEMENTS,
+    MOBILITY,
+    CORE,
+    EQUIPMENT,
+    RHYTHM,
+    TAPER,
+    RECENT,
+    CALM_START,
+    HOURS,
+    FAULTS,
+    NOT_ENOUGH,
+    RUNNING_PLAN,
+)
+# The template's roles as the builder names them.
+ROLES = {"key": "key1", "css": "key1", "easy": "easy", "strides": "easy"}
+# The measure of a sport needs one of these thresholds (``plan_templates.THRESHOLD``).
+THRESHOLD_SPORT = {"run": "run", "ride": "bike", "swim": "swim"}
+
+# Per measure the column of a recording that holds it, and the athlete's threshold for it.
+RECORDED = {
+    "run": {"heart_rate": ("hr", "lthr"), "pace": ("speed", "threshold_pace")},
+    "ride": {"heart_rate": ("hr", "lthr"), "power": ("power", "ftp")},
+}
+
+
+def enabled() -> bool:
+    """The switch: off unless the environment says otherwise."""
+    return os.environ.get(ENV, "").strip() == "1"
+
+
+def setting(value: Any) -> str:
+    """The builder setting, checked."""
+    if value not in BUILDERS:
+        raise ValueError(f"plan_builder.{SETTING}: one of {', '.join(BUILDERS)}")
+    return str(value)
+
+
+# --- the method for a stamp -------------------------------------------------------------------
+
+
+class Methods:
+    """:func:`method_for` for many stamps: the article is read once."""
+
+    def __init__(self, engine: Engine | None = None, kb: dict[str, Any] | None = None) -> None:
+        self.engine, self.kb = engine, kb
+
+    def __call__(self, stamp: Any, base: Any) -> Any:
+        found = stamp.get(MEASURED) if isinstance(stamp, dict) else None
+        if not isinstance(found, dict) or base is None:
+            return base
+        if self.kb is None:
+            self.kb = pt.load(self.engine) if self.engine is not None else _shipped()
+        try:
+            return pt.measured(
+                self.kb,
+                base,
+                str(found["sport"]),
+                str(found["measure"]),
+                str(found["race"]),
+                float(found.get("shift") or 0.0),
+            )
+        except (KeyError, TypeError, ValueError):
+            # An article or a method version that does not know it: as it was handed over.
+            return base
+
+
+@lru_cache(maxsize=1)
+def _shipped() -> dict[str, Any]:
+    """The article as shipped with the app, read once."""
+    return pt.load(None)
+
+
+def method_for(stamp: Any, base: Any, engine: Engine | None = None) -> Any:
+    """The workout method that builds the workout of ``stamp`` (a stored stamp, or a session
+    of the builder): ``base`` itself, or for a workout of a plan template ``base`` with the
+    efforts of its steps in the measure, for the race and with the shift it was made with.
+    Language, equipment and agreements of ``base`` stay."""
+    return Methods(engine)(stamp, base)
+
+
+# --- which builder a plan has -----------------------------------------------------------------
+
+
+def stored(engine: Engine, plan_id: str | None) -> dict[str, Any] | None:
+    """What the newest revision that says so holds about the plan's builder."""
+    from vibesynergy.query import plan_revision
+    from vibesynergy.store.schema import plan_revision as table
+
+    if not plan_id:
+        return None
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(table.c.cause)
+            .where(table.c.plan_id == plan_id, table.c.status == plan_revision.APPLIED)
+            .order_by(table.c.id.desc())
+        )
+        for (cause,) in rows:
+            found = (cause or {}).get(RECORD)
+            if isinstance(found, dict):
+                return found
+    return None
+
+
+def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
+    """After the undo of a revision (``plan_revision.revert``): when it took back the choice
+    for a template and the plan is one from a template again, the choice comes back too, or
+    the next rebuild would undo the undo. A newer choice stays."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+    from vibesynergy.store.schema import plan_revision
+
+    if data_dir is None or not enabled():
+        return False
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(plan_revision.c.cause, plan_revision.c.plan_id).where(
+                plan_revision.c.id == int(revision)
+            )
+        ).first()
+    made = (row.cause or {}).get(RECORD) if row else None
+    if row is None or not isinstance(made, dict) or made.get("reasons") != [NOT_CHOSEN]:
+        return False
+    if (stored(engine, row.plan_id) or {}).get("kind") != TEMPLATE:
+        return False
+    with prefs.LOCK:
+        now = plan_builder.chosen_settings(data_dir)
+        if SETTING in now:
+            return False
+        prefs.save(data_dir, {"plan_builder": {**now, SETTING: TEMPLATE}})
+    return True
+
+
+# --- the answer -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Answer:
+    """A season from a template, or why none fits. ``record``: what the revision keeps when
+    the week calculation builds the plan instead. ``notes``: what its season says about it."""
+
+    season: dict[str, Any] | None = None
+    reasons: tuple[str, ...] = ()
+    record: dict[str, Any] | None = None
+    notes: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass
+class _Asked:
+    """What the settings ask, read once."""
+
+    current: dict[str, Any]
+    chosen: set[str]
+    race: date
+    name: str  # of the race
+    start: date  # the first Monday that is built
+    goal: str
+    method: str
+    key: str
+    upcoming: list[dict[str, Any]]
+
+    @property
+    def last(self) -> date:
+        return self.race - timedelta(days=self.race.weekday())
+
+    @property
+    def weeks(self) -> int:
+        return (self.last - self.start).days // 7 + 1
+
+    @property
+    def three(self) -> bool:
+        return self.current.get("sport") == "triathlon"
+
+    @property
+    def sports(self) -> tuple[str, ...]:
+        return tt.SPORTS if self.three else (str(self.current.get("sport")),)
+
+
+def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
+    """The template's goal for the plan's sport and distance."""
+    for name, g in kb["goals"].items():
+        if g["sport"] == current.get("sport") and g["race"] == current.get("distance"):
+            return str(name)
+    return None
+
+
+def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
+    """What the first version cannot place properly, so no template is used."""
+    from vibesynergy.query import plan_builder
+    from vibesynergy.query import races as own_races
+
+    current, out = asked.current, []
+    if current.get("custom"):
+        out.append(GOAL)
+    if current.get("type") not in (None, "road"):
+        out.append(ROAD_TYPE)
+    if current.get("sport_methods"):
+        out.append(SPORT_METHODS)
+    if current.get("race_blocks") or current.get("block_sports"):
+        out.append(RACE_BLOCKS)
+    others = [r for r in asked.upcoming if r["date"] != asked.race]
+    if any(r["date"] < asked.race for r in others) or len(asked.upcoming) - len(others) > 1:
+        out.append(RACE_BETWEEN)
+    if any(r["date"] > asked.race for r in others):
+        out.append(RACE_AFTER)
+    end = asked.last + timedelta(days=6)
+    if any(
+        asked.start <= date.fromisoformat(str(m["date"])[:10]) <= end for m in _moments(current)
+    ):
+        out.append(FIXED_MOMENTS)
+    if own_races.event_rows(engine, asked.start, end):
+        out.append(EVENTS)
+    agreed = current.get("agreements") or {}
+    if agreed.get("swaps") or agreed.get("vary"):
+        out.append(AGREEMENTS)
+    for name, code in (("mobility", MOBILITY), ("core", CORE)):
+        if (current.get(name) or {}).get("on"):
+            out.append(code)
+    kit = current.get("equipment") or {}
+    if any(kit.get(k) for k in ("off", "away", "pool_m")):
+        out.append(EQUIPMENT)
+    g = kb["goals"][asked.goal]
+    if "rhythm" in asked.chosen and current.get("rhythm") != _rhythm(kb, asked.method):
+        out.append(RHYTHM)
+    if "taper_weeks" in asked.chosen and current.get("taper_weeks") != g["taper_weeks"]:
+        out.append(TAPER)
+    if current.get("recent") is False:
+        out.append(RECENT)
+    if current.get("calm_start"):
+        out.append(CALM_START)
+    if asked.weeks > plan_builder.MAX_PLAN_WEEKS:
+        out.append(TOO_FAR)
+    return out
+
+
+def _moments(current: dict[str, Any]) -> list[dict[str, Any]]:
+    return [m for m in current.get("fixed") or [] if isinstance(m, dict) and m.get("date")]
+
+
+def _rhythm(kb: dict[str, Any], method: str) -> str:
+    """The method's own rhythm, as the builder setting names it."""
+    return f"{int(kb['methods'][method]['recovery_every']) - 1}:1"
+
+
+def _read(
+    engine: Engine,
+    kb: dict[str, Any],
+    info: dict[str, Any],
+    race: date,
+    start: date,
+    key: str,
+    today: date,
+) -> _Asked | str:
+    """What the settings ask, or the reason why there is nothing to make a template for."""
+    from vibesynergy.query import plan_builder
+    from vibesynergy.query import races as own_races
+
+    current = info["settings"]
+    goal, method = _goal(kb, current), str(current.get("method") or "")
+    if goal is None:
+        return GOAL
+    if method not in kb["methods"]:
+        return METHOD
+    asked = _Asked(
+        current=current,
+        chosen=set(info["chosen"]),
+        race=race,
+        name=plan_builder._race_name(current, info["races"]),  # pyright: ignore[reportPrivateUsage]
+        start=start,
+        goal=goal,
+        method=method,
+        key=key,
+        upcoming=[r for r in own_races.rows(engine, today, since=start) if r["date"] >= start],
+    )
+    return asked if asked.weeks >= 1 else TOO_CLOSE
+
+
+def _race_of(record: dict[str, Any]) -> date:
+    """The day of the race a record is about: the end of its key."""
+    return date.fromisoformat(str(record["key"]).rpartition(":")[2])
+
+
+def _same_goal(record: dict[str, Any], key: str) -> bool:
+    """Whether two plans are for one goal, whatever the date of the race."""
+    return str(record["key"]).rpartition(":")[0] == key.rpartition(":")[0]
+
+
+def _under_way(
+    engine: Engine, plan_id: str | None, last: dict[str, Any] | None, key: str, start: date
+) -> dict[str, Any] | None:
+    """The record of the plan that has weeks before ``start``. A plan the builder made before
+    there were records was made by the week calculation."""
+    from vibesynergy.store.schema import plan_session as s
+
+    if last is not None:
+        begun = date.fromisoformat(str(last["first"])) < start
+        return last if begun and _same_goal(last, key) else None
+    with engine.connect() as conn:
+        rows = conn.execute(select(s.c.date, s.c.workout).where(s.c.plan_id == plan_id)).all()
+    days = [r.date for r in rows if (r.workout or {}).get("layer") == "season"]
+    if not days or min(days) >= start or max(days) < start:
+        return None
+    monday = min(days) - timedelta(days=min(days).weekday())
+    return {"kind": WEEKS, "key": key, "first": monday.isoformat()}
+
+
+def in_use(engine: Engine) -> bool:
+    """Whether the plan there is was made from a template."""
+    from vibesynergy.query import plan_model
+
+    if not enabled():
+        return False
+    return (stored(engine, plan_model.current_plan_id(engine)) or {}).get("kind") == TEMPLATE
+
+
+def _stays(
+    reasons: list[str], outlook: dict[str, Any] | None = None, key: str | None = None
+) -> Exception:
+    from vibesynergy.query import plan_builder
+
+    log.info("the plan from a template stays: %s", ", ".join(reasons))
+    lacks = (outlook or {}).get("reasons") if NOT_ENOUGH in reasons else None
+    flag = {"kind": "template_stays", "reasons": reasons, "outlook": lacks, FOR: key}
+    return plan_builder.Stays(flag)
+
+
+def _worse(rules: dict[str, Any], now: list[dict[str, Any]], then: list[dict[str, Any]]) -> bool:
+    """Whether the goal clearly lacks more ``now`` than ``then`` (the reasons of an outlook):
+    more weeks missed, or the least that is reached of what the goal asks is under
+    ``done_share`` of what it was. A few minutes either way are the same shortfall."""
+
+    def depth(lacks: list[dict[str, Any]]) -> tuple[float, int]:
+        shares = [r["reached"] / r["wanted"] for r in lacks if r.get("wanted")]
+        return min(shares, default=1.0), max((r.get("weeks") or 0 for r in lacks), default=0)
+
+    (share, weeks), (was, missed) = depth(now), depth(then)
+    return weeks > missed or share < rules["done_share"] * was - 1e-9
+
+
+def _lighter_rows(conn: Any) -> list[Any]:
+    """The proposals of lighter weeks, the newest first."""
+    from vibesynergy.query import plan_proposals
+    from vibesynergy.store.schema import plan_proposal as p
+
+    rows = conn.execute(
+        select(p).where(p.c.tool == plan_proposals.REPLAN_TOOL).order_by(p.c.id.desc())
+    ).mappings()
+    return [r for r in rows if r["author"] == OFFERED_BY and (r["arguments"] or {}).get(LIGHTER)]
+
+
+def _asked(engine: Engine, key: str) -> bool:
+    """Whether the athlete has the question of lighter weeks: a proposal of them waits, or
+    the athlete said no to them for this plan and goal."""
+    from vibesynergy.query import plan_proposals
+
+    with engine.connect() as conn:
+        rows = _lighter_rows(conn)
+    waits = any(r["status"] == plan_proposals.OPEN for r in rows)
+    return waits or _said_no(engine, key) is not None
+
+
+def _said_no(engine: Engine, key: str) -> list[dict[str, Any]] | None:
+    """What the goal lacked when the athlete last said no to lighter weeks for this plan and
+    goal; None without such a no. A proposal the app took back itself is no answer."""
+    from vibesynergy.query import plan_proposals
+
+    with engine.connect() as conn:
+        rows = _lighter_rows(conn)
+    for r in rows:
+        mine = r["arguments"].get(FOR) == key and not (r["result"] or {}).get("withdrawn")
+        if mine and r["status"] == plan_proposals.REJECTED:
+            return list(r["arguments"].get(WHY) or [])
+    return None
+
+
+def offer_lighter(
+    engine: Engine, data_dir: Any, flag: dict[str, Any] | None, why: str = "gone"
+) -> tuple[bool, list[int]]:
+    """Keep the one proposal of lighter weeks in step with the plan, after every build of the
+    whole season. ``flag``: of a plan that stays because its goal is out of reach
+    (``_stays``); None after a season was stored. ``why`` such a season closes a proposal
+    that waited: ``chosen`` (the athlete changed a setting and so made the choice),
+    ``limit`` (a limit made the weeks again) or ``gone`` (any other build). A plan that
+    stays for another reason is not brought here: nothing changed, so the proposal waits on.
+
+    When the plan stays because its goal is out of reach, the weeks to come made again from
+    what was done are the one proposal that waits for the athlete: the plan there is can ask
+    far more than follows safely on missed weeks, and it is the athlete who decides. One that
+    waits already is brought up to date. An open replan of the whole season by somebody else
+    makes way, as a decision with its log and its reason: it can not be carried out. A no is
+    remembered for this plan and goal, and asked again only when the goal clearly lacks more
+    (``_worse``). In every other case a proposal that still waits no longer fits and is
+    taken back, with the reason; not the one the athlete is approving at this moment, which
+    that approval decides. Returns whether a proposal of lighter weeks waits now, and the
+    proposals of others that were closed for it, so the result of the build can say so.
+
+    Looking and writing are one transaction that starts with the write lock, so two builds
+    at the same moment make one proposal."""
+    from sqlalchemy import update
+
+    from vibesynergy.mcp import roles
+    from vibesynergy.query import plan_changes, plan_proposals, plan_texts
+    from vibesynergy.store.schema import plan_proposal as p
+
+    lacks, key = (flag or {}).get("outlook"), (flag or {}).get(FOR)
+    language = plan_changes.plan_language(data_dir)
+    tool, is_open = plan_proposals.REPLAN_TOOL, plan_proposals.OPEN
+    arguments = {LIGHTER: True, WHY: lacks, FOR: key}
+    text, summary = "", {}
+    if lacks:
+        text = plan_texts.build({"kind": "template_lighter", "outlook": lacks}, language) or ""
+        summary = plan_proposals.describe(engine, tool, arguments)
+    rules = pt.load(engine)["rules"]
+
+    def said(kind: str) -> str:
+        return plan_texts.build({"kind": kind}, language) or ""
+
+    with engine.connect() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        mine = _lighter_rows(conn)
+        waiting = [r for r in mine if r["status"] == is_open]
+        # The one that is being decided at this moment is left to that decision; a claim
+        # that a stopped process left behind has lapsed and counts as none.
+        claimed = {r["id"] for r in waiting if plan_proposals.claimed(r["decided_at"])}
+        if not lacks:
+            for r in waiting:
+                if r["id"] not in claimed:
+                    result = {"withdrawn": True, "text": said(f"template_lighter_{why}")}
+                    plan_proposals.close(conn, r["id"], result, OFFERED_BY)
+            conn.commit()
+            return False, []
+        if waiting:
+            row, made = waiting[0], waiting[0]["id"]
+            if row["arguments"] != arguments and made not in claimed:
+                conn.execute(
+                    update(p)
+                    .where(p.c.id == made, p.c.status == is_open)
+                    .values(arguments=arguments, reason=text or row["reason"], summary=summary)
+                )
+        else:
+            no = next(
+                (
+                    r
+                    for r in mine
+                    if r["arguments"].get(FOR) == key and not (r["result"] or {}).get("withdrawn")
+                ),
+                None,
+            )
+            declined = no is not None and no["status"] == plan_proposals.REJECTED
+            if no and declined and not _worse(rules, lacks, no["arguments"].get(WHY) or []):
+                conn.commit()
+                return False, []
+            made = conn.execute(
+                p.insert()
+                .values(
+                    created_at=utc_now(),
+                    author=OFFERED_BY,
+                    author_name=None,
+                    role=roles.PRIMARY,
+                    tool=tool,
+                    arguments=arguments,
+                    reason=text or "lighter weeks",
+                    summary=summary,
+                    status=is_open,
+                )
+                .returning(p.c.id)
+            ).scalar_one()
+        others = conn.execute(
+            select(p.c.id, p.c.author, p.c.arguments).where(p.c.tool == tool, p.c.status == is_open)
+        ).all()
+        closed = [
+            r.id
+            for r in others
+            if r.author != OFFERED_BY and not (r.arguments or {}).get("to_date")
+        ]
+        for other in closed:
+            result = {"replaced_by": made, "text": said("template_replaced")}
+            plan_proposals.close(conn, other, result, OFFERED_BY)
+        conn.commit()
+    return True, closed
+
+
+def answer(
+    engine: Engine,
+    data_dir: Any,
+    today: date,
+    from_day: date | None = None,
+    *,
+    limit: bool = False,
+    partial: bool = False,
+    lighter: bool = False,
+    own: bool = False,
+) -> Answer:
+    """The season from next Monday from a plan template, or why no template fits. A plan
+    from a template that is under way is made from its own start with the weeks behind the
+    athlete as they went; when that is not possible the plan stays (``plan_builder.Stays``).
+
+    What the weeks to come may hold follows from what was done, whether or not the goal is
+    still within reach. When it is not, the season is not stored by itself: the plan stays
+    and the lighter weeks are offered (``offer_lighter``). ``lighter``: the athlete's yes to
+    that offer, so the season is stored and its notes say what the goal lacks. A plan that
+    was stored short of its goal like that goes on following what was done, until the goal
+    clearly lacks more than it did then. ``own``: the athlete asks for this build by changing
+    a setting; while the lighter weeks wait as a proposal, and after a no to them, that
+    stores them all the same, with what the goal lacks in the notes: the settings are never
+    locked, and the choice is then made by the athlete's own change.
+
+    ``limit``: a limit of the athlete holds at once, so the season is always made: without
+    what a template cannot hold, and at worst by the week calculation; its notes say so.
+    ``partial``: only a part of the season is stored, so the builder of the plan stays."""
+    from vibesynergy.query import plan_builder, plan_model, plan_texts
+
+    plan_id = plan_model.current_plan_id(engine)
+    last = stored(engine, plan_id)
+    if last is not None and _race_of(last) < today:
+        last = None  # that season is over
+    made = last is not None and last.get("kind") == TEMPLATE
+    if not enabled() and not made:
+        return Answer(reasons=(NOT_CHOSEN,))
+    info = plan_builder.settings(engine, data_dir, today)
+    current = info["settings"]
+    chosen = enabled() and current.get(SETTING) == TEMPLATE
+    if not chosen and not made:
+        return Answer(reasons=(NOT_CHOSEN,))
+    race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
+    if (current.get("goal") or {}).get("none") or race is None or race <= today:
+        return Answer(reasons=(NO_RACE,))
+    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+    if from_day is not None:  # a replan from a later week: the weeks before it stay as stored
+        start = max(start, from_day - timedelta(days=from_day.weekday()))
+    parts = [current.get(k) for k in ("sport", "distance", "type")]
+    key = ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
+    if partial and made and enabled():
+        assert last is not None
+        if not _same_goal(last, key):
+            raise _stays([GOAL])
+        running = last
+    else:
+        running = _under_way(engine, plan_id, last, key, start)
+    kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
+    if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
+        return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
+    if running is not None and running.get("kind") != TEMPLATE:  # it keeps what made it
+        known = running is last and running["key"] == key
+        return Answer(reasons=(RUNNING_PLAN,), record=None if known else {**running, "key": key})
+    if partial and running is None:
+        return Answer(reasons=(RUNNING_PLAN,))
+
+    kb, outlook, made_now = pt.load(engine), None, None
+    asked = _read(engine, kb, info, race, start, key, today)
+    if asked == TOO_CLOSE and running is not None:
+        raise plan_builder.too_close()
+    unfit = [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
+    reasons = unfit
+    if not isinstance(asked, str) and (not unfit or (limit and running is not None)):
+        made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
+        made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
+        made_now.own = own and running is not None and _asked(engine, key)
+        reasons, outlook = made_now.make(), made_now.outlook
+    note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
+    if made_now is not None and not reasons:
+        if unfit:
+            made_now.season["notes"].append(plan_texts.with_text(note))
+        return Answer(season=made_now.season)
+    log.info("no plan template for %s: %s", key, ", ".join(reasons))
+    if running is not None and (partial or not limit):
+        raise _stays(reasons, outlook, key)
+    said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
+    record = {**kept, "reasons": note["reasons"]}
+    return Answer(reasons=tuple(note["reasons"]), record=record, notes=said)
+
+
+# --- making it --------------------------------------------------------------------------------
+
+
+def _thresholds(engine: Engine) -> dict[str, dict[str, float]]:
+    """Per plan sport the athlete's own thresholds, by the names a measure asks for."""
+    from vibesynergy.query import thresholds
+
+    found = thresholds.current_values(engine)
+    return {
+        sport: {metric: float(row["value"]) for metric, row in (found.get(key) or {}).items()}
+        for sport, key in THRESHOLD_SPORT.items()
+    }
+
+
+def _never(asked: _Asked, kb: dict[str, Any]) -> frozenset[str]:
+    """The workouts the settings leave out: without tests, every test of the method."""
+    if asked.current.get("tests", True):
+        return frozenset()
+    tests = kb["methods"][asked.method].get("tests")
+    named = {t for row in tests.values() for t in row} if isinstance(tests, dict) else set()
+    return frozenset({"run_test", *named})
+
+
+def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]) -> str:
+    """The day the athlete wishes for a long session: the method's own when it is one of
+    them, else the last of them in the week."""
+    from vibesynergy.query import plan_preferences
+
+    wished = [pt.DAYS[d] for d in plan_preferences.stored(current).get(key) or []]
+    wished = [d for d in wished if not days or d in days]
+    return own if own in wished or not wished else wished[-1]
+
+
+class _Act(NamedTuple):
+    """What was done in one go: from when to when (``start`` and ``end``: moments), and the
+    stream it was recorded in."""
+
+    day: date
+    minutes: float
+    sport: str
+    start: float
+    stream: str | None
+    end: float = 0.0
+
+
+class _Maker:
+    """One season from a template, fitted to the athlete and written out."""
+
+    def __init__(
+        self,
+        engine: Engine,
+        data_dir: Any,
+        today: date,
+        kb: dict[str, Any],
+        asked: _Asked,
+        origin: dict[str, Any] | None,
+        plan_id: str | None,
+    ) -> None:
+        from dataclasses import replace
+
+        from vibesynergy.query import limits, plan_changes, standing_agreements, workout_method
+
+        self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
+        self.origin, self.plan_id = origin, plan_id
+        self.parquet = Path(data_dir) / "parquet"
+        self._bounds: dict[tuple[str, ...], float] = {}
+        self.limit = self.partial = self.lighter = self.own = False
+        self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
+        self.lang = plan_changes.plan_language(data_dir)
+        # The method as the athlete can carry it out, as a later rebuild of a workout has it.
+        own = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
+        self.base: Method = replace(own, lang=self.lang)
+        self.limits = limits.active_rows(engine)
+        self.season: dict[str, Any] = {}
+        self.first = date.fromisoformat(str(origin["first"])) if origin else asked.start
+        self.total = (asked.last - self.first).days // 7 + 1
+        known_now = _thresholds(engine)
+        m = kb["methods"][asked.method]
+        self.measures = dict((origin or {}).get("measures") or {}) or {
+            sport: pt.choose(kb, asked.method, sport, known_now[sport]) for sport in asked.sports
+        }
+        self.shift = float((origin or {}).get("shift") or 0.0)
+        self.css = known_now["swim"].get("css") if asked.three else None
+        race = kb["goals"][asked.goal]["race"]
+        self.methods = {
+            sport: pt.measured(kb, self.base, sport, self.measures[sport], race, self.shift)
+            for sport in asked.sports
+        }
+        self.plain = (
+            tt.methods(kb, self.base, race)
+            if asked.three
+            else {s: pt.measured(kb, self.base, s, pt.FEEL, race) for s in asked.sports}
+        )
+        current = asked.current
+        days = tuple(pt.DAYS[d] for d in sorted(current.get("training_days") or range(7)))
+        self.days = () if len(days) == len(pt.DAYS) else days
+        self.strength = None if current.get("strength", True) else 0
+        self.never = _never(asked, kb)
+        self.race_day = pt.DAYS[asked.race.weekday()]
+        week = m["week"]
+        self.long_days = {
+            "run": _long_day(current, "long_run_days", str(week.get("long") or ""), days),
+            "ride": _long_day(current, "long_ride_days", "", days),
+        }
+        swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
+        self.swim_days = tuple(d for d in swim if d in days)
+
+    def _prefs(self) -> dict[str, Any]:
+        from vibesynergy.query import plan_preferences
+
+        return plan_preferences.stored(self.asked.current)
+
+    # --- the athlete ---
+
+    def _start(self, sport: str) -> pt.Start:
+        """Where the athlete is in ``sport``: as the plan's own start said, else from what
+        they did; their days and limits as they are now."""
+        was = ((self.origin or {}).get("sports") or {}).get(sport)
+        chosen: dict[str, Any] = {
+            "off": pt.days_off(self.limits, self.asked.race, self.total, sport),
+            "long_day": self.long_days.get(sport, ""),
+        }
+        if sport == "swim" and self.swim_days:
+            chosen["days"] = self.swim_days
+        if not self.asked.three:
+            chosen |= {
+                "days": self.days,
+                "never": self.never,
+                "strength": self.strength,
+                "race_day": self.race_day,
+            }
+        if was is not None:
+            return pt.Start(
+                longest=was.get("longest"),
+                week=was.get("week"),
+                quality=was.get("quality"),
+                **chosen,
+            )
+        return pt.start_of(self.engine, self.today, sport, **chosen)
+
+    def _athlete(self) -> Any:
+        if not self.asked.three:
+            return self._start(self.asked.sports[0])
+        return tt.Athlete(
+            sports={sport: self._start(sport) for sport in tt.SPORTS},
+            days=self.days,
+            never=self.never,
+            strength=self.strength,
+            race_day=self.race_day,
+            css=self.css,
+        )
+
+    def _sizes(self, athlete: Any) -> list[str]:
+        """The sizes to try, the biggest that fits the athlete's start first; for a plan under
+        way its own size, and then the smaller ones."""
+        sizes = self.kb["goals"][self.asked.goal]["sizes"]
+        module: Any = tt if self.asked.three else pt
+        first = "week_from" if self.asked.three else "week_minutes"
+
+        def least(name: str) -> float:
+            found = sizes[name][first]
+            return float(found[0] if isinstance(found, list) else found)
+
+        order = sorted(sizes, key=least)
+        fits = (self.origin or {}).get("size") or module.size_for(self.kb, self.asked.goal, athlete)
+        return order[: order.index(fits) + 1][::-1]
+
+    def _template(self, size: str, athlete: Any, done: pt.Past) -> dict[str, Any]:
+        names = (self.asked.method, self.asked.goal, size)
+        if self.asked.three:
+            return tt.season(
+                self.kb, self.base, *names, weeks=self.total, athlete=athlete, done=done
+            )
+        return pt.season(self.kb, self.base, *names, weeks=self.total, start=athlete, done=done)
+
+    # --- the weeks ---
+
+    def _safe_first(self, outlook: dict[str, Any]) -> bool:
+        """Whether the season is stored also when it does not reach its goal: after a limit,
+        which holds at once, when the athlete chose the lighter weeks or changes a setting
+        after a no to them, and when the plan there is was stored short of its goal already
+        and the goal lacks no more than it clearly did then."""
+        if self.limit or self.lighter or self.own:
+            return True
+        then = (self.origin or {}).get(SHORT)
+        return then is not None and not _worse(self.kb["rules"], outlook["reasons"], then)
+
+    def make(self) -> list[str]:
+        """Fill ``season``, or say why not. A plan under way keeps its size, unless its weeks
+        are above the athlete's most hours: then the first smaller one within them, else the
+        smallest that reaches the goal, and the weeks still above them are named."""
+        from vibesynergy.query import plan_builder, plan_texts, plan_week_hours
+
+        module: Any = tt if self.asked.three else pt
+        athlete = self._athlete()
+        behind = (self.asked.start - self.first).days // 7
+        done = self._behind(behind) if behind else []
+        most = plan_builder.high_hours(self.asked.current) + plan_builder.HOURS_TOLERANCE
+        why: list[str] = []
+        own: tuple[Any, ...] | None = None  # a plan under way above the athlete's hours
+        for size in self._sizes(athlete):
+            try:
+                found = self._template(size, athlete, self._to_come(size, athlete, done))
+            except pt.Unknown:
+                return [METHOD]
+            faults = module.faults(self.kb, self.base, found)
+            outlook = module.outlook(self.kb, self.base, found)
+            lacking = outlook["state"] == "not_enough"
+            if faults:
+                log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
+                why.append(FAULTS)
+            elif lacking and (
+                own is not None or self.origin is None or not self._safe_first(outlook)
+            ):
+                self.outlook = self.outlook or outlook
+                why.append(NOT_ENOUGH)
+            else:
+                weeks, notes = self._weeks(found, behind)
+                over = [w["start"] for w in weeks if w["hours"] > most]
+                made = (found, size, athlete, weeks, notes, outlook)
+                if not over:
+                    self._finish(*made)
+                    return []
+                why.append(HOURS)
+                if self.origin is not None:
+                    own = (made, over)  # the smallest one comes closest
+            if self.origin is not None and (own is None or self.partial):
+                break  # a smaller size is only for fewer hours
+        if own is None:
+            return list(dict.fromkeys(why))
+        made, over = own
+        flag = {
+            "kind": "template_hours",
+            "weeks": over,
+            "max": plan_builder.high_hours(self.asked.current),
+            "covers": plan_week_hours.covers_of(self.asked.current),
+        }
+        if not self.partial:
+            made[4].append(plan_texts.with_text(flag))
+        self._finish(*made)
+        return []
+
+    def _weeks(
+        self, found: dict[str, Any], behind: int
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The weeks from the first Monday that is built, in the builder's shape."""
+        from vibesynergy.query import limits, plan_builder, plan_week_hours
+
+        covers = plan_week_hours.covers_of(self.asked.current)
+        counts: dict[str, dict[str, int]] = {}
+        out = []
+        for n, week in enumerate(found["weeks"]):
+            if n < behind:
+                continue
+            monday = self.first + timedelta(days=7 * n)
+            sessions = [self._session(monday, s) for s in week["sessions"]]
+            sessions = [s for s in sessions if date.fromisoformat(s["date"]) < self.asked.race]
+            sessions, counted, _cut = limits.apply_week(
+                sessions, self.limits, self.base, Methods(self.engine, self.kb)
+            )
+            for ident, numbers in counted.items():
+                mine = counts.setdefault(ident, {"dropped": 0, "changed": 0})
+                for key, value in numbers.items():
+                    mine[key] = mine.get(key, 0) + value
+            sessions.sort(key=lambda s: (s["date"], s["sport"] == "strength", s["role"] == "brick"))
+            sports = {
+                sport: round(sum(s["minutes"] for s in sessions if s["sport"] == sport) / 60, 2)
+                for sport in self.asked.sports
+            }
+            counted_min = sum(
+                s["minutes"] for s in sessions if plan_week_hours.counts(s, (), covers)
+            )
+            hours = round(counted_min / 60, 2)
+            sunday = monday + timedelta(days=6)
+            out.append(
+                {
+                    "start": monday.isoformat(),
+                    "phase": week["phase"],
+                    # A peak week is a load week in its own phase, as the builder stores it.
+                    "kind": "load" if week["kind"] == "peak" else week["kind"],
+                    "hours": hours,
+                    "planned_hours": hours,
+                    "line_hours": hours,
+                    "sports": sports,
+                    "sessions": sessions,
+                    "left_out": [],
+                    "checks": [],
+                    "races": [
+                        {
+                            "title": r["title"],
+                            "date": r["date"].isoformat(),
+                            "priority": r["priority"],
+                        }
+                        for r in self.asked.upcoming
+                        if monday <= r["date"] <= sunday
+                    ],
+                    "race_load": [],
+                    "race_hours": 0.0,
+                    "hours_detail": plan_week_hours.week_hours(hours, sessions, None, (), covers),
+                }
+            )
+        notes = [plan_builder.goal_note(self.asked.current, None, None)]
+        return out, notes + limits.season_notes(self.limits, counts)
+
+    def _session(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
+        """One session of the template as the builder writes it."""
+        from vibesynergy.query import plan_builder
+
+        strength = s["role"] == pt.STRENGTH
+        sport = "strength" if strength else s.get("sport") or self.asked.sports[0]
+        method = self.base if strength else self.methods[sport]
+        done = plan_builder._render(  # pyright: ignore[reportPrivateUsage]
+            monday, pt.DAYS.index(s["day"]), sport, s["template"], s["params"], method
+        )
+        role = "key2" if s["role"] == "key" and s["rank"] == 4 else ROLES.get(s["role"], s["role"])
+        out = {**done, "role": role}
+        if not strength:
+            out[MEASURED] = {
+                "sport": sport,
+                "measure": self.measures[sport],
+                "race": self.kb["goals"][self.asked.goal]["race"],
+                "shift": self.shift,
+                "role": s["role"],
+                "rank": s["rank"],
+            }
+        return out
+
+    def _finish(
+        self,
+        found: dict[str, Any],
+        size: str,
+        athlete: Any,
+        weeks: list[dict[str, Any]],
+        notes: list[dict[str, Any]],
+        outlook: dict[str, Any],
+    ) -> None:
+        from vibesynergy.query import (
+            brick_pairs,
+            plan_builder,
+            plan_goal,
+            plan_texts,
+            plan_week_hours,
+        )
+
+        asked, current = self.asked, self.asked.current
+        starts = {s: athlete.start(s) if asked.three else athlete for s in asked.sports}
+        record = (
+            {**self.origin, "key": asked.key, "size": size, "weeks": self.total}
+            if self.origin is not None
+            else {
+                "kind": TEMPLATE,
+                "key": asked.key,
+                "method": asked.method,
+                "goal": asked.goal,
+                "size": size,
+                "first": self.first.isoformat(),
+                "weeks": self.total,
+                "measures": self.measures,
+                "shift": self.shift,
+                "sports": {
+                    sport: {"longest": x.longest, "week": x.week, "quality": x.quality}
+                    for sport, x in starts.items()
+                },
+            }
+        )
+        # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
+        record = {k: v for k, v in record.items() if k != SHORT}
+        if outlook["state"] == NOT_ENOUGH:
+            record[SHORT] = outlook["reasons"]
+        wanted = self._asks()
+        pair = self._pair()
+        race = asked.race.isoformat()
+        if outlook["state"] != "on_course":
+            notes.append(plan_texts.with_text({"kind": "template_outlook", **outlook}))
+        if self.own and outlook["state"] == NOT_ENOUGH:
+            # The athlete's own change stores the lighter weeks: the preview says so first.
+            notes.append(plan_texts.with_text({"kind": "template_lighter_own"}))
+        made = None
+        if pair is not None:
+            n, _why = brick_pairs.count({"race_date": race, "weeks": weeks}, pair)
+            made = {"made": n, "asked": int(pair["count_min"])}
+        self.season = {
+            "race_date": race,
+            "race_name": asked.name,
+            "end_date": race,
+            "hours_cap": {
+                "max": plan_builder.high_hours(current),
+                "covers": plan_week_hours.covers_of(current),
+            },
+            "race_sim": None,
+            "race_sim_tests": None,
+            "start": asked.start.isoformat(),
+            "language": self.lang,
+            "start_point": None,
+            "weeks": weeks,
+            "notes": notes,
+            "goal": {"asks": wanted, "gaps": plan_goal.gaps(weeks, wanted, made), "pair": pair},
+            "blocks": [],
+            "block_methods": {},
+            "method": {
+                "season_method": None,
+                "workout_method": self.base.version,
+                "plan_method": None,
+                "template": {k: record[k] for k in ("method", "goal", "size")},
+            },
+            RECORD: record,
+            "outlook": outlook,
+            "kept": found["kept"],
+        }
+
+    # --- what the goal asks ---
+
+    def _asks(self) -> dict[str, float]:
+        """Per sport the minutes its longest session has to reach: where the template's own
+        judgement turns from tight to not enough."""
+        enough = self.kb["goals"][self.asked.goal]["enough"]
+        share = float(self.kb["rules"]["tight_share"])
+        if self.asked.three:
+            return {sport: enough[sport] * share for sport in ("ride", "run")}
+        return {self.asked.sports[0]: enough["long"] * share}
+
+    def _pair(self) -> dict[str, Any] | None:
+        """The long bricks the goal asks, as ``brick_pairs`` counts them."""
+        g = self.kb["goals"][self.asked.goal]
+        rule = g.get(tt.BRICK)
+        if not self.asked.three or not isinstance(rule, dict):
+            return None
+        low, high = rule["run_minutes"]
+        return {
+            "last_weeks": rule["last_weeks"],
+            "count_min": g["enough"]["bricks"],
+            "count_max": rule["count"][1],
+            "ride_min": rule["ride_minutes"],
+            "ride_max": max(z["ride"][1] for z in g["sizes"].values()),
+            "run_min": low,
+            "run_max": high,
+            "days_before_race": 7 * rule["last_before_weeks"],
+            "ride_templates": [tt.RACE_RIDE],
+            "run_templates": [tt.PLAIN_RUN, tt.RACE_RUN],
+        }
+
+    # --- the weeks behind the athlete ---
+
+    def _behind(self, weeks: int) -> list[list[dict[str, Any]]]:
+        """The first ``weeks`` weeks of the plan as they really went: every stored session
+        of the plan's sports with what was done of it, and what was done besides. A day that
+        is still to come counts as planned, and so does a day of which nothing is known: one
+        with nothing from any source on it or after it (``_done``). Not known is not the same
+        as not done; an empty week with training or a reading of the watch after it was
+        missed."""
+        from vibesynergy.query import plan_model
+        from vibesynergy.query.plan import family
+        from vibesynergy.store.schema import plan_session
+
+        last = self.first + timedelta(days=7 * weeks - 1)
+        with self.engine.connect() as conn:
+            rows = [
+                dict(r)
+                for r in conn.execute(
+                    select(plan_session)
+                    .where(
+                        plan_session.c.plan_id == self.plan_id,
+                        plan_session.c.date.between(self.first, last),
+                        plan_session.c.status != plan_model.SKIPPED,
+                    )
+                    .order_by(plan_session.c.date, plan_session.c.id)
+                ).mappings()
+            ]
+        did, seen = self._done(self.first, last)
+        known = max(seen, default=None)  # the last day of which anything is known
+        out = []
+        for n in range(weeks):
+            monday = self.first + timedelta(days=7 * n)
+            days = [monday + timedelta(days=i) for i in range(7)]
+            held: list[dict[str, Any]] = []
+            for sport in self.asked.sports:
+                mine = [r for r in rows if r["date"] in days and family(r["sport"]) == sport]
+                acts = [x for x in did if x.day in days and x.sport == sport]
+                held += self._held(sport, mine, acts, known)
+            # In the order in which they were done; what is still to come by its rank.
+            held.sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
+            out.append(held)
+        return out
+
+    def _to_come(
+        self, size: str, athlete: Any, done: list[list[dict[str, Any]]]
+    ) -> list[list[dict[str, Any]]]:
+        """The weeks behind, with the days still to come at no more than what follows from the
+        weeks before them. The stored week can be far too much after weeks that were missed;
+        a season that builds on it as if it were done would go on from training nobody did."""
+        now = (self.today - self.first).days // 7
+        out = [[dict(s) for s in week] for week in done]
+        for n in range(max(now, 1), len(done)):
+            fits = self._template(size, athlete, out[:n])["weeks"][n]["sessions"]
+            from_day = self.today.weekday() if n == now else 0
+            for sport in self.asked.sports:
+                mine = [s for s in fits if s.get("sport", sport) == sport]
+                held = [
+                    pt._session(self.plain[sport], s, self.css)  # pyright: ignore[reportPrivateUsage]
+                    for s in mine
+                    if s["role"] != pt.STRENGTH
+                ]
+                lengths = sorted(x["minutes"] for x in held)
+                work = sum(x["work"] for x in held)
+                still = []
+                for s in (s for s in out[n] if s["sport"] == sport):
+                    if pt.DAYS.index(s["day"]) >= from_day:
+                        still.append(s)
+                        continue
+                    # What is behind takes the place of the session most like it.
+                    was = s["planned"]
+                    if lengths and was["minutes"]:
+                        lengths.remove(min(lengths, key=lambda m: abs(m - was["minutes"])))
+                    work -= min(s["did"]["work"], was["work"])
+                for s in sorted(still, key=lambda s: -s["did"]["minutes"]):
+                    most = lengths.pop() if lengths else 0.0
+                    s["did"] = _share(s["did"], min(s["did"]["minutes"], most))
+                asked, work = sum(s["did"]["work"] for s in still), max(work, 0.0)
+                for s in still:
+                    if asked > work + 1e-6:
+                        s["did"] = self._worked(s["did"], s["did"]["work"] * work / asked)
+        return out
+
+    def _done(self, first: date, last: date) -> tuple[list[_Act], set[date]]:
+        """What was done before today, in the order it was done, and the days of which
+        anything at all is known: an activity of any kind, a daily value, or a day that was
+        over when a source of activities was last read with success. That reading is counted
+        a day short, for it is stored without the athlete's time zone. A recording that goes
+        on over midnight where the one before it stopped counts on the day that one began."""
+        from vibesynergy.query import own_load
+        from vibesynergy.query.plan import family
+        from vibesynergy.store.schema import activity_unified as a
+        from vibesynergy.store.schema import daily_unified as d
+        from vibesynergy.store.schema import dataset_state as state
+
+        until = min(last, self.today - timedelta(days=1))
+        with self.engine.connect() as conn:
+            acts = conn.execute(
+                select(
+                    a.c.local_date,
+                    a.c.sport,
+                    a.c.moving_s,
+                    a.c.elapsed_s,
+                    a.c.start_utc,
+                    a.c.stream_key,
+                )
+                .where(a.c.local_date.between(first, until))
+                .order_by(a.c.start_utc, a.c.group_id)
+            ).all()
+            days = {
+                r[0] for r in conn.execute(select(d.c.date).where(d.c.date.between(first, until)))
+            }
+            read = conn.execute(
+                select(func.max(state.c.last_success_at)).where(state.c.dataset == ACTIVITIES)
+            ).scalar()
+        if read is not None:
+            over = min(read.date() - timedelta(days=2), until)
+            days |= {first + timedelta(days=n) for n in range((over - first).days + 1)}
+        out = []
+        for day, sport, moving, elapsed, start, stream in acts:
+            days.add(day)
+            if str(sport or "").lower() in own_load.PARENT_SPORTS:
+                continue
+            found = family(sport)
+            if found in self.asked.sports:
+                minutes, began = float(moving or elapsed or 0) / 60, start.timestamp()
+                end = began + float(max(moving or 0, elapsed or 0))
+                out.append(_Act(day, minutes, found, began, stream, end))
+        ended: dict[str, _Act] = {}  # per sport the recording before this one
+        for n, act in enumerate(out):  # in the order they began
+            before = ended.get(act.sport)
+            if before and act.day > before.day and 0 <= act.start - before.end <= FOLLOWS_S:
+                # It goes on over midnight where the one before stopped: the same training,
+                # on the day it began.
+                out[n] = act = act._replace(day=before.day)
+            ended[act.sport] = act
+        return sorted(out, key=lambda x: (x.day, x.start)), days
+
+    def _held(
+        self, sport: str, rows: list[dict[str, Any]], acts: list[_Act], known: date | None
+    ) -> list[dict[str, Any]]:
+        """The sessions of one sport in one week with what each held, and what it held as
+        ``planned``. What was done is matched with all of them at once (``template_match``);
+        one that was done stands on the day and the time (``at``) it was done. ``known``: the
+        last day of which anything is known; a session after it counts as planned. One that
+        is behind and was not done at all is handed over as missed: its week asked it."""
+        out, past, found = [], [], set()
+        for row in rows:
+            session, planned = self._planned(sport, row)
+            if known is None or row["date"] > known or row["date"] >= self.today:
+                out.append({**session, "did": planned, "planned": planned})
+            else:
+                matters = session["role"] != "easy"
+                plan = tm.Planned(row["date"], planned["minutes"], planned["work"], matters)
+                past.append((session, planned, plan))
+        # Without hard work in the plan of this week nothing has to be told apart by it.
+        read = any(plan.work for _, _, plan in past)
+        seen = [
+            [self._hard(s, act) if read else tm.Hard(unknown=act.minutes) for act in acts]
+            for s, _, _ in past
+        ]
+        days = [(act.day, act.minutes, act.start, act.end) for act in acts]
+        plans = [x[2] for x in past]
+        for n, parts in tm.match(plans, days, lambda n, i: seen[n][i], FOLLOWS_S):
+            mine = [acts[i] for i in parts]
+            minutes = sum(act.minutes for act in mine)
+            # A short part apart from the rest does not say when it was: the longest does.
+            at = max(mine, key=lambda act: act.minutes)
+            when = {"day": pt.DAYS[at.day.weekday()], "at": at.start}
+            if n is None:  # done besides the plan
+                extra = {"sport": sport, "role": "easy", "rank": 9, "template": "", "params": {}}
+                did, planned = self._besides(extra, mine, self._easy(minutes)), self._easy(0)
+                out.append({**extra, **when, "did": did, "planned": planned})
+                continue
+            session, planned, _ = past[n]
+            found.add(n)
+            hard = sum((seen[n][i] for i in parts), tm.Hard())
+            did = self._really(_share(planned, minutes), planned["work"], hard)
+            did = self._besides(session, mine, did)
+            out.append({**session, **when, "did": did, "planned": planned})
+        for n, (session, planned, _) in enumerate(past):
+            if n not in found:
+                nothing = dict.fromkeys(planned, 0.0)
+                out.append({**session, "did": nothing, "planned": planned, pt.MISSED: True})
+        return out
+
+    def _besides(
+        self, session: dict[str, Any], acts: list[_Act], did: dict[str, float]
+    ) -> dict[str, float]:
+        """``did`` with the hard minutes its recordings show above the work that counts
+        (``plan_templates.SHOWN``): in an easy session, or done besides the plan. They are no
+        work of the plan, and their day is a hard one all the same."""
+        shown = sum(self._hard(session, act).shown for act in acts) - did["work"]
+        return {**did, pt.SHOWN: shown} if shown > 1e-6 else did
+
+    def _really(self, did: dict[str, float], asked: float, hard: tm.Hard) -> dict[str, float]:
+        """``did`` with no more hard work than there can have been, and with no less than was
+        shown of what was ``asked``: a shorter warm-up takes nothing off the blocks."""
+        return self._worked(did, max(min(did["work"], hard.most), min(hard.shown, asked)))
+
+    def _hard(self, session: dict[str, Any], act: _Act) -> tm.Hard:
+        """The minutes above easy, as ``session`` means it, that the recording shows. Only heart
+        rate, or power on the bike, can say that hard work was not done; running speed can only
+        add to that, for a hill or the wind makes it low. What none of those recorded, and
+        everything when there is no such recording or no threshold, is not known: that is not
+        the same as not done."""
+        bounds = {}
+        for measure, (column, metric) in RECORDED.get(act.sport, {}).items():
+            if threshold := self._timeline.value(act.sport, metric, act.day):
+                bound = self._hard_from(session, measure) / 100
+                bounds[column] = bound * (1000 / threshold if measure == "pace" else threshold)
+        if not bounds or not act.stream:
+            return tm.Hard(unknown=act.minutes)
+        found = _above(self.parquet, act.stream, tuple(bounds.items()))
+        if found is None:
+            return tm.Hard(unknown=act.minutes)
+        above, recorded = found
+        # Heart rate lags: of a short block it shows only the later part.
+        lags = {"hr": self.kb["rules"]["heart_rate_shows"]}
+        shown = min(max(above.values()), act.minutes)
+        if recorded is None:  # only the speed was: it says what was hard, not what was easy
+            return tm.Hard(shown, shown, act.minutes - shown)
+        likely = min(max(v / lags.get(k, 1.0) for k, v in above.items()), act.minutes)
+        return tm.Hard(shown, likely, max(act.minutes - recorded, 0.0))
+
+    @cached_property
+    def _timeline(self) -> Any:
+        from vibesynergy.query import training
+
+        return training.threshold_timeline(self.engine)
+
+    def _hard_from(self, session: dict[str, Any], measure: str) -> float:
+        """From this share of the threshold on it is hard: between the top of easy and the
+        least the hard steps of this session ask, so the top of easy is still easy. A race
+        pace that lies within easy, as that of a long race, counts from its own least on."""
+        race = self.kb["goals"][self.asked.goal]["race"]
+        known = (session["sport"], session["template"], str(session["params"]), measure)
+        if known in self._bounds:
+            return self._bounds[known]
+        table = pt.targets(self.kb, session["sport"], measure, race, self.shift)
+        try:
+            built = pt.build(self.plain[session["sport"]], session["template"], session["params"])
+            names = {step.get(EFFORT) for step, _, _ in pt._pieces(built)}  # pyright: ignore[reportPrivateUsage]
+        except (ValueError, KeyError, TypeError, LookupError):
+            names = set()  # not a workout of the template
+
+        def lows(names: Any) -> list[float]:
+            hard = [n for n in names if n and pt.effort(self.kb, n, race)["above_easy"]]
+            return [table[n]["target"]["low"] for n in hard if "target" in table.get(n, {})]
+
+        top = table["easy"]["target"]["high"]
+        others = lows(n for n in table if n != "race")
+        if any(n and pt.effort(self.kb, n, race)["above_easy"] for n in names):
+            # Fast work has no heart rate of its own: it is above all that have one.
+            low = min(lows(names) or [max(others, default=top)])
+        else:  # an easy session: what is hard elsewhere is hard in it
+            low = min(others, default=top)
+        found = top + (low - top) * self.kb["rules"]["hard_from"] if low > top else low
+        self._bounds[known] = found
+        return found
+
+    def _worked(self, did: dict[str, float], work: float) -> dict[str, float]:
+        """``did`` with ``work`` minutes above easy; the rest of them were easy."""
+        if not did["work"] or abs(did["work"] - work) <= 1e-6:
+            return did
+        share, easy = work / did["work"], self._easy(did["minutes"])
+        kept = {k: did[k] * share for k in ("work", "threshold", "race", "above", "pace")}
+        return {**did, **kept, "load": easy["load"] + (did["load"] - easy["load"]) * share}
+
+    def _planned(self, sport: str, row: dict[str, Any]) -> tuple[dict[str, Any], dict[str, float]]:
+        """A stored session as the template names it, and what it holds as planned."""
+        stamp = (row.get("workout") or {}).get("template")
+        stamp = stamp if isinstance(stamp, dict) else {}
+        found = stamp.get(MEASURED)
+        made: dict[str, Any] = found if isinstance(found, dict) else {}
+        session = {
+            "day": pt.DAYS[row["date"].weekday()],
+            "sport": sport,
+            "role": str(made.get("role") or "easy"),
+            "rank": int(made.get("rank") or 9),
+            "template": str(stamp.get("id") or ""),
+            "params": dict(stamp.get("params") or {}),
+        }
+        try:
+            if not made:
+                raise ValueError("not a workout of the template")
+            planned = pt._session(  # pyright: ignore[reportPrivateUsage]
+                self.plain[sport], session, self.css
+            )
+        except (ValueError, KeyError, TypeError, LookupError):
+            planned = self._easy(float(row.get("duration_s") or 0) / 60)
+        return session, planned
+
+    def _easy(self, minutes: float) -> dict[str, float]:
+        """What easy training of so many minutes holds."""
+        load = minutes / 60 * self.kb["efforts"]["easy"]["load"]
+        rest = dict.fromkeys(
+            ("work", "strides", "metres", "threshold", "race", "above", "pace"), 0.0
+        )
+        return {"minutes": minutes, "load": load, **rest}
+
+
+def _above(
+    parquet: Path, key: str, bounds: tuple[tuple[str, float], ...]
+) -> tuple[dict[str, float], float | None] | None:
+    """Per column of a recording the minutes above its bound, and how many minutes the heart
+    rate or the power recorded (None: neither did). None when there is nothing to go by."""
+    from vibesynergy.store.parquet import ParquetStore
+
+    stamp = ParquetStore(parquet).stream_stamp(key)
+    return _read_above(parquet, key, stamp, bounds) if stamp else None
+
+
+@lru_cache(maxsize=4096)  # a season asks this of every training, and again for every preview
+def _read_above(
+    parquet: Path, key: str, stamp: str, bounds: tuple[tuple[str, float], ...]
+) -> tuple[dict[str, float], float | None] | None:
+    spans, values = _stream(parquet, key, stamp)
+    above, recorded = {}, None
+    for column, bound in bounds:
+        found = values.get(column, ())
+        if any(v is not None for v in found):
+            seconds = zip(found, spans, strict=True)
+            above[column] = sum(d for v, d in seconds if v and v > bound) / 60
+    judged = [values[column] for column in above if column != "speed"]
+    if judged:
+        at = zip(spans, *judged, strict=True)
+        recorded = sum(d for d, *here in at if any(v is not None for v in here)) / 60
+    return (above, recorded) if above else None
+
+
+@lru_cache(maxsize=16)  # the sessions of one week ask it one after the other
+def _stream(
+    parquet: Path, key: str, stamp: str
+) -> tuple[list[float], dict[str, list[float | None]]]:
+    """The seconds every sample of a recording holds for (``stream_spans``) and per column its
+    values, None where nothing was recorded. No power is a value: that is coasting."""
+    from vibesynergy.store.parquet import ParquetStore
+
+    values: dict[str, list[float | None]] = {}
+    try:
+        table = ParquetStore(parquet).read_stream(key, ["t", "hr", "power", "speed"])
+        times = [t.timestamp() for t in table.column("t").to_pylist()]
+        spans = [min(max(b - a, 0.0), MAX_GAP_S) for a, b in pairwise(times)]
+        for column in {"hr", "power", "speed"} & set(table.column_names):
+            found = table.column(column).to_pylist()[: len(spans)]
+            least = 0.0 if column == "power" else 1e-9
+            values[column] = [
+                v if v is not None and math.isfinite(v) and v >= least else None for v in found
+            ]
+    except Exception:  # not readable: nothing is known
+        return [], {}
+    if "power" in values:
+        values["power"] = tm.smoothed(values["power"], spans)
+    return spans, values
+
+
+def _share(planned: dict[str, float], minutes: float) -> dict[str, float]:
+    """What a session held when ``minutes`` of it were done: the same share of everything."""
+    share = minutes / planned["minutes"] if planned.get("minutes") else 0.0
+    return {key: value * share for key, value in planned.items()}

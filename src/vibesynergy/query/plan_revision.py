@@ -1620,6 +1620,7 @@ def amend(
     own: bool = False,
     read_at: int | None = None,
     limit: bool = False,
+    builder: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
     ``notes``: what the builder must name when it rebuilt part of the season inside the run
@@ -1629,6 +1630,7 @@ def amend(
     the same for the standing agreements about exercises (``standing_agreements``).
     ``own``: the AI coach's own changes with its reason (not the builder's inside the run),
     which a later rebuild keeps while they still apply (``coach_changes``).
+    ``builder``: which builder made the plan (``template_season``), kept in the cause.
 
     The changes go in one new plan version and become part of the revision itself: its items
     take their new state after (the state before stays), its flags are worked out again,
@@ -1688,15 +1690,19 @@ def amend(
         plan_id=plan_id,
     )
     note = reason.strip()[:REASON_LIMIT]
-    cause = revision["cause"]
-    if equipment is not None:
-        cause = {**(cause or {}), "equipment": {**equipment, **_first_before(cause)}}
-    if agreements is not None:
-        kit = {**agreements, **_first_before(cause, "agreements")}
-        cause = {**(cause or {}), "agreements": kit}
     now = utc_now()
     with engine.begin() as conn:
         plan_model.hold(conn, plan_id, read_at)
+        # Read here, where nobody else writes: a change of the cause makes no plan version.
+        own_cause = select(plan_revision.c.cause).where(plan_revision.c.id == int(revision_id))
+        cause = conn.execute(own_cause).scalar()
+        if equipment is not None:
+            cause = {**(cause or {}), "equipment": {**equipment, **_first_before(cause)}}
+        if agreements is not None:
+            kit = {**agreements, **_first_before(cause, "agreements")}
+            cause = {**(cause or {}), "agreements": kit}
+        if builder is not None:
+            cause = {**(cause or {}), "builder": builder}
         if not limit:
             plan_guard.refuse(engine, conn, plan_id, changes)
         by = _begin_earlier(conn, plan_id, changes)

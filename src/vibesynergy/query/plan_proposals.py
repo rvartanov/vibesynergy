@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, func, or_, select, update
@@ -491,6 +491,8 @@ def _execute(
             request=arguments.get("request"),
             release_agreed=bool(arguments.get("release_agreed")),
             to_day=_day(arguments["to_date"]) if arguments.get("to_date") else None,
+            # Only the app's own offer of lighter weeks is the athlete's yes to them.
+            lighter=bool(arguments.get("lighter")) and author == _offered_by(),
         )
         if arguments.get("due_key") and rt is not None:
             # The answer to a coach.due of the task replan: logged as the MCP agent's run
@@ -558,7 +560,12 @@ def _execute(
             **{k: a[k] for k in WEEK_SEASON_FIELDS if k in a},
         )
     if tool == "vibesynergy_plan_revision_revert":
-        from vibesynergy.query import equipment_plan, plan_revision, standing_agreements
+        from vibesynergy.query import (
+            equipment_plan,
+            plan_revision,
+            standing_agreements,
+            template_season,
+        )
 
         try:
             done = plan_revision.revert(
@@ -571,6 +578,7 @@ def _execute(
             where = data_dir if rt is None else rt.settings.data_dir
             equipment_plan.restore(engine, where, int(a["revision_id"]))
             standing_agreements.restore(engine, where, int(a["revision_id"]))
+            template_season.restore(engine, where, int(a["revision_id"]))
             return done
         except LookupError as exc:
             raise ValueError(str(exc)) from exc
@@ -695,6 +703,7 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
             "date": first.isoformat(),
             "text": "",
             **({"release_agreed": True} if arguments.get("release_agreed") else {}),
+            **({"lighter": True} if arguments.get("lighter") else {}),
         }
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
@@ -1097,6 +1106,10 @@ def propose(
         raise ValueError(f"{tool} is not a plan tool")
     if not (reason or "").strip():
         raise ValueError("a reason is required")
+    if tool == REPLAN_TOOL and arguments.get("lighter"):
+        # The weeks that give the goal up are offered by the app alone, from what was done
+        # (``template_season.offer_lighter``): nobody else proposes them.
+        raise ValueError("lighter is not for a proposal: the app offers those weeks itself")
     arguments = resolved(engine, tool, arguments)
     summary = describe(engine, tool, arguments)
     seen = _seen(engine, tool, arguments)
@@ -1286,8 +1299,16 @@ def get(engine: Engine, proposal_id: int) -> dict[str, Any] | None:
     return _row(row) if row else None
 
 
-def _decide(conn: Any, proposal_id: int, status: str, result: dict[str, Any] | None) -> None:
-    now = utc_now()
+def close(conn: Any, proposal_id: int, result: dict[str, Any], actor: str) -> None:
+    """Close an open proposal that can no longer be carried out, by the same route as a
+    decision of the athlete: decided, with its log entry, and ``result`` says why (``text``)."""
+    _decide(conn, proposal_id, REJECTED, result, actor)
+
+
+def _decide(
+    conn: Any, proposal_id: int, status: str, result: dict[str, Any] | None, actor: str = "portal"
+) -> None:
+    now, why = utc_now(), (result or {}).get("text")
     conn.execute(
         update(plan_proposal)
         .where(plan_proposal.c.id == proposal_id)
@@ -1296,15 +1317,31 @@ def _decide(conn: Any, proposal_id: int, status: str, result: dict[str, Any] | N
     conn.execute(
         audit_log.insert().values(
             at=now,
-            actor="portal",
+            actor=actor,
             action=f"plan.proposal.{status}",
             target=f"plan_proposal:{proposal_id}",
-            detail={"id": proposal_id},
+            detail={"id": proposal_id, **({"why": why} if why else {})},
         )
     )
 
 
+def _offered_by() -> str:
+    from vibesynergy.query import template_season
+
+    return template_season.OFFERED_BY
+
+
 CLAIM_LAPSES = timedelta(minutes=15)
+
+
+def claimed(decided_at: Any) -> bool:
+    """Whether an open proposal is being decided at this moment (``_claim``): its claim is
+    there and has not lapsed."""
+    if decided_at is None:
+        return False
+    if decided_at.tzinfo is None:  # as SQLite hands a stored moment back
+        decided_at = decided_at.replace(tzinfo=UTC)
+    return decided_at >= utc_now() - CLAIM_LAPSES
 
 
 def _claim(engine: Engine, proposal_id: int) -> dict[str, Any]:

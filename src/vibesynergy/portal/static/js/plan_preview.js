@@ -412,6 +412,7 @@ function firstPlanHtml(data) {
 export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
+  if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
@@ -442,6 +443,7 @@ function dialog() {
 /** The error a change call gave, in words for the page (a race error keeps its code). */
 export function changeProblem(error) {
   if (error?.code === "not_whole") return t("Your current plan stays as it is: with this change it would not fit your goal.");
+  if (error?.code === "template_stays" && error.values?.text) return error.values.text;
   if (error?.code === "duplicate") {
     return t("{name} on {date} is already in your races and events. Change that one instead.", {
       name: error.values?.name || "",
@@ -477,7 +479,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply${data.blocked ? " disabled" : ""}>${esc(words(data).apply)}</button>
+      <button class="btn primary" type="button" data-preview-apply${data.blocked || data.stays ? " disabled" : ""}>${esc(words(data).apply)}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
       <button class="btn" type="button" data-preview-cancel>${esc(words(data).cancel)}</button>
     </p>`;
@@ -503,7 +505,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
       const go = el.querySelector("[data-preview-apply]");
       go.textContent = apply;
-      go.disabled = Boolean(shown.blocked);
+      go.disabled = Boolean(shown.blocked || shown.stays);
       el.querySelector("[data-preview-actions] [data-preview-cancel]").textContent = cancel;
     };
     const status = (text) => { el.querySelector("[data-preview-status]").textContent = text; };

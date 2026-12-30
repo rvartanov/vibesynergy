@@ -223,8 +223,9 @@ def changes(
     in the workout), so a limit's revision carries no change of the method itself.
     ``only_equipment``: the same for what the athlete can use. ``last``: the last day.
     ``also``: ids of sessions that are out of the plan and come back."""
-    from vibesynergy.query import limits, strength_fill
+    from vibesynergy.query import limits, strength_fill, template_season
 
+    by_stamp = template_season.Methods(engine)
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
     agreed = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
     plan_id = plan_model.current_plan_id(engine) if agreed.agreements else None
@@ -250,11 +251,14 @@ def changes(
         fixed = made if only_equipment and (made or {}).get("built") else None
         if fixed:
             made = fixed["built"]
+        # A plan template's workout is built the way it was made (``template_season``).
+        of_template = bool(made) and isinstance(made.get(template_season.MEASURED), dict)
+        current = by_stamp(made, current)
         known = bool(made) and made.get("id") in workout_library.BY_ID
         # A template the method defines (swim_steady, #736) follows a limit and the equipment;
         # every mobility session of the method (#292) follows a method change too (#845).
         mobility = str((made or {}).get("id")).startswith(workout_method.KB_ONLY_PREFIX + "_")
-        if made and not known and (only_limits or only_equipment or mobility):
+        if made and not known and (only_limits or only_equipment or mobility or of_template):
             known = workout_library.template(str(made.get("id")), current) is not None
         if not made or not known:
             by_hand += 1
@@ -331,17 +335,18 @@ def changes(
         written = head + fresh["text"]
         if older is None:
             older = workout_method.versions(engine)
+        before = [by_stamp(made, m) for m in older] if of_template else older
         if (
             only_equipment
             and swapped is None
             and not _equipment_decides(
-                made, lang, current, older, body, fresh["text"], rules, row["date"], params
+                made, lang, current, before, body, fresh["text"], rules, row["date"], params
             )
         ):
             continue
         # A name the AI coach gave stays; a name the template gave follows the method.
         name = row["name"]
-        given = _template_names([*older, current], made, lang, params)
+        given = _template_names([*before, current], made, lang, params)
         if swapped is not None or name in given:
             name = fresh["name"]
         elif taken and _timeless(name) in {_timeless(n) for n in given}:
