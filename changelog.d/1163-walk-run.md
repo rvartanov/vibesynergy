@@ -1,1 +1,0 @@
-- Never run before? Under Build a plan there is a 14-week plan that starts with walking and running and ends at 30 minutes of running without a break. After each week you choose: on, again or a week back (#1163).

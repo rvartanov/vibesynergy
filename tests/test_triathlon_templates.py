@@ -279,6 +279,27 @@ def test_a_sport_on_its_own_days_leaves_a_day_without_training(kb, base, days):
     assert triathlon_templates.faults(kb, base, found) == []
 
 
+@pytest.mark.parametrize("css", [150, 180, 210, 240])
+@pytest.mark.parametrize("swim", [(20, 40), (10, 10), (0, 0)])
+def test_a_slow_swimmer_who_swims_little_still_swims(kb, base, css, swim):
+    """The shortest technique swim fits whoever swims little and slowly, so there is a swim
+    in every week to begin with and to grow from; a start from nothing is said."""
+    longest, week = swim
+    sports = {
+        "swim": Start(longest=longest, week=week),
+        "ride": Start(longest=150, week=300, quality=30),
+        "run": Start(longest=75, week=160, quality=20),
+    }
+    found = _own(kb, base, 20, Athlete(sports=sports, css=css))
+    rows = triathlon_templates.card(kb, base, found)
+    assert all(r["sports"]["swim"]["sessions"] for r in rows)
+    assert triathlon_templates.faults(kb, base, found) == []
+    said = {
+        (r["code"], r.get("sport")) for r in triathlon_templates.outlook(kb, base, found)["reasons"]
+    }
+    assert (("from_nothing", "swim") in said) == (longest == 0)
+
+
 def test_strength_counts_as_a_training(kb, base):
     for days in ((), ("tue", "thu", "sat", "sun"), ("tue", "wed", "thu"), DAYS):
         found = _own(kb, base, 20, Athlete(sports=FIT, days=days))

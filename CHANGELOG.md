@@ -13,6 +13,23 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.50 – 30-12-2026
+
+- Never run before? Under Build a plan there is a 14-week plan that starts with walking and running and ends at 30 minutes of running without a break. After each week you choose: on, again or a week back (#1163).
+- Health → Recovery & sleep no longer offers "All time", which made the page fail on every visit; a page that remembered it, or another period it cannot show, opens on its usual period again (#1165).
+- A page no longer waits for the update check, and when GitHub does not answer it is asked again after ten minutes instead of on every page (#1165).
+- Check for updates says so when GitHub did not answer, instead of "Up to date" (#1165).
+- With the keyboard you stay where you were after an answer in the check-in, after Save in Quick add and after a choice in the filters of Activities (#1165).
+- What the app refuses, such as a weight that cannot be right, is now said in Dutch too, with the limits in your own units (#1165).
+- An activity that is not there any more, and an address that leads nowhere, now get a heading, a sentence and a link to go on (#1165).
+- Adding maintenance to your gear without saying what it is asks for that, instead of showing an error code (#1165).
+- Pages load with fewer requests: parts of a page that need the same answer share it (#1165).
+- A long result on the SQL page can be scrolled with the keyboard and has a name for a screen reader (#1165).
+- The descriptions of ten kinds of Garmin data under Settings → Sources are now in Dutch too (#1165).
+- The names in the Feel choice of an activity stay inside their button on a narrow phone (#1165).
+- A share link to the Coach page opens the change log and a single message again, holds to the
+  knowledge and the messages, and no longer offers boxes and buttons that only work for the owner.
+
 ## 0.1.0-beta.0.49 – 29-12-2026
 
 - Groundwork for routes: `deploy/brouter.yaml` (Docker) or `deploy/brouter.service` (systemd) runs the optional route router on your own machine (INSTALL.md), and a loop starts in the direction that was asked for on older BRouter versions too. Suggestions compare four directions, or go out and back. (Part of #315.)

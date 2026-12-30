@@ -17,9 +17,10 @@ from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import Date, and_, case, delete, func, literal, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.engine import Engine
+from sqlalchemy.sql.elements import ColumnElement
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import Window, utc_now
@@ -253,19 +254,59 @@ def get_note(engine: Engine, note_id: str) -> dict[str, Any]:
     return _note_out(rows[0])
 
 
-def notes(engine: Engine, window: Window, tag: str | None = None) -> list[dict[str, Any]]:
-    """Notes that overlap the window (a trip that started earlier counts), oldest first."""
-    rows = _rows(
-        engine,
-        select(note)
-        .where(note.c.start_date <= window.end, note.c.end_date >= window.start)
-        .order_by(note.c.start_date, note.c.created_at),
-    )
+def notes(
+    engine: Engine, window: Window, tag: str | None = None, *, part: Window | None = None
+) -> list[dict[str, Any]]:
+    """Notes that overlap the window (a trip that started earlier counts), oldest first.
+    With ``part`` only those whose place in the window's feed (``feed_day``) is in it."""
+    query = select(note).where(note.c.start_date <= window.end, note.c.end_date >= window.start)
+    if part:
+        query = query.select_from(_NOTE_AND_WORKOUT).where(
+            feed_day(window).between(part.start, part.end)
+        )
+    rows = _rows(engine, query.order_by(note.c.start_date, note.c.created_at))
     out = [_note_out(r) for r in rows]
     if tag:
         wanted = tag.strip().lower()
         out = [n for n in out if wanted in n["tags"]]
     return _with_activity(engine, out)
+
+
+_NOTE_AND_WORKOUT = note.outerjoin(
+    activity_unified, activity_unified.c.group_id == note.c.activity_id
+)
+
+
+def feed_day(window: Window) -> ColumnElement[date]:
+    """The day a note stands under in the Diary's feed of ``window``: that of its workout, when
+    the feed has it, else its first day. One from before the window stands at its end."""
+    workout = activity_unified.c.local_date
+    return case(
+        (workout.between(window.start, window.end), workout),
+        (note.c.start_date < window.start, literal(window.start, Date)),
+        else_=note.c.start_date,
+    )
+
+
+def newest_feed_day(engine: Engine, window: Window, until: date) -> date | None:
+    """The newest day up to ``until`` with something in the Diary's feed of ``window``."""
+    if until < window.start:
+        return None
+    workout, checked, day = activity_unified.c.local_date, checkin.c.date, feed_day(window)
+    queries = (
+        select(func.max(workout)).where(workout.between(window.start, until)),
+        select(func.max(checked)).where(checked.between(window.start, until)),
+        select(func.max(day))
+        .select_from(_NOTE_AND_WORKOUT)
+        .where(
+            note.c.start_date <= window.end,
+            note.c.end_date >= window.start,
+            day.between(window.start, until),
+        ),
+    )
+    with engine.connect() as conn:
+        found = [conn.execute(query).scalar() for query in queries]
+    return max((d for d in found if d), default=None)
 
 
 def matches(text: str | None, query: str) -> bool:
