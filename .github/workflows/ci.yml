@@ -25,23 +25,18 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  test:
+  # Everything that needs no test run: style, types, dead code, the portal's scripts, the wheel.
+  checks:
     # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      # PRs test the lowest supported Python only; main runs the full matrix.
-      matrix:
-        python: ${{ fromJSON(github.event_name == 'push' && '["3.12", "3.13"]' || '["3.12"]') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
       - run: uv sync --locked
-      # Workout videos (#114) are read with ffmpeg; without it their tests skip.
-      - run: tools/ci_install_ffmpeg.sh
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       # Types: the whole package, against the baseline in .basedpyright/baseline.json.
@@ -63,15 +58,41 @@ jobs:
       # Runtime content (#687): the built wheel carries every file of the force-include list,
       # byte for byte.
       - name: Wheel carries the runtime content
-        if: matrix.python == '3.12'
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
           uv run python tools/runtime_content.py repo > "$RUNNER_TEMP/repo.sha"
           uv run python tools/runtime_content.py wheel "$RUNNER_TEMP"/wheel/*.whl > "$RUNNER_TEMP/wheel.sha"
           diff "$RUNNER_TEMP/repo.sha" "$RUNNER_TEMP/wheel.sha"
+
+  # The whole pytest suite, in three parts side by side. A test's part follows from its name
+  # (tests/conftest.py), so each test runs in exactly one part, also a new one.
+  test:
+    # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      # Show every failure, not only the first part's.
+      fail-fast: false
+      # PRs test the lowest supported Python only; main runs the full matrix.
+      matrix:
+        python: ${{ fromJSON(github.event_name == 'push' && '["3.12", "3.13"]' || '["3.12"]') }}
+        part: ["1/3", "2/3", "3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      # Workout videos (#114) are read with ffmpeg; without it their tests skip.
+      - run: tools/ci_install_ffmpeg.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
       # PRs run one `uv run` variant of the serve shutdown tests; main runs them all.
-      - run: uv run pytest -n 4
+      - run: uv run pytest -n 4 --durations=10
         env:
+          VIBESYNERGY_TEST_PART: ${{ matrix.part }}
           VIBESYNERGY_FULL_MATRIX: ${{ github.event_name == 'push' && '1' || '' }}
 
   # Delivery uses the tested dependency versions (#677 S01): install the built wheel the way
@@ -135,7 +156,7 @@ jobs:
       # Phone start page: advice first, check-in next, keyboard and axe at 390x844; and
       # what the first load downloads (#208). Its own step, like the two above, so it
       # cannot go stale outside CI again.
-      - run: uv run --with playwright pytest -n 4 tests/test_dashboard_phone.py tests/test_phone_bottom_bar.py tests/test_alert_click_dismiss.py tests/test_notices_in_sync_browser.py tests/test_chart_fit_browser.py tests/test_chart_ranges_browser.py tests/test_first_load_browser.py tests/test_period_picker_browser.py tests/test_updated_time_and_push_tap_browser.py tests/test_accordion_phone.py tests/test_compact_toggle_browser.py tests/test_chat_overlay_browser.py tests/test_session_chat_browser.py tests/test_activity_chat_browser.py tests/test_activity_efforts_browser.py tests/test_chat_equipment_browser.py tests/test_chat_chart_browser.py tests/test_chat_exercises_browser.py tests/test_chat_parts_browser.py tests/test_ai_frame_browser.py tests/test_coach_screen_browser.py tests/test_texts_chat_browser.py tests/test_chat_publish_browser.py tests/test_diary_chat_browser.py tests/test_race_chat_browser.py tests/test_week_chat_browser.py tests/test_threshold_chat_browser.py tests/test_zones_use_this_browser.py tests/test_effort_chips_browser.py tests/test_plan_chat_browser.py tests/test_chat_intro_browser.py tests/test_exercise_info_browser.py tests/test_exercise_pictures_browser.py tests/test_standing_agreements_portal.py tests/test_plan_panel.py tests/test_strength_baseline_browser.py tests/test_chat_sessions_browser.py tests/test_chat_changes_browser.py tests/test_speech_browser.py tests/test_chat_files_browser.py tests/test_plan_form_browser.py tests/test_calendar_overview_browser.py tests/test_calendar_bars_browser.py tests/test_bars_distance_browser.py tests/test_localisation_browser.py tests/test_watch_steps_browser.py tests/test_week_view_browser.py tests/test_today_ahead_browser.py tests/test_calendar_phone_browser.py tests/test_activities_phone_browser.py tests/test_day_view_browser.py tests/test_diary_day_numbers_browser.py tests/test_activities_feed_browser.py tests/test_progress_tab_browser.py tests/test_calendar_picker_navigates_browser.py tests/test_header_notice_nav_browser.py -q --durations=10
+      - run: uv run --with playwright pytest -n 4 tests/test_dashboard_phone.py tests/test_phone_bottom_bar.py tests/test_alert_click_dismiss.py tests/test_notices_in_sync_browser.py tests/test_chart_fit_browser.py tests/test_chart_ranges_browser.py tests/test_first_load_browser.py tests/test_period_picker_browser.py tests/test_updated_time_and_push_tap_browser.py tests/test_accordion_phone.py tests/test_compact_toggle_browser.py tests/test_chat_overlay_browser.py tests/test_session_chat_browser.py tests/test_activity_chat_browser.py tests/test_activity_efforts_browser.py tests/test_chat_equipment_browser.py tests/test_chat_chart_browser.py tests/test_chat_exercises_browser.py tests/test_chat_parts_browser.py tests/test_ai_frame_browser.py tests/test_coach_screen_browser.py tests/test_texts_chat_browser.py tests/test_chat_publish_browser.py tests/test_diary_chat_browser.py tests/test_race_chat_browser.py tests/test_week_chat_browser.py tests/test_threshold_chat_browser.py tests/test_zones_use_this_browser.py tests/test_effort_chips_browser.py tests/test_plan_chat_browser.py tests/test_chat_intro_browser.py tests/test_exercise_info_browser.py tests/test_exercise_pictures_browser.py tests/test_standing_agreements_portal.py tests/test_plan_panel.py tests/test_strength_baseline_browser.py tests/test_chat_sessions_browser.py tests/test_chat_changes_browser.py tests/test_speech_browser.py tests/test_chat_files_browser.py tests/test_plan_form_browser.py tests/test_calendar_overview_browser.py tests/test_calendar_bars_browser.py tests/test_bars_distance_browser.py tests/test_localisation_browser.py tests/test_watch_steps_browser.py tests/test_week_view_browser.py tests/test_today_ahead_browser.py tests/test_calendar_phone_browser.py tests/test_activities_phone_browser.py tests/test_day_view_browser.py tests/test_diary_day_numbers_browser.py tests/test_diary_parts_browser.py tests/test_activities_feed_browser.py tests/test_progress_tab_browser.py tests/test_calendar_picker_navigates_browser.py tests/test_header_notice_nav_browser.py -q --durations=10
         env:
           VIBESYNERGY_A11Y_REQUIRED: "1"
       # Settings tabs, start page blocks and the quick log (#209: these ran nowhere before).

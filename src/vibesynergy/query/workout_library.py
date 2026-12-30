@@ -350,6 +350,20 @@ def _s_two_part(v: Values, minutes: float, block_minutes: float, **_: Any) -> St
     return out
 
 
+def _s_long_blocks(
+    v: Values, minutes: float, reps: int, work_min: float, rest_min: float, **_: Any
+) -> Steps:
+    """A long session with blocks near its end: warm-up, an easy part, ``reps`` x (block,
+    easy between), an easy end. The easy part takes what is left of ``minutes``."""
+    blocks = reps * (work_min + rest_min)
+    first = minutes - v.minutes("warmup") - blocks - v.minutes("cooldown")
+    if first < 0:
+        raise ValueError(f"{reps}x{work_min:g} min does not fit in {minutes:g} minutes")
+    block = [v.step("work", minutes=work_min), v.step("recovery", minutes=rest_min)]
+    easy = [v.step("part_a", "work", minutes=first)] if first else []
+    return [v.step("warmup"), *easy, _repeat(reps, block), v.step("cooldown")]
+
+
 # The step builder per ``structure`` of a template from the knowledge base (#253).
 STRUCTURES: dict[str, Callable[..., Steps]] = {
     "one_step": _s_one_step,
@@ -361,6 +375,7 @@ STRUCTURES: dict[str, Callable[..., Steps]] = {
     "swim_continuous": _s_swim_continuous,
     "strides": _s_strides,
     "two_part": _s_two_part,
+    "long_blocks": _s_long_blocks,
 }
 
 

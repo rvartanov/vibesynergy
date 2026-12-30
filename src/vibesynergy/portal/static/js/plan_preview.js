@@ -22,16 +22,12 @@
 import { get, post } from "./api.js";
 import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { phaseText } from "./plan_phase.js";
 import { lengthText } from "./workout_read.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
-const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
 let opened = null;
-
-function phaseText(phase) {
-  return PHASES[phase] ? t(PHASES[phase]) : phase || "";
-}
 
 function stateText(state) {
   if (!state) return t("none");

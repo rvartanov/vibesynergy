@@ -31,7 +31,13 @@ ROUND_MIN = 5
 ROUND_HOURS = 0.25
 # A made-up athlete's thresholds for the watch payload (LTHR, max HR, threshold pace s/km,
 # FTP): only to see that every target converts.
-WATCH_VALUES = {"lthr": 165.0, "max_hr": 190.0, "threshold_pace": 270.0, "ftp": 250.0}
+WATCH_VALUES = {
+    "lthr": 165.0,
+    "max_hr": 190.0,
+    "threshold_pace": 270.0,
+    "ftp": 250.0,
+    "threshold_power": 280.0,
+}
 ENDURANCE = ("run", "ride", "swim")
 LIGHT = ("strength", "mobility", "core")
 KEY_ROLES = ("key1", "key2", "key3")
@@ -3022,7 +3028,7 @@ SEASON_CHECKS = (
 # --- workouts -----------------------------------------------------------------------------------
 
 _TARGETS = {
-    "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "none"},
+    "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "pct_ftp", "none"},
     "ride": {"pct_ftp", "pct_lthr", "hr_zone", "none"},
     "swim": {"pace_zone", "none"},
 }

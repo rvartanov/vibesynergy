@@ -59,7 +59,7 @@ function sheetHtml(item, today) {
       <div class="item-row"><span class="item-k">${esc(t("Date"))}</span><span class="item-v">${day}</span></div>
       <div class="item-row"><span class="item-k">${esc(t("Sport"))}</span><span class="item-v">${sportIconHtml(item.sport)}${esc(sportName(item.sport))}</span></div>
     </div>
-    <p class="item-eff item-pad">${esc(canMove ? t("Changes go through your plan: the calendar, intervals.icu and Garmin follow within minutes.") : t("A past day stays as it was."))}</p>
+    <p class="item-eff item-pad">${esc(canMove ? t("What you change here also updates your calendar and linked services, within minutes.") : t("A past day stays as it was."))}</p>
     <div class="item-block item-workout-main" data-workout-box>
       <div class="item-row"><span class="item-k">${esc(t("Workout"))}</span><span class="item-v">${esc([plainName(w.name), facts].filter(Boolean).join(" · "))}${w.key ? ` ${keyIcon(true)}` : ""}</span></div>
       ${w.description ? `<div class="item-workout-text">${workoutHtml(w.description, item.sport)}</div>` : ""}
@@ -70,7 +70,7 @@ function sheetHtml(item, today) {
     <p class="notice warning" data-item-error role="alert" hidden></p>
     ${item.can?.skip ? `<button class="item-dest" type="button" data-plan-skip>${esc(t("Skip this session"))}</button>` : ""}
     <div class="item-scope" data-plan-skip-ask role="group" aria-labelledby="plan-skip-text" hidden>
-      <p id="plan-skip-text">${esc(t("Skip this session? It leaves the plan, Garmin and intervals.icu."))}</p>
+      <p id="plan-skip-text">${esc(t("Skip this session? It leaves your plan and linked services."))}</p>
       <button class="btn" type="button" data-plan-skip-yes>${esc(t("Skip this session"))}</button>
       <button class="btn" type="button" data-plan-skip-no>${esc(t("Cancel"))}</button>
     </div>
@@ -217,7 +217,7 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
         return fail(t("Not saved: {error}", { error: t(error.message) }));
       }
       const back = `<button class="btn small" type="button" data-plan-put-back="${esc(sessionId)}">${esc(t("Put back"))}</button>`;
-      await finish(`${esc(t("Skipped: {name}. It leaves the plan, Garmin and intervals.icu.", { name }))} ${back}`);
+      await finish(`${esc(t("Skipped: {name}. It leaves your plan and linked services.", { name }))} ${back}`);
     }
   });
 }

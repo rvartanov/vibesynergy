@@ -672,7 +672,7 @@ Details: [SOURCES.md](SOURCES.md).
   (strength, mobility) stays in time in distance mode, marked with a small clock and said so in
   its sentence; the Distance chip is greyed with its reason in a week that sets no distance.
   **The Day view** (`#/schedule?view=day&date=<date>`, #466) is a time line of 48 px per
-  hour: on top one sentence (what is planned, or what you did; today with a link to today's
+  hour: on top one sentence (what is planned, or what you did when nothing else is; today with a link to today's
   advice), then the all-day items and sessions without a time in a band, then every timed
   item at its time (calendar items at their start and length, done activities at their
   start), at least 44 px high; items that overlap stand side by side. Today has a line for
@@ -1871,7 +1871,10 @@ Details: [SOURCES.md](SOURCES.md).
   entries one compact line holds that day's own numbers: overnight HRV, resting heart rate,
   the night's sleep, fitness and form, each a link to where it is explained (the metric's
   chart, the day page, Training → Form). A share link sees them only when it also shows
-  Insight → Metrics.
+  Insight → Metrics. A period longer than a month opens with its newest month; **Load more**
+  adds the month before it and skips a month without entries, and a line says from which date
+  the entries are shown. The loaded months stay when you save or delete something, refresh or
+  reload the page.
 - **Lab results** (#219): Health → Lab results has one row per test with the latest value,
   its date, a small trend and a quiet icon when it is outside its range (those rows first).
   A row opens a chart with the latest reference range as a band and every result with Edit

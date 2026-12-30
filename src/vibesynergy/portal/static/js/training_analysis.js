@@ -322,7 +322,7 @@ export const CURVE_SPORTS = [
 function duration(seconds) {
   if (seconds < 60) return `${seconds} s`;
   if (seconds < 3600) return `${seconds / 60} min`;
-  return `${seconds / 3600} h`;
+  return t("{n} h", { n: seconds / 3600 });
 }
 
 /** Best average power per duration for one sport and period; reads every power stream, so

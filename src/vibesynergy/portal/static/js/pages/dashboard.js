@@ -8,6 +8,7 @@ import { mountReadyWeek } from "../ready_week.js";
 import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
+import { phaseText } from "../plan_phase.js";
 import { RECOVERY_ROWS, recoveryMeaning, recoverySummaryText } from "../recovery_summary.js";
 import { dashboardCoachingHtml, dashboardCoachingPlan, dayCoachingHtml } from "../daily_review.js";
 import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "../daily_advice.js";
@@ -637,7 +638,7 @@ function raceLine(d) {
   const phase = d.plan_phase?.phase;
   const tapering = phase === "taper" || phase === "race_week";
   const own = !tapering && d.plan_phase?.week_phase;
-  const phaseLabel = own ? own : phase ? t(PHASES[phase] || phase) : "";
+  const phaseLabel = own ? phaseText(own) : phase ? t(PHASES[phase] || phase) : "";
   const n = Number(race.days_to_go);
   const raceBit = n === 0
     ? t("{name} is today", { name: race.name })

@@ -1,0 +1,1 @@
+- Today → Diary opens fast over a long period: it shows the newest month first, and **Load more** adds the month before it, until the whole period is there (#1171).
