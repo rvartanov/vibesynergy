@@ -6406,7 +6406,10 @@ def _season_once(
         # article; this builder only builds towards a race.
         raise InputError("no main race: ask the AI coach in the chat for a plan without a race")
     if race is None or race <= today:
-        raise InputError("choose a race in the future first")
+        raise InputError(
+            "Choose a race in the future first. For a plan without a race, ask your AI coach "
+            "or take a ready-made plan."
+        )
     goal = current.get("goal") or {}
     goal_name = (goal.get("new") or {}).get("name") or next(
         (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""

@@ -369,6 +369,7 @@ i.cov { display: inline-block; margin-right: 5px; vertical-align: -2px; }
 
 .chart.sleep-stages { height: 340px; }
 .chart.sleep-times { height: 260px; }
+[data-sleep-weeks] .date { white-space: nowrap; }
 .hyps { display: grid; gap: 6px; margin-top: 10px; }
 .hyp { display: grid; grid-template-columns: 92px 1fr 88px; gap: 10px; align-items: center; font-size: 13px; }
 .hyp > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
