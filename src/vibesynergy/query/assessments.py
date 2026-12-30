@@ -20,6 +20,7 @@ from vibesynergy.query import (
     activity_analysis,
     coach,
     evidence,
+    fitness_model,
     journal,
     plan,
     series,
@@ -202,6 +203,8 @@ def _coach_context(reader, rt, activity_id, detail, day, daily, planned_today):
         raw=getattr(rt, "raw", None),
         parquet=getattr(rt, "parquet", None),
     )
+    # Under four weeks of training a rise is only a rise on empty days.
+    short = fitness_model.short_history(load)
     load_rows = load["rows"]
     load_available = bool((load.get("hr_profile") or {}).get("max_hr"))
     last_7d_load = round(sum(row[1] for row in load_rows[-7:]), 1) if load_available else None
@@ -222,12 +225,14 @@ def _coach_context(reader, rt, activity_id, detail, day, daily, planned_today):
         "week": {
             "last_7d_moving_s": recent_s,
             "usual_7d_moving_s": round(usual_s),
-            "volume_ramp_pct": ramp,
+            "volume_ramp_pct": None if short else ramp,
             "last_7d_sessions": recent.get("count", 0),
             "last_7d_load": last_7d_load,
             "usual_7d_load": usual_7d_load,
             "load_ramp_pct": (
-                round(100 * (last_7d_load / usual_7d_load - 1), 1) if usual_7d_load else None
+                round(100 * (last_7d_load / usual_7d_load - 1), 1)
+                if usual_7d_load and not short
+                else None
             ),
             "ctl_ramp_7d": load["current"]["ctl_ramp_7d"] if load_available else None,
         },

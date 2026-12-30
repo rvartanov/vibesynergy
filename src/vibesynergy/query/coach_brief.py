@@ -152,6 +152,8 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
             # The form bands the label and the safety rules use (the knowledge base's, #281).
             "form_bands": board["load"].get("form_bands"),
             "acwr": board["load"].get("acwr"),
+            # Days of training so far; under four weeks form and load are not judged.
+            "history": board["load"].get("history"),
             "ctl": board["load"].get("ctl"),
             "ramp": board["load"].get("ctl_ramp_7d"),
         },

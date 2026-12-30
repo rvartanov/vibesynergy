@@ -8,7 +8,7 @@
 // Undo (the page shows it); the values (cadence, zones) are the method's, typed here only by you.
 import { draftKey } from "./session_state.js";
 import { get, post } from "./api.js";
-import { esc, fromInput, inputText, inputUnit } from "./format.js";
+import { esc, fromInput, inputQuestion, inputText, inputUnit } from "./format.js";
 import { language, N, t } from "./i18n.js";
 import { STEP_KIND, field, offReason, sportLabel } from "./workout_labels.js";
 
@@ -71,7 +71,7 @@ function toApi(list, sport) {
     if (s.lap) step.until_lap = true;
     if (s.amount === "distance") {
       const metres = fromInput(distKind(sport), s.dist);
-      if (!Number.isFinite(metres) || metres <= 0) throw new Error(t("Give each step its distance or its time."));
+      if (!Number.isFinite(metres) || metres <= 0) throw new Error(inputQuestion(distKind(sport), s.dist) || t("Give each step its distance or its time."));
       step.distance_m = Math.round(metres);
     } else {
       const seconds = (whole(s.min) ?? 0) * 60 + (whole(s.sec) ?? 0);

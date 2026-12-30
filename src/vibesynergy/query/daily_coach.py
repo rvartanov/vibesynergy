@@ -491,7 +491,9 @@ def _capture(
                 "planned_7d_moving_s": plan.planned_moving_s(
                     reader, Window(day - timedelta(days=6), day)
                 ),
-                "volume_ramp_pct": round(100 * (recent_s / usual_s - 1), 1) if usual_s else None,
+                "volume_ramp_pct": round(100 * (recent_s / usual_s - 1), 1)
+                if usual_s and not fitness_model.short_history(load)
+                else None,
                 "last_7d_sessions": recent.get("count", 0),
                 "ctl_ramp_7d": load["current"]["ctl_ramp_7d"]
                 if (load.get("hr_profile") or {}).get("max_hr")
@@ -499,7 +501,9 @@ def _capture(
             },
             # Deep form as a signal for the AI coach (#281): value, band, since when. It is
             # not a safety rule here; the coach weighs it.
-            "form": fitness_model.deep_signal(
+            "form": None
+            if fitness_model.short_history(load)
+            else fitness_model.deep_signal(
                 load["rows"], fitness_model.bands_from_payload(load.get("form_bands"))
             ),
             # The dashboard's own load numbers (#684): the safety floor reads ACWR and form

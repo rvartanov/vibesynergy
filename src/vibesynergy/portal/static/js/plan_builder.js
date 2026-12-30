@@ -685,7 +685,7 @@ function collect(form, sports, current) {
   Object.assign(out, blocksOf(form, current));
   const custom = {};
   for (const key of ["swim_km", "bike_km", "run_km"]) {
-    if (f(key)?.value) custom[key] = fromInput("distance", f(key).value, current?.settings?.custom?.[key] * 1000) / 1000;
+    if (f(key)?.value) custom[key] = fromInput("distance", f(key).value, current?.settings?.custom?.[key] * 1000, { min: 0, max: 999000 }) / 1000;
   }
   // Also when its fields are empty: else what was stored would stay.
   if (Object.keys(custom).length || out.distance === "custom") out.custom = custom;

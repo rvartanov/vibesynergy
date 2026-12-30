@@ -3,6 +3,7 @@ import pytest
 
 def test_vibesynergy_load_is_the_default_and_the_only_fitness(runtime) -> None:
     # VibeSynergy's own model is the load everywhere; intervals.icu's is gone (11-11-2026).
+    from dataclasses import replace
     from datetime import UTC, date, datetime
 
     from vibesynergy.core.timeutil import Window
@@ -23,8 +24,15 @@ def test_vibesynergy_load_is_the_default_and_the_only_fitness(runtime) -> None:
         moving_s=3600.0,
         norm_power=200.0,
     )
+    # The first ride is four weeks older, so form is judged.
+    first = replace(
+        ride,
+        source_id="r0",
+        start_utc=datetime(2026, 10, 1, 9, tzinfo=UTC),
+        local_date=date(2026, 10, 1),
+    )
     with runtime.engine.begin() as conn:
-        write_records(conn, [ride], source="garmin", raw_item_id=stored.id)
+        write_records(conn, [first, ride], source="garmin", raw_item_id=stored.id)
     unify.rebuild(runtime.engine)
     thresholds.set_value(runtime.engine, sport="bike", metric="ftp", value=200.0, date_set=day)
     span = Window(day, day)

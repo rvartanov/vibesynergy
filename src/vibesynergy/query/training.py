@@ -36,7 +36,7 @@ from vibesynergy.store.schema import activity_unified, daily_unified, zone_set
 
 if TYPE_CHECKING:
     from vibesynergy.query import own_load
-    from vibesynergy.query.fitness_model import FormBands, Zones
+    from vibesynergy.query.fitness_model import FormBands, LoadHistory, Zones
 
 CURVE_DURATIONS = (5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600)
 FITNESS_METRICS = (
@@ -689,6 +689,7 @@ def training_load(
     from vibesynergy.query import fitness_model
 
     form_bands = fitness_model.bands(engine)
+    history = fitness_model.load_history(engine, window.end)
     form = form_bands.label(last[4]) if last else None
     result = {
         "columns": ["date", "load", "ctl", "atl", "tsb"],
@@ -705,6 +706,7 @@ def training_load(
         if last
         else None,
         "form_bands": form_bands.payload(),
+        "history": history.payload(),
         "load": load,
         "load_metric": {
             "trimp": "TRIMP (Banister) from duration and average heart rate",
@@ -725,7 +727,7 @@ def training_load(
     # The five form zones for every load, on the knowledge base's bounds (#247).
     zones = fitness_model.zones(engine)
     if load == "vibesynergy":
-        return _with_row_zones(_vibesynergy_shape(result, zones, form_bands), zones)
+        return _judged(_vibesynergy_shape(result, zones, form_bands), zones, history)
     if result["current"]:
         ctl, tsb = result["current"]["ctl"], result["current"]["tsb"]
         result["current"] = {
@@ -733,15 +735,28 @@ def training_load(
             "form_pct": fitness_model.form_pct(ctl, tsb),
             "form_zone": fitness_model.form_zone(ctl, tsb, zones),
         }
-    return _with_row_zones(result, zones)
+    return _judged(result, zones, history)
 
 
-def _with_row_zones(result: dict[str, Any], found: Zones | None) -> dict[str, Any]:
+def _judged(result: dict[str, Any], found: Zones | None, history: LoadHistory) -> dict[str, Any]:
     """The form zone of every day (``row_zones``, None without the knowledge base's
-    bounds), so a chart can colour form by zone (#218) without knowing the bounds."""
+    bounds), so a chart can colour form by zone (#218) without knowing the bounds. Before
+    four weeks of training there is no zone, band or ramp: the numbers only."""
     from vibesynergy.query import fitness_model
 
-    result["row_zones"] = [fitness_model.form_zone(r[2], r[4], found) for r in result["rows"]]
+    result["row_zones"] = [
+        fitness_model.form_zone(r[2], r[4], found)
+        if history.judged(date.fromisoformat(r[0]))
+        else None
+        for r in result["rows"]
+    ]
+    if result["current"] and not history.enough:
+        result["current"] = {
+            **result["current"],
+            "form": None,
+            "form_zone": None,
+            "ctl_ramp_7d": None,
+        }
     return result
 
 
@@ -840,6 +855,7 @@ def load_snapshot(
         "form_pct": current.get("form_pct"),
         "form_bands": result.get("form_bands"),
         "ctl_ramp_7d": current.get("ctl_ramp_7d"),
+        "history": result["history"],
         "source": current.get("source"),
     }, result["rows"]
 

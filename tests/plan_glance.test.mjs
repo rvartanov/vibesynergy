@@ -23,3 +23,14 @@ test("one week, and a plan without a race", () => {
   assert.match(said({ weeks: 1 }), /^1 week to your race on /);
   assert.match(said({ race_date: null }), /^Your plan takes 29 weeks\. /);
 });
+
+test("no plan without a race: the way to the ready-made plans, and no builder's log text", async () => {
+  const { bodyHtml, cannotApply, changeProblem } = await import("../src/vibesynergy/portal/static/js/plan_preview.js");
+  const none = { new_plan: true, no_race: true, error: "no main race: ask the AI coach", weeks: [], warnings: [], races: [] };
+  assert.match(bodyHtml(none), /ready=1/);
+  assert.ok(!bodyHtml(none).includes("no main race"));
+  assert.equal(cannotApply(none), true);
+  assert.equal(cannotApply({ new_plan: true, error: "x" }), true);
+  assert.equal(cannotApply({ new_plan: false, error: "x" }), false);
+  assert.ok(!changeProblem({ message: "plan_builder: friel needs a race", english: "plan_builder: friel needs a race" }).includes("plan_builder"));
+});

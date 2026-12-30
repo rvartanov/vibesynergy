@@ -33,7 +33,7 @@ import {
   zonesCardHtml,
 } from "../training_analysis.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
-import { addDays, distanceUnit, esc, isNum, metresPerUnit, number, parseDecimal, userDate, userDateTime } from "../format.js";
+import { addDays, distanceUnit, esc, isNum, metresPerUnit, number, typedNumber, userDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
@@ -623,7 +623,7 @@ export function parseValue(metric, text) {
     const seconds = Number(match[1]) * 60 + Number(match[2]);
     return metric === "threshold_pace" ? seconds * 1000 / metresPerUnit() : seconds;
   }
-  const value = parseDecimal(raw);
+  const value = typedNumber(raw, { min: 20, max: 3000 });
   return Number.isFinite(value) ? value : null;
 }
 

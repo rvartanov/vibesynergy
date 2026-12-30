@@ -131,6 +131,14 @@ def test_create_activity(session, runtime) -> None:
         assert conn.execute(select(activity_unified)).first() is None
     dialog.get_by_role("button", name="Save", exact=True).click()
     dialog.locator("[data-quick-undo]").wait_for()
+    # Save is off until something changes, so the same activity is not stored twice.
+    save = dialog.get_by_role("button", name="Save", exact=True)
+    assert save.is_disabled()
+    page.evaluate("document.querySelector('dialog[open] form').requestSubmit()")
+    dialog.get_by_label("Minutes").fill("41")
+    assert save.is_enabled()
+    dialog.get_by_label("Minutes").fill("40")
+    assert save.is_disabled()
     with runtime.engine.connect() as conn:
         row = conn.execute(select(activity_unified)).mappings().one()
     assert (row["name"], row["elapsed_s"], row["distance_m"]) == ("Lunch run", 2400.0, 7500.0)
@@ -234,3 +242,17 @@ def test_the_focus_stays_in_quick_add_after_save(session) -> None:
     page.keyboard.press("Enter")
     dialog.get_by_text("Weight: give a number from 20 to 400 kg.").wait_for()
     _focused(page, "input[name=kg]")
+
+
+def test_two_quick_presses_store_one_item(session, runtime) -> None:
+    page, _, _ = session
+    dialog = _open_menu(page)
+    _choose(dialog, "Activity")
+    dialog.get_by_label("Minutes").fill("40")
+    page.evaluate(
+        "() => { const f = document.querySelector('dialog[open] form');"
+        " f.requestSubmit(); f.requestSubmit(); }"
+    )
+    dialog.locator("[data-quick-undo]").wait_for()
+    with runtime.engine.connect() as conn:
+        assert len(conn.execute(select(activity_unified)).all()) == 1

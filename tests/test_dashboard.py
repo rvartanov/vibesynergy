@@ -684,6 +684,18 @@ def test_current_load_matches_dashboard_and_training(runtime) -> None:
                     avg_hr=150,
                     name="Load run",
                 ),
+                # Four weeks of training before it, so form is judged.
+                Activity(
+                    "first-run",
+                    datetime.combine(
+                        today - timedelta(days=35), datetime.min.time(), tzinfo=UTC
+                    ).replace(hour=7),
+                    today - timedelta(days=35),
+                    "running",
+                    moving_s=600,
+                    avg_hr=130,
+                    name="First run",
+                ),
             ],
             source="garmin",
             raw_item_id=raw.id,

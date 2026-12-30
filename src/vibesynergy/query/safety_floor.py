@@ -112,6 +112,7 @@ def signals_from_coach_inputs(inputs: dict) -> dict[str, Any]:
         "acwr": load.get("acwr"),
         "form": load.get("form"),
         "form_bands": load.get("form_bands"),
+        "load_judged": not fitness_model.short_history(load),
         "ramp_pct": week.get("volume_ramp_pct"),
         "recent_s": week.get("last_7d_moving_s"),
         "planned_s": week.get("planned_7d_moving_s"),
@@ -169,6 +170,7 @@ def signals_from_dashboard(
         "acwr": (load or {}).get("acwr"),
         "form": (load or {}).get("form"),
         "form_bands": (load or {}).get("form_bands"),
+        "load_judged": not fitness_model.short_history(load),
         "ramp_pct": (load or {}).get("ramp_pct"),
     }
 
@@ -423,16 +425,18 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
             "your check-in says {answers}",
             answers=[_POOR[field] for field in poor],
         )
-    ramp = signals.get("ramp_pct")
+    # Under four weeks of training there is nothing to compare the load with.
+    judged = signals.get("load_judged") is not False
+    ramp = signals.get("ramp_pct") if judged else None
     planned, recent = signals.get("planned_s"), signals.get("recent_s")
     # Within the plan's own hours (+15%) a steep rise is the build the plan asks for.
     as_planned = bool(planned) and recent is not None and recent <= planned * 1.15
     if ramp is not None and ramp >= THRESHOLDS["ramp_pct"] and not as_planned:
         hit("load_spike", "flag", "training load rising fast")
-    acwr = signals.get("acwr")
+    acwr = signals.get("acwr") if judged else None
     if acwr is not None and acwr > THRESHOLDS["acwr_high"]:
         hit("acwr_high", "flag", "training load rising fast")
-    tsb = signals.get("tsb")
+    tsb = signals.get("tsb") if judged else None
     if tsb is not None and bands.deep is not None and tsb < bands.deep:
         hit("tsb_deep", "ease", "fatigue well above fitness")
     if rhr_high and "hrv_rhr" not in rules:

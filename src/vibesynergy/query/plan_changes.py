@@ -780,6 +780,7 @@ def preview(
         ],
         "plan": plan_model.current_plan_id(engine) is not None,
         "new_plan": False,  # there is no plan yet and these settings make the first one
+        "no_race": False,  # the error is that the settings say "no race" (none is built then)
         "error": None,
         # What falls short of the goal (``plan_goal``): such a change is not carried out.
         "blocked": None,
@@ -833,6 +834,8 @@ def preview(
             )
         except ValueError as exc:
             out["error"] = str(exc)
+            goal = plan_builder.chosen_settings(data_dir).get("goal") or {}
+            out["no_race"] = bool(goal.get("none"))
             if isinstance(exc, plan_goal.NotWhole):
                 out["blocked"] = {
                     **exc.public(),

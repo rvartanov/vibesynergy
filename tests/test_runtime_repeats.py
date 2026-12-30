@@ -190,7 +190,7 @@ def _old_load(runtime, today: date) -> dict:
         ).scalar()
     return {
         **{**(pmc["current"] or {}), **current},
-        "acwr": round(acute / chronic, 2) if chronic else None,
+        "acwr": round(acute / chronic, 2) if chronic and current["history"]["enough"] else None,
         "days_since_training": (today - last).days if last else None,
     }
 

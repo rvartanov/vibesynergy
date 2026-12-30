@@ -9,7 +9,7 @@
 import { sidePanelFits } from "./side_panel.js";
 import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
-import { esc, fromInput, inputText, inputUnit, number, parseDecimal, userDate } from "./format.js";
+import { esc, fromInput, inputQuestion, inputText, inputUnit, number, parseDecimal, userDate } from "./format.js";
 import { t } from "./i18n.js";
 import { chipText, loadText, sourceText } from "./strength_source.js";
 
@@ -248,13 +248,13 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
       const hard = HOW_HARD.find((h) => h.id === form.elements.hard.value);
       const hasWeight = bodyweight || (kg !== null && kg > 0);
       const problem = !hasWeight && max === null
-        ? [form.elements.weight, t("Enter the weight in {unit}, or tick bodyweight.", { unit: inputUnit("weight") })]
+        ? [form.elements.weight, inputQuestion("weight", form.elements.weight.value) || t("Enter the weight in {unit}, or tick bodyweight.", { unit: inputUnit("weight") })]
         : kg !== null && !(kg > 0)
-          ? [form.elements.weight, t("Enter the weight in {unit}, or tick bodyweight.", { unit: inputUnit("weight") })]
+          ? [form.elements.weight, inputQuestion("weight", form.elements.weight.value) || t("Enter the weight in {unit}, or tick bodyweight.", { unit: inputUnit("weight") })]
           : hasWeight && (!Number.isInteger(reps) || reps < 1 || reps > 30)
             ? [form.elements.reps, t("Enter the reps, a whole number from 1 to 30.")]
             : max !== null && !(max > 0)
-              ? [form.elements.max, t("Enter the max in {unit}, or leave it empty.", { unit: inputUnit("weight") })]
+              ? [form.elements.max, inputQuestion("weight", form.elements.max.value) || t("Enter the max in {unit}, or leave it empty.", { unit: inputUnit("weight") })]
               : null;
       if (problem) {
         error.hidden = false;

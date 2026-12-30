@@ -2,6 +2,7 @@
 import { get, invalidateMeta, newReads, post, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
+import { restoreTyped, watchLogin } from "./login_again.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, setLocalisation, timeOfDay } from "./format.js";
 import { coachScreenOn, keepCoachScreen } from "./coach_screen.js";
@@ -67,6 +68,7 @@ const view = document.getElementById("view");
 document.querySelector(".skip-main").addEventListener("click", () => view.focus());
 window.addEventListener("resize", watchTables(view));
 const header = document.querySelector("header.top");
+watchLogin(header);
 const nav = header.querySelector("nav.homes");
 // On a phone the homes are a bar fixed to the bottom edge. A fixed element inside the sticky
 // header scrolls along with it in some mobile browsers (the header is its own layer there), so
@@ -451,6 +453,7 @@ async function render() {
       reopen(view, kept.open);
       restoreScroll(kept.y);
     }
+    restoreTyped(view);
   }
   if (rendered) loadedOnce = true;
   if (rendered) {

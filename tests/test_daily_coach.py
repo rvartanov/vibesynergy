@@ -451,6 +451,7 @@ def test_the_load_is_read_from_the_snapshot_of_the_capture(runtime, monkeypatch)
                 )
             )  # fmt: skip
 
+    add("first", DAY - timedelta(days=40))  # four weeks of training: load is judged
     add("earlier", DAY - timedelta(days=10))
     with runtime.engine.connect() as conn:
         conn.exec_driver_sql("BEGIN")

@@ -9,7 +9,7 @@
 import { aiMark } from "./ai_mark.js";
 import { post } from "./api.js";
 import { dropForm, keepForms } from "./dirty_forms.js";
-import { clockOfMinutes, esc, fromInput, inputText, isNum, number, parseClock, parseDecimal, distanceUnit } from "./format.js";
+import { MINUTES, clockOfMinutes, esc, fromInput, inputQuestion, inputText, isNum, number, parseClock, distanceUnit, typedNumber } from "./format.js";
 import { N, t } from "./i18n.js";
 import { ILLNESSES, bindSayBox, sayBoxHtml } from "./say_box.js";
 
@@ -358,13 +358,13 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
     const out = { date, time, name: value("title"), sport: value("sport") };
     if (need.includes("title") && !out.name) return { problem: t("Give it a title."), field: "[name=title]" };
     if (need.includes("sport") && !out.sport) return { problem: t("Choose a sport."), field: "[name=sport]" };
-    const minutes = parseDecimal(value("minutes"));
+    const minutes = typedNumber(value("minutes"), MINUTES);
     if (value("minutes") && (!isNum(minutes) || minutes <= 0)) return { problem: t("Fill in how many minutes."), field: "[name=minutes]" };
     if (need.includes("minutes") && !isNum(minutes)) return { problem: t("Fill in how many minutes."), field: "[name=minutes]" };
     out.minutes = isNum(minutes) ? Math.round(minutes) : null;
     const typedDistance = value("distance");
     const metres = fromInput("distance", typedDistance);
-    if (typedDistance && (!isNum(metres) || metres < 0)) return { problem: t("Give the distance as a number."), field: "[name=distance]" };
+    if (typedDistance && (!isNum(metres) || metres < 0)) return { problem: inputQuestion("distance", typedDistance) || t("Give the distance as a number."), field: "[name=distance]" };
     out.km = isNum(metres) ? Math.round(metres) / 1000 : null;
     return out;
   }

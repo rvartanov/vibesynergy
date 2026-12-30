@@ -29,7 +29,13 @@ function say(text, error = false) {
   status.setAttribute("role", error ? "alert" : "status");
 }
 
-const next = () => pageAfterLogin(new URLSearchParams(location.search).get("next"), location.origin);
+// The browser carries the page part of the address (#/recovery) along to the login page, where
+// the server never saw it. Read at once: start() empties the address of its token.
+const pagePart = location.hash.startsWith("#/") ? location.hash : "";
+const next = () => {
+  const wanted = new URLSearchParams(location.search).get("next") || "/";
+  return pageAfterLogin(wanted.includes("#") ? wanted : wanted + pagePart, location.origin);
+};
 
 function field(id, label, type, autocomplete, extra = "") {
   return `<label for="${id}">${t(label)}</label>

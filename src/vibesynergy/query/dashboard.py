@@ -776,7 +776,9 @@ def _load(engine: Engine, today: date, rt) -> dict[str, Any]:
     week_ago = rows[-8] if len(rows) >= 8 else None
     return {
         **current,
-        "acwr": round(acute / chronic, 2) if chronic else None,
+        "acwr": round(acute / chronic, 2)
+        if chronic and not fitness_model.short_history(current)
+        else None,
         "days_since_training": (today - last).days if last else None,
         "ctl_7d_ago": week_ago[2] if week_ago else None,
         "atl_7d_ago": week_ago[3] if week_ago else None,
@@ -789,7 +791,11 @@ def coach_load(engine: Any, today: date, rt) -> dict[str, Any]:
     safety floor reads the same load in the advice as on the dashboard. ``engine`` is the
     capture's own snapshot, so the load describes the same moment as its other inputs."""
     block = _load(engine, today, rt)
-    return {key: block.get(key) for key in ("acwr", "tsb", "form", "form_bands")}
+    keys = ["acwr", "tsb", "form", "form_bands"]
+    # Only while the history is too short, so the inputs stay as they were for the others.
+    if fitness_model.short_history(block):
+        keys.append("history")
+    return {key: block.get(key) for key in keys}
 
 
 def _week_load_by_sport(engine: Engine, today: date, rt) -> list[dict[str, Any]]:
