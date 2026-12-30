@@ -8,6 +8,7 @@ import re
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from tests_helpers import portal_login_off
 
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import auth
@@ -68,7 +69,10 @@ def test_login_and_account_by_keyboard_and_axe(runtime):
             browser.close()
 
 
-def test_without_an_account_settings_says_so_and_empty_forms_say_what_is_missing(runtime):
+def test_without_an_account_settings_says_so_and_empty_forms_say_what_is_missing(
+    runtime, monkeypatch
+):
+    portal_login_off(monkeypatch)
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 

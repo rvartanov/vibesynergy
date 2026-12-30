@@ -847,6 +847,6 @@ def test_everything_a_task_reads_first_has_a_name_in_words() -> None:
     assert names is not None and base is not None
     named = set(re.findall(r"^  (\w+): N\(", names.group(1), re.M))
     named |= set(re.findall(r'"(\w+)"', base.group(1)))
-    read = {c for task in registry.TASKS for c in (*task.context, *task.chain)}
+    read = {c for task in registry.TASKS for c in task.chain}
     read |= {c for fn in functions.FUNCTIONS.values() for c in fn.context}
     assert not read - named

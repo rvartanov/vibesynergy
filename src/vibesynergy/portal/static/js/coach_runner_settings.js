@@ -119,6 +119,7 @@ const CONTEXT_NAMES = {
   activity: N("the activity"),
   test_result: N("the test result"),
   plan_match: N("what was planned that day"),
+  insight_rewrite: N("the current public line and your corrections"),
   month: N("last month"),
   races: N("races"),
   block: N("the block that ends"),
