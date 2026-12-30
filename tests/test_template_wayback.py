@@ -619,7 +619,9 @@ def test_a_share_of_every_session_gives_evenly_more(name):
         assert high >= low
         assert all(more[key] >= less[key] - 1e-6 for key in less), (less, more)
     longest = [most[f"{'ride' if name == 'full' else 'run'} longest"] for _, most in found]
-    assert longest[0] < longest[len(longest) // 2] < longest[-1], longest
+    # A longest session is bound by what was really done as well: 80% of every one of them
+    # holds it where it was, and from there on it grows with every share.
+    assert longest == sorted(longest) and longest[0] < longest[-2] < longest[-1], longest
 
 
 @pytest.mark.parametrize("left", [8, 7, 6])
