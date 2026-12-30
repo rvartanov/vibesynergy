@@ -108,8 +108,15 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
         if len(last) == 4:
             did, asked = max(w.minutes for w in last), max(w.planned for w in last)
             # A lighter week that was done counts as the load weeks before it: a step on
-            # top of what the plan asked follows on that, never on what nobody was asked.
-            step = plan_templates.safe(asked, rules["week_growth"], rules["week_step_minutes"])
+            # top of what the plan asked follows on that, or on what those weeks were laid
+            # out for at most (who does most of them is lifted towards who does all), never
+            # on what nobody was asked.
+            card = triathlon_templates.card if who is TRIATHLETE else plan_templates.card
+            rows = card(*_tools(), week.season)
+            room = max(min(rows[k]["week_most"], whole[k]) for k in range(n - 4, n))
+            step = plan_templates.safe(
+                max(asked, room), rules["week_growth"], rules["week_step_minutes"]
+            )
             most = max(did * 1.2 + 45, step, least, _left(whole, n))
             assert week.planned <= most + 1
 

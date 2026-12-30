@@ -48,7 +48,7 @@ class Week:
 
     @property
     def minutes(self) -> float:
-        return sum(s["did"]["minutes"] for s in self.done)
+        return sum(s["did"]["minutes"] for s in self.done if "did" in s)
 
 
 class Replay:
@@ -96,6 +96,8 @@ class Replay:
                 planned += x["minutes"]
                 if share:
                     held.append({**s, "did": {k: v * share for k, v in x.items()}})
+                else:  # asked, and not done
+                    held.append({**s, "planned": x, pt.MISSED: True})
             done.append(held)
             out.append(Week(left, season, state, reasons, faults, planned, held))
         return out
