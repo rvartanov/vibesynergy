@@ -226,7 +226,8 @@ def _named_levels(provider: str, models: list[dict[str, Any]]) -> list[dict[str,
         listed_at = [v for v in LEVELS if v in levels.get(model, ())]
         spec = {"kind": "effort", "values": listed_at} if listed_at else hinted(provider, model)
         row = {**m, "reasoning": spec}
-        if plain in levels and plain != model:
+        # A level the picker has no choice for (minimal) stays a name of its own.
+        if plain in levels and plain != model and _level_of(model) in LEVELS:
             row["level"] = _level_of(model)
         out.append(row)
     return out

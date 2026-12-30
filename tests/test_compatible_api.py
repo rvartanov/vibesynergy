@@ -118,6 +118,7 @@ def test_a_level_in_the_name_is_not_sent_as_well(runtime, monkeypatch):
             unknown,
             f"{unknown}/none",
             f"{unknown}/low",
+            f"{unknown}/minimal",
         )  # as a list fetched before had them
     ]
     monkeypatch.setattr(catalog, "fetch_models", lambda *a: rows)
@@ -146,6 +147,7 @@ def test_a_level_in_the_name_is_not_sent_as_well(runtime, monkeypatch):
         unknown: None,
         f"{unknown}/none": "off",
         f"{unknown}/low": "low",
+        f"{unknown}/minimal": None,  # the picker has no such level: only the name offers it
     }
     assert seen["suggested"]["heavy"] == base
     # Another provider's names are its own.
