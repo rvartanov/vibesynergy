@@ -156,7 +156,7 @@ def test_big_ids_from_fetch_to_portal(big) -> None:
     other = {**event, "owner_id": int(ATHLETE) + 1}
     assert client.post(HOOK, json=other).status_code == 403
     assert client.post(HOOK, json=event).status_code == 200
-    (job,) = rt.jobs.recent()
+    (job,) = [j for j in rt.jobs.recent() if j["kind"] == "fetch_one"]
     assert job["payload"]["key"] == ACTIVITY
     evidence = _rows(rt, audit_log, audit_log.c.action == "strava.event")[-1]["detail"]
     assert evidence["object_id"] == ACTIVITY

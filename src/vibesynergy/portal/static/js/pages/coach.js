@@ -72,10 +72,18 @@ async function profile(el, stale) {
     <p><a href="#/coach/memory">${t("Change your notes under Memory")}</a> · <a href="#/coach/settings?open=coach">${t("Change style and language under Settings")}</a></p>`;
 }
 
+// The names the owner gave the connected AI apps; the owner's alone.
+const clientNames = () => get("mcp_clients").then(({ data }) => data?.names || {}, () => ({}));
+
+const allMessagesHtml = (shared) => `<p><a href="#/coach">${esc(shared ? t("All messages from the AI coach") : t("All messages from your AI coach"))}</a></p>`;
+
 // One report with its replies: where the report mail links to.
 function fillReport(id, canAct) {
   return async (el, stale) => {
-    const { data } = await get(`coach/report/${encodeURIComponent(id)}`, {}, { timeoutMs: COACH_TIMEOUT_MS });
+    const [{ data }, names] = await Promise.all([
+      get(`coach/report/${encodeURIComponent(id)}`, {}, { timeoutMs: COACH_TIMEOUT_MS }),
+      canAct ? clientNames() : {},
+    ]);
     if (stale() || !el.isConnected) return;
     const entry = { ...data.entry, replies: data.replies };
     // A daily advice is "Advice" (#147): its label, when and why this version came, its
@@ -86,8 +94,8 @@ function fillReport(id, canAct) {
     if (head) head.textContent = title;
     document.title = `${title} · ${t("Coach")} · VibeSynergy`;
     const top = advice ? reportHeadHtml(advice, data.versions) : "";
-    el.innerHTML = `<section class="card coach-section" aria-label="${esc(title)}">${top}<div class="coach-feed">${coachEntryHtml(entry, {}, { head: !advice, canAct })}</div>
-      <p><a href="#/coach">${esc(t("All messages from your AI coach"))}</a></p></section>`;
+    el.innerHTML = `<section class="card coach-section" aria-label="${esc(title)}">${top}<div class="coach-feed">${coachEntryHtml(entry, names, { head: !advice, canAct })}</div>
+      ${allMessagesHtml(!canAct)}</section>`;
     bindReplies(el, () => entry);
   };
 }
@@ -129,7 +137,7 @@ async function renderSection(view, stale, tab, intro, fill, heading, share = nul
   } catch (error) {
     if (!stale() && el.isConnected) {
       el.innerHTML = `<div class="notice error" role="alert"><p>${esc(t(error.message || "This part could not load right now."))}</p>
-        <p><a href="#/coach">${esc(t("All messages from your AI coach"))}</a></p></div>`;
+        ${allMessagesHtml(share)}</div>`;
     }
   }
 }
@@ -139,16 +147,16 @@ const SUBPAGES = {
   log: async (view, ctx) => (await import("../coach_log.js")).renderLog(view, ctx),
   chats: async (view, ctx) => (await import("../coach_chats.js")).renderChats(view, ctx),
   memory: (view, { stale }) =>
-    renderSection(view, stale, "memory", t("What your AI coach keeps about you. It reads this before every piece of advice; only you can change it."), coachMemory),
+    renderSection(view, stale, "memory", t("What your AI coach remembers. It reads this before every piece of advice and adds to it. What you write stays in your own words."), coachMemory),
   // The tasks are a row of Settings → AI coach (#463; the old address redirects there). A
   // shared view has no settings: the plain list.
   tasks: (view, { stale, share }) =>
-    share ? renderSection(view, stale, "tasks", t("What your AI coach does, when, and when it last did it."), fillTasks, undefined, share) : render(view, { stale }),
+    share ? renderSection(view, stale, "tasks", t("What the AI coach does, when, and when it last did it."), fillTasks, undefined, share) : render(view, { stale }),
   // Settings → AI coach: one page, the sentence box and four rows (#463).
   settings: (view, { stale, query }) =>
     renderSection(view, stale, "settings", "", (el, isStale) => coachSettingsPage(el, isStale, { open: query?.get("open") || "" })),
   report: (view, { args, stale, share }) =>
-    args[0] ? renderSection(view, stale, "", "", fillReport(args[0], !share), t("Report")) : render(view, { stale }),
+    args[0] ? renderSection(view, stale, "", "", fillReport(args[0], !share), t("Report"), share) : render(view, { stale }),
 };
 
 // Whether there is no coach at all: none set up (the "Get started" state) and no message
@@ -202,7 +210,7 @@ export async function render(view, { args = [], query, meta, stale }) {
   if (stale()) return;
   view.innerHTML = `${coachHeadHtml("")}
     ${share ? "" : `<section class="card coach-section" data-coach-advice aria-labelledby="coach-advice-title" hidden><h2 id="coach-advice-title">${t("Today's advice: earlier versions")}</h2><p class="sub"><a href="#/dashboard">${t("Today's advice is on Today.")}</a></p><div data-coach-advice-body></div></section>`}
-    <section class="card coach-section" aria-labelledby="coach-feed-title"><h2 id="coach-feed-title">${t("Messages from your AI coach")}</h2>
+    <section class="card coach-section" aria-labelledby="coach-feed-title"><h2 id="coach-feed-title">${esc(share ? t("Messages from the AI coach") : t("Messages from your AI coach"))}</h2>
       <div data-coach-feed></div></section>
     ${share ? "" : `<section class="card coach-section" aria-labelledby="coach-goals"><h2 id="coach-goals">${t("What your AI coach knows about you")}</h2><div data-profile></div></section>`}
     <section class="card coach-section" aria-labelledby="coach-rhythm"><h2 id="coach-rhythm">${t("Week and training block")}</h2><div data-rhythm></div></section>`;
@@ -275,7 +283,7 @@ export async function render(view, { args = [], query, meta, stale }) {
         view.querySelector("[data-rhythm]"),
         stale,
         "daily",
-        (el) => daily(el, stale, { dailyCoaching, resetDailyCoaching }),
+        (el) => daily(el, stale, { dailyCoaching, resetDailyCoaching, shared: Boolean(share) }),
         resetDailyCoaching,
       );
     })
@@ -298,7 +306,7 @@ export async function render(view, { args = [], query, meta, stale }) {
         view.querySelector("[data-rhythm]"),
         stale,
         "daily",
-        (el) => daily(el, stale, { dailyCoaching, resetDailyCoaching }),
+        (el) => daily(el, stale, { dailyCoaching, resetDailyCoaching, shared: Boolean(share) }),
         resetDailyCoaching,
       );
     });
@@ -324,10 +332,14 @@ function rhythmHtml(data) {
 }
 
 // Week and block reviews. Without an active coaching profile, the way to set it up.
-async function daily(rhythmEl, stale, { dailyCoaching } = {}) {
+async function daily(rhythmEl, stale, { dailyCoaching, shared = false } = {}) {
   const { data } = await (dailyCoaching ? dailyCoaching() : get("daily-coaching", {}, { timeoutMs: COACH_TIMEOUT_MS }));
   if (stale() || !rhythmEl?.isConnected) return;
   if (!data.profile_active) {
+    if (shared) {
+      rhythmEl.innerHTML = `<p class="empty">${esc(t("No reviews from the AI coach yet."))}</p>`;
+      return;
+    }
     rhythmEl.innerHTML = `<p>${t("Set up your coaching approach in Settings.")} <a href="#/coach/memory">${t("Set up AI coach")}</a></p>`;
     return;
   }
@@ -441,7 +453,7 @@ function planChangeLine(plan) {
   return "";
 }
 
-function coachDetailsHtml(entry, names) {
+function coachDetailsHtml(entry, names, shared) {
   const meta = entry.meta || {};
   const bits = [];
   if (entry.entry_type === "plan_change") {
@@ -449,16 +461,16 @@ function coachDetailsHtml(entry, names) {
     if (line) bits.push(esc(line));
     if (meta.version) bits.push(esc(t("Plan version {n}", { n: meta.version })));
     // Applied because you agreed in the chat with an AI app (#319); undo under Waiting for you.
-    if (meta.chat) {
+    if (meta.chat && !shared) {
       bits.push(esc(t("Agreed in the chat with {name}: “{words}”", { name: meta.chat.app || "", words: meta.chat.confirmation || "" })));
       bits.push(`<a href="#/inbox?change=${esc(String(meta.chat.change_id))}">${esc(t("Undo under Waiting for you"))}</a>`);
     }
   }
-  if (entry.entry_type === "plan_change" && meta.full_ai) {
+  if (entry.entry_type === "plan_change" && meta.full_ai && !shared) {
     bits.push(esc(t("Changed by {name} in full AI mode.", { name: meta.full_ai.app || t("an AI app") })));
     bits.push(`<a href="#/inbox?change=${esc(String(meta.full_ai.change_id))}">${esc(t("Undo under Waiting for you"))}</a>`);
   }
-  const author = authorLabel(entry, names);
+  const author = authorLabel(entry, names, shared);
   if (author) bits.push(`${t("Written by")}: ${esc(author)}`);
   const freshKey = entry.freshness || "current";
   if (freshKey !== "current") bits.push(esc(t(COACH_FRESHNESS[freshKey] || freshKey)));
@@ -473,20 +485,22 @@ function coachDetailsHtml(entry, names) {
     bits.push(`${t(COACH_ADVICE_LABEL)}: ${esc((meta.coach_text || entry.entry_text).split("\n")[0])}`);
   }
   if (!bits.length) return "";
-  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("{n} facts", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
+  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("Facts: {n}", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
 }
 
-function retractorLabel(author, names) {
-  return authorLabel({ author, meta: {} }, names);
+function retractorLabel(author, names, shared) {
+  return authorLabel({ author, meta: {} }, names, shared);
 }
 
-function authorLabel(entry, names) {
+/** Who wrote it, as a name to read: never the id a connected AI app is known by. A visitor of a
+ * ``shared`` view reads "The athlete" where the owner reads "You". */
+export function authorLabel(entry, names, shared = false) {
   const known = COACH_AUTHORS[entry.author];
-  if (known) return t(known);
+  if (known) return shared && known === COACH_AUTHORS.user ? t("The athlete") : t(known);
   if (names && names[entry.author]) return names[entry.author];
-  const stored = entry.meta && entry.meta.author_name;
+  const stored = !shared && entry.meta && entry.meta.author_name;
   if (stored) return stored;
-  return entry.author || "";
+  return /^(client|pat):/.test(entry.author || "") ? t(COACH_AUTHORS.ai_coach) : entry.author || "";
 }
 
 /** ``canAct`` false (a shared view) shows the message without the owner's buttons. */
@@ -501,7 +515,7 @@ function coachEntryHtml(entry, names, { head = true, canAct = true } = {}) {
   const stale = entry.freshness === "stale" ? ` <span class="chip warning">${esc(t(COACH_FRESHNESS.stale))}</span>` : "";
   // An advisory AI coach's entry (#118): in the same day thread, marked, with who wrote it.
   const second = entry.second_opinion
-    ? ` <span class="chip info" data-second-opinion-chip>${esc(t("Second opinion"))}</span> <span class="sub">${esc(authorLabel(entry, names))}</span>`
+    ? ` <span class="chip info" data-second-opinion-chip>${esc(t("Second opinion"))}</span> <span class="sub">${esc(authorLabel(entry, names, !canAct))}</span>`
     : "";
   const confirm =
     canAct && entry.entry_type === "threshold_change" && entry.meta?.status === "proposed"
@@ -521,10 +535,10 @@ function coachEntryHtml(entry, names, { head = true, canAct = true } = {}) {
     : "";
   const coach = `${coachTextHtml(advice)}${caveat ? `<p class="sub">${esc(caveat)}</p>` : ""}${sessionsHtml(entry.advice_sessions || entry.meta?.sessions)}${changed}${applied}`;
   const body = entry.advice_mode === "safety_override"
-    ? `${safety}<details class="coach-note"><summary>${t("Your AI coach's note")}</summary>${coach}</details>`
+    ? `${safety}<details class="coach-note"><summary>${esc(canAct ? t("Your AI coach's note") : t("The AI coach's note"))}</summary>${coach}</details>`
     : `${safety}${coach}`;
   const gone = entry.retracted
-    ? `<p class="sub coach-retraction" data-retraction>${esc(t("Retracted by {name} on {when}: {reason}", { name: retractorLabel(entry.retracted.by, names), when: userDateTime(entry.retracted.at), reason: entry.retracted.reason || "" }))}
+    ? `<p class="sub coach-retraction" data-retraction>${esc(t("Retracted by {name} on {when}: {reason}", { name: retractorLabel(entry.retracted.by, names, !canAct), when: userDateTime(entry.retracted.at), reason: entry.retracted.reason || "" }))}
         ${canAct ? `<button class="btn" type="button" data-retract-undo="${esc(String(entry.id))}">${esc(t("Undo retraction"))}</button>` : ""}</p>`
     : "";
   const menu = canAct && !entry.retracted && entry.id
@@ -539,7 +553,7 @@ function coachEntryHtml(entry, names, { head = true, canAct = true } = {}) {
     ${gone}
     <div${entry.retracted ? ' class="coach-struck"' : ""}>${body}</div>
     ${entry.retracted ? "" : confirm}
-    ${coachDetailsHtml(entry, names)}
+    ${coachDetailsHtml(entry, names, !canAct)}
     ${entry.retracted ? "" : repliesHtml(entry, { canAct })}
     ${menu}
   </article>`;
@@ -561,12 +575,11 @@ async function coachFeed(
     });
   };
   const showRetracted = el._showRetracted === true;
-  const [feedReply, clientReply] = await Promise.all([
+  const [feedReply, names] = await Promise.all([
     get("coach/feed", showRetracted ? { include_retracted: "true" } : {}, { timeoutMs: COACH_TIMEOUT_MS }),
-    get("mcp_clients").catch(() => ({ data: { names: {} } })),
+    canAct ? clientNames() : {},
   ]);
   const data = feedReply.data;
-  const names = clientReply.data?.names || {};
     if (stale() || !el.isConnected) return;
     const entries = data.entries || [];
     // What is current first; older messages in a collapsed archive with a type filter.
@@ -587,9 +600,9 @@ async function coachFeed(
       ? `<label class="sub">${esc(t("Show"))} <select class="btn" data-archive-type><option value="">${esc(t("All messages"))}</option>${types.map((type) => `<option value="${esc(type)}">${esc(t(COACH_ENTRY_TYPES[type] || type))}</option>`).join("")}</select></label>`
       : "";
     const feed = entries.length
-      ? `${current.length ? byDay(current) : `<p class="sub">${esc(t("Nothing new from your AI coach today or yesterday."))}</p>`}
+      ? `${current.length ? byDay(current) : `<p class="sub">${esc(canAct ? t("Nothing new from your AI coach today or yesterday.") : t("Nothing new from the AI coach today or yesterday."))}</p>`}
         ${archive.length ? `<details class="collapsible coach-archive"><summary>${esc(t("Earlier messages ({n})", { n: archive.length }))}</summary>${filter}<div data-archive-list>${byDay(archive)}</div></details>` : ""}`
-      : `<p class="empty">${t("No advice from your AI coach yet for this period.")}</p>`;
+      : `<p class="empty">${esc(canAct ? t("No advice from your AI coach yet for this period.") : t("No advice from the AI coach yet for this period."))}</p>`;
     el.innerHTML = `<div class="coach-today" data-coach-today hidden></div><p class="sub" data-coach-status role="status" aria-live="polite"></p>
       <label class="sub"><input type="checkbox" data-show-retracted${showRetracted ? " checked" : ""}> ${esc(t("Show retracted messages"))}</label>
       <div class="coach-feed">${feed}</div>`;

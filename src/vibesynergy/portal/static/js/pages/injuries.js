@@ -10,6 +10,7 @@
 // message field, and unsaved input survives a reload (dirty_forms.js). The warnings are
 // fixed rules, not a diagnosis.
 import { oneOpenPerGroup, shortText, summarySpan } from "../accordion.js";
+import { afterChat } from "../after_chat.js";
 import { get, post } from "../api.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms } from "../dirty_forms.js";
@@ -327,6 +328,10 @@ function bindMapDots(view, state) {
 async function reload(view, ctx, state, { openId = state.openId, say = "", focus = null } = {}) {
   const reply = await get("injuries", { lang: language() });
   if (ctx.stale() || !view.isConnected) return;
+  show(view, ctx, state, reply, { openId, say, focus });
+}
+
+function show(view, ctx, state, reply, { openId, say = "", focus = null }) {
   state.data = reply.data;
   state.period = reply.meta.period;
   state.openId = openId;
@@ -335,16 +340,33 @@ async function reload(view, ctx, state, { openId = state.openId, say = "", focus
   if (focus) view.querySelector(focus)?.focus();
 }
 
-// The AI coach writes entries in the chat: draw again when the chat closes.
+// The AI coach writes entries in the chat: draw them when it changed something. The open
+// complaint, a comment you began and your place on the page stay.
 function watchChat(view, ctx, state) {
-  const onClose = (event) => {
-    if (!view.isConnected) {
-      document.removeEventListener("close", onClose, true);
-      return;
-    }
-    if (event.target?.classList?.contains("chat-dialog")) reload(view, ctx, state, { say: t("Updated.") });
-  };
-  document.addEventListener("close", onClose, true);
+  const places = () => ["[data-now]", "[data-healed]", "[data-log]"].map((place) => view.querySelector(place));
+  const page = view.firstElementChild; // a drawing of the whole page has its own watch
+  afterChat({
+    gone: () => ctx.stale() || !page.isConnected,
+    read: () => get("injuries", { lang: language() }),
+    parts: places,
+    draw: (reply) => {
+      if (JSON.stringify(reply.data) === JSON.stringify(state.data)) return;
+      const held = document.activeElement;
+      const openId = view.querySelector("[data-complaint-row][open]")?.closest("[data-id]").dataset.id ?? null;
+      const comments = [...view.querySelectorAll("[data-entry-comment]:not([hidden])")].map((form) => [form.closest("[data-entry]").dataset.entry, form.elements.text.value]);
+      show(view, ctx, state, reply, { openId, say: t("Updated.") });
+      for (const [key, text] of comments) {
+        const entry = view.querySelector(`[data-entry="${CSS.escape(key)}"]`);
+        if (!entry) continue;
+        const form = entry.querySelector("[data-entry-comment]");
+        form.hidden = false;
+        form.elements.text.value = text;
+        entry.querySelector("[data-entry-comment-open]").setAttribute("aria-expanded", "true");
+      }
+      if (held.isConnected) held.focus({ preventScroll: true });
+      else view.querySelector(".complaint-item [data-complaint-row][open] > summary, #complaints-log")?.focus({ preventScroll: true });
+    },
+  });
 }
 
 function bindComposer(view, ctx, state, today) {

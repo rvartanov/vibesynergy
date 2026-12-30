@@ -524,7 +524,9 @@ Details: [SOURCES.md](SOURCES.md).
   counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),
   the fitness chart with the projection, the volume per week per sport, and the time in
   heart-rate, power and pace zones (counted from the streams with the zones of that day,
-  with the easy/moderate/hard split and polarisation index; per week folded away).
+  with the easy/moderate/hard split and polarisation index; per week folded away). After new
+  data the load and the zones are counted in the background, so the page need not wait for
+  it; what is not counted yet when you open it is counted then, never shown old.
 - **Form coloured by zone** (#218): the form line takes the colour of each day's form zone
   (bounds from the knowledge base, the zone named per day by the server), a marker on days
   in transition or high risk, and the zone's name in the tooltip and the key; the same on
@@ -2342,7 +2344,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   8,000 characters (`[coach_runner] chat_tool_result_chars`), so each run costs less.
 - **One view per advice** (#138, #147): every advice is named after the day it is for and
   says when and why a version came, in plain words: "Advies voor vandaag – za 21 nov",
-  "Bijgewerkt 13:48, na je training" (or na je check-in, nacht binnen, plan gewijzigd,
+  "Bijgewerkt 13:48, na je training" (or na je check-in, nacht binnen, schema gewijzigd,
   avondvooruitblik). The banner, the push, the mail, Meldingen, the start page, the Coach
   page, the report page ("Advies") and the AI apps show the same words, made from the stored
   advice when they are read, so an old notice never shows an old wording. The banner is one

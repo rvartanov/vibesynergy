@@ -11,6 +11,7 @@
 // it again; you can also correct it here (private). The page says when it is being written
 // and keeps every earlier insight.
 import { summarySpan } from "./accordion.js";
+import { afterChat } from "./after_chat.js";
 import { get, post } from "./api.js";
 import { esc, userDateTime, userTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -236,9 +237,11 @@ export async function workoutTexts(el, id, { stale, tz, onName, talk = "" }) {
 
   // Redraw one field after a save or restore; the others keep what you are typing. Focus
   // stays on the control it was on (or `focus`), so the keyboard keeps its place.
+  let drawn = { ...data.texts }; // what each field shows: a save of one brings news of all
   const redraw = (field, message, focus) => {
     const box = el.querySelector(`[data-wt-field=${field}]`);
     if (!box) return;
+    drawn = { ...drawn, [field]: data.texts[field] };
     const active = box.contains(document.activeElement)
       ? (document.activeElement.matches("[data-wt-save]") ? "[data-wt-save]" : `[name=${field}]`)
       : null;
@@ -472,20 +475,24 @@ export async function workoutTexts(el, id, { stale, tz, onName, talk = "" }) {
   bindPublish();
   poll();
 
-  // The AI coach writes the name and public text in the chat (#665): when the chat closes,
-  // show what it saved, except in a field you are typing in.
+  // The AI coach writes the name and public text in the chat (#665): show what it saved,
+  // except in a field with something of yours.
   const talkButton = el.querySelector("[data-texts-talk]:not([aria-disabled])");
-  talkButton?.addEventListener("click", async () => {
+  if (!talkButton) return;
+  talkButton.addEventListener("click", async () => {
     const [{ askChat }, { textsChatRequest }] = await Promise.all([import("./chat.js"), import("./texts_chat.js")]);
-    if (!(await askChat(talkButton, textsChatRequest(id)))) return;
-    document.querySelector("dialog.chat-dialog[open]")?.addEventListener("close", async () => {
-      const fresh = await get("activity-texts", { id }).catch(() => null);
-      if (!fresh || stale() || !el.isConnected) return;
-      data = { ...data, texts: fresh.data.texts, history: fresh.data.history };
+    await askChat(talkButton, textsChatRequest(id));
+  });
+  afterChat({
+    gone: () => stale() || !el.isConnected,
+    read: async () => (await get("activity-texts", { id })).data,
+    parts: () => [...el.querySelectorAll("[data-wt-field]")],
+    draw: (fresh) => {
+      data = { ...data, texts: fresh.texts, history: fresh.history };
       for (const field of ["name", "public"]) {
         const input = el.querySelector(`[data-wt-field=${field}] [name=${field}]`);
-        if (input && input.value === input.defaultValue) redraw(field, "");
+        if (input && input.value === input.defaultValue && JSON.stringify(drawn[field]) !== JSON.stringify(data.texts[field])) redraw(field, "");
       }
-    }, { once: true });
+    },
   });
 }

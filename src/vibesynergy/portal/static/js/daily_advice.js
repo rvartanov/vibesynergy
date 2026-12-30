@@ -148,7 +148,7 @@ export function reportHeadHtml(view, versions = []) {
   const earlier = (versions || []).filter((v) => v.id !== view.entry_id);
   const list = earlier.length ? versionsListHtml(earlier) : "";
   const more = earlier.length
-    ? `<details class="advice-versions" name="report-advice" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))} ${summarySpan(t("{n} earlier", { n: earlier.length }))}</summary><ol>${list}</ol></details>`
+    ? `<details class="advice-versions" name="report-advice" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))}</summary><ol>${list}</ol></details>`
     : "";
   const replaced = view.status && view.status !== "current"
     ? `<p class="notice warning" data-thread-status="${esc(view.status)}">${esc(t("Replaced by a newer version: this is not the current advice."))}${view.current_id ? ` <a href="#/coach/report/${esc(String(view.current_id))}">${esc(t("Open the current version"))}</a>` : ""}</p>`
@@ -184,7 +184,7 @@ export function versionsHtml(advice) {
   const shown = advice?.source === "ai" ? advice.entry?.id : null;
   const earlier = all.filter((v) => v.id !== shown);
   if (!earlier.length) return "";
-  return `<details class="advice-versions" name="coach-advice" data-refresh-key="coach-advice-versions" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))} ${summarySpan(t("{n} earlier", { n: earlier.length }))}</summary>
+  return `<details class="advice-versions" name="coach-advice" data-refresh-key="coach-advice-versions" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))}</summary>
     <ol>${versionsListHtml(earlier)}</ol></details>`;
 }
 

@@ -74,10 +74,13 @@ REASONING_HINTS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("xai", r"^grok-4\.3", "effort", ("off", "low", "medium")),
     ("xai", r"^grok-3-mini", "effort", ("low", "high")),
 )
+# A gateway may list a model once more per thinking level, as ``model/medium``. The level is
+# then fixed by the name: sending one as well asks for two, which such a gateway refuses.
+_NAMED_LEVEL = "/(?:off|none|minimal|low|medium|high|xhigh|max)$"
 # Another OpenAI-compatible API serves models of any maker, often as ``maker/model``: known by
 # the same names, at the levels that go as ``reasoning_effort``.
 REASONING_HINTS += tuple(
-    ("compatible", pattern.replace("^", "^(?:.*/)?", 1), kind, values)
+    ("compatible", pattern.replace("^", f"^(?!.*{_NAMED_LEVEL})(?:.*/)?", 1), kind, values)
     for _, pattern, kind, values in REASONING_HINTS
     if kind == "effort"
 )
@@ -187,11 +190,47 @@ def reads_images(rt, provider: str, model: str) -> bool | None:
         if found.get("id") == model and isinstance(found.get("images"), bool):
             return found["images"]
     any_maker = provider == "compatible"
-    name = model.rsplit("/", 1)[-1] if any_maker else model
+    name = without_level(model).rsplit("/", 1)[-1] if any_maker else model
     for of, pattern, reads in IMAGE_HINTS:
         if (any_maker or of == provider) and re.match(pattern, name):
             return reads
     return None
+
+
+def without_level(model: str) -> str:
+    """The name of a model without the thinking level a gateway put behind it."""
+    return re.sub(_NAMED_LEVEL, "", model)
+
+
+def _level_of(model: str) -> str:
+    level = model.rsplit("/", 1)[-1]
+    return "off" if level == "none" else level
+
+
+def _named_levels(provider: str, models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A gateway's list with what the names say now, whenever it was fetched. A row that is
+    another row at a fixed thinking level carries that ``level``: it can stay chosen, but the
+    picker offers the model once, with its own choice of level. That model takes the levels it
+    is listed with, whoever made it; one listed without levels those known for its name."""
+    if provider != "compatible":
+        return models
+    ids = {str(m.get("id") or "") for m in models}
+    levels: dict[str, set[str]] = {}
+    for model in ids:
+        if (plain := without_level(model)) != model and plain in ids:
+            levels.setdefault(plain, set()).add(_level_of(model))
+    out = []
+    for m in models:
+        model = str(m.get("id") or "")
+        plain = without_level(model)
+        listed_at = [v for v in LEVELS if v in levels.get(model, ())]
+        spec = {"kind": "effort", "values": listed_at} if listed_at else hinted(provider, model)
+        row = {**m, "reasoning": spec}
+        # A level the picker has no choice for (minimal) stays a name of its own.
+        if plain in levels and plain != model and _level_of(model) in LEVELS:
+            row["level"] = _level_of(model)
+        out.append(row)
+    return out
 
 
 def hinted(provider: str, model: str) -> dict[str, Any]:
@@ -642,14 +681,15 @@ def view(rt, provider: str) -> dict[str, Any]:
     (``source`` "provider" or "none"), with the suggestion per kind of model (``suggest``)."""
     entry = _saved(rt).get(provider) or {}
     fetched = bool(entry.get("fetched_at"))
-    found = list(entry.get("models") or []) if fetched else []
+    found = _named_levels(provider, list(entry.get("models") or [])) if fetched else []
     sorts = kinds(found)
     guess = provider not in ("compatible", "local")  # their names may tell nothing
     models = [{**m, "kind": sorts.get(str(m.get("id")))} for m in found]
+    offered = [m for m in models if not m.get("level")]
     return {
         "source": "provider" if fetched else "none",
         "models": models,
-        "suggested": {k: suggest(models, k, nearest=guess) for k in KINDS},
+        "suggested": {k: suggest(offered, k, nearest=guess) for k in KINDS},
         "fetched_at": entry.get("fetched_at"),
         "error": entry.get("error"),
         "error_at": entry.get("error_at"),
@@ -697,7 +737,7 @@ def context_limit(rt, provider: str, model: str) -> int | None:
 def reasoning(rt, provider: str, model: str) -> dict[str, Any]:
     """The reasoning a model takes: from the provider's list where it says, else the hints."""
     entry = _saved(rt).get(provider) or {}
-    for found in entry.get("models") or []:
+    for found in _named_levels(provider, entry.get("models") or []):
         if found.get("id") == model and isinstance(found.get("reasoning"), dict):
             return found["reasoning"]
     return hinted(provider, model)

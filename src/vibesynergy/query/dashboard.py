@@ -1000,7 +1000,7 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
     out = []
     for found in restrictions or []:
         lines: list[str] = []
-        title = found.get("title") or tr("A complaint")
+        title = complaint_title(found, tr)
         if found["outcome"] == "scoped":
             sports = sport_names(found["sports"], tr)
             moves = ", ".join(found.get("provoking") or []) or tr("some movements")
@@ -1082,7 +1082,7 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
         out.append(
             {
                 "injury_id": found.get("injury_id"),
-                "title": found.get("title"),
+                "title": title,
                 "outcome": found["outcome"],
                 "sports": list(found.get("sports") or []),
                 "lines": lines,

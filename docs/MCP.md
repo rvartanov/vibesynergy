@@ -1992,8 +1992,9 @@ its workout.
   result. Send it as `preview_token` to `vibesynergy_plan_replan_apply`.
 
 #### `vibesynergy_plan_replan_apply` *(scope `plan.write`)*
-Run the same replan for real, as one plan revision (cause: the given reason, a notice and one
-undo with `vibesynergy_plan_revision_revert`). It changes no setting and no race; fine-tune
+Run the same replan for real, as one plan revision (cause: the given reason, one undo with
+`vibesynergy_plan_revision_revert`; the athlete gets a notice only of a revision they did not make
+or ask for). It changes no setting and no race; fine-tune
 the revision with the plan tools afterwards. A plan tool with the plan tools' approval rules:
 the athlete's own agent writes at once, the primary AI coach needs `approval_id`, an advisory
 coach (or a call without approval) is stored as a proposal (`written: false`). A whole-season

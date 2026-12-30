@@ -390,7 +390,7 @@ def test_the_why_line_names_what_came_in(rt):
     assert why(changes=["activity"]) == "na je training"
     assert why(changes=["checkin"]) == "na je check-in"
     assert why(changes=["sleep", "hrv", "sleep_check"]) == "nacht binnen"
-    assert why(changes=["sleep", "plan"]) == "nacht binnen en plan gewijzigd"
+    assert why(changes=["sleep", "plan"]) == "nacht binnen en schema gewijzigd"
     assert why(trigger="manual") == "op je verzoek"
     assert why(trigger="schedule", task="morning") == "ochtendupdate"
     assert why(first=True, task="evening") == "avondvooruitblik"

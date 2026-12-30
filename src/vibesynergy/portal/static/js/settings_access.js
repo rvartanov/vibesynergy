@@ -213,8 +213,8 @@ export function coachAppsHtml(access) {
     : `<h3 class="settings-subhead">${t("Passphrase")}</h3>
       <p class="sub">${t("Only needed while there is no portal account. Once there is one, you approve apps by logging in with it.")}</p>
       <p class="sub" role="status">${access.passphrase_set ? t("A passphrase is set.") : t("No passphrase yet.")}</p>
-      <form data-dirty-key="access-passphrase" data-passphrase>
-        ${access.passphrase_set ? `<label>${t("Current passphrase")} <input class="btn" type="password" name="current" autocomplete="current-password" required></label>` : ""}
+      <form data-dirty-key="access-passphrase" data-passphrase novalidate>
+        ${access.passphrase_set ? `<label>${t("Current passphrase")} <input class="btn" type="password" name="current" autocomplete="current-password" required data-empty="${esc(t("Fill in your passphrase."))}"></label>` : ""}
         <label>${t("New passphrase")} <input class="btn" type="password" name="new" autocomplete="new-password" minlength="12" required></label>
         <label>${t("Again")} <input class="btn" type="password" name="again" autocomplete="new-password" minlength="12" required></label>
         <p><button class="btn" type="submit">${t("Save passphrase")}</button></p>
@@ -224,9 +224,9 @@ export function coachAppsHtml(access) {
   const patSecret = confirm === "none"
     ? ""
     : confirm === "password"
-      ? `<div class="settings-grid"><label>${t("Your password")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required aria-describedby="pat-passphrase-hint"></label></div>
+      ? `<div class="settings-grid"><label>${t("Your password")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required data-empty="${esc(t("Fill in your password."))}" aria-describedby="pat-passphrase-hint"></label></div>
         <p class="sub" id="pat-passphrase-hint">${t("A token lets an app into your data, so confirm it with your password.")}</p>`
-      : `<div class="settings-grid"><label>${t("Your coach passphrase")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required aria-describedby="pat-passphrase-hint"></label></div>
+      : `<div class="settings-grid"><label>${t("Your coach passphrase")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required data-empty="${esc(access.passphrase_set ? t("Fill in your passphrase.") : t("Set the coach passphrase first."))}" aria-describedby="pat-passphrase-hint"></label></div>
         <p class="sub" id="pat-passphrase-hint">${access.passphrase_set ? t("A token lets an app into your data, so confirm it with your passphrase.") : t("Set the coach passphrase above first. A token lets an app into your data.")}</p>`;
   return `
     <section class="card" data-coach-apps>
@@ -249,9 +249,9 @@ export function coachAppsHtml(access) {
     <section class="card" data-pat-card>
       <h2>${t("Personal tokens")}</h2>
       <p class="sub">${t("A token expires. Choose 30, 90 or 365 days. It is shown once.")}</p>
-      <form data-dirty-key="access-pat" data-pat>
+      <form data-dirty-key="access-pat" data-pat novalidate>
         <div class="settings-grid">
-          <label>${t("Name")} <input class="btn" name="name" required maxlength="80"></label>
+          <label>${t("Name")} <input class="btn" name="name" required maxlength="80" data-empty="${esc(t("Give the token a name."))}"></label>
           <label>${t("Expires")} <select class="btn" name="days">
             <option value="30">${t("30 days")}</option>
             <option value="90" selected>${t("90 days")}</option>
@@ -283,6 +283,18 @@ export function logHtml() {
     </section>`;
 }
 
+// The first field that is not filled in as asked: said on the form's own line and marked,
+// because not every browser shows its own message for a required field.
+function refusal(form, status) {
+  for (const input of form.querySelectorAll("input[required]")) input.removeAttribute("aria-invalid");
+  const bad = [...form.querySelectorAll("input[required]")].find((input) => !input.value.trim() || input.value.length < input.minLength);
+  if (!bad) return false;
+  status.textContent = bad.dataset.empty || t("Use at least 12 characters.");
+  bad.setAttribute("aria-invalid", "true");
+  bad.focus();
+  return true;
+}
+
 export function bindCoachApps(view, ctx, draw) {
   const { stale } = ctx;
   const root = view.querySelector("[data-coach-apps]");
@@ -295,6 +307,7 @@ export function bindCoachApps(view, ctx, draw) {
     event.preventDefault();
     const form = event.target;
     const status = root.querySelector("[data-passphrase-status]");
+    if (refusal(form, status)) return;
     const next = form.querySelector("[name=new]").value;
     const again = form.querySelector("[name=again]").value;
     if (next !== again) {
@@ -315,6 +328,7 @@ export function bindCoachApps(view, ctx, draw) {
     event.preventDefault();
     const form = event.target;
     const status = view.querySelector("[data-pat-status]");
+    if (refusal(form, status)) return;
     const scopes = [...form.querySelectorAll("[name=scope]:checked")].map((box) => box.value);
     if (!scopes.length) {
       status.textContent = t("Choose at least one permission.");

@@ -234,7 +234,7 @@ def test_without_a_method_article_an_active_old_plan_article_still_counts(runtim
     info = booklet.data(engine, DAY)
     assert info["method"] is None
     assert [(r["id"], r["source"]) for r in info["rules"]] == [("OLD-1", "legacy_plan")]
-    assert "Regels van het plan" in booklet.render(info, "nl")
+    assert "Regels van het schema" in booklet.render(info, "nl")
     assert [
         r[0] for r in {s["key"]: s for s in plan_export.extras(engine, DAY)}["rules"]["rows"]
     ] == ["OLD-1"]

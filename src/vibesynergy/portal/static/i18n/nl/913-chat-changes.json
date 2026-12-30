@@ -1,7 +1,7 @@
 {
  "limits": "beperkingen",
- "plan settings": "planinstellingen",
- "changes to the season plan": "wijzigingen in het seizoensplan",
+ "plan settings": "schema-instellingen",
+ "changes to the season plan": "wijzigingen in het seizoensschema",
  "comments": "opmerkingen",
  "coach log": "coachlogboek",
  "An entry in the coach log": "Een regel in het coachlogboek",
@@ -11,7 +11,7 @@
  "sleep measurements": "slaapmetingen",
  "A comment": "Een opmerking",
  "A limit": "Een beperking",
- "The plan settings": "De planinstellingen",
- "The season plan": "Het seizoensplan",
+ "The plan settings": "De schema-instellingen",
+ "The season plan": "Het seizoensschema",
  "Sleep measurement": "Slaapmeting"
 }

@@ -158,7 +158,10 @@ export async function mountAccount(host) {
   try {
     data = await call("GET", "/auth/account");
   } catch (error) {
-    host.innerHTML = `<section class="card"><p class="sub">${esc(t(error.message))}</p></section>`;
+    // Without any account nobody can log in here: say that instead of asking for it.
+    const state = await call("GET", "/auth/state").catch(() => null);
+    const text = state?.account === false ? "You use VibeSynergy here without an account. There is nothing to set." : error.message;
+    host.innerHTML = `<section class="card"><p class="sub">${esc(t(text))}</p></section>`;
     return;
   }
   host.innerHTML = html(data);

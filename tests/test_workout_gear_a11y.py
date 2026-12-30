@@ -273,7 +273,7 @@ def test_what_you_can_use_by_keyboard_and_axe(runtime):
             assert "1 zwemtraining vervalt." in status.inner_text()
             card.locator('input[value="pool"]').check()
             card.locator("[type=submit]").click()
-            page.get_by_text("1 zwemtraining staat weer in je plan.").wait_for()
+            page.get_by_text("1 zwemtraining staat weer in je schema.").wait_for()
             # The length of the pool: a usual one, or typed; one that does not fit is not saved.
             length = card.get_by_label("Badlengte")
             typed = card.get_by_label("Lengte in meters")

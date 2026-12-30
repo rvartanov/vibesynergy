@@ -21,6 +21,8 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.query import (
     calendar_items,
+    kb_language,
+    kb_seeds,
     limits,
     plan_model,
     plan_revision,
@@ -237,6 +239,15 @@ def _weeks(
     return out
 
 
+def _source_title(source: str, lang: str) -> str:
+    """A source as a reader knows it: a knowledge-base article by its title, a study as it is."""
+    try:
+        seed = next((s for s in kb_seeds.load() if s.slug == source), None)
+    except kb_seeds.SeedError:  # an install without the articles still shows its plans
+        seed = None
+    return kb_language.title(seed.body_md, lang, seed.title) if seed else source
+
+
 def catalogue(
     engine: Engine, data_dir: Any, today: date, choice: Choice, lang: str
 ) -> list[dict[str, Any]]:
@@ -249,7 +260,8 @@ def catalogue(
         hours = [w["seconds"] / 3600 for w in weeks if w["kind"] == "load"]
         out.append(
             {
-                **{k: plan[k] for k in ("id", "sport", "goal", "weeks", "min_days", "sources")},
+                **{k: plan[k] for k in ("id", "sport", "goal", "weeks", "min_days")},
+                "sources": [_source_title(s, lang) for s in plan["sources"]],
                 "method": plan["method"],
                 "name": plan["name"][lang],
                 "summary": plan["summary"][lang],
