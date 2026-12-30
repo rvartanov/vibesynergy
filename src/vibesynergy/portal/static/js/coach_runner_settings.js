@@ -117,6 +117,7 @@ const CONTEXT_NAMES = {
   recent_reports: N("recent reports"),
   fitness: N("fitness"),
   activity: N("the activity"),
+  test_result: N("the test result"),
   plan_match: N("what was planned that day"),
   month: N("last month"),
   races: N("races"),
