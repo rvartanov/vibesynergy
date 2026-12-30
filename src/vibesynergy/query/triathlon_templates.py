@@ -137,9 +137,12 @@ class _Season:
         css = self.athlete.css
         missed = plan_templates.MISSED
         self.skipped = [[s for s in week if s.get(missed)] for week in past]  # asked, not done
+        # Strength belongs to no sport: its rows stay as they are, only endurance is counted.
         self.past = [
             [
-                plan_templates.as_counted(self.rules, self.methods[s["sport"]], s, css)
+                s
+                if s["role"] == STRENGTH
+                else plan_templates.as_counted(self.rules, self.methods[s["sport"]], s, css)
                 for s in week
                 if not s.get(missed)
             ]
@@ -403,8 +406,6 @@ class _Season:
                 return False
             if s["role"] == "test" and (left, day) in own.off:
                 return False  # a test moves; the other sessions wait for the limit
-            if not here and len({x["day"] for x in out}) >= len(DAYS) - 1:
-                return False  # one day a week without training
             if len(here) >= 2 or any(x["sport"] == s["sport"] for x in here):
                 return False
             if not here and len({x["day"] for x in out}) >= len(DAYS) - 1:

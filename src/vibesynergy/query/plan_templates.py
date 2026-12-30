@@ -399,8 +399,8 @@ def as_counted(
     """A session that is behind the athlete, with what counts of what was done in it
     (:func:`counted`, for all it holds): nearly all of a session is the session. Its minutes,
     its hard work, its race pace and the metres of a swim are read like that everywhere."""
-    if "did" not in s:
-        return s
+    if "did" not in s or s["role"] == STRENGTH:
+        return s  # strength is no endurance: its row stays as it is
     was = planned(method, s, css)
     return {**s, "did": {k: counted(rules, v, was.get(k, 0.0)) for k, v in s["did"].items()}}
 
