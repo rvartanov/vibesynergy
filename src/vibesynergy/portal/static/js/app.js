@@ -4,6 +4,7 @@ import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_po
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { restoreTyped, watchLogin } from "./login_again.js";
 import { watchBack } from "./dialog_back.js";
+import { connectionLost, isImportFailure, showNoConnection } from "./connection.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, setLocalisation, timeOfDay } from "./format.js";
 import { coachScreenOn, keepCoachScreen } from "./coach_screen.js";
@@ -96,9 +97,9 @@ let renderId = 0;
 // open tab: reload once to get the new version. Not twice within a minute, so a real outage
 // shows its error instead of looping. Never while a form in the page has unsaved input
 // (#266): then the "New version available" notice shows and the page stays as it is.
+// Not called while the server does not answer: a reload would lose the app (#1177).
 function reloadAfterDeploy(error) {
-  const text = String(error?.message || error);
-  if (!/import|module script|dynamically imported/i.test(text)) return false;
+  if (!isImportFailure(error)) return false;
   if (holdsInput(view)) {
     showVersionNotice();
     return true;
@@ -437,8 +438,14 @@ async function render() {
     rendered = true;
   } catch (error) {
     if (id !== renderId) return;
-    if (reloadAfterDeploy(error)) return;
-    if (again && !view.querySelector(".loading")) {
+    const noConnection = await connectionLost(error);
+    if (id !== renderId) return;
+    if (!noConnection && reloadAfterDeploy(error)) return;
+    // What the page showed stays when a refresh fails; a page that did not open yet says why.
+    const kept = again && !view.querySelector(".loading") && !view.querySelector("[data-no-connection]");
+    if (noConnection && !kept) {
+      showNoConnection(view, render);
+    } else if (kept) {
       let failure = view.querySelector("[data-auto-refresh-error]");
       if (!failure) {
         failure = document.createElement("p");
@@ -849,7 +856,19 @@ loadRefresh();
 // check-in and the calendar types behind plain buttons. A shared view keeps the quick log alone.
 const quickDialog = document.querySelector(".quick-dialog");
 const chatButton = header.querySelector(".chat-open");
-const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
+const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton), async (error) => {
+  if (!(await connectionLost(error))) throw error;
+  let line = document.querySelector("[data-chat-offline]");
+  if (!line) {
+    line = document.createElement("p");
+    line.className = "notice warning";
+    line.dataset.chatOffline = "";
+    line.setAttribute("role", "alert");
+    header.after(line);
+    setTimeout(() => line.remove(), 10_000);
+  }
+  line.textContent = t("No connection to the server. Try again when the connection is back.");
+});
 header.querySelector(".quick-add")?.addEventListener("click", () => openQuickAdd());
 
 // `again`: the form that was open when the login ran out, with what was typed (login_again.js).
@@ -887,7 +906,8 @@ async function openQuickAdd(again = null) {
       },
     });
   } catch (error) {
-    body.innerHTML = `<p class="notice error" role="alert">${esc(t(error.message || "This part could not load right now."))}</p>`;
+    const text = (await connectionLost(error)) ? t("No connection to the server. Try again when the connection is back.") : t(error.message || "This part could not load right now.");
+    body.innerHTML = `<p class="notice error" role="alert">${esc(text)}</p>`;
   }
 }
 quickDialog?.querySelector("[data-quick-close]")?.addEventListener("click", () => quickDialog.close());

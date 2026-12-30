@@ -22,6 +22,37 @@ export class ApiError extends Error {
   }
 }
 
+// The server did not answer (#1177). `unsent`: this write never went out, so nothing was saved;
+// otherwise it may have arrived before the connection broke, and nobody knows until it is back.
+const LOST = {
+  read: N("No connection to the server"),
+  unsent: N("There is no connection to the server, so nothing was saved. Try again when the connection is back."),
+  unsure: N("The connection to the server was lost, so this is not confirmed as saved. Check it when the connection is back, before you save again."),
+};
+export class ConnectionError extends ApiError {
+  constructor(kind = "read") {
+    super(LOST[kind], "no_connection");
+  }
+}
+
+let lost = false; // the last call got no answer
+// What a proxy in front of the server answers when the server itself does not.
+const AWAY = new Set([502, 503, 504]);
+
+/** Whether the server answers now. */
+export async function serverAnswers(timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    lost = AWAY.has((await fetch("version", { cache: "no-store", signal: controller.signal })).status);
+  } catch {
+    lost = true;
+  } finally {
+    clearTimeout(timer);
+  }
+  return !lost;
+}
+
 // The latest failed calls, for a bug report.
 const failed = [];
 export function failures() {
@@ -32,14 +63,25 @@ function note(method, path, status, error) {
   failed.length = Math.min(failed.length, 20);
 }
 
-export async function call(method, path, doFetch) {
+// `leaving`: the page is going away, so there is no time to ask first.
+export async function call(method, path, doFetch, { leaving = false } = {}) {
+  // Without a connection a write is not sent at all: then it is certain that nothing was
+  // saved. One that was sent is never sent again by itself.
+  if (method !== "GET" && !leaving && (lost || globalThis.navigator?.onLine === false) && !(await serverAnswers())) {
+    note(method, path, "network", "not sent");
+    throw new ConnectionError("unsent");
+  }
   let response;
   try {
     response = await doFetch();
+    lost = AWAY.has(response.status) && !response.headers?.get("content-type")?.includes("json");
+    if (lost) throw new TypeError(`${response.status} ${response.statusText}`);
   } catch (error) {
     note(method, path, "network", error.message);
     if (method !== "GET") newReads(); // it may have arrived all the same
-    throw error;
+    if (!(error instanceof TypeError)) throw error; // broken off by the page itself
+    lost = true;
+    throw new ConnectionError(method === "GET" ? "read" : "unsure");
   }
   try {
     return await parse(response);
@@ -156,7 +198,7 @@ export async function post(path, body = {}, { keepalive = false } = {}) {
       keepalive,
       headers: { "content-type": "application/json", "x-vibesynergy": "portal" },
       body: JSON.stringify(body),
-    }),
+    }), { leaving: keepalive },
   );
   // A saved preference answers with all preferences: the cache below is current again.
   if (path === "prefs" && reply?.data) primePrefs(reply);

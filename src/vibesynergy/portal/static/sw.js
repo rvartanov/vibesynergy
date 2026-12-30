@@ -1,17 +1,18 @@
 // VibeSynergy's service worker: an offline page and push notifications. When a page
 // can't be loaded because the connection (or Tailscale) is down, it shows a short notice
-// instead of the browser's error. Nothing else is cached: data and API answers always come
+// instead of the browser's error, which tries the same address again. Nothing else is cached: data and API answers always come
 // from the server, so nothing personal lands in the browser's cache. A push message (an
 // alert, encrypted for this browser) becomes a notification; tapping it opens the portal.
-const CACHE = "vibesynergy-offline-v1";
+const CACHE = "vibesynergy-offline-v2";
 const OFFLINE = "/static/offline.html";
+const OFFLINE_SCRIPT = "/static/offline.js"; // looks whether the server is back (#1177)
 // Where a tapped notification's page waits for a page that is not listening yet (#262).
 // session_state.js (PENDING_CACHE) deletes this cache on logout and when a session is revoked (#677).
 const PENDING = "vibesynergy-pending-open";
 const PENDING_URL = "/__pending-open";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(OFFLINE)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([OFFLINE, OFFLINE_SCRIPT])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -24,6 +25,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (new URL(event.request.url).pathname === OFFLINE_SCRIPT) {
+    event.respondWith(caches.match(OFFLINE_SCRIPT).then((kept) => kept || fetch(event.request)));
+    return;
+  }
   if (event.request.mode !== "navigate") return; // pages only; never API calls or assets
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE)));
 });
