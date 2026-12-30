@@ -61,7 +61,7 @@ def test_who_does_the_plan_keeps_the_plan(who):
 @pytest.mark.parametrize("who", EVERYONE, ids=WHO)
 @pytest.mark.parametrize("gone", [(5,), (6, 7), (5, 6, 7), (5, 6, 7, 8, 9)])
 def test_after_an_illness_it_builds_up_again(who, gone):
-    """Never at once back at the old weeks, never further down, and no rest week on top."""
+    """Not at once back at the old weeks, no further down, and every week keeps its kind."""
     shares = _tools()[0]["rules"]["after_gap_shares"]
     found = {w.left: w for w in _replay(who, replay.nothing_in(*gone))}
     before = max(w.planned for left, w in found.items() if max(gone) < left <= max(gone) + 4)
@@ -69,8 +69,8 @@ def test_after_an_illness_it_builds_up_again(who, gone):
     assert 0 < back.planned <= before * shares[min(len(gone), 3) - 1] + 30
     assert all(w.faults == [] for w in found.values())
     after = [found[left] for left in range(min(gone) - 1, 1, -1)]
-    if len(gone) > 1:
-        assert all(w.season["weeks"][-1 - w.left]["kind"] != "recovery" for w in after[:2])
+    kinds = [w["kind"] for w in _replay(who, replay.everything)[0].season["weeks"]]
+    assert all([w["kind"] for w in x.season["weeks"]] == kinds for x in after)
     assert max(w.planned for w in after) > back.planned
     # What was missed is said, and the state never gets better by missing.
     assert ORDER.index(found[min(gone) - 1].state) <= ORDER.index(found[max(gone)].state)

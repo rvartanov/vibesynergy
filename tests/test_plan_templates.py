@@ -236,12 +236,16 @@ def test_too_little_time_is_said(kb, base):
 
 
 def test_after_a_month_without_running_it_starts_low(kb, base):
-    """Growth from before a break does not count on: half of it, and first without hard work."""
+    """Growth from before a break does not count on: the long run starts with the first
+    steps again, a step a week, and first without hard work."""
     found = _own(kb, base, 16, longest=70, week=250, quality=20, off=_all_days(12, 11, 10, 9))
     longs = {left: s["params"]["minutes"] for left, s in _of(found, "long")}
-    assert longs[13] == 80 and longs[8] == 40
-    # Three weeks with strides; the recovery week of that month is a week of building again.
-    assert next(left for left, _ in _of(found, "key") if left <= 8) == 5
+    rules = kb["rules"]
+    step = rules["after_gap_step"] * 80
+    assert longs[13] == 80 and longs[8] == rules["first_long_minutes"]
+    assert longs[8] < longs[7] <= longs[8] + step + rules["round_minutes"]
+    # Weeks with strides first; the recovery week in them stays a recovery week.
+    assert next(left for left, _ in _of(found, "key") if left <= 8) <= 5
     assert plan_templates.outlook(kb, base, found)["state"] == "not_enough"
 
 
@@ -537,8 +541,8 @@ def test_a_missed_key_session_comes_back(kb, base):
 
     whole = keys(99)
     missed = keys(10)
-    # The recovery week after it is one of building again, so no session is lost.
-    assert len(missed) == len(whole) and missed[:2] == whole[:2]
+    # The week itself is gone and the recovery week after it stays one: one key session less.
+    assert len(missed) == len(whole) - 1 and missed[:2] == whole[:2]
     # The first one after the missed week is a lighter form of the one it is time for.
     assert missed[2][0] < whole[2][0] and missed[2][1] == whole[2][1]
     # The way back ends where the season stood: the last one is whole again.

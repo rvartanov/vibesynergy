@@ -7,7 +7,11 @@ kept per sport, two sessions can share a day, and a long ride with the run after
 whole. The weekends take turns: when the long ride goes first the long run is shorter, and the
 other way round.
 
-Nothing here reads or writes an athlete's plan: the plan builder does not use it yet.
+A season that is under way follows the same rule as one sport's (``plan_templates._Level``),
+per sport and for all three together.
+
+Nothing here reads or writes an athlete's plan: who uses it hands over the athlete and what
+was done, and stores what comes out.
 """
 
 from __future__ import annotations
@@ -108,7 +112,7 @@ class _Season:
         past: plan_templates.Past = (),
     ) -> None:
         self.past = past
-        # What the season from the start holds, for the weeks that are not for growing.
+        # The season from the start: no week under way holds more than it did there.
         self.first_plan = _Season(kb, base, names, weeks, athlete).make() if past else []
         self.limit: dict[str, dict[str, float]] = {}  # the limit of this week, per sport
         plan_templates.check_weeks(weeks)
@@ -130,6 +134,11 @@ class _Season:
                 swim, longest=max(swim.longest or 0, least), week=max(swim.week or 0, least)
             )
             self.athlete.sports["swim"] = swim
+        css = self.athlete.css
+        self.past = [
+            [plan_templates.as_counted(self.rules, self.methods[s["sport"]], s, css) for s in week]
+            for week in past
+        ]
         self.before: int | None = None  # the last hard or long day of the week before
         self.kinds = plan_templates._kinds(self.m, self.g["taper_weeks"], weeks or self.m["weeks"])
         self.work = [left for left, kind, _ in self.kinds if kind in ("load", "peak")]
@@ -694,10 +703,6 @@ class _Season:
     def make(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for left, kind, phase in self.kinds:
-            became_load = kind == "recovery" and self.total.rested
-            if became_load:
-                kind = "load"  # the gap was the rest
-                self._works(left)
             for sport in SPORTS:
                 if self.longs[sport].broken:
                     self.intro[sport] = max(self.intro[sport], self.m["intro_weeks"])
@@ -713,7 +718,7 @@ class _Season:
             # The whole week first: what a limit takes out makes the rest no heavier.
             sessions, off = self.available(self.lighten(sessions), left)
             sessions = self.lighten(sessions) if off else sessions
-            if self.first_plan and kind != "load":
+            if self.first_plan:  # a week under way holds no more than it did from the start
                 sessions = self.no_more(sessions, self.first_plan[len(out)])
             first = phase == "base" and len(out) < self.m["strength_start_weeks"]
             sessions = self.strength(sessions, left, kind, phase, first)
@@ -723,20 +728,13 @@ class _Season:
             asked = self.asks([*sessions, *off])
             if self.first_plan:  # read against the season from the start, whatever came before
                 asked = self.first_plan[len(out)]["asked"]
-                if became_load:
-                    asked = plan_templates.as_load(self.first_plan, len(out))
             if past := len(out) < len(self.past):
                 sessions, off, dropped = list(self.past[len(out)]), [], []
-            self.done([s for s in sessions if s["role"] != STRENGTH], kind, phase, asked)
+            meant = self.done([s for s in sessions if s["role"] != STRENGTH], kind, phase, asked)
             week = {"to_race": left, "kind": kind, "phase": phase, "sessions": sessions}
-            out.append({**week, "past": past, "asked": asked, "off": off, "dropped": dropped})
+            week |= {"past": past, "asked": asked, "meant": meant}
+            out.append({**week, "off": off, "dropped": dropped})
         return out
-
-    def _works(self, left: int) -> None:
-        """A recovery week that became a load week goes on where the week before it was."""
-        at = sum(x > left for x in self.work)
-        self.focus[left] = self.focus[self.work[at - 1] if at else self.work[0]]
-        self.work.insert(at, left)
 
     def asks(self, sessions: list[dict[str, Any]]) -> dict[str, Any]:
         """What this week asks on all its days, in all and per sport, with the most the last
@@ -752,20 +750,29 @@ class _Season:
             }
         return asked
 
+    def meant(self, sessions: list[dict[str, Any]]) -> dict[str, Any]:
+        """What the athlete was to do in a week, in all and per sport: for a week that is
+        behind what its sessions held as planned (``plan_templates.planned``)."""
+        css = self.athlete.css
+        found = [
+            (s, plan_templates.planned(self.methods[s["sport"]], s, css))
+            for s in sessions
+            if s["role"] != STRENGTH
+        ]
+        return _lengths(found)
+
     def done(
         self, sessions: list[dict[str, Any]], kind: str, phase: str, asked: dict[str, Any]
-    ) -> None:
+    ) -> dict[str, Any]:
         """What the week held, for the weeks after it. ``asked``: what the season from the
-        start asked of it (:meth:`asks`)."""
+        start asked of it (:meth:`asks`). Gives what the athlete was to do (:meth:`meant`)."""
         found = [(s, self.size(s)) for s in sessions]
-        self.total.add(sum(x["minutes"] for _, x in found), asked["together"])
+        held, meant = _lengths(found), self.meant(sessions)
+        self.total.add(held["together"], asked["together"], meant["together"])
         self.before = max((n for x in _heavy(self.rules, found) for n in x), default=None)
         for sport in SPORTS:
             mine = [x for s, x in found if s["sport"] == sport]
-            was = asked[sport]
-            self.longs[sport].add(max((x["minutes"] for x in mine), default=0), was["long"])
-            self.weekly[sport].add(sum(x["minutes"] for x in mine), was["week"])
-            self.hard[sport].add(sum(_above(x) for x in mine), was["hard"])
+            _add(self.longs[sport], self.weekly[sport], self.hard[sport], held, asked, meant, sport)
             if kind != "load":
                 continue
             keys = [s for s in sessions if s["role"] == "key" and s["sport"] == sport]
@@ -774,6 +781,35 @@ class _Season:
             # Running starts with strides; on the bike and in the water easy weeks are enough.
             if any(x["strides"] for x in mine) if sport == "run" else mine:
                 self.intro[sport] = max(self.intro[sport] - 1, 0)
+        return meant
+
+
+def _lengths(found: list[tuple[dict[str, Any], dict[str, float]]]) -> dict[str, Any]:
+    """The lengths of a week: all minutes together, and per sport the week, the longest
+    session and the hard minutes."""
+    out: dict[str, Any] = {"together": sum(x["minutes"] for _, x in found)}
+    for sport in SPORTS:
+        mine = [x for s, x in found if s["sport"] == sport]
+        out[sport] = {
+            "week": sum(x["minutes"] for x in mine),
+            "long": max((x["minutes"] for x in mine), default=0.0),
+            "hard": sum(_above(x) for x in mine),
+        }
+    return out
+
+
+def _add(
+    long: plan_templates._Level,
+    week: plan_templates._Level,
+    hard: plan_templates._Level,
+    held: dict[str, Any],
+    asked: dict[str, Any],
+    meant: dict[str, Any],
+    sport: str,
+) -> None:
+    """One sport's week into its three levels."""
+    for what, level in (("long", long), ("week", week), ("hard", hard)):
+        level.add(held[sport][what], asked[sport][what], meant[sport][what])
 
 
 def _hard(rules: dict[str, Any], start: Start | None) -> plan_templates._Level:
@@ -916,12 +952,14 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             "strength": sum(s["role"] == STRENGTH for s in week["sessions"]),
         }
         rows.append(row)
-        total.add(minutes, week["asked"]["together"])
+        asked, meant = week["asked"], week["meant"]
+        total.add(minutes, asked["together"], meant["together"])
+        held = {
+            x: {"long": by[x]["longest"], "week": by[x]["minutes"], "hard": by[x]["hard"]}
+            for x in SPORTS
+        }
         for sport in SPORTS:
-            was = week["asked"][sport]
-            longs[sport].add(by[sport]["longest"], was["long"])
-            weekly[sport].add(by[sport]["minutes"], was["week"])
-            steep[sport].add(by[sport]["hard"], was["hard"])
+            _add(longs[sport], weekly[sport], steep[sport], held, asked, meant, sport)
     return rows
 
 
@@ -1102,7 +1140,10 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     ask("minutes", max(r["minutes"] for r in last), enough["minutes"])
     for sport in ("ride", "run"):
         ask(sport, max(r["sports"][sport]["longest"] for r in last), enough[sport])
-    ask("bricks", _long_bricks(g, rows), enough["bricks"])
+    bricks = _long_bricks(g, rows)
+    if bricks < enough["bricks"]:  # a count: one that fell out is no share of the distance
+        reasons.append({"code": "bricks", "reached": bricks, "wanted": enough["bricks"]})
+        worst = min(worst, rules["tight_share"] if bricks >= g[BRICK]["tight"] else 0.0)
     times, metres = enough["continuous"]
     ask("continuous", sum(r["continuous"] >= metres for r in last), times)
     full = [r for r in last if r["kind"] in ("load", "peak")]
