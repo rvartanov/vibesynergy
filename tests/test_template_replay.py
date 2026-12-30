@@ -205,31 +205,40 @@ def test_a_plan_done_as_laid_out_stays_the_plan(names, who):
 
 @pytest.mark.parametrize("who", EVERYONE, ids=WHO)
 @pytest.mark.parametrize("share", [0.5, 0.8, 0.9, 1.2])
-def test_a_season_given_back_as_done_changes_nothing(who, share):
-    """The weeks behind the athlete come out with what counts of what was done. Given back
-    as ``done`` they are counted from what was really done again, not lifted once more."""
+@pytest.mark.parametrize("missed", ["none", "long", "some"])
+def test_a_season_given_back_as_done_changes_nothing(who, share, missed):
+    """The weeks behind the athlete come out with what counts of what was done, with their
+    strength as it was and with what was missed kept apart. Given back as ``done`` they say
+    the same again: counted from what was really done, and what was missed still missed."""
     names, weeks, start = who
     player = replay.Replay(*_tools(), names)
     whole = player.look(weeks, start, [])["weeks"][:5]
-    done = [
-        [
-            {**s, "did": {k: v * share for k, v in player.session(s)[1].items()}}
-            for s in w["sessions"]
-            if s["role"] != "strength"
-        ]
-        for w in whole
-    ]
+
+    def went(n, i, s):
+        if s["role"] == "strength":
+            return s
+        gone = (missed == "long" and n == 0 and s["role"] == "long") or (
+            missed == "some" and (n + i) % 3 == 0
+        )
+        if gone:
+            return {**s, plan_templates.MISSED: True}
+        return {**s, "did": {k: v * share for k, v in player.session(s)[1].items()}}
+
+    done = [[went(n, i, s) for i, s in enumerate(w["sessions"])] for n, w in enumerate(whole)]
     once = player.look(weeks, start, done)
-    back = [w["sessions"] for w in once["weeks"][:5]]
+    back = once["weeks"][:5]
     for given, out in zip(done, back, strict=True):
-        raw = [s[plan_templates.AS_DONE] for s in out]
-        assert sorted(map(str, raw)) == sorted(str(s["did"]) for s in given)
+        raw = [s[plan_templates.AS_DONE] for s in out["sessions"] if s["role"] != "strength"]
+        assert sorted(map(str, raw)) == sorted(str(s["did"]) for s in given if "did" in s)
+        assert not any(s.get(plan_templates.MISSED) for s in out["sessions"])
+        gone = [s for s in given if s.get(plan_templates.MISSED)]
+        assert sorted(map(str, out[plan_templates.MISSED])) == sorted(map(str, gone))
     twice = player.look(weeks, start, back)
     assert twice["weeks"] == once["weeks"]
-    thrice = player.look(weeks, start, [w["sessions"] for w in twice["weeks"][:5]])
+    thrice = player.look(weeks, start, twice["weeks"][:5])
     assert thrice["weeks"] == once["weeks"]
     # A value that was changed since is the new truth, not the one kept from before.
-    was = back[0][0]
+    was = next(s for w in back for s in w["sessions"] if "did" in s)
     changed = {**was, "did": {k: v / 2 for k, v in was["did"].items()}}
     method = player.methods[was.get("sport") or player.sports[0]]
     counted = plan_templates.as_counted(_tools()[0]["rules"], method, changed)

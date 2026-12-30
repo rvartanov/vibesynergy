@@ -111,7 +111,7 @@ class _Season:
         athlete: Athlete | None,
         past: plan_templates.Past = (),
     ) -> None:
-        self.past = past
+        self.past = past = plan_templates.behind(past)
         # The season from the start: no week under way holds more than it did there.
         first = _Season(kb, base, names, weeks, athlete) if past else None
         self.first_plan = first.make() if first else []
@@ -762,7 +762,8 @@ class _Season:
             held = [s for s in sessions if s["role"] != STRENGTH]
             meant = self.done(held, kind, phase, asked, skipped)
             week = {"to_race": left, "kind": kind, "phase": phase, "sessions": sessions}
-            week |= {"past": past, "asked": asked, "meant": meant}
+            # Asked and not done at all: no session of the week, and read back from here.
+            week |= {"past": past, plan_templates.MISSED: skipped, "asked": asked, "meant": meant}
             out.append({**week, "off": off, "dropped": dropped})
         return out
 
@@ -895,6 +896,7 @@ def season(
     """The template with its weeks, the first week first; ``athlete`` fits it to someone, and
     ``done`` holds the first weeks as they really went (``plan_templates.season``).
     A week also says what a limit took out (``off``) and what found no day (``dropped``)."""
+    done = plan_templates.behind(done)
     made = _Season(kb, base, (method, goal, size), weeks, athlete, done)
     return {
         "method": method,
