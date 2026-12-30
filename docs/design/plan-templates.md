@@ -157,9 +157,17 @@ The season is looked at again from what was really done: the weeks behind the at
 own sessions, and the weeks to come follow from those and from the same season. It is never made
 again from scratch: that would forget the recovery weeks and shrink after every missed week.
 
-- **Who does the plan keeps the plan**, session for session. Nearly all of it is all of it:
-  from `done_share` of a session, or of a length of a week, it counts as asked, and between
-  `held_share` and `done_share` it counts for evenly more, without a jump.
+- **Who does the plan keeps the plan**, session for session. Nearly all of a session is the
+  session: from `done_share` of it on it counts as asked.
+- **No cliff under that line.** Who did most of a week but not nearly all of it is between two
+  athletes: the one the rule follows for what was really done, and a twin who did all that was
+  asked in every week that was mostly done and missed the same weeks. What may follow lies
+  evenly between what the rule gives each of them: at `held_share` of a week and below it is the
+  first, from all of it (`done_share` of every session) the second. The twin is asked the
+  season's own week as far as the twin may go, so the twin is the season for who keeps coming.
+  The lift is never more than a normal step above what the last weeks were laid out for, so a
+  full week after poor ones gives no jump. A session that was skipped altogether is handed over
+  as missed and belongs to what its week asked.
 - **One rule says what follows safely.** Per length (the week, the longest session, the hard
   minutes; with three sports per sport and for all together) the season keeps what the athlete is
   good for now. Each week that follows from what it was and from what was done, read against what
@@ -180,15 +188,17 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   start, week for week.
 - **A longest session follows on what was really done.** It is at most the normal step, or
   `after_gap_step`, above the longest of the last `long_window_weeks` weeks, whatever the
-  shorter sessions of the weekends between held. After a month without it starts with the first
-  steps again.
+  shorter sessions of the weekends between held. That limit is never under what a month
+  without the sport leaves (`after_break_share` of what it was), so a month away does not send a
+  long run back to the first steps, and a little in that month is never worse than nothing.
+  What a missed week leaves of a longest session is rounded to the nearest `round_minutes`.
 - **A week keeps its kind.** A recovery week stays a recovery week, also on the way back: it is
   then a share of what the athlete is good for now. The season under way has the weeks of the
   season from the start, each as heavy as it was or lighter.
-- **Most of a week done** (`held_share`) counts as that week: it may come again, without a step
-  on top. The plan does not grow then, and it gets smaller once what is done falls under that
-  share of what the season asks by that time; who skips the long run every week sees the week
-  stay where it was and later shrink.
+- **Most of a week done** (`held_share`) counts as that week: it may come again. At exactly that
+  share the plan does not grow, and a longest session shrinks, since it follows on what was
+  really done; towards `done_share` more and more of the season's growth comes with it. Who
+  skips the long run every week sees the week stay where it was and later shrink.
 - **More done** is no reason for more: that is an offer.
   Days off count once: that comparison is made before a limit takes its days out.
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
@@ -208,7 +218,11 @@ come irregularly or do more. `tests/test_template_wayback.py` holds the rule by 
 on whole seasons: that who did more gets no lower ceiling and no worse outlook over random
 histories, that no week is above what the rule allows or above the season from the start, that
 90% and more of every session keeps the season, one or two missed weeks at every moment, and
-that a season held as planned stays what it was. These are tests over many seasons, not a proof. Whether a changed season is offered, and when, is step 6.
+that a season held as planned stays what it was. These are tests over many seasons, not a proof.
+
+Open: the twin is a count of what was asked and not of what was done, so between `held_share`
+and `done_share` a week can ask more than a step above the longest session that was really
+done. Whether a changed season is offered, and when, is step 6.
 
 ## A season with three sports
 

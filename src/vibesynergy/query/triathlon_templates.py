@@ -135,8 +135,14 @@ class _Season:
             )
             self.athlete.sports["swim"] = swim
         css = self.athlete.css
+        missed = plan_templates.MISSED
+        self.skipped = [[s for s in week if s.get(missed)] for week in past]  # asked, not done
         self.past = [
-            [plan_templates.as_counted(self.rules, self.methods[s["sport"]], s, css) for s in week]
+            [
+                plan_templates.as_counted(self.rules, self.methods[s["sport"]], s, css)
+                for s in week
+                if not s.get(missed)
+            ]
             for week in past
         ]
         self.before: int | None = None  # the last hard or long day of the week before
@@ -730,7 +736,9 @@ class _Season:
                 asked = self.first_plan[len(out)]["asked"]
             if past := len(out) < len(self.past):
                 sessions, off, dropped = list(self.past[len(out)]), [], []
-            meant = self.done([s for s in sessions if s["role"] != STRENGTH], kind, phase, asked)
+            skipped = self.skipped[len(out)] if past else []
+            held = [s for s in sessions if s["role"] != STRENGTH]
+            meant = self.done(held, kind, phase, asked, skipped)
             week = {"to_race": left, "kind": kind, "phase": phase, "sessions": sessions}
             week |= {"past": past, "asked": asked, "meant": meant}
             out.append({**week, "off": off, "dropped": dropped})
@@ -762,12 +770,18 @@ class _Season:
         return _lengths(found)
 
     def done(
-        self, sessions: list[dict[str, Any]], kind: str, phase: str, asked: dict[str, Any]
+        self,
+        sessions: list[dict[str, Any]],
+        kind: str,
+        phase: str,
+        asked: dict[str, Any],
+        skipped: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """What the week held, for the weeks after it. ``asked``: what the season from the
-        start asked of it (:meth:`asks`). Gives what the athlete was to do (:meth:`meant`)."""
+        start asked of it (:meth:`asks`); ``skipped``: its sessions that were not done at
+        all. Gives what the athlete was to do (:meth:`meant`)."""
         found = [(s, self.size(s)) for s in sessions]
-        held, meant = _lengths(found), self.meant(sessions)
+        held, meant = _lengths(found), self.meant([*sessions, *(skipped or [])])
         self.total.add(held["together"], asked["together"], meant["together"])
         self.before = max((n for x in _heavy(self.rules, found) for n in x), default=None)
         for sport in SPORTS:

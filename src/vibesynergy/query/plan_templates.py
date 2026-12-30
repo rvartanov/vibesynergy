@@ -45,6 +45,7 @@ THRESHOLD = {
     ("swim", "pace"): "css",
 }
 TARGET = {"pace": "pct_pace", "heart_rate": "pct_lthr", "power": "pct_ftp"}
+MISSED = "missed"  # a session of a week behind the athlete that was not done at all
 SHOWN = "shown"  # in what was done: hard minutes above the work that counts, for the room only
 STRENGTH = "strength"
 DAYS_A_WEEK = len(DAYS)
@@ -200,7 +201,15 @@ class _Level:
 
     ``always``: the first step is there for who never did it (hard work). ``near``: the
     coming week is also no more than a step above the most that was really done in the last
-    weeks (a longest session), whatever the weeks before those held."""
+    weeks (a longest session), whatever the weeks before those held; that is never less than
+    what a month without the sport leaves. ``grid``: what a gap leaves is rounded to this,
+    to the nearest, so a missed week does not cost a round step more than its share.
+
+    Who did most of a week but not nearly all of it is between two athletes: the one this
+    level follows, and the one who did all that was asked in every week that was mostly
+    done (``twin``, who missed the same weeks). What may follow lies evenly between what the
+    rule gives each of them (``lift``): from ``held_share`` of a week, where it is this
+    level alone, to all of it, where it is the twin."""
 
     def __init__(
         self,
@@ -211,12 +220,19 @@ class _Level:
         first: float = 0,
         always: bool = False,
         near: bool = False,
+        grid: int = 0,
+        twin: bool = True,
     ) -> None:
         self.levels: list[float] = [] if start is None else [float(start)]
         self.asked: list[float] = list(self.levels)  # what the weeks asked, on all their days
         self.real: list[float] = list(self.levels)  # what the weeks held, as it was done
+        self.meant: list[float] = list(self.levels)  # what the weeks were laid out for
         self.growth, self.step, self.rules, self.first, self.always = growth, step, r, first, always
-        self.near = near
+        self.near, self.grid = near, grid
+        self.twin = (
+            _Level(start, growth, step, r, first, always, near, grid, False) if twin else None
+        )
+        self.lift = 0.0  # how far the last week was done between mostly and all of it
         self.shown = float(start or 0.0)  # what the training of the last week itself showed
         self.idle = 0  # weeks on end with nothing at all
         self.stands = self.shown  # what the season from the start stands at
@@ -238,6 +254,15 @@ class _Level:
 
     def most(self) -> float | None:
         """The most the coming week may hold; None when there is nothing to go by yet."""
+        own = self._most()
+        other = self.twin.most() if self.twin is not None and self.lift else None
+        if own is None or other is None:
+            return own
+        # No more than a step above what the last weeks were laid out for: no jump.
+        step = safe(max(self.meant[-self.rules["long_window_weeks"] :]), self.growth, self.step)
+        return max(own, min(own + self.lift * (other - own), step))
+
+    def _most(self) -> float | None:
         if not self.levels:
             return None
         r, top = self.rules, max(self.levels)
@@ -250,8 +275,13 @@ class _Level:
         if self.near:
             done = max(self.real[-r["long_window_weeks"] :])
             near = max(safe(done, self.growth, self.step), done + r["after_gap_step"] * top)
-            most = min(most, near)
+            # Doing a little after a month away is never worse than doing nothing.
+            most = min(most, max(near, r["after_break_share"] * top))
         return max(most, least)
+
+    def _whole(self, most: float) -> float:
+        """What a week is laid out for when it may hold ``most``."""
+        return int((most + 1e-6) / self.grid) * self.grid if self.grid else most
 
     def asks(self, laid: float) -> Asked:
         """What a week of the season from the start asks on all its days (``laid``), with the
@@ -261,14 +291,27 @@ class _Level:
         return max([*last, laid]), laid
 
     def add(self, done: float, asked: Asked | None = None, planned: float | None = None) -> None:
-        """What a week held. ``asked``: what :meth:`asks` gave for that week in the season from
-        the start; without it the week counts as it is. ``planned``: what the athlete was to
-        do that week; nearly all of it counts as all of it (:func:`counted`). A week that
-        asked nothing of this kind says nothing about it."""
-        done = done if planned is None else counted(self.rules, done, planned)
+        """What a week held, with nearly all of a session counted as all of it
+        (:func:`as_counted`). ``asked``: what :meth:`asks` gave for that week in the season
+        from the start; without it the week counts as it is. ``planned``: what the athlete
+        was to do that week. A week that asked nothing of this kind says nothing about it."""
+        cap = self.most() or 0.0  # what this week was laid out for
+        if self.twin is not None:
+            low = self.rules["held_share"]
+            share = done / planned if planned else 0.0
+            lift = min(max((share - low) / (1 - low), 0.0), 1.0)
+            other = done
+            most = self.twin.most()
+            if lift and asked and most is not None:
+                # What the twin was asked: the season's own week, as far as the twin may go.
+                other = max(done, min(asked[1], self._whole(most)))
+            self.twin.add(other, asked)
+            self.lift = lift
         stands, laid = asked or (math.inf, math.inf)
         self.asked.append(laid if asked else done)
         self.real.append(float(done))
+        # What the week was laid out for at most: the season's own week, as far as it went.
+        self.meant.append(float(min(asked[1], self._whole(cap)) if asked else done))
         if not self.levels:
             self.levels, self.shown, self.stands = [float(done)], float(done), stands
             return
@@ -277,14 +320,16 @@ class _Level:
             # for a month it does not go on from, and neither does the athlete.
             self.stands, self.shown = stands, min(self.shown, stands)
             return
-        r, was, most = self.rules, self.level, self.most() or 0.0
+        r, was = self.rules, self.level
         self.stands = stands
         worth = done * stands / laid if asked else done  # in the measure of a load week
-        self.shown = min(worth, most)
+        self.shown = min(worth, cap)
         # Who does most of a week can get that week again, or the plan would shrink for ever.
         again = min(was, stands, worth / r["held_share"])
         shares = [*r["after_gap_shares"], r["after_break_share"]]
-        left = (shares[min(n, len(shares) - 1)] * x for n, x in enumerate(reversed(self.levels)))
+        left = [shares[min(n, len(shares) - 1)] * x for n, x in enumerate(reversed(self.levels))]
+        if self.grid:
+            left = [float(_round(x, self.grid)) for x in left]
         self.levels.append(max(self.shown, again, *left))
         self.idle = 0 if done else self.idle + 1
 
@@ -304,7 +349,9 @@ def counted(rules: dict[str, Any], done: float, planned: float) -> float:
 
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Level:
     growth, step = rules[f"{what}_growth"], rules[f"{what}_step_minutes"]
-    return _Level(start, growth, step, rules, rules[f"first_{what}_minutes"], near=what == "long")
+    long = what == "long"
+    grid = rules["round_minutes"] if long else 0
+    return _Level(start, growth, step, rules, rules[f"first_{what}_minutes"], near=long, grid=grid)
 
 
 def _hard_work(rules: dict[str, Any], start: float | None) -> _Level:
@@ -332,10 +379,10 @@ def _asks(
 def planned(method: Method, s: dict[str, Any], css: float | None = None) -> dict[str, float]:
     """What a session was to hold: for one that is behind the athlete what it held as planned
     (``planned``, or its own steps); what was done besides the plan was not asked."""
-    if "did" not in s:
-        return _session(method, s, css)
     if "planned" in s:
         return s["planned"]
+    if "did" not in s:
+        return _session(method, s, css)
     try:
         return _session(method, {k: v for k, v in s.items() if k != "did"}, css)
     except (ValueError, KeyError, TypeError, LookupError):
@@ -687,7 +734,8 @@ def season(
     day = layout(m, rules, start, every["load"])
     long_race = z.get("long_race", g["long_race"])
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
-    done = [[as_counted(rules, any_measure, s) for s in week] for week in done]
+    skipped = [[s for s in week if s.get(MISSED)] for week in done]  # asked, and not done
+    done = [[as_counted(rules, any_measure, s) for s in week if not s.get(MISSED)] for week in done]
     usual = g.get("weeks", m["weeks"])
     kinds = _kinds(m, g["taper_weeks"], weeks or usual)
     # A template at its own length shows its own faults; every other season keeps to the rules.
@@ -917,7 +965,7 @@ def season(
         sessions.sort(key=lambda s: (DAYS.index(s["day"]), s["role"] == STRENGTH))
         runs = [s for s in sessions if s["role"] != STRENGTH]
         found = [_session(any_measure, s) for s in runs]
-        was = [planned(any_measure, s) for s in runs]
+        was = [planned(any_measure, s) for s in [*runs, *(skipped[len(out)] if past else [])]]
         meant = {what: _length(what, was) for what in levels}
         for what, level in levels.items():
             level.add(_length(what, found), asked[what], meant[what])
