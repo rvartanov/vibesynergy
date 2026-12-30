@@ -150,21 +150,23 @@ export function dropForm(key, form, storage = tabStorage()) {
   markClean(form);
 }
 
+const nameOf = (el) => el.name;
+
 /** What a form holds: each named field's value (checkboxes and radios: checked), in order. */
-export function snapshotOf(form) {
+export function snapshotOf(form, called = nameOf) {
   return [...form.elements]
-    .filter((el) => el.name && el.type !== "submit" && el.type !== "button")
-    .map((el) => [el.name, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+    .filter((el) => called(el) && el.type !== "submit" && el.type !== "button")
+    .map((el) => [called(el), el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
 }
 
-/** Put a snapshot back into its form (fields matched by name, in order). */
-export function fillForm(form, snapshot) {
+/** Put a snapshot back into its form (fields matched by what they are `called`, in order). */
+export function fillForm(form, snapshot, called = nameOf) {
   const seen = new Map();
-  const fields = [...form.elements].filter((el) => el.name && el.type !== "submit" && el.type !== "button");
+  const fields = [...form.elements].filter((el) => called(el) && el.type !== "submit" && el.type !== "button");
   for (const [name, value] of snapshot || []) {
     const n = seen.get(name) || 0;
     seen.set(name, n + 1);
-    const el = fields.filter((f) => f.name === name)[n];
+    const el = fields.filter((f) => called(f) === name)[n];
     if (!el) continue;
     if (el.type === "checkbox" || el.type === "radio") el.checked = Boolean(value);
     else el.value = value;

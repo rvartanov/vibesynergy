@@ -15,12 +15,16 @@ export function loginAddress(place = location) {
 
 // A password or a file is never kept. A password field with a Show button changes its type, so
 // it says what it is itself (`data-secret`).
-const isSecret = (el) => ["password", "file"].includes(el.type) || el.dataset?.secret !== undefined;
+// Nor is a code to log in with.
+const isSecret = (el) => ["password", "file"].includes(el.type) || el.dataset?.secret !== undefined || el.autocomplete === "one-time-code";
 
-/** What a form holds, as [name, value], without its secrets. */
+// Some fields have only an id.
+const called = (el) => el.name || el.id;
+
+/** What a form holds, as [name or id, value], without its secrets. */
 export function typed(form) {
-  const secret = new Set([...form.elements].filter(isSecret).map((el) => el.name));
-  return snapshotOf(form).filter(([name]) => !secret.has(name));
+  const secret = new Set([...form.elements].filter(isSecret).map(called));
+  return snapshotOf(form, called).filter(([name]) => !secret.has(name));
 }
 
 /** The page's forms that do not keep their input themselves, as [id, form]. Forms without a key
@@ -73,9 +77,9 @@ export function restoreTyped(root, hash = location.hash) {
       if (!values) continue;
       waiting.delete(id);
       reveal(form);
-      fillForm(form, values);
+      fillForm(form, values, called);
       markDirty(formKey(form));
-      // For a form whose fields depend on each other (ready_plans.js).
+      // For a form whose fields depend on each other (ready_plans.js, calendar_settings.js).
       form.dispatchEvent(new CustomEvent("vibesynergy-restored", { detail: values }));
     }
   };

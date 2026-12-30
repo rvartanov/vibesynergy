@@ -321,10 +321,12 @@ export async function caldavSettings(el, { stale, query }) {
       urlField.hidden = id !== "other";
       hint.textContent = t(PROVIDER_HINTS[id] || PROVIDER_HINTS.other);
     }
-    provider.addEventListener("change", () => {
+    const choose = () => {
       chosenProvider = provider.value;
       sync();
-    });
+    };
+    provider.addEventListener("change", choose);
+    form.addEventListener("vibesynergy-restored", choose); // filled in again after logging in
     sync();
     form.querySelector("[data-toggle-password]")?.addEventListener("click", (event) => {
       const input = form.querySelector("#caldav-password");

@@ -24,6 +24,12 @@ test("a password is not kept, not even while it is shown", () => {
   assert.deepEqual(typed({ elements }), [["username", "made up"]]);
 });
 
+test("a field with only an id is kept too, a password or login code with only an id is not", () => {
+  const field = (id, type, more = {}) => ({ id, name: "", type, value: "made up", dataset: {}, dispatchEvent() {}, ...more });
+  const kept = typed({ elements: [field("device", "text"), field("work", "checkbox", { checked: true }), field("current", "password"), field("code", "text", { autocomplete: "one-time-code" })] });
+  assert.deepEqual(kept, [["device", "made up"], ["work", true]]);
+});
+
 test("a file that can show a password marks its password fields", () => {
   const root = new URL("../src/vibesynergy/portal/static/js/", import.meta.url);
   const files = readdirSync(root, { recursive: true }).filter((name) => name.endsWith(".js") && name !== "login.js");
