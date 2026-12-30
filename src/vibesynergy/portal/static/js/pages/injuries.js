@@ -15,7 +15,7 @@ import { get, post } from "../api.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms } from "../dirty_forms.js";
 import { isIllness, kindIcon, saveToday, titleOf, todayButtonsHtml, trendHtml } from "../complaint_parts.js";
-import { esc, isNum, number, shortDate, shortDay } from "../format.js";
+import { esc, isNum, isoToday, number, shortDate, shortDay } from "../format.js";
 import { N, language, t } from "../i18n.js";
 import { patternFieldsHtml, patternValues } from "../quicklog.js";
 import { mountSay } from "../today_say.js";
@@ -194,7 +194,7 @@ export async function render(view, ctx) {
   if (stale()) return;
   const share = meta?.data?.share;
   const canWrite = !share || share.can_write;
-  const today = meta?.data?.today || new Date().toISOString().slice(0, 10);
+  const today = meta?.data?.today || isoToday();
   const state = { data: reply.data, period: reply.meta.period, canWrite, spot: null, shown: LOG_STEP, openId: ctx.openId || null };
   const activeLimits = (reply.data.limits || []).filter((l) => l.status === "active").length;
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints"))}</h1>

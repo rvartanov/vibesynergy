@@ -32,7 +32,7 @@ import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
 import { workoutHtml } from "./workout_text.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
-import { addDays, clockOfMinutes, distance, esc, fromInput, inputQuestion, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
+import { addDays, clockOfMinutes, distance, esc, fromInput, inputQuestion, isNum, isoToday, number, parseClock, parseDecimal, shortDay } from "./format.js";
 import { hasSport, legGoalsHtml, templateFits, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
@@ -525,7 +525,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       await done();
       return;
     }
-  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : kind || "workout", fixedType, ...(useWorkout?.sport ? { sport: useWorkout.sport } : {}) };
+  } else item = { date: date || isoToday(), kind: race ? "race" : kind || "workout", fixedType, ...(useWorkout?.sport ? { sport: useWorkout.sport } : {}) };
   if (draft) {
     const { distance_km: km, ...rest } = draft.values;
     item = { ...item, ...rest, id: draft.raceId || item.id };

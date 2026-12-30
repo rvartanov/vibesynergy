@@ -1,13 +1,14 @@
 // Times in the calendar (#1178): the end of a new item, the week's start, the region's clock,
 // an item past midnight and the day "today" is.
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 globalThis.navigator ??= { language: "en" };
 globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
 
 const { endFor } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
-const { clockOfText, mondayOf, setLocalisation, weekStartOf } = await import("../src/vibesynergy/portal/static/js/format.js");
+const { clockOfText, isoToday, mondayOf, setLocalisation, weekStartOf } = await import("../src/vibesynergy/portal/static/js/format.js");
 const { itemHtml, shownItems, weekViewHtml } = await import("../src/vibesynergy/portal/static/js/week_view.js");
 const { clockText } = await import("../src/vibesynergy/portal/static/js/sleep_detail.js");
 const { dayViewHtml } = await import("../src/vibesynergy/portal/static/js/day_view.js");
@@ -96,4 +97,24 @@ test("the Day view and the week view show both parts", () => {
   assert.doesNotMatch(monday, /1 h|1\.0/);
   assert.doesNotMatch(week, /data-day="2026-12-27"/);
   assert.equal(week.split(">Party<").length - 1, 4); // two rows, and the line of both days while they are closed
+});
+
+test("today is the day on the person's clock, also just after midnight", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Amsterdam";
+  try {
+    assert.equal(isoToday(new Date("2026-12-31T23:20:00Z")), "2027-01-01"); // 00:20 there
+    assert.equal(isoToday(new Date("2026-06-30T22:30:00Z")), "2026-07-01"); // 00:30, summer
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test("no page takes today from the UTC date", () => {
+  const root = new URL("../src/vibesynergy/portal/static/js/", import.meta.url);
+  const wrong = readdirSync(root, { recursive: true })
+    .filter((f) => f.endsWith(".js"))
+    .filter((f) => /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/.test(readFileSync(new URL(f, root), "utf8")));
+  assert.deepEqual(wrong, []);
 });

@@ -3,7 +3,7 @@
 // estimating training load. Each change saves at once to
 // the config; the service reads it at the next restart, which the card offers.
 import { get, post } from "./api.js";
-import { esc } from "./format.js";
+import { esc, isoToday } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const LIMITS = { max_hr: [100, 250], resting_hr: [25, 120] };
@@ -36,7 +36,7 @@ export async function athleteProfile(el, { stale, about = null }) {
       <div class="settings-field"><label for="athlete-sex">${esc(t("Sex"))}</label>
         <select class="btn" id="athlete-sex" name="sex">${option("", t("Not set"), u.sex || "")}${option("male", t("Male"), u.sex || "")}${option("female", t("Female"), u.sex || "")}</select></div>
       <div class="settings-field"><label for="athlete-birth-date">${esc(t("Date of birth"))}</label>
-        <input class="btn" type="date" id="athlete-birth-date" name="birth_date" min="1900-01-01" max="${esc(new Date().toISOString().slice(0, 10))}" value="${esc(u.birth_date ?? "")}" aria-describedby="athlete-birth-hint">
+        <input class="btn" type="date" id="athlete-birth-date" name="birth_date" min="1900-01-01" max="${esc(isoToday())}" value="${esc(u.birth_date ?? "")}" aria-describedby="athlete-birth-hint">
         <p class="sub" id="athlete-birth-hint">${esc(t("Your AI coach only sees your age."))}</p></div>
       <div class="settings-field"><label for="athlete-max-hr">${esc(t("Max heart rate"))}</label>
         <input class="btn" type="number" id="athlete-max-hr" name="max_hr" min="100" max="250" step="1" inputmode="numeric" value="${esc(u.max_hr ?? "")}" placeholder="${esc(t("from your zones"))}"${about?.max_hr && u.max_hr == null ? ' aria-describedby="athlete-max_hr-derived"' : ""}>

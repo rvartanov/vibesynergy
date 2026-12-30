@@ -18,7 +18,7 @@
 // on that day (calendar_item.js); a tap on an item opens its sheet, a workout of the plan too.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
-import { addDays, clockOfText, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, mondayOf, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
+import { addDays, clockOfText, distanceUnit, esc, hoursMinutes, isNum, isoDay, isoToday, longDate, metresPerUnit, mondayOf, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
@@ -495,7 +495,7 @@ function showListDay(view, day, { focus = false } = {}) {
 }
 
 export async function render(view, { query, meta, stale }) {
-  const today = meta?.data?.today || isoDay(new Date());
+  const today = meta?.data?.today || isoToday();
   const share = Boolean(meta?.data?.share);
   const { mode, list } = viewFrom(query);
   keepView({ mode, list });

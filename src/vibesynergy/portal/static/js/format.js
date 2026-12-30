@@ -367,6 +367,12 @@ export function isoDay(date) {
   return date.toISOString().slice(0, 10);
 }
 
+/** Today as the person's own clock has it. Not `toISOString()`: that is the day in UTC, which
+ * just after midnight is still yesterday. */
+export function isoToday(d = new Date()) {
+  return isoDay(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
+}
+
 export function addDays(iso, days) {
   const date = parseDay(iso);
   if (Number.isNaN(date.getTime())) return "";

@@ -33,7 +33,7 @@ import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get, post } from "./api.js";
 import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, longDate, shortDate, weekday, weightUnit } from "./format.js";
+import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, isoToday, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, forAnotherRace, judgedDistance, methodsMayChange, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -501,7 +501,7 @@ function equipmentHtml(s, c) {
   if (!swimming.length && !running.length && !riding.length && !lifting.length && !light.length) return `<p class="sub">${esc(t("Your training method names no equipment."))}</p>`;
   const swims = ["swim", "triathlon"].includes(s.sport) || (c.block_sports || []).some((b) => b.sport === "swim");
   const off = new Set(s.equipment?.off || []);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoToday();
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
   // True with a plan and without one yet.
   const later = (sport) => t("This counts once your plan has {sport}.", { sport: sport.toLowerCase() });
