@@ -3,6 +3,7 @@ import { get, invalidateMeta, newReads, post, meta, prefs as loadAllPrefs, setMe
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { restoreTyped, watchLogin } from "./login_again.js";
+import { watchBack } from "./dialog_back.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, setLocalisation, timeOfDay } from "./format.js";
 import { coachScreenOn, keepCoachScreen } from "./coach_screen.js";
@@ -837,6 +838,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", refreshPage);
 window.addEventListener("online", refreshPage);
 
+watchBack(); // Back closes an open dialog first
 window.addEventListener("hashchange", render);
 mountPushOpen();
 // Report a bug: in the footer of every page (and under Settings → System).

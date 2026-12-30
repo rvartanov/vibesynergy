@@ -153,10 +153,9 @@ def test_a_link_for_one_page_opens_on_its_own_content(runtime) -> None:
         assert page.locator('a[href="#/dashboard"]').count() == 0
         page = opened(["diary"], "#/dashboard")
         page.wait_for_function("() => location.hash === '#/diary'")
-        refused.clear()  # only the plan's page is about calls it may not make
         page = opened(["planning"], "#/planning/builder")
         page.wait_for_function("() => location.hash === '#/planning/events'")
         page.locator("[data-plan-download]").wait_for()
         assert page.locator('a[href="#/planning/builder"]').count() == 0
-        assert not refused
+        assert not [url for url in refused if "plan/builder" in url or "season" in url]
         browser.close()

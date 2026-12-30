@@ -256,3 +256,64 @@ def test_two_quick_presses_store_one_item(session, runtime) -> None:
     dialog.locator("[data-quick-undo]").wait_for()
     with runtime.engine.connect() as conn:
         assert len(conn.execute(select(activity_unified)).all()) == 1
+
+
+def _back(page) -> None:
+    page.evaluate("history.back()")
+
+
+def _at(page, route: str) -> None:
+    page.wait_for_function(
+        "(route) => location.hash === route && !document.querySelector('dialog[open]')", arg=route
+    )
+
+
+def test_back_closes_the_dialog_and_keeps_what_was_typed(session) -> None:
+    """Back is for the open dialog first (#1177), then for the page again."""
+    page, _, _ = session
+    page.evaluate("location.hash = '#/diary'")
+    page.locator("#view[data-rendered-route='#/diary']").wait_for()
+    _open_menu(page)
+    _back(page)
+    _at(page, "#/diary")
+
+    # With the notice that the login ran out in it: the notice moves back to the page.
+    dialog = _open_menu(page)
+    page.evaluate("window.dispatchEvent(new CustomEvent('vibesynergy-login-expired'))")
+    dialog.locator(".login-notice").wait_for()
+    _back(page)
+    _at(page, "#/diary")
+    page.locator("header.top + .login-notice").wait_for()
+
+    # Unsaved input: it stays and asks, however often you go back.
+    dialog = _open_menu(page)
+    _choose(dialog, "Measurement")
+    dialog.locator("[name=kg]").fill("71")
+    for _ in range(2):
+        _back(page)
+        dialog.locator("[data-back-ask]").wait_for()
+        page.wait_for_function("() => history.state?.vibesynergyDialog")
+        assert dialog.locator("[name=kg]").input_value() == "71"
+    _clean(page)
+    dialog.get_by_role("button", name="Keep editing").click()
+    assert dialog.locator("[data-back-ask]").count() == 0
+    _back(page)
+    dialog.get_by_role("button", name="Close without saving").click()
+    _at(page, "#/diary")
+
+    # One dialog after another: the calendar sheet asks in its own way.
+    dialog = _open_menu(page)
+    dialog.get_by_role("button", name="Note", exact=True).click()
+    sheet = page.locator("dialog.item-sheet[open]")
+    sheet.locator("[name=name]").fill("A made-up note")
+    page.wait_for_timeout(400)
+    _back(page)
+    sheet.locator("[data-item-leave]").wait_for(state="visible")
+    assert sheet.locator("[name=name]").input_value() == "A made-up note"
+    sheet.locator("[data-item-leave-yes]").click()
+    _at(page, "#/diary")
+
+    # Closed by hand leaves no empty step: the next Back is the page's.
+    page.wait_for_function("() => !history.state?.vibesynergyDialog")
+    _back(page)
+    page.wait_for_function("() => location.hash.startsWith('#/schedule')")

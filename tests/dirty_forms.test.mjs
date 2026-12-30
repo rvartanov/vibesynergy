@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  dialogHolds,
   dropForm,
   dropUnsaved,
   holdsInput,
@@ -14,6 +15,7 @@ import {
   markDirty,
   noteEdit,
   storedUnsaved,
+  watchDialogInput,
 } from "../src/vibesynergy/portal/static/js/dirty_forms.js";
 import { autoRefreshAllowed, shouldAutoRefresh } from "../src/vibesynergy/portal/static/js/refresh_policy.js";
 
@@ -134,4 +136,30 @@ test("a part that is no form element holds input under its own key", () => {
   assert.equal(holdsInput(root), true);
   markClean("plan-form");
   assert.equal(holdsInput(root), false);
+});
+
+test("a dialog holds what was typed in it, until that is stored or the dialog keeps it itself", () => {
+  const on = {};
+  watchDialogInput({ addEventListener: (type, run) => { on[type] = run; } });
+  const dialog = { dataset: {}, querySelector: () => null, contains: () => true };
+  const save = { disabled: false };
+  const input = (value, keep = false) => ({
+    value,
+    defaultValue: "",
+    closest: (what) => (what === "dialog" ? dialog : what === "form[data-keep]" ? (keep ? {} : null) : { querySelector: () => save }),
+  });
+  assert.equal(dialogHolds(dialog), false);
+  on.input({ target: input("words", true) }); // its form keeps it and offers it back
+  on.input({ target: input("") }); // emptied again
+  assert.equal(dialogHolds(dialog), false);
+  on.input({ target: input("71") });
+  assert.equal(dialogHolds(dialog), true);
+  save.disabled = true; // stored
+  assert.equal(dialogHolds(dialog), false);
+  save.disabled = false;
+  dialog.dataset.keepsInput = "";
+  assert.equal(dialogHolds(dialog), false);
+  delete dialog.dataset.keepsInput;
+  on.close({ target: dialog });
+  assert.equal(dialogHolds(dialog), false);
 });

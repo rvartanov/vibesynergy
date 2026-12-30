@@ -153,6 +153,13 @@ def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
         _fits(page, "open, empty")
         page.locator("#chat-input").fill(DRAFT)
 
+        # Back closes the chat, not the page behind it (#1177); the draft stays.
+        page.evaluate("history.back()")
+        page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
+        assert page.evaluate("() => location.hash") == "#/dashboard"
+        _open(page)
+        assert page.locator("#chat-input").input_value() == DRAFT
+
         # Closed with Escape, another page, opened again: the draft is still there.
         page.keyboard.press("Escape")
         page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)

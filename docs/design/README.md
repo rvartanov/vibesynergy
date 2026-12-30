@@ -183,6 +183,10 @@ page's calendar section), `#/data` to `#/settings/data/sync`,
 `#/settings/coach` to `#/coach/settings?open=coach`, `#/coach/tasks` and `#/coach/prompts` to its Tasks and Advanced rows. `#/diary` is Today → Diary (#336; it was under Health), a page of its own.
 `#/activity/<id>` keeps Training → Activities highlighted.
 
+The browser's Back closes the topmost open dialog first (`js/dialog_back.js`), the way Escape does;
+one that holds unsaved input stays open and asks. A dialog needs nothing for this: `leave()` on it
+replaces the question, `data-keeps-input` says that closing loses nothing.
+
 Shared views keep their own allow-list. A hidden menu entry is not that allow-list.
 Share links may still name `diary`, `data`, `history` or `sources`; the shell maps those
 names onto the routes above and does not expose the rest of Settings.

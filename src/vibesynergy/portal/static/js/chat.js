@@ -912,6 +912,7 @@ const fit = () => fitTo(dialog);
 function build() {
   const node = document.createElement("dialog");
   node.className = "chat-dialog";
+  node.dataset.keepsInput = ""; // closing hides it: what you typed stays (dirty_forms.js)
   node.setAttribute("aria-labelledby", "chat-title");
   document.body.append(node);
   main = createView(node, {
