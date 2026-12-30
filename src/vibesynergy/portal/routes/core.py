@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from vibesynergy import __version__
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import Window
+from vibesynergy.i18n import Refusal
 from vibesynergy.portal.api import (
     INTRADAY_METRICS,
     INTRADAY_MINUTES,
@@ -469,6 +470,8 @@ def register(kit: PortalKit) -> None:
                 found = plan_proposals.reject(engine, proposal_id)
             else:
                 return JSONResponse(status_code=404, content={"error": "not_found"})
+        except Refusal:
+            raise  # said in the language of the request (portal/app.py)
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope({"proposal": found, "inbox": inbox.inbox(rt, today())})

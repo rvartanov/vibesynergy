@@ -1400,6 +1400,14 @@ def _approve(rt: Any, found: dict[str, Any]) -> dict[str, Any]:
         seen is not None and seen != _seen(engine, tool, arguments)
     ):
         raise ValueError("The plan changed after this proposal was made.")
+    if tool == REPLAN_TOOL and arguments.get("lighter") and found["author"] == _offered_by():
+        from vibesynergy.query import template_season
+
+        if not template_season.offered_for(engine, arguments):
+            raise i18n.Refusal(
+                "These lighter weeks were made for another plan, so they do not fit this one. "
+                "Your plan stays as it is; you can reject this proposal."
+            )
     guarded = plan_id is not None and tool in SESSION_CALLS | WEEK_CALLS
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
     approved = i18n.translator(language)("approved by the athlete, proposal {id}", id=proposal_id)

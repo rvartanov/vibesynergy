@@ -434,6 +434,17 @@ def in_use(engine: Engine) -> bool:
     return (stored(engine, plan_model.current_plan_id(engine)) or {}).get("kind") == TEMPLATE
 
 
+def offered_for(engine: Engine, arguments: dict[str, Any]) -> bool:
+    """Whether a proposal of lighter weeks (its ``arguments``) is for the plan there is now:
+    one from a template, for the same goal, whatever the date of the race."""
+    from vibesynergy.query import plan_model
+
+    record = stored(engine, plan_model.current_plan_id(engine))
+    if not enabled() or record is None or record.get("kind") != TEMPLATE:
+        return False
+    return FOR not in arguments or _same_goal(record, str(arguments[FOR]))
+
+
 def _stays(
     reasons: list[str],
     outlook: dict[str, Any] | None = None,

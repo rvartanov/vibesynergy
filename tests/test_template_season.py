@@ -1373,6 +1373,33 @@ def test_nobody_else_proposes_the_lighter_weeks(runtime, on, monkeypatch):
     assert _record(runtime).get(template_season.SHORT)
 
 
+@pytest.mark.parametrize("case", ["another goal", "not from a template"])
+def test_lighter_weeks_of_another_plan_are_refused_in_the_readers_language(
+    runtime, on, monkeypatch, case
+):
+    from vibesynergy.i18n import Refusal, translator
+
+    back, waiting = _out_of_reach(runtime, missed=4)
+    if case == "another goal":
+        other = {**waiting["arguments"], "for": "run:10k:road:pyramidal:2027-06-06"}
+        with runtime.engine.begin() as conn:
+            conn.execute(
+                update(plan_proposal)
+                .where(plan_proposal.c.id == waiting["id"])
+                .values(arguments=other)
+            )
+    else:
+        monkeypatch.delenv(template_season.ENV, raising=False)
+    before = _plan(runtime)
+    _clock(monkeypatch, back)
+    with pytest.raises(Refusal) as refused:
+        plan_proposals.approve(runtime, waiting["id"])
+    assert "another plan" in str(refused.value)
+    assert "een ander schema" in refused.value.say(translator("nl"))
+    assert _plan(runtime) == before
+    assert plan_proposals.get(runtime.engine, waiting["id"])["status"] == "open"
+
+
 def test_lighter_weeks_that_wait_follow_what_is_done_since(runtime, on):
     back, waiting = _out_of_reach(runtime, missed=4)
     later = back + timedelta(weeks=2)

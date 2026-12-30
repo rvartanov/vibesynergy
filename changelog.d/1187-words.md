@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a proposal of lighter weeks that belongs to another plan is refused in your own language (#1187).
