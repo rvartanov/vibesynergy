@@ -3028,7 +3028,7 @@ SEASON_CHECKS = (
 # --- workouts -----------------------------------------------------------------------------------
 
 _TARGETS = {
-    "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "pct_ftp", "none"},
+    "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "none"},
     "ride": {"pct_ftp", "pct_lthr", "hr_zone", "none"},
     "swim": {"pace_zone", "none"},
 }
@@ -3136,10 +3136,10 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
         )
     if sport == "swim":
         out += _name_metres(case, s, parsed.steps, where)
-    structure = ctx.workout.values(s.get("template") or "").get("structure")
+    structure = _method_of(ctx, s).values(s.get("template") or "").get("structure")
     out += _structure(case, s, parsed.steps, where, strides=structure == "strides")
     out += _reps(ctx, case, s, parsed.steps, where)
-    out += _targets(case, sport, parsed.steps, where)
+    out += _targets(case, sport, parsed.steps, where, _of_template(s))
     out += _watch(ctx, case, s, parsed, where)
     out += _texts(ctx, case, s, where)
     return out
@@ -3299,13 +3299,10 @@ def _reps(
 
     out: list[Failure] = []
     template = s.get("template")
-    if (
-        not template
-        or template == "fixed"
-        or workout_library.template(template, ctx.workout) is None
-    ):
+    method = _method_of(ctx, s)
+    if not template or template == "fixed" or workout_library.template(template, method) is None:
         return out
-    values = ctx.workout.values(template)
+    values = method.values(template)
     scale = values.get("scale") if isinstance(values.get("scale"), dict) else None
     params = values.get("params") or {}
     repeats = [st for st in steps if st["kind"] == "repeat"]
@@ -3327,7 +3324,7 @@ def _reps(
                 _fail("workout.reps_sane", case, where, f"{n} repeats, template {params['reps']}")
             )
     try:
-        own = workout_library.render(template, "nl", ctx.workout)
+        own = workout_library.render(template, "nl", method)
     except ValueError:
         return out
     ref = _ratio(workout_model.parse_intervals(own["text"]).steps, s["sport"])
@@ -3350,14 +3347,25 @@ def _ratio(steps: list[dict[str, Any]], sport: str) -> float | None:
     return None
 
 
-def _targets(case: Any, sport: str, steps: list[dict[str, Any]], where: str) -> list[Failure]:
+def _of_template(s: dict[str, Any]) -> bool:
+    """Whether a plan template made the session's workout; only such a run is in power."""
+    from vibesynergy.query import template_season
+
+    return isinstance(s.get(template_season.MEASURED), dict)
+
+
+def _targets(
+    case: Any, sport: str, steps: list[dict[str, Any]], where: str, of_template: bool = False
+) -> list[Failure]:
     out = []
     for step, _ in _leaves(steps):
         target = step.get("target")
         if not target:
             continue
         kind = target.get("type")
-        if kind not in _TARGETS[sport]:
+        if kind not in _TARGETS[sport] and not (
+            of_template and (sport, kind) == ("run", "pct_ftp")
+        ):
             out.append(_fail("workout.targets", case, where, f"{kind} target on a {sport}"))
             break
         if kind == "none":
@@ -3434,7 +3442,10 @@ def _watch(ctx: Context, case: Any, s: dict[str, Any], parsed: Any, where: str) 
             bare = None
         else:
             build = garmin_endurance.build_run if sport == "run" else garmin_endurance.build_ride
-            payload = build(s["name"], parsed, dict(WATCH_VALUES))
+            values = dict(WATCH_VALUES)
+            if sport == "run" and not _of_template(s):
+                del values["threshold_power"]  # as the watch gets it (``garmin_endurance``)
+            payload = build(s["name"], parsed, values)
             bare = build(s["name"], parsed, {})
     except Exception as exc:
         return [_fail("workout.watch", case, where, f"{type(exc).__name__}: {exc}"[:200])]
@@ -3459,20 +3470,25 @@ def _watch(ctx: Context, case: Any, s: dict[str, Any], parsed: Any, where: str) 
     return []
 
 
+def _method_of(ctx: Context, s: dict[str, Any]) -> Any:
+    """The workout method that made a session: a plan template's workout has its own
+    (``template_season.method_for``)."""
+    from vibesynergy.query import template_season
+
+    return template_season.method_for(s, ctx.workout)
+
+
 def _texts(ctx: Context, case: Any, s: dict[str, Any], where: str) -> list[Failure]:
     """The same session rendered in English: a name, no placeholders, the same steps."""
     from vibesynergy.query import workout_library, workout_model
 
     template = s.get("template")
-    if (
-        not template
-        or template == "fixed"
-        or workout_library.template(template, ctx.workout) is None
-    ):
+    method = _method_of(ctx, s)
+    if not template or template == "fixed" or workout_library.template(template, method) is None:
         return []
     params = dict(s.get("params") or {})
     try:
-        en = workout_library.render(template, "en", ctx.workout, **params)
+        en = workout_library.render(template, "en", method, **params)
     except ValueError as exc:
         return [_fail("workout.texts", case, where, f"no English text: {exc}"[:200])]
     for lang, name in (("nl", s.get("name") or ""), ("en", en["name"])):

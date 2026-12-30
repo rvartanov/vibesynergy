@@ -326,7 +326,7 @@ const plainError = (text) => (String(text || "").startsWith("plan_builder:")
 
 // Nothing would be made: a first plan the builder cannot build. A change beside a plan that is
 // there can still be saved.
-export const cannotApply = (data) => Boolean(data.blocked || (data.new_plan && data.error));
+export const cannotApply = (data) => Boolean(data.blocked || data.stays || (data.new_plan && data.error));
 
 const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
 
@@ -423,6 +423,7 @@ export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   if (data.no_race) return `<p class="notice" data-no-race>${noRaceHtml()}</p>`;
+  if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
@@ -453,6 +454,7 @@ function dialog() {
 /** The error a change call gave, in words for the page (a race error keeps its code). */
 export function changeProblem(error) {
   if (error?.code === "not_whole") return t("Your current plan stays as it is: with this change it would not fit your goal.");
+  if (error?.code === "template_stays" && error.values?.text) return error.values.text;
   if (error?.code === "duplicate") {
     return t("{name} on {date} is already in your races and events. Change that one instead.", {
       name: error.values?.name || "",

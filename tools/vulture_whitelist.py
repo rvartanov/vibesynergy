@@ -120,6 +120,12 @@ _.en_pending  # query/kb_seeds.py: read by tests/test_kb_language.py
 _._connectapi  # sources/garmin/personal.py: garminconnect reads it
 _._token_expires_soon  # sources/garmin/personal.py: garminconnect calls it
 _.get_api_headers  # sources/garmin/personal.py: garminconnect calls it
+
+# Plan templates (docs/design/plan-templates.md): used by the plan builder from step 5 on.
+size_for
+outlook
+start_of
+days_off
 _.ConnectionCls  # core/openid_client.py: urllib3 reads it
 _.pool_classes_by_scheme  # core/openid_client.py: urllib3 reads it
 _._new_conn  # core/openid_client.py: urllib3 calls it

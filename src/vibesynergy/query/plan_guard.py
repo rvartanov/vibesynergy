@@ -82,13 +82,17 @@ def _count_blocks(steps: list[dict[str, Any]], field: str, size: float) -> int:
 
 
 def lack(
-    session: dict[str, Any], method: Callable[[], Any] | None = None
+    session: dict[str, Any],
+    method: Callable[[], Any] | None = None,
+    by_stamp: Callable[[Any, Any], Any] | None = None,
 ) -> tuple[float, str] | None:
     """How much of its promised blocks a stored session lacks, as a share and in words. A
     template may leave its blocks out itself (a brick ride too short for them): what it would
     write now with these parameters is the most a session can lack. ``method``: gives the
-    method in use; reading it takes a while, so only a session that lacks something asks."""
-    from vibesynergy.query import equipment, workout_library
+    method in use; reading it takes a while, so only a session that lacks something asks.
+    ``by_stamp``: the method for a stamp (``template_season.method_for``): a plan template's
+    workout is judged by the method it was made with."""
+    from vibesynergy.query import equipment, template_season, workout_library
 
     workout = session.get("workout") or {}
     stamp = workout.get("template")
@@ -106,7 +110,7 @@ def lack(
     made = _count_blocks(steps, field, size)
     if made >= reps:
         return None
-    used = method() if method else None
+    used = (by_stamp or template_season.method_for)(stamp, method() if method else None)
     own = workout_library.steps_of(str(stamp.get("id")), stamp.get("params") or {}, used)
     if own is not None and made >= _count_blocks(own, field, asked[2]):
         return None
@@ -267,6 +271,7 @@ def faults(
     *,
     may_go: Callable[[str, str], bool] | None = None,
     method: Callable[[], Any] | None = None,
+    by_stamp: Callable[[Any, Any], Any] | None = None,
 ) -> list[dict[str, Any]]:
     """What ``changes`` break in the plan whose sessions are ``rows``."""
     items = changes.get("sessions") or []
@@ -285,8 +290,8 @@ def faults(
         after, was = item["after"], item["before"]
         if after is None or after.get("status", PLANNED) != PLANNED:
             continue
-        lacks = lack(after, method)
-        had = lack(was, method) if lacks and was else None
+        lacks = lack(after, method, by_stamp)
+        had = lack(was, method, by_stamp) if lacks and was else None
         if lacks and not (had and had[0] >= lacks[0]):
             out.append(
                 {
@@ -328,7 +333,7 @@ def days_of(changes: dict[str, Any]) -> set[str]:
 def check(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> list[dict[str, Any]]:
     """What ``changes`` would break in the stored plan. A part of a sport that a limit of the
     athlete pauses that day may always go, whatever the change is for: a limit holds at once."""
-    from vibesynergy.query import limits, workout_method
+    from vibesynergy.query import limits, template_season, workout_method
     from vibesynergy.query.plan import family
 
     days = days_of(changes)
@@ -340,7 +345,9 @@ def check(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> l
         return family(sport) in limits.paused_sports(active, date.fromisoformat(day))
 
     method = cache(lambda: workout_method.load(engine))
-    return faults(rows_on(conn, plan_id, days), changes, may_go=paused, method=method)
+    by_stamp = template_season.Methods(engine)
+    rows = rows_on(conn, plan_id, days)
+    return faults(rows, changes, may_go=paused, method=method, by_stamp=by_stamp)
 
 
 def refuse(engine: Engine, conn: Any, plan_id: str, changes: dict[str, Any]) -> None:

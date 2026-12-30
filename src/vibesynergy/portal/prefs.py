@@ -315,7 +315,9 @@ RETIRED = ("garmin.workout_push",)
 def _plan_builder(value: Any) -> dict[str, Any]:
     from vibesynergy.query import plan_builder
 
-    return plan_builder.validate(value)
+    # What is stored again, not a change: a choice of builder kept from when plan templates
+    # were switched on is left out while they are off.
+    return plan_builder.validate(plan_builder.known(value) if isinstance(value, dict) else value)
 
 
 def _exercise_pictures(value: Any) -> str:

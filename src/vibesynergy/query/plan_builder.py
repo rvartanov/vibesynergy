@@ -92,8 +92,25 @@ def chosen_settings(data_dir: Any) -> dict[str, Any]:
 
     found = _PENDING.get()
     if found is not None:
-        return _migrated(dict(found))
-    return _migrated(dict(prefs.load(data_dir).get("plan_builder") or {}))
+        return _migrated(known(dict(found)))
+    return _migrated(known(dict(prefs.load(data_dir).get("plan_builder") or {})))
+
+
+def _templates() -> bool:
+    from vibesynergy.query import template_season
+
+    return template_season.enabled()
+
+
+def known(chosen: dict[str, Any]) -> dict[str, Any]:
+    """The stored settings without the choice of builder while plan templates are switched
+    off (``template_season``): the setting does not exist then, so what was stored while
+    they were on is not read and not stored again."""
+    from vibesynergy.query import template_season
+
+    if template_season.SETTING in chosen and not template_season.enabled():
+        chosen = {k: v for k, v in chosen.items() if k != template_season.SETTING}
+    return chosen
 
 
 def _migrated(chosen: dict[str, Any]) -> dict[str, Any]:
@@ -286,6 +303,32 @@ class InputError(Refusal):
     """Input the builder refuses, with a sentence the athlete can read in their language."""
 
 
+class Stays(InputError):
+    """The plan under way was made from a plan template and cannot be made again from one with
+    what changed (``template_season``): nothing is stored. ``flag`` holds why, as a flag of
+    ``plan_texts``; ``said`` is its sentence in a language."""
+
+    code = "template_stays"
+
+    def __init__(self, flag: dict[str, Any]) -> None:
+        self.flag = flag
+        super().__init__(self.said("en"))
+
+    def said(self, language: str) -> str:
+        return plan_texts.build(self.flag, language) or "The current plan stays as it is."
+
+    def say(self, tr: i18n.Translator) -> str:
+        return self.said(tr.lang)  # its sentence is put together per language
+
+
+def too_close() -> InputError:
+    """No full week is left before the race."""
+    return InputError(
+        "The race is too close to build a plan for: the plan starts next Monday and no "
+        "full week is left before it."
+    )
+
+
 _TRUE = ("true", "yes", "ja", "on", "1")
 _FALSE = ("false", "no", "nee", "off", "0")
 
@@ -331,7 +374,8 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
     The rest days of before #339 become the training days (every other day). The choices no
     longer used since #339 (``UNUSED_SETTINGS``, and how often and when for mobility and
     core) still read, so nothing stored is refused; the builder ignores them. In a change
-    (``removals``) such a key set to None removes the stored value (``merge_settings``)."""
+    (``removals``) such a key, or ``builder``, set to None removes the stored value
+    (``merge_settings``)."""
     if not isinstance(value, dict):
         raise ValueError("plan_builder: an object")
     out: dict[str, Any] = {}
@@ -482,6 +526,15 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if not 1 <= weeks <= 4:
                 raise ValueError("plan_builder.taper_weeks: 1 to 4")
             out[key] = weeks
+        elif key == "builder" and _templates():
+            from vibesynergy.query import template_season
+
+            # The plan's own choice of builder; while plan templates are switched off it
+            # does not exist, and is an unknown setting like any other. None takes the
+            # choice back.
+            checked = None if item is None else template_season.setting(item)
+            if checked is not None or removals:
+                out[key] = checked
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):
@@ -1818,6 +1871,14 @@ def _race_date(current: dict[str, Any], races: list[dict[str, Any]]) -> date | N
         return date.fromisoformat(goal["new"]["date"])
     found = next((r for r in races if r["id"] == goal.get("race")), None)
     return date.fromisoformat(found["date"][:10]) if found else None
+
+
+def _race_name(current: dict[str, Any], races: list[dict[str, Any]]) -> str:
+    """What the main race is called; a first plan is named after it."""
+    goal = current.get("goal") or {}
+    return (goal.get("new") or {}).get("name") or next(
+        (r["title"] for r in races if r["id"] == goal.get("race")), ""
+    )
 
 
 def _phases(
@@ -6270,14 +6331,46 @@ def _refuse_unfit(
 
 
 def _season(
-    engine: Any, data_dir: Any, today: date, from_day: date | None = None
+    engine: Any,
+    data_dir: Any,
+    today: date,
+    from_day: date | None = None,
+    *,
+    limit: bool = False,
+    partial: bool = False,
+    lighter: bool = False,
+    own: bool = False,
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
     next Monday and the build goes on from the recent training, the season starts in its week,
     so the rhythm and the phases continue from the weeks before it that stay as stored
     (``recent_start`` walks back from there). Without recent training the build is the same
-    from any day, so a replan changes nothing it need not."""
+    from any day, so a replan changes nothing it need not.
+
+    Behind a switch that is off (``template_season``) a plan template is asked first: it gives
+    the season, or the reasons why no template fits, and then the weeks are calculated here.
+    ``limit``: a limit of the athlete asks for this build; ``partial``: only a part of it is
+    stored; ``lighter``: the athlete chose the weeks that follow on what was done, also when
+    the goal is then out of reach; ``own``: the athlete asks for it by a setting."""
+    from vibesynergy.query import template_season
+
+    asked = template_season.answer(
+        engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter, own=own
+    )
+    if asked.season is not None:
+        return asked.season
+    found = _season_weeks(engine, data_dir, today, from_day)
+    found["notes"].extend(asked.notes)
+    if asked.record is not None:
+        found[template_season.RECORD] = asked.record
+    return found
+
+
+def _season_weeks(
+    engine: Any, data_dir: Any, today: date, from_day: date | None = None
+) -> dict[str, Any]:
+    """The season by the week calculation (``_season``)."""
     found = _season_at(engine, data_dir, today, None)
     if from_day is None or not (found.get("start_point") or {}).get("used"):
         return found
@@ -6326,8 +6419,10 @@ def enough_hours(
 ) -> dict[str, float] | None:
     """The fewest weekly hours, in whole hours above the athlete's own, with which the season
     holds what the goal asks (``plan_goal``), the spread between least and most kept; None when
-    no number looked at is enough. Read only: a way out to name, never a setting to change."""
-    from vibesynergy.query import limits, plan_goal
+    no number looked at is enough. The builder that would make the plan is asked: a plan
+    template first, as ``_season`` does. Read only: a way out to name, never a setting to
+    change."""
+    from vibesynergy.query import limits, plan_goal, template_season
 
     now = settings(engine, data_dir, today)["settings"]
     chosen = chosen_settings(data_dir)
@@ -6338,7 +6433,9 @@ def enough_hours(
     def whole(top: float) -> bool:
         with pending({**chosen, "hours_min": top - spread, "hours_max": top}):
             try:
-                found = _season_at(engine, data_dir, today, begin_at)["goal"]["gaps"]
+                made = template_season.answer(engine, data_dir, today, begin_at).season
+                made = made or _season_at(engine, data_dir, today, begin_at)
+                found = made["goal"]["gaps"]
             except ValueError:
                 return False
         return not plan_goal.unpaused(found, paused)
@@ -6410,10 +6507,7 @@ def _season_once(
             "Choose a race in the future first. For a plan without a race, ask your AI coach "
             "or take a ready-made plan."
         )
-    goal = current.get("goal") or {}
-    goal_name = (goal.get("new") or {}).get("name") or next(
-        (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""
-    )
+    goal_name = _race_name(current, info["races"])
     start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
     if begin_at is not None:
         start = max(start, begin_at)
@@ -6472,10 +6566,7 @@ def _season_once(
     notes = method_notes + recent_notes + notes
     notes.insert(0, goal_note(current, custom, plan))
     if not frame:
-        raise InputError(
-            "The race is too close to build a plan for: the plan starts next Monday and no "
-            "full week is left before it."
-        )
+        raise too_close()
     if len(frame) > MAX_PLAN_WEEKS:
         raise InputError(
             "The race is more than two years away. A plan covers at most {weeks} weeks: "
@@ -7988,6 +8079,9 @@ def merge(
                     method,
                     season.get("language") or "nl",
                 )
+                if s.get("measured"):
+                    # A plan template's workout: how it was made (``template_season``).
+                    stamp["measured"] = dict(s["measured"])
                 if s.get("instead_of"):
                     stamp["instead_of"] = s["instead_of"]  # the FTP test it stands in for (#256)
                 if s.get("optional"):
@@ -8291,6 +8385,7 @@ def apply(
     whole: bool = False,
     judge: bool = True,
     create: bool = False,
+    lighter: bool = False,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8309,6 +8404,11 @@ def apply(
     A plan that is not whole is not stored (``plan_goal.refuse``, a ``ValueError``): with
     ``whole`` (a replan), another goal or no plan yet it holds all the goal asks, else it
     comes no further from the goal than the plan there is. A limit always applies.
+    ``lighter``: the athlete's yes to weeks that follow on what was done although the goal is
+    then out of reach (a plan from a template under way); without it such a plan stays, and
+    those weeks are offered as the one open proposal (``template_season.offer_lighter``, which
+    also takes that proposal back once the season is stored again). A build the athlete asks
+    for by a setting stores those weeks while the proposal waits and after a no to it.
     ``judge``: False only for the plan audit, which reads plans that fall short too.
     ``create``: without a plan yet, make it in the same transaction (the athlete chose the
     settings to build from); else that is an error."""
@@ -8318,7 +8418,35 @@ def apply(
     if plan_id is None and not create:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     read_at = plan_model.version_now(engine, plan_id)  # all that follows rests on this plan
-    season = _season(engine, data_dir, today, from_day)
+    only = None if plan_id is None else local_slots(cause)
+    limit = "limit" in ((cause or {}).get("kinds") or [(cause or {}).get("kind")])
+    partial = until is not None or only is not None
+    from vibesynergy.query import template_season
+
+    # Only a plan from a template knows these weeks: any other plan holds its goal or stays.
+    lighter = lighter and not partial and template_season.in_use(engine)
+    kinds = (cause or {}).get("kinds") or [(cause or {}).get("kind")]
+    own = "settings" in kinds and not partial
+    offers = not dry_run and not partial and template_season.enabled()
+    try:
+        season = _season(
+            engine,
+            data_dir,
+            today,
+            from_day,
+            limit=limit,
+            partial=partial,
+            lighter=lighter,
+            own=own,
+        )
+    except Stays as exc:
+        # The plan stays for another reason: nothing changed, so a proposal that waits does.
+        if not offers or not exc.flag.get("outlook"):
+            raise
+        waits, closed = template_season.offer_lighter(engine, data_dir, exc.flag)
+        if not waits:
+            raise
+        raise Stays({**exc.flag, "offered": True, "closed": closed}) from exc
     new_plan = None
     if plan_id is None:
         plan_id = f"season-{season['race_date'][:4]}"
@@ -8335,11 +8463,11 @@ def apply(
         season,
         first=first,
         today=today,
-        only=None if new_plan else local_slots(cause),
+        only=only,
         release_agreed=release_agreed,
         until=until,
     )
-    if until is not None and local_slots(cause) is None:
+    if until is not None and only is None:
         beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)
         if beyond is not None:
             season["notes"].append(beyond)
@@ -8348,10 +8476,13 @@ def apply(
     from vibesynergy.query import plan_changes
 
     language = plan_changes.plan_language(data_dir)
+    # Which builder made the plan, kept with the revision (``template_season``). A part of a
+    # season says nothing about the whole plan.
+    made_by = None if partial else season.get("builder")
     revision: dict[str, Any] = {
         "reason": reason,
         "author": author,
-        "cause": cause or {"kind": "build"},
+        "cause": {**(cause or {"kind": "build"}), **({"builder": made_by} if made_by else {})},
         "today": today,
         "horizon_end": horizon_end,
         "weeks": found["weeks"],
@@ -8365,7 +8496,12 @@ def apply(
     tried = plan_revision.apply(engine, dry_run=True, **revision)
     if tried["faults"]:  # a preview says so too, before anything of the change is saved
         raise plan_guard.Broken(tried["faults"])
-    if judge and "limit" not in ((cause or {}).get("kinds") or [(cause or {}).get("kind")]):
+    # A season from a template that is stored short of its goal is the athlete's own choice
+    # (``template_season``): its notes say what the goal lacks.
+    short = (season.get("outlook") or {}).get("state") == template_season.NOT_ENOUGH
+    # Why a proposal of lighter weeks that waits is closed once this season is stored.
+    why = "limit" if limit else "chosen" if own and short else "gone"
+    if judge and not limit and not lighter and not short:
         plan_goal.refuse(
             engine,
             plan_id,
@@ -8389,12 +8525,17 @@ def apply(
             notes=season["notes"],
             language=language,
             read_at=read_at,
+            builder=made_by,
         )
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
+        if offers:
+            template_season.offer_lighter(engine, data_dir, None, why)
         return out
     out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
+    if offers:  # the season is stored: a proposal of lighter weeks no longer fits
+        template_season.offer_lighter(engine, data_dir, None, why)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}

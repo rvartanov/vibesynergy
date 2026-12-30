@@ -471,10 +471,15 @@ def _assign(sessions: list[dict[str, Any]], roles: list[str]) -> None:
                 s["role"] = next(iter(others))
 
 
-def _template_load(template: str, params: dict[str, Any], workout: Any, cache: dict) -> Any:
+def _template_load(
+    template: str, params: dict[str, Any], workout: Any, cache: dict, made: Any = None
+) -> Any:
+    """The template's workout with ``workout``, the method for its stamp; ``made``: how a
+    plan template made it (``template_season``), part of what tells two workouts apart."""
     from vibesynergy.query import workout_library
 
-    key = (template, tuple(sorted((params or {}).items())))
+    how = tuple(sorted((k, str(v)) for k, v in made.items())) if isinstance(made, dict) else ()
+    key = (template, tuple(sorted((params or {}).items())), how)
     if key not in cache:
         try:
             cache[key] = workout_library.render(template, "nl", workout, **(params or {}))
@@ -513,6 +518,7 @@ def stored(
         plan_week_hours,
         race_formats,
         season_method,
+        template_season,
         workout_method,
         workout_rerender,
     )
@@ -621,6 +627,7 @@ def stored(
     workout = ctx.workout
     methods = workout_method.versions(engine)
     renders: dict[Any, Any] = {}
+    by_stamp = template_season.Methods(engine)
     unknown: dict[str, list[dict[str, Any]]] = {"role": [], "load": [], "template": []}
     weeks: list[dict[str, Any]] = []
     numbers: dict[str, int] = {}
@@ -680,6 +687,7 @@ def stored(
                     plan_core_family,
                     plan_model,
                     workout_rerender,
+                    by_stamp,
                 )
             )
         _agreed_roles(season_plan, week, case.sport, workout, strength_rule)
@@ -800,8 +808,10 @@ def _session(
     plan_core_family: Any,
     plan_model: Any,
     workout_rerender: Any,
+    by_stamp: Any,
 ) -> dict[str, Any]:
-    """One stored session in the draft's shape, with its role and load where derived."""
+    """One stored session in the draft's shape, with its role and load where derived.
+    ``by_stamp``: the method for a stamp (``template_season.method_for``)."""
     from vibesynergy.query import strength_fill
 
     stamp = (row.get("workout") or {}).get("template")
@@ -858,8 +868,11 @@ def _session(
         return out
     template = str(stamp["id"])
     params = dict(stamp.get("params") or {})
-    built = _template_load(template, params, workout, renders)
+    made = stamp.get("measured")
+    built = _template_load(template, params, by_stamp(stamp, workout), renders, made)
     out.update(template=template, params=params, load=built["load"] if built else None)
+    if isinstance(made, dict):
+        out["measured"] = made  # a plan template's workout: how it was made
     if out["load"] is None:
         unknown["load"].append(where)
     out["role"] = None  # set per week (``_week_roles``)

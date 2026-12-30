@@ -1,7 +1,9 @@
 # Plan templates
 
-Status: steps 0 to 2 of the building order are approved. `query/plan_templates.py` makes the first
-template. Nothing here changes a plan until the maintainer has seen it.
+Status: steps 0 to 4 of the building order are approved. `query/plan_templates.py` makes the
+running templates (10 km and half marathon, pyramidal) and `query/triathlon_templates.py` the full
+triathlon (Friel), each in three sizes and fitted to an athlete; `query/goal_time.py` judges a goal
+time. Nothing here changes a plan until the maintainer has seen it.
 
 ## Purpose
 
@@ -106,6 +108,165 @@ another method's triathlon season, – shown grey with the reason.
 A plan that runs now stays as it is. Until a pair has a template the current builder serves it,
 so nothing disappears before its replacement is there.
 
+## The athlete's own start
+
+A template counts back from the race, so a later start means fewer weeks, not a squeezed season.
+
+- **Size** follows the days the athlete has and what they already do, not what they wish.
+- **Growth** starts from the longest session of the last 30 days and the usual week of the last
+  four. Each load week holds at most 10% (or a few minutes) more than the last four weeks held.
+  That holds for every session, not only the long one, and for every kind of week. After a month
+  without the sport it starts again at half, with strides first, also when the race is near.
+- **Hard work** starts at the rung that follows on what they did. Who did nothing faster starts
+  with three weeks of strides. That is asked, not guessed from the data.
+- **The long run fits the goal**, not the longest run ever: at most the longest of the size, and at
+  most half of the week as it comes out, so that running often and the first strides have a place.
+  Who hardly runs builds up from two short runs a week, and a season that stands still is a fault. It gets shorter
+  before a load week holds fewer runs than a recovery week.
+- **A week that is too small** for its hard work gets less of it: first the second key session
+  goes, then repeats. The easy share is never what gives.
+- **Days**: the hard days keep 48 hours between them on the athlete's own days. Without room for
+  a hard day there is none, and the outlook says so. A long day the athlete wishes counts only
+  when it is one of those days.
+- **Room before the race**: the same 48 hours hold before the race, over the week boundary too, for
+  every hard session, long day and strength. A key session moves to a day with room, or goes.
+- **Limits** that pause the sport take those days out of the week as it was planned; the next hard
+  session waits. What is left gets no longer or harder for it, in that sport or another. Limits on
+  exercises keep working in the workout library.
+- **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
+  named as one the goal cannot do without. Variation swaps a session only for a form with about
+  the same work and a similar longest block.
+- **Outlook**: on course, tight or not enough, with what is reached and what the goal asks. Weeks
+  missed just before the race count against it, whatever was reached before them. It is
+  information; the athlete decides.
+- **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
+  Race pace in the sessions follows the goal, never faster than the normal scenario. A goal time
+  never adds hours. With too little known there is no judgement; an old result never takes the
+  place of a recent one. A goal too far from the method's race pace does not set the pace of the
+  sessions, and that is said.
+
+A season shorter than the template's own keeps to the same rules: race pace that does not fit in its
+long run gets fewer repeats. The check then only names what the length cannot reach.
+
+Not yet: other races during the season, fixed moments in the week, run-walk sessions for who
+cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
+
+## A season that is under way
+
+The season is looked at again from what was really done: the weeks behind the athlete hold their
+own sessions, and the weeks to come follow from those and from the same season. It is never made
+again from scratch: that would forget the recovery weeks and shrink after every missed week.
+
+- **Who does the plan keeps the plan**, session for session. Nearly all of a session is the
+  session: from `done_share` of it on it counts as asked.
+- **No cliff under that line.** Who did most of a week but not nearly all of it is between two
+  athletes: the one the rule follows for what was really done, and a twin who did all that was
+  asked in every week that was mostly done and missed the same weeks. What may follow lies
+  evenly between what the rule gives each of them: at `held_share` of a week and below it is the
+  first, from all of it (`done_share` of every session) the second. The twin is asked the
+  season's own week as far as the twin may go, so the twin is the season for who keeps coming.
+  The lift is at most a normal step above what the athlete's own plan laid out in the last
+  `long_window_weeks` weeks: what the plan really held, not the room there was. A week that was
+  missed altogether keeps its place in that window and counts for nothing, so after a gap the
+  lift starts from the first weeks back. A full week after poor ones therefore gives no jump. A session that was skipped altogether is handed over as missed and
+  belongs to what its week asked.
+- **One rule says what follows safely.** Per length (the week, the longest session, the hard
+  minutes; with three sports per sport and for all together) the season keeps what the athlete is
+  good for now. Each week that follows from what it was and from what was done, read against what
+  the season from the start asked in that week, and it does not get lower by doing more.
+  Training that was done raises it by the normal step at most. A week that was missed, or
+  mostly, leaves a share of what it was (`after_gap_shares`: one, two, three weeks ago;
+  `after_break_share` for longer), and from there each week may hold a step more
+  (`after_gap_step`), counted from what was really done.
+- **A week is read against what it asked.** A recovery week or a taper that was done holds what
+  the load weeks before it reached. A week that asked nothing of a kind (no long run in the
+  weekend of the long ride, no hard work in a recovery week) says nothing about it, so one
+  skipped session weighs as one session. What the season from the start asked is the same for
+  every history: two athletes are compared with the same yardstick.
+- **No week above the season from the start.** A week to come holds no more than the same week
+  of that season: in minutes, in the longest session, in hard work and in race pace, per sport.
+  The race pace has its own comparison: the season from the start can have given up a block of
+  it because the week was too hard as a whole, and a week that is lighter elsewhere now (a sport
+  skipped, its hard session gone) would else keep that block. What was done
+  can make a week lighter and not heavier, whether the athlete did more, skipped one kind of
+  session or missed weeks. A season that is held as planned is therefore the season from the
+  start, week for week.
+- **A longest session follows on what was really done.** The rule for what was done gives at
+  most the normal step, or `after_gap_step`, above the longest of the last `long_window_weeks`
+  weeks, whatever the shorter sessions of the weekends between held. The lift comes on top of
+  that, after weeks between `held_share` and `done_share`, so a longest session can be more than a step above the longest that was done. Measured over
+  a few hundred made-up seasons (steady shares, random shares, skipped kinds of session, one
+  and two gaps): 6 minutes at most for the long run of a 10 km season and 16 for a half
+  marathon; for the full triathlon about 20 minutes for the long run, 15 for the long swim and
+  55 for the long ride. The largest are after weeks of which most but not nearly all was done. After two missed weeks at seven and six to go and everything done since, the long
+  ride goes 135, 95 (recovery), 175; after three missed weeks at 23 to 21 to go it goes 50
+  (recovery), 85, 115. The limit of the rule itself is never under what a month
+  without the sport leaves (`after_break_share` of what it was), so a month away does not send a
+  long run back to the first steps, and a little in that month is never worse than nothing.
+  What a missed week leaves of a longest session is rounded to the nearest `round_minutes`.
+- **A week keeps its kind.** A recovery week stays a recovery week, also on the way back: it is
+  then a share of what the athlete is good for now. The season under way has the weeks of the
+  season from the start, each as heavy as it was or lighter.
+- **Most of a week done** (`held_share`) holds what the season had reached for that one week.
+  Who does that share of every week gets each week a little smaller, since it follows on what
+  was really done: the 10 km season that starts at a week of 85 minutes and a long run of 35 is
+  at 60 and 20 after ten such weeks. Towards `done_share` more and more of the season's growth
+  comes with it. Who skips the long run every week sees the week stay where it was and later
+  shrink.
+- **More done** is no reason for more: that is an offer.
+  Days off count once: that comparison is made before a limit takes its days out.
+- **The week after** keeps 48 hours from the last hard or long day that was really done; the key
+  session moves for it.
+- **A key session counts when its hard work was done**, not its minutes. Else the ladder waits.
+- **A brick counts when it was one**: first the ride, then the run, both with race pace. The
+  most a run after the ride is to be (`run_minutes`) is for laying one out: a run that was done
+  for longer was a brick too. The
+  sessions of a day are handed over in the order in which they were done.
+- **What was done goes with the session it fits.** The sessions of a sport in a week and what was
+  recorded are matched all at once, by length, by recorded hard minutes and by day; parts of one
+  day may together be one session. So two sessions that changed places, a session on another day or
+  one recorded in parts change nothing in the plan, and a hard day is hard on the day it was.
+- **Nothing known** about a week, without a watch or a sync, is not the same as nothing done.
+  Whoever hands over the weeks says which of the two it is.
+
+`tests/template_replay.py` replays whole seasons with made-up athletes who are ill, skip sessions,
+come irregularly or do more. `tests/test_template_wayback.py` holds the rule by itself and checks
+on whole seasons: that who did more gets no lower ceiling and no worse outlook over random
+histories, that no week is above what the rule allows or above the season from the start, that
+90% and more of every session keeps the season, one or two missed weeks at every moment, and
+that a season held as planned stays what it was. These are tests over many seasons, not a proof.
+
+Open: the twin is a count of what was asked and not of what was done, so between `held_share`
+and `done_share` a week can ask more than a step above the longest session that was really
+done; how much is measured above and held by a test for the long run, not for the long ride.
+Whether a changed season is offered, and when, is step 6.
+
+## A season with three sports
+
+- **Start, growth and hard work are kept per sport.** A strong rider who hardly runs starts late on
+  the bike and early in running. The week as a whole has its own limit on top.
+- **Weekends take turns.** When either is a long day, the long ride or the long run goes first and
+  the other is about a quarter shorter, so a weekend never holds two long days. A session that is
+  still short is not shortened: it has to catch up.
+- **The key session goes to the other sport**: running in a week with the long ride, riding in a
+  week with the long run. From the build on the long ride has a run right after it.
+- **A brick is whole.** Its ride has no cool-down and its run follows at once. If one of the two
+  cannot be done, neither pretends to be a brick. The last three hold race pace, in the ride and at
+  the end of the run.
+- **A hard day adds up over the sports.** Ten hard minutes on the bike and ten in running shoes on
+  one day are one hard day.
+- **Two sessions a day at most**, strength included, never the same sport twice, and one day a week
+  without training. Without room for strength the least important easy session makes way.
+- **The 48 hours hold across the week boundary**, for hard and for long days.
+- **A sport keeps its place.** When a week must shrink, easy sessions get shorter first, then the
+  long ride and the long run wait with growing, and only then a session goes.
+- **Hard work grows in steps**, per sport. The ladder of key sessions waits for a missed one.
+- **The check reads steps, never names**: a key session without hard work is a fault.
+- **One test per recovery week**, a different sport each time.
+- **Ride by power or heart rate, swim by the swim threshold**; both by feel without a threshold.
+- **Enough** asks more than one long session: hours, long ride, long run, two long bricks, two
+  long swims without a rest, and how often each sport comes. Weeks missed in one sport count.
+
 ## Check and store: one route
 
 1. Make the whole new plan as a candidate.
@@ -119,6 +280,115 @@ The check asks: whole weeks and groups, the stimulus really in the steps, the me
 split, growth and room, the athlete's days and limits, nothing changed outside the change, and
 the goal (on course, tight, or not reachable like this). It guards what the app makes. What the
 athlete does by hand is stored, with its cost named once.
+
+## A plan from a template
+
+`query/template_season.py` connects the templates to the plan builder. It is behind a switch that
+is off: the environment variable `VIBESYNERGY_PLAN_TEMPLATES=1` and the builder setting
+`builder = "template"`. With the switch off the setting does not exist and the builder does what
+it did: `builder` in a change of settings is an unknown setting like any other, and a choice
+that was stored while the switch was on is not read and not stored again. A run step in % of
+power gets a power target on the watch, and passes the plan check, only in a workout that a
+plan template made; any other run keeps such a step without a target, as before.
+
+- **Asked first.** The builder asks for a season from a template and gets one in its own shape,
+  or the reasons why no template fits; then the week calculation builds the plan. The size is the
+  biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
+  goes the one route of check and store.
+- **When in doubt no template.** Another goal, method or road type than there is a template for,
+  another race of the athlete, an event or a fixed moment in the season, race blocks, own
+  agreements about exercises, mobility or core, equipment that is not there, another rhythm or
+  taper than the template's, a calm start, too few hours for the smallest size, a template with
+  faults or one that does not reach the goal: each has a code and none is half supported.
+- **A workout remembers how it was made.** Its stamp holds the sport, the measure, the race and
+  the shift of race pace. `method_for` gives the workout method for a stamp, and everything that
+  builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
+  another language keeps the same blocks in the same measure, and a workout of the week
+  calculation goes as before.
+- **A plan keeps its builder.** The revision that stores a plan records, in the same transaction,
+  which builder made it and, for a template, the method, goal, size, first week, measures and the
+  athlete's start. A plan that is under way is made again from that start, with the weeks behind
+  the athlete as they were really done. Undoing the revision takes the record with it. A plan from before there were records
+  counts as made by the week calculation.
+- **Not known is not the same as not done.** A day counts as planned only when nothing at all
+  is known of it or of any day after it: no training of any kind, no daily value, and no
+  successful reading of a source of activities after that day. An empty week with training or
+  such a reading after it was missed, also for who has no watch that gives daily values. The
+  reading is counted a day short, because it is stored without the athlete's time zone.
+- **Hard work is read from the recording**: the minutes above easy, by the heart rate or, on the
+  bike, the power, against the athlete's own threshold of that day. Heart rate lags, so its
+  minutes count for a little more (`heart_rate_shows`), and the top of easy is still easy
+  (`hard_from`). Power is averaged over a minute, and no power is recorded too: that is coasting.
+  Speed can only add to that, for a hill makes it low. Minutes that neither heart rate nor power
+  recorded count as hard. What was shown counts in full, also after a short warm-up. Without such a recording
+  or a threshold, in the water, and when the hard steps are hardly above easy (the race pace of a
+  full triathlon), it is not known, and the session counts as done for the minutes it took.
+  Hard minutes a recording shows above the work that counts, in an easy session or in training
+  besides the plan, are no work of the plan: they make that day a hard one for the room the
+  next hard session needs, and nothing else.
+- **The running week** counts what was done of it, and for the days still to come at most what
+  follows from the weeks before it. The stored week can be too much after missed weeks, and it is
+  not done yet. For who does the plan that is the stored week itself.
+- **A session done on another day** counts on the day and at the time it was done. A recording
+  that goes on over midnight where the one before it stopped is the same training, on the day
+  it began. A week with more sessions of one sport than can all be weighed against each other
+  (more than ten) is matched by the most promising ways only, so it never takes long.
+- **A part is no new plan.** A replan of some days, or of one kind of session, is made by the
+  builder of the whole plan and records nothing. When the choice for a template is taken back,
+  the next whole rebuild goes to the week calculation and says so in the record; choosing it
+  again starts no template in the middle of that season. Undoing that revision gives both back,
+  the plan and the choice. Taking it back is the builder setting
+  set to nothing (`null`), and like any other setting it is refused when the plan it leads to
+  would not hold the goal.
+- **Another date for the race** keeps the season: its first week, the athlete's start and what was
+  done. Only the weeks to come are laid out towards the new day. After the race the same goal is a
+  new season.
+- **Whole or not.** When a plan from a template that is under way can no longer be held by a
+  template, or would not reach its goal any more, it stays as it is and the athlete reads why and
+  what helps. A setting that causes this is refused before it is saved. A race or an event is
+  saved, as always, and named at the next rebuild. A season that is tight is stored, and its notes
+  say what is short.
+- **Safe, and within reach, are two questions.** What the weeks to come may hold follows from
+  what was done, whether or not the goal can still be reached. When it cannot, the app stores
+  nothing by itself, and it does not leave the athlete with the old weeks in silence either: it
+  says plainly that the goal is out of reach and what it lacks, and the weeks that follow on
+  what was done wait as one proposal. A look at what a rebuild would do proposes nothing.
+- **The proposal of lighter weeks follows the plan.** Every build of the whole season looks at
+  it. While the goal stays out of reach, the proposal that waits is brought up to date with what
+  the goal lacks now. When a season can be stored again, after training or with another goal or
+  date, it is taken back; after a limit the reason says that the limit made the weeks again
+  from what was done. When the plan stays for another reason (a race added before the main
+  race) nothing changed, and the proposal waits on. One that is being decided at that moment
+  is left to that decision; a claim older than the 15 minutes after which it lapses is none.
+  At most one waits, also when two builds run at the same moment:
+  looking and writing are one transaction that starts with the write lock. An open proposal of
+  somebody else to make the whole season again makes way for it, because it could not be
+  carried out. Taking back and making way are decisions like the athlete's own, with an entry
+  in the log, and the proposal holds the reason in the athlete's language. When the athlete was
+  approving that other proposal at that moment, the answer says that it is closed and what
+  waits in its place. A proposal for a part of the season is another question and stays.
+- **A yes makes the weeks of that moment**, from what was done until then; when the goal is
+  within reach again that is simply the season. Stored short of its goal, the plan's record
+  holds what the goal lacked, and later builds go on from what is done without asking again,
+  until the goal clearly lacks more.
+- **A no is remembered for the plan and its goal**, not for the exact numbers: the question
+  comes back only when the goal clearly lacks more (more weeks missed, or the least that is
+  reached of what the goal asks under `done_share` of what it was), or when the goal or its
+  date changed. The settings are never locked: a setting the athlete changes, while the
+  proposal waits or after a no, stores the weeks that follow on what was done, and the preview
+  and the notes of the plan say in one sentence that it does, and what the goal lacks. A
+  proposal that waited is then closed as overtaken by that choice, with its log entry. By
+  itself the app only ever proposes, and only the app: a replan proposal of anybody else with
+  the lighter weeks is refused, and one that is there all the same is carried out without them.
+- **Open: the running week of return.** When a plan is stored after missed weeks, the days
+  still to come of the week that is running stay as they were stored. Making those lighter
+  too is for later. The lighter weeks are not offered through MCP either.
+- **A limit always holds.** It rebuilds the weeks after it step by step, whatever else is in the
+  way: what a template cannot hold is left out and named, also when the goal is out of reach. Only
+  when no template can be made at all does the week calculation make the weeks.
+- **Fewer hours under way**: the plan goes on in the biggest smaller size that stays within the
+  maximum. When none does, it takes the smallest that still reaches the goal and names the weeks
+  above the maximum. More hours later do not make it bigger by themselves.
 
 ## Building order
 
