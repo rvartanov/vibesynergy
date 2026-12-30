@@ -49,9 +49,9 @@ def _workout(engine, cue: str) -> None:
 
 @pytest.fixture
 def page_of(runtime):
+    chrome = require_browser(axe=False)
     from playwright.sync_api import sync_playwright
 
-    chrome = require_browser(axe=False)
     prefs.save(runtime.settings.data_dir, {"language": "en"})
 
     def meta(route) -> None:
@@ -82,8 +82,9 @@ def test_a_complaint_logged_after_the_chat_closed_shows(runtime, page_of):
     page = page_of("#/injuries")
     row = page.locator(f"[data-now] [data-id='{calf}']")
     row.locator("[data-complaint-row] > summary").click()
-    row.locator("[data-entry-comment-open]").first.click()
-    comment = row.locator("[data-entry-comment] [name=text]").first
+    entry = page.locator(f"[data-log] [data-entry^='{calf}|']")
+    entry.locator("[data-entry-comment-open]").click()
+    comment = entry.locator("[data-entry-comment] [name=text]")
     comment.fill("Half a sen")
     page.evaluate(LEAVE_THE_CHAT)
     comment.focus()

@@ -14,7 +14,7 @@ from withings_fake import T0, FakeWithingsAPI
 
 from vibesynergy.api.app import WEBHOOK, create_app
 from vibesynergy.model import Activity
-from vibesynergy.query import latency
+from vibesynergy.query import latency, training_ready
 from vibesynergy.runtime import Runtime
 from vibesynergy.sources import oauth
 from vibesynergy.sources.strava import webhooks as strava_hooks
@@ -64,6 +64,7 @@ def _rows(rt, table, *where):
 
 def _drain(rt) -> int:
     worker, ran = rt.worker(), 0
+    worker._exclude_kinds = (training_ready.JOB,)  # the figures worked out after new data
     while worker.run_once():
         ran += 1
     return ran
