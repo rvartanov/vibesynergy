@@ -1,7 +1,9 @@
 # Plan templates
 
-Status: steps 0 to 3 of the building order are approved. `query/plan_templates.py` makes the first
-template in three sizes and fits it to an athlete; `query/goal_time.py` judges a goal time. Nothing here changes a plan until the maintainer has seen it.
+Status: steps 0 to 4 of the building order are approved. `query/plan_templates.py` makes the
+running templates (10 km and half marathon, pyramidal) and `query/triathlon_templates.py` the full
+triathlon (Friel), each in three sizes and fitted to an athlete; `query/goal_time.py` judges a goal
+time. Nothing here changes a plan until the maintainer has seen it.
 
 ## Purpose
 
@@ -136,7 +138,34 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   place of a recent one. A goal too far from the method's race pace does not set the pace of the
   sessions, and that is said.
 
-Not yet: other races during the season, fixed moments in the week, and a screen for any of this.
+Not yet: other races during the season, fixed moments in the week, run-walk sessions for who
+cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
+
+## A season with three sports
+
+- **Start, growth and hard work are kept per sport.** A strong rider who hardly runs starts late on
+  the bike and early in running. The week as a whole has its own limit on top.
+- **Weekends take turns.** When either is a long day, the long ride or the long run goes first and
+  the other is about a quarter shorter, so a weekend never holds two long days. A session that is
+  still short is not shortened: it has to catch up.
+- **The key session goes to the other sport**: running in a week with the long ride, riding in a
+  week with the long run. From the build on the long ride has a run right after it.
+- **A brick is whole.** Its ride has no cool-down and its run follows at once. If one of the two
+  cannot be done, neither pretends to be a brick. The last three hold race pace, in the ride and at
+  the end of the run.
+- **A hard day adds up over the sports.** Ten hard minutes on the bike and ten in running shoes on
+  one day are one hard day.
+- **Two sessions a day at most**, strength included, never the same sport twice, and one day a week
+  without training. Without room for strength the least important easy session makes way.
+- **The 48 hours hold across the week boundary**, for hard and for long days.
+- **A sport keeps its place.** When a week must shrink, easy sessions get shorter first, then the
+  long ride and the long run wait with growing, and only then a session goes.
+- **Hard work grows in steps**, per sport. The ladder of key sessions waits for a missed one.
+- **The check reads steps, never names**: a key session without hard work is a fault.
+- **One test per recovery week**, a different sport each time.
+- **Ride by power or heart rate, swim by the swim threshold**; both by feel without a threshold.
+- **Enough** asks more than one long session: hours, long ride, long run, two long bricks, two
+  long swims without a rest, and how often each sport comes. Weeks missed in one sport count.
 
 ## Check and store: one route
 

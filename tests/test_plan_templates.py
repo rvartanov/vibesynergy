@@ -443,7 +443,7 @@ def test_a_goal_far_from_race_pace_is_said(kb):
 
 def test_a_distance_without_race_pace_is_still_judged(kb):
     tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}
-    found = goal_time.assess(kb, [tenth], "10k", TODAY, RACE, 2950, 300.0)
+    found = goal_time.assess(kb, [tenth], "5k", TODAY, RACE, 1420, 300.0)
     assert found["state"] == "realistic"
     assert (found["shift"], found["pace_from"]) == (0.0, None)
 
@@ -535,3 +535,87 @@ def test_the_check_sees_a_day_the_athlete_does_not_have(kb, base):
     faults = plan_templates.faults(kb, base, found)
     assert any("mon is not a day" in f for f in faults)
     assert any("a session on thu" in f for f in faults)
+
+
+# --- the 10 km -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("size", ["small", "middle", "large"])
+def test_the_ten_kilometres_break_no_rule(kb, base, size):
+    found = plan_templates.season(kb, base, "pyramidal", "10k", size)
+    assert plan_templates.faults(kb, base, found) == []
+    assert plan_templates.outlook(kb, base, found)["state"] == "on_course"
+
+
+def test_a_beginner_starts_easy_on_three_days(kb, base):
+    """Half an hour to begin with, three load weeks without hard work, then a first taste."""
+    found = plan_templates.season(kb, base, "pyramidal", "10k", "small")
+    rows = plan_templates.card(kb, base, found)
+    assert {s["day"] for w in found["weeks"] for s in w["sessions"]} == {"tue", "thu", "sun"}
+    assert [r["to_race"] for r in rows if not r["work"]][:4] == [13, 12, 11, 10]
+    assert rows[0]["long"] == 35 and max(r["long"] for r in rows) == 70
+    assert max(r["minutes"] for r in rows) < 180
+
+
+def test_race_pace_of_a_short_race_counts_as_hard_as_threshold(kb, base):
+    session = {"template": "run_race_blocks", "params": {"reps": 3, "work_min": 5}}
+    short, long = (
+        plan_templates._session(plan_templates.measured(kb, base, "run", "pace", race), session)
+        for race in ("10k", "half")
+    )
+    assert (short["threshold"], long["threshold"], long["race"]) == (15, 0, 15)
+    assert short["load"] > long["load"] and not short["above"]
+
+
+@pytest.mark.parametrize("weeks", [4, 8, 14, 20])
+@pytest.mark.parametrize("now", [(10, 25, 0), (30, 80, 0), (60, 220, 16), (80, 330, 35)])
+@pytest.mark.parametrize("days", [(), ("sat", "sun"), ("mon", "wed", "fri", "sat")])
+@pytest.mark.parametrize("off", [(), (3,), (7, 6, 5, 4), (1, 0)])
+def test_no_start_breaks_a_rule_of_the_ten_kilometres(kb, base, weeks, now, days, off):
+    longest, week, quality = now
+    given = {"longest": longest, "week": week, "quality": quality, "days": days}
+    start = plan_templates.Start(**given, off=_all_days(*off))
+    size = plan_templates.size_for(kb, "10k", start)
+    found = plan_templates.season(kb, base, "pyramidal", "10k", size, weeks=weeks, start=start)
+    assert plan_templates.faults(kb, base, found) == []
+
+
+def test_the_ten_kilometres_are_tested_before_the_build(kb, base):
+    found = plan_templates.season(kb, base, "pyramidal", "10k", "middle")
+    tests = [w["to_race"] for w in found["weeks"] for s in w["sessions"] if s["role"] == "test"]
+    assert tests == [8]
+
+
+def test_what_is_not_known_starts_as_a_beginner(kb, base):
+    found = plan_templates.season(
+        kb, base, "pyramidal", "10k", "small", start=plan_templates.Start()
+    )
+    rows = plan_templates.card(kb, base, found)
+    assert found["start"].longest and found["start"].week and rows[0]["long"] <= 25
+    assert plan_templates.faults(kb, base, found) == []
+
+
+def test_a_missed_key_session_comes_back(kb, base):
+    def keys(off):
+        start = plan_templates.Start(
+            60, 220, 30, off=frozenset((off, d) for d in plan_templates.DAYS)
+        )
+        found = plan_templates.season(kb, base, "pyramidal", "10k", "middle", start=start)
+        return [
+            tuple(s["params"].values())
+            for w in found["weeks"]
+            if w["kind"] == "load" and w["phase"] == "base"
+            for s in w["sessions"]
+            if s["role"] == "key" and s["rank"] == 2
+        ]
+
+    whole = keys(99)
+    assert keys(10) == whole[: len(keys(10))] and len(keys(10)) == len(whole) - 1
+
+
+def test_the_check_reads_the_steps_and_not_the_name(kb, base, half):
+    found = copy.deepcopy(half)
+    week = next(w for w in found["weeks"] if w["to_race"] == 9)
+    key = next(s for s in week["sessions"] if s["role"] == "key")
+    key.update(template="run_easy", params={"minutes": 45})
+    assert any("a key without hard work" in f for f in plan_templates.faults(kb, base, found))
