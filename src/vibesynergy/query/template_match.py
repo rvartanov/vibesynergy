@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 MOVED, DAY = 0.1, 0.05  # another day weighs as much as so much of the length, and each day more
 HARD = 0.5  # all of the hard work missing weighs as much as half of the length
@@ -105,14 +105,26 @@ def _promising(sets: dict[int, _Step], sessions: int, parts: int) -> list[tuple[
     return sorted(found, key=least)[:SETS]
 
 
+def _goes_on(before: tuple[Any, ...], part: tuple[Any, ...], follows: float) -> bool:
+    """Whether ``part`` is the same training as the recording ``before`` it: it began soon
+    after that one ended, as after a pause within one workout. Without times nobody knows."""
+    if len(before) < 4 or len(part) < 4 or before[3] is None or part[2] is None:
+        return False
+    return part[2] - before[3] <= follows
+
+
 def match(
     plans: Sequence[Planned],
-    done: Sequence[tuple[date, float]],
+    done: Sequence[tuple[Any, ...]],
     hard: Callable[[int, int], Hard],
+    follows: float = 0.0,
 ) -> Iterator[tuple[int | None, range]]:
-    """Every part of ``done`` (day and minutes, in the order it was done) with the session it
-    was, or None for what was done besides. ``hard(session, part)``: what a recording shows,
-    measured as that session asks. The best of all matches together."""
+    """Every part of ``done`` (day and minutes, and when it began and ended, in the order it
+    was done) with the session it was, or None for what was done besides. ``hard(session,
+    part)``: what a recording shows, measured as that session asks. The best of all matches
+    together. Recordings count together as one session only when each began within
+    ``follows`` seconds of the end of the one before, a watch that was stopped and started
+    again; two trainings hours apart on one day are two, and so are parts without times."""
     # Per set of sessions already matched: the cost so far, and the last match with where it
     # came from.
     table: list[dict[int, _Step]] = [{} for _ in range(len(done) + 1)]
@@ -122,11 +134,11 @@ def match(
         if matched not in table[at] or cost < table[at][matched][0] - 1e-9:
             table[at][matched] = (cost, came)
 
-    for i, (day, _) in enumerate(done):
+    for i, (day, *_) in enumerate(done):
         costs: list[tuple[int, int, float]] = []
         minutes, held = 0.0, [Hard()] * len(plans)
         for j in range(i, len(done)):
-            if done[j][0] != day:
+            if done[j][0] != day or (j > i and not _goes_on(done[j - 1], done[j], follows)):
                 break
             minutes += done[j][1]
             for n, plan in enumerate(plans):

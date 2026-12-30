@@ -1866,7 +1866,8 @@ def test_the_same_training_leaves_the_plan_as_it_was(runtime, on, how):
         rates = _hard_run(minutes) if day in keys else [EASY] * int(row["duration_s"])
         parts = [rates[:900], rates[900:]] if how == "in parts" and day in keys else [rates]
         for n, part in enumerate(parts):
-            at = datetime.combine(to, time(8 + n), UTC)
+            # The watch was stopped and started again ten minutes later.
+            at = datetime.combine(to, time(8), UTC) + timedelta(minutes=25 * n)
             _activity(runtime, to, "running", len(part) / 60, at, hr=part)
 
     def to_come() -> list[tuple[Any, ...]]:
@@ -1890,7 +1891,8 @@ def test_what_was_done_goes_with_the_session_it_fits():
                 return template_match.Hard(unknown=done[part][1])
             return template_match.Hard(hard[part], hard[part])
 
-        return [(n, list(parts)) for n, parts in template_match.match(plans, done, seen)]
+        found = template_match.match(plans, done, seen, template_season.FOLLOWS_S)
+        return [(n, list(parts)) for n, parts in found]
 
     # Without a recording the day and the length say it.
     assert matched([(day[1], 58), (day[2], 45)]) == [(0, [0]), (1, [1])]
@@ -1899,8 +1901,36 @@ def test_what_was_done_goes_with_the_session_it_fits():
     # With one the hard work does.
     assert matched([(day[1], 45), (day[2], 45)], [0, 24]) == [(1, [0]), (0, [1])]
     assert matched([(day[1], 60), (day[2], 45)], [0, 0]) == [(0, [0]), (1, [1])]
-    parts = [(day[1], 20), (day[1], 15), (day[1], 35), (day[1], 10), (day[2], 45)]
-    assert matched(parts, [0, 0, 24, 0, 0]) == [(None, [0]), (0, [1, 2, 3]), (1, [4])]
+    # Parts of one training, each begun soon after the one before, count together.
+    spans, at = [], 0
+    for on, minutes in ((1, 20), (1, 15), (1, 35), (1, 10), (2, 45)):
+        spans.append((day[on], minutes, at, at + 60 * minutes))
+        at += 60 * minutes + 300
+    assert matched(spans, [0, 0, 24, 0, 0]) == [(None, [0]), (0, [1, 2, 3]), (1, [4])]
+
+
+def test_two_trainings_hours_apart_are_no_long_one():
+    """Two runs on one day are one session only when the second began soon after the first
+    ended, a watch that was stopped and started again. Hours apart they are two, and without
+    times nobody can say they were one."""
+    day, hour = MONDAY + timedelta(days=6), 3600
+    plans = [template_match.Planned(day, 90, 0, True)]
+
+    def matched(done, follows=template_season.FOLLOWS_S):
+        seen = lambda _, part: template_match.Hard(unknown=done[part][1])  # noqa: E731
+        found = template_match.match(plans, done, seen, follows)
+        return sorted((n is not None, list(parts)) for n, parts in found)
+
+    morning = (day, 45, 8 * hour, 8 * hour + 45 * 60)
+    apart = [morning, (day, 45, 17 * hour, 17 * hour + 45 * 60)]
+    assert matched(apart) == [(False, [1]), (True, [0])] or matched(apart) == [
+        (False, [0]),
+        (True, [1]),
+    ]
+    again = [morning, (day, 45, morning[3] + 600, morning[3] + 600 + 45 * 60)]
+    assert matched(again) == [(True, [0, 1])]
+    assert len(matched([(day, 45), (day, 45)])) == 2  # no times: not joined
+    assert len(matched([(day, 45, None, None), (day, 45, None, None)])) == 2
 
 
 def _made(rt, case: dict[str, Any], sport: str, template: str):

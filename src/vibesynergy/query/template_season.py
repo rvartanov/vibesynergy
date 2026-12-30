@@ -1267,8 +1267,9 @@ class _Maker:
             [self._hard(s, act) if read else tm.Hard(unknown=act.minutes) for act in acts]
             for s, _, _ in past
         ]
-        days = [(act.day, act.minutes) for act in acts]
-        for n, parts in tm.match([x[2] for x in past], days, lambda n, i: seen[n][i]):
+        days = [(act.day, act.minutes, act.start, act.end) for act in acts]
+        plans = [x[2] for x in past]
+        for n, parts in tm.match(plans, days, lambda n, i: seen[n][i], FOLLOWS_S):
             mine = [acts[i] for i in parts]
             minutes = sum(act.minutes for act in mine)
             # A short part apart from the rest does not say when it was: the longest does.
