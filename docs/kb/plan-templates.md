@@ -36,7 +36,10 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
-- Na een of meer lege weken begint het lager en bouwt het in een paar weken weer op. In de eerste twee weken terug vervalt een herstelweek: de rust is al geweest. Daarna komt hij gewoon weer. Wat er volgt, hangt af van wat er sinds de pauze echt gedaan is, niet van de weken ervoor.
+- Per lengte (de week, de langste sessie, het harde werk; bij triatlon per sport en samen) houdt het schema bij wat je nu aankunt. Trainen houdt dat vast en laat het met de gewone stap groeien. Een gemiste of grotendeels gemiste week laat er een deel van over, minder naarmate het langer geleden is (`after_gap_shares`, na een maand `after_break_share`); daarna mag er elke week een stap bij (`after_gap_step`), geteld vanaf wat je echt deed, tot je terug bent bij wat het schema vraagt.
+- Een beetje trainen is nooit slechter dan niets doen, en meer doen geeft nooit minder. Wat een pauze overlaat is nooit meer dan wie alles deed mag.
+- Een week telt tegen wat hij vroeg. Een herstelweek of taper die je deed, telt als de belastingsweken ervoor. Een week die iets niet vroeg (geen lange loop in het weekend van de lange rit, geen hard werk in een herstelweek) zegt daar niets over: één gemiste sessie telt als één sessie.
+- Zolang je op de weg terug bent vervalt een herstelweek: de rust is al geweest. Ben je terug, dan komt hij gewoon weer.
 - Wie het meeste van een week doet, kan dezelfde week nog eens krijgen. Wie meer doet, krijgt niet vanzelf meer, en een herstelweek, piekweek of taper wordt er nooit zwaarder door.
 - Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
 - Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Of het hard was, blijkt uit de opgenomen hartslag, of op de fiets uit het vermogen. Hartslag loopt achter; daar houdt de app rekening mee. Bovenin rustig telt nog als rustig. Is dat niet bekend, dan telt de sessie als gedaan: niet weten is iets anders dan niet doen. Die 70 % is onze eigen keuze.
@@ -405,16 +408,16 @@ long_step_minutes = 5
 long_window_weeks = 4
 week_growth = 0.10
 week_step_minutes = 15
-# Na een maand zonder lopen: verder op dit deel van de langste loop en de week ervoor.
+# Na een maand zonder: verder op dit deel van wat het was. Minder dan dit laat geen pauze over.
 after_break_share = 0.5
-# Na één, twee of drie weken met (bijna) niets: hooguit dit deel van wat het was, en elke week
-# daarna zoveel meer. Oordeel.
+# Wat een gemiste week overlaat van wat iemand aankon: dit deel van wat het een, twee of drie
+# weken geleden was; van langer geleden `after_break_share`. Daarna elke week zoveel meer, als
+# deel van het hoogste dat het was. Zolang de week nog niet mag wat het schema vraagt, komt er
+# geen herstelweek: de pauze was de rust. Oordeel.
 after_gap_shares = [0.75, 0.65, 0.55]
 after_gap_step = 0.15
-# In de eerste zoveel weken terug komt er geen herstelweek: de pauze was de rust. Daarna wel weer.
-# Eigen keuze.
-after_gap_no_rest_weeks = 2
-# Wie minstens dit deel van een week deed, kan dezelfde week nog eens krijgen. Oordeel.
+# Wie minstens dit deel van een week deed, kan dezelfde week nog eens krijgen, zonder stap
+# erbovenop. Oordeel.
 held_share = 0.7
 # Een sleutelsessie of een racetempoblok telt als gedaan vanaf dit deel van het harde werk dat
 # erin hoort. Alleen de tijd volmaken, rustig, telt niet. Eigen keuze.
