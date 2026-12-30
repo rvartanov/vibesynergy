@@ -309,9 +309,10 @@ def _asks(
 
 def as_load(weeks: list[dict[str, Any]], n: int) -> Any:
     """What week ``n`` of the season from the start (``weeks``) asks when it is a lighter week
-    there and became a load week: per length what the season stands at, and of that the least
-    the two load weeks before it laid. What is done in it counts as in such a load week, and
-    not as a share of a week that asked less."""
+    there and became a load week: per length what the season stands at, and of that the share
+    the two load weeks before it asked at least (a long session is not every week's turn).
+    What is done in it counts as in such a load week, and not as a share of a week that asked
+    less. Where every load week asks all the season stands at, it counts as it is."""
     asked = weeks[n]["asked"]
     if weeks[n]["kind"] == "load":
         return asked
@@ -321,8 +322,8 @@ def as_load(weeks: list[dict[str, Any]], n: int) -> Any:
 def _load_asks(asked: Any, before: list[Any]) -> Any:
     if isinstance(asked, dict):
         return {key: _load_asks(value, [b[key] for b in before]) for key, value in asked.items()}  # pyright: ignore[reportUnknownVariableType]
-    laid = min((b[1] for b in before if b[1] > 0), default=asked[0])
-    return asked[0], min(asked[0], laid)
+    share = min((b[1] / b[0] for b in before if b[1] > 0), default=1.0)
+    return asked[0], asked[0] * share
 
 
 def _most(level: _Level) -> float:
