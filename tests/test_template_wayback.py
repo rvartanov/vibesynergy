@@ -185,11 +185,14 @@ def test_what_follows_is_bound_by_what_the_plan_laid_out():
     assert level.meant[-4:] == plans
     step = plan_templates.safe(max(plans), level.growth, level.step)
     assert level.most() <= step < 80
-    # A week that was missed altogether says nothing of what the plan laid out.
+    # A week that was missed altogether keeps its place in the window and counts for nothing.
     before = list(level.meant)
     level.add(0, level.asks(85), 70)
-    assert level.meant == before
+    assert level.meant == [*before, 0.0]
     assert level.most() <= step
+    for _ in range(3):
+        level.add(0, level.asks(85), 70)
+    assert max(level.meant[-rules["long_window_weeks"] :]) == 0
 
 
 def test_what_a_gap_leaves_is_rounded_to_the_nearest():
@@ -346,8 +349,8 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         now = min(max(((done / meant if meant else 0.0) - low) / (1 - low), 0.0), 1.0)
         add(twin, max(done, min(laid, whole(other))) if now else done, at, laid, other)
         add(own, done, at, laid, room)
-        if done:  # what the plan laid out; a week missed altogether says nothing of it
-            plans.append(min(laid, whole(room), max(done, meant)))
+        # What the plan laid out; a week missed altogether keeps its place and counts for nothing.
+        plans.append(min(laid, whole(room), max(done, meant)) if done else 0.0)
         lift = now
     return both()
 
@@ -747,6 +750,23 @@ def test_the_longest_run_stays_near_what_was_done(name):
     doings += [replay.without("long", every) for every in (2, 3)]
     doings += [replay.nothing_in(left, left - 1) for left in range(weeks - 3, 4, -4)]
     assert max(_excess(name, doing) for doing in doings) <= EXCESS
+
+
+@pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 85])])
+def test_the_long_ride_after_a_gap_follows_on_what_was_done(gap, most):
+    """Everything done but the weeks of the gap, with so many weeks to go: the long ride of
+    the first weeks back is a step above the ride before it, not above the season."""
+    who = WHO["full"]
+    player, done, rides = _player(who), [], []
+    back = who[1] - min(gap)
+    for n in range(back + len(most)):
+        week = player.look(who[1], who[2], done)["weeks"][n]
+        if n >= back:
+            rides.append(_sizes(player, week, who[2])["ride longest"])
+        share = 0.0 if who[1] - 1 - n in gap else 1.0
+        done.append(_did(player, week, who[2], [share] * len(week["sessions"])))
+    assert all(ride <= top for ride, top in zip(rides, most, strict=True)), rides
+    assert rides[-1] > rides[0]
 
 
 def test_most_of_one_week_holds_and_most_of_every_week_shrinks():
