@@ -193,12 +193,11 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   start, week for week.
 - **A longest session follows on what was really done.** The rule for what was done gives at
   most the normal step, or `after_gap_step`, above the longest of the last `long_window_weeks`
-  weeks, whatever the shorter sessions of the weekends between held. The lift comes on top of
-  that, after weeks between `held_share` and `done_share`, so a longest session can be more than a step above the longest that was done. Measured over
-  a few hundred made-up seasons (steady shares, random shares, skipped kinds of session, one
-  and two gaps): 6 minutes at most for the long run of a 10 km season and 16 for a half
-  marathon; for the full triathlon about 20 minutes for the long run, 15 for the long swim and
-  55 for the long ride. The largest are after weeks of which most but not nearly all was done. After two missed weeks at seven and six to go and everything done since, the long
+  weeks, whatever the shorter sessions of the weekends between held. The lift stays within that
+  bound too: the twin counts what was asked and not what was done, so without it a week after
+  sessions done between `held_share` and `done_share` could ask up to an hour more of a long
+  ride than follows on the longest one done. What was done is what counts of it (`done_share`
+  of a session is the session). After two missed weeks at seven and six to go and everything done since, the long
   ride goes 135, 95 (recovery), 175; after three missed weeks at 23 to 21 to go it goes 50
   (recovery), 85, 115. The limit of the rule itself is never under what a month
   without the sport leaves (`after_break_share` of what it was), so a month away does not send a
@@ -236,10 +235,8 @@ histories, that no week is above what the rule allows or above the season from t
 90% and more of every session keeps the season, one or two missed weeks at every moment, and
 that a season held as planned stays what it was. These are tests over many seasons, not a proof.
 
-Open: the twin is a count of what was asked and not of what was done, so between `held_share`
-and `done_share` a week can ask more than a step above the longest session that was really
-done; how much is measured above and held by a test for the long run, not for the long ride.
-Whether a changed season is offered, and when, is step 6.
+The bound on the longest session is held by a test per sport, over steady shares, a share per
+session, skipped long sessions and gaps. Whether a changed season is offered, and when, is step 6.
 
 ## A season with three sports
 

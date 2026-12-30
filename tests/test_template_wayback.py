@@ -310,11 +310,15 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         held = max(stands * (1 + growth), stands + step)
         back = min(top, shown + rules["after_gap_step"] * top)
         found = max(grown, min(held, max(back, t["good"][-1])))
-        if long:
-            last = max(t["real"][-rules["long_window_weeks"] :])
-            near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
-            found = min(found, max(near, rules["after_break_share"] * top))
-        return max(found, first if hard else min(first, top))
+        return max(min(found, close(t)), first if hard else min(first, top))
+
+    def close(t: dict[str, Any]) -> float:
+        """What follows on the longest session that was really done."""
+        if not long:
+            return float("inf")
+        top, last = max(t["good"]), max(t["real"][-rules["long_window_weeks"] :])
+        near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
+        return max(near, rules["after_break_share"] * top)
 
     def add(t: dict[str, Any], done: float, at: float, laid: float, room: float) -> None:
         t["real"].append(done)
@@ -337,9 +341,8 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         if not lift:
             return mine
         last = max(plans[-rules["long_window_weeks"] :])  # no jump: a step above what was asked
-        return max(
-            mine, min(mine + lift * (most(twin) - mine), max(last * (1 + growth), last + step))
-        )
+        jump = max(last * (1 + growth), last + step)
+        return max(mine, min(mine + lift * (most(twin) - mine), jump, close(own)))
 
     def whole(x: float) -> float:
         return int((x + 1e-6) / grid) * grid if grid else x
@@ -708,48 +711,64 @@ def test_skipping_one_kind_of_session_gives_no_more_of_another(name, role):
             _within_the_first(name, week.season, n)
 
 
-def _excess(name: str, doing: replay.Doing) -> float:
-    """The most a longest run to come was above what follows on the longest one done in the
-    weeks before it: a step, the room after a gap, or the share a break leaves."""
-    who, rules = WHO[name], _rules()
+def _excess(name: str, doing: replay.Doing) -> dict[str, float]:
+    """Per sport the most a longest session to come was above what follows on the longest one
+    that counts as done in the weeks before it: a step, the room after a gap, the share a
+    break leaves, or the first steps."""
+    who, (kb, _) = WHO[name], _tools()
     player, first = _player(who), _first(name)
-    found = player.run(who[1], who[2], doing)
-    window, worst = rules["long_window_weeks"], 0.0
+    done: list[list[dict[str, Any]]] = []
+    worst = dict.fromkeys(player.sports, 0.0)
 
-    def longest(sessions: list[dict[str, Any]], key: str = "") -> float:
-        runs = [s for s in sessions if s["role"] != "strength" and not s.get(plan_templates.MISSED)]
-        return max(
-            (s["did"]["minutes"] if key else player.session(s, who[2])[1]["minutes"] for s in runs),
-            default=0.0,
-        )
+    def longest(sessions: list[dict[str, Any]], sport: str) -> float:
+        runs = [s for s in sessions if s["role"] != "strength"]
+        runs = [s for s in runs if s.get("sport", sport) == sport and not s.get("missed")]
+        return max((player.session(s, who[2])[1]["minutes"] for s in runs), default=0.0)
 
-    for n in range(window, who[1]):
-        done = max(longest(week.done, "did") for week in found[n - window : n])
-        top = max(longest(week["sessions"]) for week in first["weeks"][: n + 1])
-        if not done:
-            continue
-        follows = max(
-            plan_templates.safe(done, rules["long_growth"], rules["long_step_minutes"]),
-            done + rules["after_gap_step"] * top,
-            rules["after_break_share"] * top,
-        )
-        worst = max(worst, longest(found[n].season["weeks"][n]["sessions"]) - follows)
+    for n in range(who[1]):
+        season = player.look(who[1], who[2], done)
+        now = season["weeks"][n]["sessions"]
+        for sport in player.sports:
+            rules = triathlon_templates._rules(kb, sport) if name == "full" else kb["rules"]
+            window = rules["long_window_weeks"]
+            if n < window:
+                continue
+            held = max(longest(w["sessions"], sport) for w in season["weeks"][n - window : n])
+            start = SPORTS[sport] if name == "full" else who[2]
+            weeks = first["weeks"][: n + 1]
+            top = max(start.longest, *(longest(week["sessions"], sport) for week in weeks))
+            follows = max(
+                plan_templates.safe(held, rules["long_growth"], rules["long_step_minutes"]),
+                held + rules["after_gap_step"] * top,
+                rules["after_break_share"] * top,
+                min(rules["first_long_minutes"], top),
+            )
+            worst[sport] = max(worst[sport], longest(now, sport) - follows)
+        shares = [doing(n, who[1] - 1 - n, s) for s in now if s["role"] != "strength"]
+        done.append(_did(player, season["weeks"][n], who[2], shares))
     return worst
 
 
-EXCESS = 10  # minutes: what the lift between mostly and all of a week can add, measured
+def _wobbly(seed: int) -> replay.Doing:
+    """Every session done for most of it, each for another share."""
+    dice = random.Random(seed)
+    return lambda n, left, s: dice.choice([0.7, 0.75, 0.8, 0.85, 0.89, 1.0])
 
 
-@pytest.mark.parametrize("name", ["half", "starter"])
-def test_the_longest_run_stays_near_what_was_done(name):
-    """Not a "never": who does between ``held_share`` and ``done_share`` of the plan is
-    lifted towards the season, so the longest run can be some minutes above what follows
-    on the longest one done. Measured over steady shares, skipped long runs and gaps."""
-    weeks = WHO[name][1]
-    doings = [replay.more(share) for share in (0.72, 0.75, 0.8, 0.85)]
-    doings += [replay.without("long", every) for every in (2, 3)]
-    doings += [replay.nothing_in(left, left - 1) for left in range(weeks - 3, 4, -4)]
-    assert max(_excess(name, doing) for doing in doings) <= EXCESS
+@pytest.mark.parametrize("name", list(WHO))
+def test_the_longest_session_follows_on_what_was_done(name):
+    """In every sport, whatever was done: steady shares, a share per session, skipped long
+    sessions and gaps. The lift between ``held_share`` and ``done_share`` counts what was
+    asked and not what was done, so it stays within this bound too."""
+    weeks, few = WHO[name][1], name == "full"
+    doings = [replay.more(share) for share in ((0.8, 0.85) if few else (0.72, 0.75, 0.8, 0.85))]
+    doings += [_wobbly(seed) for seed in ((1,) if few else (1, 2, 40, 42))]
+    doings += [replay.without("long", every) for every in ((3,) if few else (2, 3))]
+    if not few:
+        doings += [replay.nothing_in(left, left - 1) for left in range(weeks - 3, 4, -4)]
+    for doing in doings:
+        found = _excess(name, doing)
+        assert all(over <= 1e-6 for over in found.values()), found
 
 
 @pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 85])])

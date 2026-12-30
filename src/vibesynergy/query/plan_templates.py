@@ -275,7 +275,20 @@ class _Level:
         # No more than a step above what the plan laid out in the last weeks; a missed one
         # counts for nothing there.
         step = safe(max(self.meant[-self.rules["long_window_weeks"] :]), self.growth, self.step)
-        return max(own, min(own + self.lift * (other - own), step))
+        # The twin did what was asked, the athlete did not: a longest session stays within
+        # what follows on the longest one that was really done, however much was asked.
+        return max(own, min(own + self.lift * (other - own), step, self._near()))
+
+    def _near(self) -> float:
+        """The most a longest session may be after the longest one that was really done in the
+        last weeks; without a bound for the other lengths."""
+        if not self.near:
+            return math.inf
+        r, top = self.rules, max(self.levels)
+        done = max(self.real[-r["long_window_weeks"] :])
+        near = max(safe(done, self.growth, self.step), done + r["after_gap_step"] * top)
+        # Doing a little after a month away is never worse than doing nothing.
+        return max(near, r["after_break_share"] * top)
 
     def _most(self) -> float | None:
         if not self.levels:
@@ -287,12 +300,7 @@ class _Level:
         back = min(top, self.shown + r["after_gap_step"] * top)  # and on the way back
         # What a gap leaves and the way back give no more than holding the season does.
         most = max(up, min(safe(self.stands, self.growth, self.step), max(back, self.level)))
-        if self.near:
-            done = max(self.real[-r["long_window_weeks"] :])
-            near = max(safe(done, self.growth, self.step), done + r["after_gap_step"] * top)
-            # Doing a little after a month away is never worse than doing nothing.
-            most = min(most, max(near, r["after_break_share"] * top))
-        return max(most, least)
+        return max(min(most, self._near()), least)
 
     def _whole(self, most: float) -> float:
         """What a week is laid out for when it may hold ``most``."""
