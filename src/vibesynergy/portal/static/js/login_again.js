@@ -24,11 +24,13 @@ export function typed(form) {
 }
 
 /** The page's forms that do not keep their input themselves, as [id, form]. Forms without a key
- * of their own share one (formKey), so the id adds the field names and the place among equals. */
+ * of their own share one (formKey), so their id adds the field names; every id has the place
+ * among equals. A form with a key may have more fields later (a list that loads). */
 export function identified(root) {
   const seen = new Map();
   return [...root.querySelectorAll("form:not([data-keep])")].map((form) => {
-    const names = [...form.elements].map((el) => el.name).filter(Boolean).join(",");
+    const own = form.dataset.dirtyKey || form.getAttribute("id");
+    const names = own ? "" : [...form.elements].map((el) => el.name).filter(Boolean).join(",");
     const id = `${formKey(form)}|${names}`;
     const n = seen.get(id) || 0;
     seen.set(id, n + 1);
@@ -55,7 +57,8 @@ function reveal(el) {
   for (let part = el.closest("details"); part; part = part.parentElement?.closest("details")) part.open = true;
 }
 
-/** Back after logging in: fill the forms of this page again, and show what the forms that keep
+/** Back after logging in: fill the forms of this page again, also those that a section loads
+ * later, as long as you are on this page, and show what the forms that keep
  * their own input offer back. Returns the form of Quick add to open again, if one was open. */
 export function restoreTyped(root, hash = location.hash) {
   const kept = storedUnsaved(KEPT);
@@ -63,11 +66,27 @@ export function restoreTyped(root, hash = location.hash) {
   dropUnsaved(KEPT);
   if (kept.hash !== hash) return null;
   for (const offer of root.querySelectorAll("[data-unsaved-restore]")) reveal(offer);
-  for (const [id, form] of identified(root)) {
-    if (!Object.hasOwn(kept.forms, id)) continue;
-    reveal(form);
-    fillForm(form, kept.forms[id]);
-    markDirty(formKey(form));
+  const waiting = new Map(Object.entries(kept.forms));
+  const fill = () => {
+    for (const [id, form] of identified(root)) {
+      const values = waiting.get(id);
+      if (!values) continue;
+      waiting.delete(id);
+      reveal(form);
+      fillForm(form, values);
+      markDirty(formKey(form));
+      // For a form whose fields depend on each other (ready_plans.js).
+      form.dispatchEvent(new CustomEvent("vibesynergy-restored", { detail: values }));
+    }
+  };
+  fill();
+  if (waiting.size) {
+    const late = new MutationObserver(() => {
+      fill();
+      if (!waiting.size) late.disconnect();
+    });
+    late.observe(root, { childList: true, subtree: true });
+    window.addEventListener("hashchange", () => late.disconnect(), { once: true });
   }
   return kept.quick ?? null;
 }

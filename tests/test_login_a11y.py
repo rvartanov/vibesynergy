@@ -131,6 +131,26 @@ def test_a_login_that_ran_out_comes_back_to_the_page_with_what_was_typed(runtime
         page.locator("dialog[open] [type=submit]").click()
         page.locator("dialog[open] [data-quick-undo]").wait_for()
 
+        # A form that its section loads later: the date, the days and the plan picked.
+        page.locator("dialog[open] [data-quick-close]").click()
+        page.goto(base + "/#/planning/builder")
+        page.locator("[data-ready] > summary").click()
+        page.locator("input[name='ready-plan']").first.wait_for()
+        with page.expect_response("**/plan/ready?*"):
+            page.locator("[data-ready-form] input[name='days'][value='2']").check()
+        page.locator("input[name='ready-plan'][value='run-10k']:not([disabled])").check()
+        context.clear_cookies()
+        page.locator("[data-ready-form] [type=submit]").click()
+        page.locator(notice).click()
+        page.wait_for_url(re.compile(r"/login\?next="))
+        _sign_in(page)
+        page.wait_for_url(base + "/#/planning/builder")
+        page.locator("[data-ready] > summary").wait_for()
+        if page.locator("[data-ready][open]").count() == 0:
+            page.locator("[data-ready] > summary").click()
+        page.locator("input[name='ready-plan'][value='run-10k']:checked").wait_for()
+        assert page.locator("[data-ready-form] input[name='days'][value='2']").is_checked()
+
         # A password that is shown is not kept; the other fields are.
         page.goto(base + "/#/recovery")
         kept = page.evaluate("""async () => {
