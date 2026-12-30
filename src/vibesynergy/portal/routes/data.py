@@ -4,9 +4,9 @@ registers these modules in sequence, so routes match exactly as before."""
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Request
+from fastapi import Query, Request
 from fastapi.responses import JSONResponse
 
 from vibesynergy import dropfolder, history, imports, uploads
@@ -152,12 +152,20 @@ def register(kit: PortalKit) -> None:
         end: str | None = None,
         q: str | None = None,
         kind: str | None = None,
+        months: Annotated[int | None, Query(ge=1, le=12)] = None,
+        before: date | None = None,
+        since: date | None = None,
         lang: str = "en",
     ) -> dict[str, Any]:
         """The Diary page: the whole day, not just what you wrote down. Notes and check-ins in
         the period, the workouts that happened (linking back to each activity), injuries (open
         ones, and those resolved in the period) with their pain log, and daily training load
-        and time to show pain next to what was done."""
+        and time to show pain next to what was done.
+
+        With ``months`` (or ``before`` or ``since``) only a part of the period: its newest
+        months, those before the day ``before``, or everything from the day ``since`` on.
+        ``part`` says which days it covers and whether there is more; injuries and load, which
+        the page does not show, are left out."""
         tdy = today()
         if start and end and start > end:
             raise ValueError("Choose a valid date range (start on or before end)")
@@ -180,6 +188,59 @@ def register(kit: PortalKit) -> None:
                 },
                 period={"start": str(span.start), "end": str(span.end)},
             )
+        from vibesynergy.query import diary_days, diary_parts
+
+        # The day's health numbers only for whoever may see them anyway: the athlete, or a
+        # share link that also shows the metrics (a diary-only link gets none).
+        link = http.scope.get("vibesynergy_share")
+        sees_numbers = link is None or link.allows("GET", "/series")
+
+        def feed(window: Window) -> dict[str, Any]:
+            days = (
+                diary_days.day_numbers(
+                    engine,
+                    window,
+                    period_start=span.start,
+                    athlete=getattr(settings, "athlete", None),
+                    raw=getattr(rt, "raw", None),
+                    parquet=getattr(rt, "parquet", None),
+                )
+                if sees_numbers
+                else {}
+            )
+            return {
+                "days": days,
+                "notes": journal.notes(engine, span, part=window if window != span else None),
+                "checkins": journal.checkins(engine, window),
+                "events": views.activities(engine, window, sort="date", limit=5000)["activities"],
+            }
+
+        shared = {
+            "choices": {
+                "tags": journal.SUGGESTED_TAGS,
+                "checkin": journal.CHECKIN_FIELDS,
+                **injury_choices(),
+            },
+            "note": journal.NOT_A_DIAGNOSIS,
+        }
+        whole = {"start": str(span.start), "end": str(span.end)}
+        if months or before or since:
+            part = diary_parts.choose(engine, span, months=months or 1, before=before, since=since)
+            return envelope(
+                {
+                    **(
+                        feed(part.window)
+                        if part
+                        else {"days": {}, "notes": [], "checkins": [], "events": []}
+                    ),
+                    "part": {
+                        "from": str(part.start if part else span.start),
+                        "more": bool(part and part.more),
+                    },
+                    **shared,
+                },
+                period=whole,
+            )
         items = [
             i
             for i in journal.injuries(
@@ -194,39 +255,14 @@ def register(kit: PortalKit) -> None:
             granularity="day",
             max_points=10_000,
         )
-        events = views.activities(engine, span, sort="date", limit=5000)["activities"]
-        from vibesynergy.query import diary_days
-
-        # The day's health numbers only for whoever may see them anyway: the athlete, or a
-        # share link that also shows the metrics (a diary-only link gets none).
-        link = http.scope.get("vibesynergy_share")
-        days = (
-            diary_days.day_numbers(
-                engine,
-                span,
-                athlete=getattr(settings, "athlete", None),
-                raw=getattr(rt, "raw", None),
-                parquet=getattr(rt, "parquet", None),
-            )
-            if link is None or link.allows("GET", "/series")
-            else {}
-        )
         return envelope(
             {
-                "days": days,
-                "notes": journal.notes(engine, span),
-                "checkins": journal.checkins(engine, span),
-                "events": events,
+                **feed(span),
                 "injuries": items,
                 "load": {"columns": load["columns"], "rows": load["rows"]},
-                "choices": {
-                    "tags": journal.SUGGESTED_TAGS,
-                    "checkin": journal.CHECKIN_FIELDS,
-                    **injury_choices(),
-                },
-                "note": journal.NOT_A_DIAGNOSIS,
+                **shared,
             },
-            period={"start": str(span.start), "end": str(span.end)},
+            period=whole,
         )
 
     @router.post("/diary/note")

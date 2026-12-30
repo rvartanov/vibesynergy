@@ -522,6 +522,7 @@ input.btn.wide { width: 100%; }
 .diary-history .diary-event-notes li { display: block; grid-template-columns: none; padding: 0 0 0 8px; border-top: 0; font-size: 13px; }
 .linkish { border: 0; background: none; padding: 0; color: var(--s1); font: inherit; cursor: pointer; }
 @media (max-width: 600px) { .diary-history li { grid-template-columns: minmax(0, 1fr); } }
+[data-diary-shown]:empty { margin: 0; }
 
 .day-diary { margin-top: 12px; }
 .day-diary h2 { margin-top: 0; }
