@@ -7,9 +7,9 @@
 // (week_view.js). Overview is the day as a list. Swiping left or right moves a day; the ‹ ›
 // buttons in the calendar's header do the same without a swipe (WCAG 2.5.7).
 import { get } from "./api.js";
-import { clockOfMinutes, esc, isNum, localMinutes, parseClock } from "./format.js";
+import { addDays, clockOfMinutes, esc, isNum, localMinutes } from "./format.js";
 import { t } from "./i18n.js";
-import { dayItems, itemHtml } from "./week_view.js";
+import { itemHtml, shownItems, spanText } from "./week_view.js";
 
 export const HOUR_PX = 48;
 const MIN_PX = 44;
@@ -19,18 +19,11 @@ const LAST_HOUR = 22;
 /** The calendar's data for one day, with the time zone its moments are read in. */
 export async function loadDay(date) {
   const [calendar, planning] = await Promise.all([
-    get("schedule", { start: date, end: date }),
+    // With the day before: an item past midnight has its remainder on this day.
+    get("schedule", { start: addDays(date, -1), end: date }),
     get("planning", { week: date, week_only: true }).then((r) => r.data, () => null),
   ]);
   return { date, data: calendar.data, timezone: calendar.meta?.timezone, planning };
-}
-
-// Minutes after midnight where an item starts, and how long it lasts; no start: all day.
-function placed(item, timezone) {
-  const start = item.time ? parseClock(item.time) : item.startUtc ? localMinutes(item.startUtc, timezone) : null;
-  if (start === null || start === undefined) return null;
-  const length = isNum(item.minutes) && item.minutes > 0 ? item.minutes : isNum(item.seconds) && item.seconds > 0 ? Math.round(item.seconds / 60) : 60;
-  return { start, end: Math.min(24 * 60, start + length) };
 }
 
 /** Side by side: items that overlap share the width; each gets its column and the count of
@@ -75,10 +68,6 @@ function headText(items, { date, today }) {
   return done ? t("Done: {list}. Nothing else planned.", { list: done }) : t("Nothing planned.");
 }
 
-function rangeText(span) {
-  return `${clockOfMinutes(span.start)}–${clockOfMinutes(span.end)}`;
-}
-
 // The largest part of the hour from `at` (`size` px) that no item covers, relative to the
 // hour; null when less than 26 px of it is free (a tap target of at least 24 px).
 function freePart(at, size, taken) {
@@ -94,15 +83,14 @@ function freePart(at, size, taken) {
  * minutes after midnight today, for the line of the moment now. */
 export function dayViewHtml(day, { today, list = false, canEdit = false, now = null }) {
   const { date, data, timezone } = day;
-  const entry = data.days.find((d) => d.date === date) || { date, planned: [], done: [], skipped: [] };
   const missing = new Set((day.planning?.horizon?.missing || []).map((m) => m.session_id));
-  const items = dayItems(entry, data, { today, missing });
-  const spans = items.map((i) => placed(i, timezone));
-  const timed = items.map((item, k) => ({ item, span: spans[k] })).filter((x) => x.span);
-  const allDay = items.filter((_, k) => !spans[k]);
+  const items = shownItems(date, data, { today, missing, timezone });
+  // The time line ends at midnight; the item's text says its real end.
+  const timed = items.filter((i) => i.span).map((item) => ({ item, span: { start: item.span.start, end: Math.min(24 * 60, item.span.end) } }));
+  const allDay = items.filter((i) => !i.span);
   const ctx = { canEdit, data };
   // A timed item shows its time as a range ("07:00–07:45"), not its length.
-  const row = ({ item, span }, style = "") => itemHtml({ ...item, time: rangeText(span), seconds: null }, { ...ctx, style });
+  const row = ({ item }, style = "") => itemHtml({ ...item, when: spanText(item.span), seconds: null }, { ...ctx, style });
   const advice = date === today ? `<a href="#/dashboard">${esc(t("Advice for today"))} <span aria-hidden="true">›</span></a>` : "";
   const head = `<div class="dv-head"><p class="dv-sentence">${esc(headText([...allDay, ...[...timed].sort((x, y) => x.span.start - y.span.start).map((x) => x.item)], { date, today }))}</p>${advice}</div>`;
   if (list) {

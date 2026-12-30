@@ -683,7 +683,9 @@ Details: [SOURCES.md](SOURCES.md).
   hour: on top one sentence (what is planned, or what you did when nothing else is; today with a link to today's
   advice), then the all-day items and sessions without a time in a band, then every timed
   item at its time (calendar items at their start and length, done activities at their
-  start), at least 44 px high; items that overlap stand side by side. Today has a line for
+  start), at least 44 px high; items that overlap stand side by side. An item past
+  midnight shows its real end, and its remainder stands on the next day (in the week view too);
+  its hours count on the day it starts (#1178). Today has a line for
   the moment now. A tap on an empty hour opens the item sheet with that date and start time;
   a tap on an item opens it. ‹ › and a swipe move a day; Today jumps to today and scrolls to
   the line for now. Overview shows the day as a list. Every day of the week view and of the

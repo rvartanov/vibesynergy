@@ -8,8 +8,9 @@ globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: fal
 
 const { endFor } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
 const { clockOfText, mondayOf, setLocalisation, weekStartOf } = await import("../src/vibesynergy/portal/static/js/format.js");
-const { itemHtml } = await import("../src/vibesynergy/portal/static/js/week_view.js");
+const { itemHtml, shownItems, weekViewHtml } = await import("../src/vibesynergy/portal/static/js/week_view.js");
 const { clockText } = await import("../src/vibesynergy/portal/static/js/sleep_detail.js");
+const { dayViewHtml } = await import("../src/vibesynergy/portal/static/js/day_view.js");
 const { fieldLines } = await import("../src/vibesynergy/portal/static/js/chat_changes.js");
 
 test("the end of a new item keeps its length after the start, also past midnight", () => {
@@ -50,4 +51,49 @@ test("a stored time reads in the region's clock, in the week view, the sleep pag
   } finally {
     setLocalisation({ region: "nl", chosen: false });
   }
+});
+
+// Sunday 27-12 to Sunday 03-01: a run over Sunday's midnight and a party over New Year's.
+const day = (date, extra = {}) => ({ date, planned: [], done: [], skipped: [], ...extra });
+const nights = {
+  today: "2026-12-30",
+  editable: true,
+  weeks: [],
+  week_planned: {},
+  races: [],
+  events: [
+    { date: "2026-12-31", title: "Party", id: "ev1", kind: "other", start_time: "23:30", duration_min: 60, origin: "own" },
+    { date: "2026-12-30", title: "Late shift", id: "ev2", kind: "other", start_time: "23:00", duration_min: 60, origin: "own" },
+  ],
+  days: [
+    day("2026-12-27", { done: [{ id: "a1", name: "Night run", sport: "running", moving_s: 3600, start_utc: "2026-12-27T23:30:00Z" }] }),
+    ...["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"].map((d) => day(d)),
+  ],
+};
+const shown = (date) => shownItems(date, nights, { today: nights.today, timezone: "UTC" }).map((i) => [i.title, i.when ?? null, i.seconds ?? null, Boolean(i.carried)]);
+
+test("an item past midnight shows its real end, and its remainder on the next day only", () => {
+  assert.deepEqual(shown("2026-12-31"), [["Party", "23:30–00:30", null, false]]);
+  assert.deepEqual(shown("2027-01-01"), [["Party", "00:00–00:30", null, true]]);
+  assert.deepEqual(shown("2027-01-02"), []);
+  // One that ends at midnight has no remainder.
+  assert.equal(shown("2026-12-30")[0][0], "Late shift");
+  assert.equal(shown("2026-12-31").length, 1);
+  // The hours count on the day it starts.
+  assert.deepEqual(shown("2026-12-27"), [["Night run", "23:30–00:30", 3600, false]]);
+  assert.deepEqual(shown("2026-12-28"), [["Night run", "00:00–00:30", null, true]]);
+});
+
+test("the Day view and the week view show both parts", () => {
+  const dayHtml = (date) => dayViewHtml({ date, data: nights, timezone: "UTC" }, { today: nights.today });
+  const eve = dayHtml("2026-12-31");
+  assert.match(eve, /23:30–00:30/);
+  assert.match(eve, /height:864px/); // the line still ends at midnight
+  assert.match(dayHtml("2027-01-01"), /top:0px;height:44px[^>]*>.*Party.*00:00–00:30/s);
+  const week = weekViewHtml({ start: "2026-12-28", data: nights, timezone: "UTC" }, { today: nights.today });
+  const monday = week.split('data-day="2026-12-28"')[1].split("data-day=")[0];
+  assert.match(monday, /Night run/);
+  assert.doesNotMatch(monday, /1 h|1\.0/);
+  assert.doesNotMatch(week, /data-day="2026-12-27"/);
+  assert.equal(week.split(">Party<").length - 1, 4); // two rows, and the line of both days while they are closed
 });
