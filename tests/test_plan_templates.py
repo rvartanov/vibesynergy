@@ -362,6 +362,24 @@ def test_a_start_from_nothing_is_not_the_first_week_of_a_template(kb, base, goal
     }
 
 
+GRID = [
+    (longest, week)
+    for longest in (0, 10, 20, 30, 45, 60, 70, 90, 120)
+    for week in (0, 15, 30, 45, 60, 90, 120, 180, 240, 300)
+]
+
+
+@pytest.mark.parametrize("weeks", [8, 16])
+def test_every_start_gives_a_plan_without_a_fault(kb, base, weeks):
+    """Whatever was done before, also one long run in a month with little else (the longest
+    above the week): the long run is no longer than the week may be, and the plan holds."""
+    for longest, week in GRID:
+        start = plan_templates.Start(longest=longest, week=week, quality=0)
+        size = plan_templates.size_for(kb, "half", start)
+        found = plan_templates.season(kb, base, "pyramidal", "half", size, weeks=weeks, start=start)
+        assert plan_templates.faults(kb, base, found) == [], (longest, week)
+
+
 # --- goal time -------------------------------------------------------------------------------
 
 TODAY, RACE = date(2030, 1, 7), date(2030, 4, 1)  # twelve weeks

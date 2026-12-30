@@ -441,6 +441,10 @@ def season(
             long = _round(longs.last * share, to)
             most = longs.recent.most()
             long = min(long, long if most is None else int((most + 1e-6) / to) * to)
+        if room is not None:
+            # Nor longer than the whole week may be: one long run in a month with little
+            # else says what the longest may be, not what a week can hold.
+            long = min(long, max(int((room + 1e-6) / to) * to, to))
         blocks = long_race[work.index(left)] if left in work and not intro else None
         most = longs.recent.most()
         cap = 1e9 if most is None else most  # no session is longer than what follows safely
