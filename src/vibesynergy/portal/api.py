@@ -16,6 +16,7 @@ from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from vibesynergy.core.timeutil import today_in
+from vibesynergy.i18n import Refusal
 from vibesynergy.portal.tiles import DEFAULT_MAX_AGE_DAYS, DEFAULT_UPSTREAM, TileCache
 from vibesynergy.query import (
     views,
@@ -724,4 +725,4 @@ def _date(value: str) -> date:
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise ValueError(f"not a date: {value!r} (use YYYY-MM-DD)") from exc
+        raise Refusal("not a date: {value} (use YYYY-MM-DD)", at="date", value=value) from exc

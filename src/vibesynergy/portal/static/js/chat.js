@@ -14,7 +14,7 @@
 // (mountChat); the overlay is always the main session. One component, so a change to the
 // chat is made here once.
 import { askCards } from "./ask_card.js";
-import { ApiError, get, post, url } from "./api.js";
+import { ApiError, get, newReads, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode, isTyped } from "./chat_changes.js";
@@ -663,6 +663,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     });
     source.addEventListener("done", (event) => {
       source.close();
+      newReads(); // the AI coach may have changed what a page is reading right now
       if (state.source === source) state.source = null;
       const message = JSON.parse(event.data).message;
       const node = answerNode(id);

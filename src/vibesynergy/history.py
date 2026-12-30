@@ -37,6 +37,7 @@ from vibesynergy.core.user_datetime import (
     format_user_datetime,
     format_user_month_year,
 )
+from vibesynergy.i18n import Refusal
 from vibesynergy.sources.base import DatasetKind
 from vibesynergy.store.schema import activity, daily_metric, history_fill, job
 
@@ -216,10 +217,10 @@ def start_api(
     if source in API_HISTORY_OFF:
         raise ValueError(API_HISTORY_OFF[source])
     if source not in rt.registry.enabled_ids():
-        raise ValueError(f"{source!r} is not an enabled source")
+        raise Refusal("{source} is not an enabled source", source=source)
     available = history_datasets(rt, source)
     if not available:
-        raise ValueError(f"{source} has no history to fetch")
+        raise Refusal("{source} has no history to fetch", source=source)
     if datasets and set(datasets) - set(available):
         raise ValueError(f"{source} datasets to fill: {', '.join(available)}")
     if start > end:
@@ -227,7 +228,9 @@ def start_api(
     if end > today:
         raise ValueError("the end date is in the future")
     if any(f["source"] == source and f["status"] in ACTIVE for f in fills(rt)):
-        raise ValueError(f"{source} is already being filled; pause or cancel that run first")
+        raise Refusal(
+            "{source} is already being filled; pause or cancel that run first", source=source
+        )
     fill_id = _insert(
         rt,
         source=source,
@@ -250,7 +253,7 @@ def act(rt: Any, fill_id: int, action: str) -> dict[str, Any]:
     status = fill["status"]
     if action == "cancel":
         if status not in (*ACTIVE, "stuck"):
-            raise ValueError(f"this run is {status}")
+            raise ValueError("this run is past that point; refresh the page")
         left = sorted({*fill["partial"], *fill["retry"]})  # they can be asked for again
         _update(
             rt,
@@ -272,11 +275,11 @@ def act(rt: Any, fill_id: int, action: str) -> dict[str, Any]:
         raise ValueError(API_HISTORY_OFF[fill["source"]])
     if action == "pause":
         if status not in ("running", "waiting"):
-            raise ValueError(f"this run is {status}")
+            raise ValueError("this run is past that point; refresh the page")
         _update(rt, fill_id, status="paused", message="paused")
     elif action == "resume":
         if status not in ("paused", "stuck"):
-            raise ValueError(f"this run is {status}")
+            raise ValueError("this run is past that point; refresh the page")
         _update(rt, fill_id, status="running", failures=0, wait_until=None, message="resumed")
         _enqueue(rt, fill_id)
     elif action == "retry":

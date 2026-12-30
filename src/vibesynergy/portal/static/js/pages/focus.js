@@ -1,7 +1,7 @@
 // The coach screen (#/focus, #1045): a small overview on top and the main chat below it. The
 // chat is the same conversation as in the chat window (chat.js); the words of the overview
 // come from coach_screen.js. docs/design/coach-screen.md
-import { get } from "../api.js";
+import { get, newReads } from "../api.js";
 import { ahead, askedToday, facts, keepAsked, keepCoachScreen, statusLine, suggestions } from "../coach_screen.js";
 import { adviceLevel, verdictHtml } from "../daily_advice.js";
 import { addDays, esc } from "../format.js";
@@ -123,6 +123,7 @@ export async function render(view, { meta, stale }) {
       ai = Boolean(fresh.data.coach_chat);
     }
     at = Date.now();
+    newReads(); // something changed: not what was on its way before that
     const [board, upcoming, day, setup] = await Promise.all([get("dashboard"), get("upcoming"), get("today", { date: today }), get("setup")].map((reply) => reply.then((r) => r.data, () => null)));
     if (!root.isConnected) return;
     const d = board || {};

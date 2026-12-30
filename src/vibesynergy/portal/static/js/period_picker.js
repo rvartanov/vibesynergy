@@ -27,8 +27,8 @@ export const PERIOD_PRESETS = [
   ["custom", N("Custom range")],
 ];
 
-/** Fetching data from a source "since 2000" makes no sense: the sync and history forms leave
- * "All time" out. */
+/** Fetching data from a source "since 2000" makes no sense, and a page with a point per day
+ * cannot show it: they leave "All time" out. */
 export const NO_ALL_TIME = ["all"];
 
 const FORWARD_PRESET_ROWS = [
@@ -662,11 +662,16 @@ export function periodStorageKey(screen) {
   return `vibesynergy.period.${screen}`;
 }
 
-/** A period the page leaves out (or a broken one) gives way to the page's default. */
-export function allowedPeriod(value, defaultValue, omit = []) {
+/** A period the page leaves out, one longer than it can show (`maxDays`) or a broken one
+ * gives way to the page's default, also when it was remembered or stands in the address. */
+export function allowedPeriod(value, defaultValue, omit = [], { maxDays, today = isoToday() } = {}) {
   const period = (value?.period || "").toLowerCase();
   if (period && omit.includes(normalizePeriodToken(period))) return defaultValue;
   if (period && !value.start && !value.end && !isNamedPeriod(period)) return defaultValue;
+  if (value && maxDays) {
+    const { start, end } = resolvePeriod(value, today);
+    if (validateCustomRange(start, end, { maxDays })) return defaultValue;
+  }
   return value || defaultValue;
 }
 
@@ -685,14 +690,15 @@ export function periodHash(route, query, value, defaultValue) {
  * written into the address, so it survives leaving the page and coming back.
  *
  * @param {{ screen: string, route: string, query?: URLSearchParams, today?: string,
- *   defaultValue: PeriodValue, omit?: string[] }} opts
+ *   defaultValue: PeriodValue, omit?: string[], maxDays?: number }} opts
  */
-export function pagePeriod({ screen, route, query, today = isoToday(), defaultValue, omit = [] }) {
+export function pagePeriod({ screen, route, query, today = isoToday(), defaultValue, omit = [], maxDays }) {
   const storageKey = periodStorageKey(screen);
   const value = allowedPeriod(
     mergePeriodValue(query || new URLSearchParams(), storageKey, defaultValue, { today }),
     defaultValue,
     omit,
+    { maxDays, today },
   );
   return {
     value,
@@ -714,6 +720,7 @@ export function pagePeriod({ screen, route, query, today = isoToday(), defaultVa
         id: "period",
         value,
         omit,
+        maxDays,
         today,
         onChange: (next) => {
           saveStored(storageKey, next);

@@ -159,3 +159,36 @@ def test_a_watch_value_is_checked_and_a_suggestion_does_not_replace_it(runtime):
         assert _stored(page, key)["rpe"]["source"] == "garmin"  # looking stored nothing
         _clean(page, 390)
         browser.close()
+
+
+def test_the_dutch_feel_chips_hold_their_text(runtime):
+    """ "Normaal" with a tick ran out of its chip on a phone (320 and 375 px wide)."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    key = _seed(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width in (320, 375):
+            page = browser.new_page(viewport={"width": width, "height": 900}, locale="nl-NL")
+            page.goto(f"{base}/#/activity/{key}")
+            chips = page.locator("[data-effort-field=feel] .effort-chip")
+            chips.first.wait_for(timeout=20000)
+            for state in ("is-suggested", "is-checked"):
+                out = chips.evaluate_all(
+                    """(chips, state) => chips.map((chip) => {
+                      chip.classList.add(state);
+                      const range = document.createRange();
+                      range.selectNodeContents(chip.querySelector("span") || chip);
+                      const text = range.getBoundingClientRect();
+                      const box = chip.getBoundingClientRect();
+                      chip.classList.remove(state);
+                      return text.left < box.left - 0.5 || text.right > box.right + 0.5
+                        || chip.scrollWidth > chip.clientWidth + 1 ? chip.textContent.trim() : "";
+                    }).filter(Boolean)""",
+                    state,
+                )
+                assert not out, (width, state, out)
+            page.close()
+        browser.close()

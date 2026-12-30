@@ -247,7 +247,15 @@ def test_a_route_in_the_item_sheet(runtime, monkeypatch, width, language):
             page.evaluate("window.answering = true")
             row.locator("[data-route-ask]").click()
             page.locator("dialog.chat-dialog[open]").wait_for()
+            # The read that starts when the chat closes comes back late, with the old name: the
+            # one after the change is a read of its own.
+            page.evaluate(
+                """() => { const ask = window.fetch; window.fetch = async (...a) => {
+                const reply = await ask(...a); window.asked = true;
+                await new Promise((go) => setTimeout(go, 700)); return reply; }; }"""
+            )
             page.keyboard.press("Escape")
+            page.wait_for_function("() => window.asked")
             routes.change_own(rt.engine, loop, name="Renamed loop")
             page.evaluate("document.querySelector('[data-chat-stop]').hidden = true")
             row.locator("summary", has_text="Renamed loop").wait_for()

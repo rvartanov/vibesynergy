@@ -265,3 +265,55 @@ def test_homes_tabs_and_more(runtime) -> None:
             assert not errors, errors
             context.close()
         browser.close()
+
+
+def test_an_address_that_leads_nowhere_says_so(runtime) -> None:
+    """A heading, a sentence and a way on, for an unknown page and for a missing activity."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        for route, title, link in (
+            ("#/nonexistent", "Page not found", "#/dashboard"),
+            ("#/activity/garmin:999", "Activity not found", "#/activities"),
+            ("#/activity/nonsense", "Activity not found", "#/activities"),
+        ):
+            page.goto(f"{base}/{route}")
+            _wait_h1(page, title)
+            view = page.locator("#view")
+            assert view.locator(f'a[href="{link}"]').is_visible()
+            assert "vibesynergy_" not in view.inner_text()
+            assert _sideways(page) <= 0
+            violations = run_axe(page)
+            assert not violations, (route, json.dumps(violations, indent=2))
+        browser.close()
+
+
+def test_a_long_sql_table_can_be_reached_and_has_a_name(runtime) -> None:
+    """A result that is narrow but long scrolls down in its own box."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        _open(page, base, "#/sql")
+        page.locator("#view textarea").first.fill(
+            " UNION ALL ".join(f"SELECT {i} AS n" for i in range(90))
+        )
+        page.locator("#view").get_by_role("button", name="Run", exact=True).click()
+        table = page.locator(".sql-table")
+        table.wait_for()
+        page.wait_for_function("() => document.querySelector('.sql-table').tabIndex === 0")
+        assert table.get_attribute("aria-label")
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        browser.close()

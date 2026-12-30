@@ -182,17 +182,22 @@ export async function mountQuickAdd(body, ctx) {
             return;
           }
           const submit = formEl.querySelector('[type="submit"]');
-          submit.disabled = true;
+          const pressed = document.activeElement === submit;
+          submit.disabled = true; // takes the focus off the button
+          let next = submit;
           try {
             const reply = await sent.send();
             if (only) dropUnsaved(`chat-${only}`);
             said.innerHTML = `${esc(sayOf(reply.data))} <button class="btn small" type="button" data-quick-undo="${esc(reply.data.id)}">${esc(t("Undo"))}</button>`;
+            next = said.querySelector("[data-quick-undo]");
             window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
           } catch (problem) {
             error.textContent = t(problem.message || "Could not save.");
             error.hidden = false;
+            next = formEl.elements[problem.values?.field] || submit;
           } finally {
             submit.disabled = false;
+            if (pressed && [null, document.body, submit].includes(document.activeElement)) next.focus();
           }
         });
         if (only) {
@@ -207,6 +212,7 @@ export async function mountQuickAdd(body, ctx) {
           try {
             await post("manual/undo", { id: undo.dataset.quickUndo });
             said.textContent = t("Removed again.");
+            formEl.querySelector('[type="submit"]').focus(); // the Undo button is gone
             window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
           } catch (problem) {
             said.textContent = t(problem.message || "Could not save.");

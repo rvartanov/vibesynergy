@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import select
 
 from vibesynergy.core.timeutil import Window
+from vibesynergy.i18n import Refusal
 from vibesynergy.query import key_sessions
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified, daily_unified
@@ -71,7 +72,7 @@ def calendar(
     if end < start:
         raise ValueError("end before start")
     if (end - start).days + 1 > MAX_DAYS:
-        raise ValueError(f"at most {MAX_DAYS} days")
+        raise Refusal("Choose at most {n} days.", n=MAX_DAYS)
     view = plan_q.plan(engine, Window(start, end), today, include_sync_status=False)
     # When VibeSynergy leads the plan, its sessions carry their id and can be moved and
     # skipped here.

@@ -339,3 +339,17 @@ process.stdout.write('ok\n');
     )
     assert result.returncode == 0, result.stderr or result.stdout
     assert result.stdout.strip() == "ok"
+
+
+def test_every_dataset_of_a_source_has_a_dutch_description(runtime) -> None:
+    """Settings → Sources lists them with t(description)."""
+    from vibesynergy.sources.base import DatasetKind
+
+    nl = dutch()
+    missing = [
+        f"{sid}.{spec.name}: {spec.description}"
+        for sid in runtime.registry.available()
+        for spec in runtime.registry.get(sid, require_enabled=False).datasets()
+        if spec.kind is not DatasetKind.FILE and spec.description not in nl
+    ]
+    assert not missing, "add to a file in static/i18n/nl/:\n" + "\n".join(missing)

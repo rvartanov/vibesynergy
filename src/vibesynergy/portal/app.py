@@ -341,27 +341,31 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         told = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
         return JSONResponse({"detail": told}, status_code=422)
 
+    from vibesynergy.query.views import NoActivity
+
+    @app.exception_handler(NoActivity)
+    async def no_activity(_request: Request, _exc: NoActivity) -> JSONResponse:
+        # An old link, or an activity that was removed. The page translates it (js/api.js).
+        gone = "This activity is not here, or not any more."
+        return JSONResponse({"error": gone, "code": "no_activity"}, status_code=404)
+
     @app.exception_handler(ValueError)
     async def bad_input(request: Request, exc: ValueError) -> JSONResponse:
         # Input problems (unknown metric, bad date or id); the message is meant for people.
         message = str(exc)
-        from vibesynergy.i18n import request_language
+        from vibesynergy.i18n import Refusal, request_language, translator
 
         if (
             message == "Keep coaching instructions within 2,000 characters."
             and request_language(request) == "nl"
         ):
             message = "Houd coachinstructies binnen 2.000 tekens."
-        text = getattr(exc, "text", None)
-        if isinstance(text, str):  # a refusal with a catalogue sentence (plan_builder.InputError)
-            from vibesynergy.i18n import translator
-            from vibesynergy.query.plan_builder import Stays
-
-            language = request_language(request)
-            message = str(translator(language)(text, **getattr(exc, "values", {})))
-            if isinstance(exc, Stays):  # its sentence is put together per language
-                message = exc.said(language)
-        return JSONResponse({"error": message}, status_code=400)
+        body = {}
+        if isinstance(exc, Refusal):
+            message = exc.say(translator(request_language(request)))
+            if exc.at:
+                body["values"] = {"field": exc.at}
+        return JSONResponse({"error": message, **body}, status_code=400)
 
     app.include_router(build_router(rt), prefix="/api")
     app.include_router(build_start_router(rt), prefix="/api")

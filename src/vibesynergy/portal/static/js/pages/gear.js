@@ -283,7 +283,13 @@ function bindItem(li, view, ctx) {
     if (status) status.textContent = text;
   };
   li.querySelector("[data-service-add]")?.addEventListener("click", async () => {
-    const what = li.querySelector("[name=svc_what]").value.trim();
+    const name = li.querySelector("[name=svc_what]");
+    const what = name.value.trim();
+    if (!what) {
+      say(t("Say what the maintenance is, for example a new chain."));
+      name.focus();
+      return;
+    }
     const field = li.querySelector("[name=svc_km]");
     const metres = fromInput("distance", field.value);
     if (metres !== null && !(metres > 0)) {

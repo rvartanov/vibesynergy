@@ -119,6 +119,7 @@ export async function render(view, { query, meta, stale }) {
         .map(([id, name]) => `<button class="btn" type="button" data-act-layout="${id}" aria-pressed="${id === layout}">${esc(t(name))}</button>`)
         .join("")}</span>`;
   const list = cards ? cardsHtml(data.activities, tz) : tableHtml(data.activities, tz);
+  const refocus = keepFocus(view);
   view.innerHTML = `
     <div class="page-head"><h1>${t("Activities")}</h1></div>
     ${filtersHtml}
@@ -140,6 +141,7 @@ export async function render(view, { query, meta, stale }) {
     render(view, { query, meta, stale });
   });
 
+  refocus();
   const form = view.querySelector("form");
   const apply = () => {
     const params = new URLSearchParams();
@@ -191,6 +193,26 @@ export async function render(view, { query, meta, stale }) {
     });
   };
   showMore();
+}
+
+// A choice redraws the page, and with it the chip, list or button that was used: call before
+// the redraw, and the result after it, so the focus is on that choice again.
+function keepFocus(view) {
+  const active = document.activeElement;
+  if (!view.contains(active)) return () => {};
+  const { chipValue, actLayout } = active.dataset;
+  const same = chipValue !== undefined
+    ? `[data-chips=sport] [data-chip-value="${CSS.escape(chipValue)}"]`
+    : actLayout
+      ? `[data-act-layout="${CSS.escape(actLayout)}"]`
+      : active.matches("form select[name]") && `form select[name="${CSS.escape(active.name)}"]`;
+  return () => {
+    const next = same && view.querySelector(same);
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    // On a phone the filters fold away after a choice: their row then has the focus.
+    if (document.activeElement !== next) next.closest("details")?.querySelector("summary").focus({ preventScroll: true });
+  };
 }
 
 function select(name, options, current) {
