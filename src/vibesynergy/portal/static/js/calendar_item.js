@@ -682,8 +682,12 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     if (!allDay && start === null) return; // no time yet: Save says so
     const end = endFor(form.elements.date.value, start, item.duration_min);
     if (!end) return;
-    form.elements.end_day.value = end.day;
-    if (end.time) form.elements.end_time.value = clockOfMinutes(toMinutes(end.time));
+    const put = (name, value) => {
+      if (form.elements[name].value !== value) form.elements[name].value = value;
+    };
+    put("end_day", end.day);
+    if (end.time) put("end_time", clockOfMinutes(toMinutes(end.time)));
+    sync(form);
   };
   const changedSome = () => {
     if (fromSource) form.querySelector(".item-ok").disabled = false;
@@ -691,14 +695,10 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   };
 
   const setsEnd = (name) => name === "end_time" || name === "end_day";
-  // Input kept while the start was still being typed: its end moves along now.
-  if (restore && !form.dataset.endTouched) {
-    moveEnd();
-    sync(form);
-  }
-
   form.addEventListener("input", (event) => {
     if (setsEnd(event.target.name)) form.dataset.endTouched = "1";
+    // While the start is typed, not when it is left: the next field may be the end.
+    if (event.target.name === "start_time" && !form.dataset.endTouched) moveEnd();
     changedSome();
     remember();
   });
