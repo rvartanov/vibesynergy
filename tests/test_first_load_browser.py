@@ -214,3 +214,57 @@ def test_check_for_updates_says_when_there_was_no_answer(runtime, monkeypatch) -
         assert page.evaluate("document.activeElement.matches('[data-update-check]')")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         browser.close()
+
+
+def test_the_app_stays_when_the_server_cannot_be_reached(runtime) -> None:
+    """#1177: no reload into the offline page, clear words, and it goes on by itself."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        page = context.new_page()
+        sent: list[str] = []
+        page.on("request", lambda r: sent.append(r.url) if "manual/weight" in r.url else None)
+        page.goto(f"{base}/#/dashboard")
+        page.locator("#view[data-rendered-route='#/dashboard']").wait_for()
+        page.wait_for_function("() => Boolean(navigator.serviceWorker.controller)")
+
+        # A page that was not loaded before.
+        context.set_offline(True)
+        page.evaluate("location.hash = '#/gear'")
+        page.locator("[data-no-connection]").wait_for()
+        assert page.locator("header.top .quick-add").count() == 1
+        assert page.evaluate("document.documentElement.scrollWidth") <= 375
+        context.set_offline(False)
+        page.locator("#view[data-rendered-route='#/gear']").wait_for()
+
+        # Saving: what was typed stays, and nothing is sent or sent again.
+        page.locator(".quick-add").click()
+        dialog = page.locator("dialog.quick-dialog[open]")
+        dialog.get_by_role("button", name="Measurement").click()
+        dialog.locator("[name=kg]").fill("71")
+        context.set_offline(True)
+        save = dialog.get_by_role("button", name="Save", exact=True)
+        save.click()
+        error = dialog.locator("[data-quick-error]")
+        error.get_by_text("nothing was saved").wait_for()
+        assert dialog.locator("[name=kg]").input_value() == "71" and not sent
+        context.set_offline(False)
+        page.route("**/manual/weight*", lambda route: route.abort())
+        save.click()
+        error.get_by_text("not confirmed as saved").wait_for()
+        page.unroute("**/manual/weight*")
+        page.wait_for_timeout(500)
+        assert dialog.locator("[name=kg]").input_value() == "71" and len(sent) == 1
+
+        # Opened without a connection: the offline page opens the same address again.
+        context.set_offline(True)
+        page.reload(wait_until="domcontentloaded")
+        link = page.locator("[data-again]")
+        link.wait_for()
+        assert page.evaluate("document.querySelector('[data-again]').href").endswith("/#/gear")
+        context.set_offline(False)
+        page.locator("#view[data-rendered-route='#/gear']").wait_for(timeout=40000)
+        browser.close()

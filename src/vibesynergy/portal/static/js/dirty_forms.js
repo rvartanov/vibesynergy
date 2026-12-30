@@ -74,6 +74,38 @@ export function watchEdits(root) {
   root.addEventListener("change", note, true);
 }
 
+// Fields you typed in, per dialog, until it closes. A dialog that keeps its content when it
+// closes (the chat) has `data-keeps-input`; a form that keeps its input itself has `data-keep`.
+const typedIn = new WeakMap();
+
+/** Listen for input in dialogs (once, at start). */
+export function watchDialogInput(doc) {
+  const note = ({ target }) => {
+    const dialog = target?.closest?.("dialog");
+    if (!dialog || target.closest("form[data-keep]")) return;
+    if (!typedIn.has(dialog)) typedIn.set(dialog, new Set());
+    typedIn.get(dialog).add(target);
+  };
+  doc.addEventListener("input", note, true);
+  doc.addEventListener("change", note, true);
+  doc.addEventListener("close", (event) => typedIn.delete(event.target), true);
+}
+
+function changed(el) {
+  if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+  if (el.options) return el.selectedIndex !== Math.max(0, [...el.options].findIndex((option) => option.defaultSelected));
+  return el.value !== el.defaultValue;
+}
+
+/** Whether closing `dialog` would lose input: a changed field in a form that is not stored
+ * yet (Quick add turns Save off once it is), or a "Check and save" card that is open. */
+export function dialogHolds(dialog) {
+  if (dialog.dataset.keepsInput !== undefined) return false;
+  if (dialog.querySelector("[data-say-card]")) return true;
+  return [...(typedIn.get(dialog) || [])].some((el) => dialog.contains(el) && changed(el)
+    && !el.closest("form[data-quick-form]")?.querySelector('[type="submit"]')?.disabled);
+}
+
 /** Keep unsaved input for `key` in this tab, under the signed-in athlete (survives a reload, not closing the tab; gone on logout). */
 export function keepUnsaved(key, value, storage = tabStorage()) {
   try {

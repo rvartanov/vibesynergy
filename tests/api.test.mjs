@@ -112,3 +112,36 @@ test("no screen recognises an error by its message, which is translated", () => 
     .filter((name) => name.endsWith(".js") && name !== "speech_service.js" && byMessage.test(readFileSync(new URL(name, root), "utf8")));
   assert.deepEqual(found, [], "compare error.english instead");
 });
+
+test("without a connection a write is not sent and says so; one that broke off is not certain", async () => {
+  const calls = [];
+  let up = false;
+  globalThis.fetch = async (target, options = {}) => {
+    calls.push(`${options.method || "GET"} ${target}`);
+    if (!up) throw new TypeError("Failed to fetch");
+    return answer({ data: {} });
+  };
+  // Sent, no answer: it may have arrived.
+  const unsure = await post("diary/note", {}).catch((e) => e);
+  assert.equal(unsure.code, "no_connection");
+  assert.match(unsure.message, /not confirmed as saved/);
+  // Now it is known that the server is away: only a look, the write stays here.
+  const unsent = await post("diary/note", {}).catch((e) => e);
+  assert.match(unsent.message, /nothing was saved/);
+  assert.deepEqual(calls, ["POST api/diary/note", "GET version"]);
+  assert.equal((await get("coach").catch((e) => e)).message, "No connection to the server");
+  // Back again: the write goes out once, and later ones without a look first.
+  up = true;
+  calls.length = 0;
+  await post("diary/note", {});
+  await post("diary/note", {});
+  assert.deepEqual(calls, ["GET version", "POST api/diary/note", "POST api/diary/note"]);
+});
+
+test("a proxy that finds no server is no connection; a refusal of the server itself is not", async () => {
+  const reply = (type, body) => ({ ...answer(body, 503), headers: { get: () => type } });
+  globalThis.fetch = async () => reply("text/html", null);
+  assert.equal((await get("coach").catch((e) => e)).code, "no_connection");
+  globalThis.fetch = async () => reply("application/json", { error: "Busy." });
+  assert.equal((await get("coach").catch((e) => e)).message, "Busy.");
+});

@@ -3,6 +3,8 @@ import { get, invalidateMeta, newReads, post, meta, prefs as loadAllPrefs, setMe
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { restoreTyped, watchLogin } from "./login_again.js";
+import { watchBack } from "./dialog_back.js";
+import { connectionLost, isImportFailure, showNoConnection } from "./connection.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, setLocalisation, timeOfDay } from "./format.js";
 import { coachScreenOn, keepCoachScreen } from "./coach_screen.js";
@@ -15,7 +17,7 @@ import { hideNews, showNews } from "./release_news.js";
 import { applyOpenParts, chooseCompact, compactOn, loadOpenParts, screenDrawn, startScreen, watchOpenParts } from "./open_parts.js";
 import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
-import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
+import { REDIRECTS, START_PAGES, coachSettingsRedirect, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute, sharedStart, startHasContent } from "./nav.js";
 import { applyCompact, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { watchTables } from "./scroll_tables.js";
 import { alertKey, isUnread, listedAlerts } from "./screen_alerts.js";
@@ -95,9 +97,9 @@ let renderId = 0;
 // open tab: reload once to get the new version. Not twice within a minute, so a real outage
 // shows its error instead of looping. Never while a form in the page has unsaved input
 // (#266): then the "New version available" notice shows and the page stays as it is.
+// Not called while the server does not answer: a reload would lose the app (#1177).
 function reloadAfterDeploy(error) {
-  const text = String(error?.message || error);
-  if (!/import|module script|dynamically imported/i.test(text)) return false;
+  if (!isImportFailure(error)) return false;
   if (holdsInput(view)) {
     showVersionNotice();
     return true;
@@ -155,6 +157,7 @@ function route() {
 // Behind a share link: only the link's pages are in the menu, and a banner says whose view
 // this is. The server enforces the same limits; this only keeps the page honest.
 let sharedPages = null;
+let sharedWrite = false;
 const openPartsLoaded = loadOpenParts(); // which sections each screen opens with (#960)
 let newsAsked = false; // the "What changed" card is asked for once per page load
 // The offline page: only in the owner's own portal at the root, never in a shared
@@ -168,13 +171,15 @@ function registerOffline(isShared) {
 function applyShare(link) {
   if (!link || sharedPages) return;
   sharedPages = new Set(link.pages);
-  const also = { today: "dashboard", day: "dashboard", diary: "dashboard", calendar: "dashboard", data: "history", history: "data", training: "planning", plan: "planning" };
-  limitTo([...link.pages, ...link.pages.map((p) => also[p]).filter(Boolean)]);
+  sharedWrite = Boolean(link.can_write);
+  const start = startHasContent(link.pages, sharedWrite) ? ["dashboard"] : [];
+  const also = { data: "history", history: "data", training: "planning", plan: "planning" };
+  limitTo([...link.pages, ...start, ...link.pages.map((p) => also[p]).filter(Boolean)]);
   drawNav(nav);
   if (!drawMore(moreMenu)) more.remove(); // only Insight pages the link shares
   header.querySelectorAll(".gear, .inbox-link").forEach((el) => el.remove()); // settings, inbox
   document.querySelector(".foot-actions")?.remove(); // reporting a bug is the owner's
-  document.querySelector(".brand").setAttribute("href", `#/${also[link.pages[0]] === "dashboard" ? "dashboard" : link.pages[0]}`);
+  document.querySelector(".brand").setAttribute("href", `#/${sharedStart(link.pages)}`);
   const banner = document.createElement("div");
   banner.className = "share-banner";
   banner.textContent = link.can_write
@@ -267,7 +272,7 @@ function shareAllows(name, args = []) {
   // Health → Recovery & sleep (#462) took in the Sleep page.
   if (page === "recovery") return sharedPages.has("recovery") || sharedPages.has("sleep");
   // The start page shows the sections a link allows (its old pages: day, diary, calendar).
-  if (page === "dashboard") return START_PAGES.some((id) => sharedPages.has(id));
+  if (page === "dashboard") return startHasContent([...sharedPages], sharedWrite);
   return sharedPages.has(page);
 }
 
@@ -301,6 +306,11 @@ function applyRedirects() {
   }
   if (name === "kb" && parts.length === 1) {
     history.replaceState(null, "", `#/kb/methods${search ? `?${search}` : ""}`);
+    return true;
+  }
+  // A link whose start page would be empty opens on its own content (the diary, the calendar).
+  if (parts.length && name === "dashboard" && sharedPages && !shareAllows("dashboard") && START_PAGES.some((id) => sharedPages.has(id))) {
+    history.replaceState(null, "", `#/${sharedPages.has("diary") ? "diary" : "schedule"}`);
     return true;
   }
   if (!parts.length || !Object.hasOwn(REDIRECTS, name)) return false;
@@ -363,7 +373,11 @@ async function render() {
       history.replaceState(null, "", `#/${REDIRECTS[first]("", [], sharedPages)}`);
       return render();
     }
-    name = START_PAGES.includes(first) ? "dashboard" : first; // no Today in this view
+    name = sharedStart([...sharedPages]); // no Today in this view
+    if (START_PAGES.includes(first) && name !== "dashboard") {
+      history.replaceState(null, "", `#/${name}`);
+      return render();
+    }
   }
   closeMore();
   markCurrent(nav, name, args, moreMenu);
@@ -424,8 +438,14 @@ async function render() {
     rendered = true;
   } catch (error) {
     if (id !== renderId) return;
-    if (reloadAfterDeploy(error)) return;
-    if (again && !view.querySelector(".loading")) {
+    const noConnection = await connectionLost(error);
+    if (id !== renderId) return;
+    if (!noConnection && reloadAfterDeploy(error)) return;
+    // What the page showed stays when a refresh fails; a page that did not open yet says why.
+    const kept = again && !view.querySelector(".loading") && !view.querySelector("[data-no-connection]");
+    if (noConnection && !kept) {
+      showNoConnection(view, render);
+    } else if (kept) {
       let failure = view.querySelector("[data-auto-refresh-error]");
       if (!failure) {
         failure = document.createElement("p");
@@ -825,6 +845,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pageshow", refreshPage);
 window.addEventListener("online", refreshPage);
 
+watchBack(); // Back closes an open dialog first
 window.addEventListener("hashchange", render);
 mountPushOpen();
 // Report a bug: in the footer of every page (and under Settings → System).
@@ -835,7 +856,19 @@ loadRefresh();
 // check-in and the calendar types behind plain buttons. A shared view keeps the quick log alone.
 const quickDialog = document.querySelector(".quick-dialog");
 const chatButton = header.querySelector(".chat-open");
-const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
+const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton), async (error) => {
+  if (!(await connectionLost(error))) throw error;
+  let line = document.querySelector("[data-chat-offline]");
+  if (!line) {
+    line = document.createElement("p");
+    line.className = "notice warning";
+    line.dataset.chatOffline = "";
+    line.setAttribute("role", "alert");
+    header.after(line);
+    setTimeout(() => line.remove(), 10_000);
+  }
+  line.textContent = t("No connection to the server. Try again when the connection is back.");
+});
 header.querySelector(".quick-add")?.addEventListener("click", () => openQuickAdd());
 
 // `again`: the form that was open when the login ran out, with what was typed (login_again.js).
@@ -873,7 +906,8 @@ async function openQuickAdd(again = null) {
       },
     });
   } catch (error) {
-    body.innerHTML = `<p class="notice error" role="alert">${esc(t(error.message || "This part could not load right now."))}</p>`;
+    const text = (await connectionLost(error)) ? t("No connection to the server. Try again when the connection is back.") : t(error.message || "This part could not load right now.");
+    body.innerHTML = `<p class="notice error" role="alert">${esc(text)}</p>`;
   }
 }
 quickDialog?.querySelector("[data-quick-close]")?.addEventListener("click", () => quickDialog.close());

@@ -2654,9 +2654,18 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   (for example a bike on a run) is not pushed again until you pick other gear; the workout
   page says so, and the texts keep syncing. The preview on the workout page (*Preview full
   description*) shows the name, the text and the gear that go along when you publish.
+- **No connection** (#1177): the app stays open and is not reloaded while the server does not
+  answer. A page that could not be opened says so, with *Try again*, and opens by itself when the
+  server is back. A save is not sent while there is no connection, and says that nothing was
+  saved; when the connection breaks during a save, it says that the save is not certain. It is
+  never sent again by itself. A page opened without a connection shows the offline page, which
+  opens the same address again once the server answers.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing. The Coach page of a link has the messages, the knowledge with its log and when
   the tasks run; the AI coach's memory, instructions and settings are on no link.
+  A link opens on its own content: only the diary on Diary, only the calendar on a list of the
+  coming year's races and events. *Build a plan* is on no link; for a shared plan its changes
+  and downloads are under Races.
 - **The address share links use** (#231, Settings → System → Addresses): the public address
   (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
   `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,
