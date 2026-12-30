@@ -520,3 +520,58 @@ def test_the_hours_switch_saves_and_shows_what_was_chosen(runtime):
                 assert stored == {**workout, "counts_toward_hours": False}
         assert not errors, errors
         browser.close()
+
+
+def test_the_end_moves_with_the_start_and_a_refusal_comes_into_view(runtime):
+    """A new item moved to the evening keeps its hour, also past midnight and with another
+    date; an end the person set stays, and the refusal it then gives is on the screen and has
+    the focus (#1178)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    day = _today(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        page.locator("[data-item-fab]").click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+
+        def value(name: str) -> str:
+            return sheet.locator(f"[name={name}]").input_value()
+
+        def put(name: str, text: str) -> None:
+            sheet.locator(f"[name={name}]").fill(text)
+            sheet.locator(f"[name={name}]").dispatch_event("change")
+
+        sheet.locator("input[name=name]").fill("Evening run")
+        put("start_time", "19:00")
+        assert (value("end_time"), value("end_day")) == ("20:00", day.isoformat())
+        put("start_time", "23:30")
+        assert value("end_time") == "00:30"
+        assert value("end_day") == (day + timedelta(days=1)).isoformat()
+        put("date", (day - timedelta(days=1)).isoformat())
+        assert (value("end_time"), value("end_day")) == ("00:30", day.isoformat())
+        put("date", day.isoformat())
+        put("start_time", "12:00")
+        put("end_time", "13:00")
+        put("start_time", "19:00")
+        assert value("end_time") == "13:00"
+
+        sheet.get_by_role("button", name="Save", exact=True).click()
+        box = sheet.locator("[data-item-error]")
+        box.wait_for()
+        assert box.inner_text() == "The end is before the start."
+        assert box.evaluate("e => e === document.activeElement")
+        # Nothing lies over it: its own middle is what a tap there meets.
+        assert box.evaluate(
+            """e => { const r = e.getBoundingClientRect();
+              const at = [r.left + r.width / 2, r.top + r.height / 2];
+              return r.top >= 0 && r.bottom <= innerHeight
+                && e.contains(document.elementFromPoint(...at)); }"""
+        )
+        _clean(page)
+        _shot(page, "sheet-refusal-phone")
+        assert not errors, errors
+        browser.close()

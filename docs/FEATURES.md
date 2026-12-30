@@ -752,7 +752,9 @@ Details: [SOURCES.md](SOURCES.md).
   calendar item has its title, start and end (or **All day**), **Repeat** (never, or every
   week or few weeks on chosen days, until a date or not), location, **Kind** with one line on
   what it does to the plan (Workout, Coaching a session, Group training, Training camp,
-  Challenge, Not available, Note), its **Workout** and notes and link. A new item is a
+  Challenge, Not available, Note), its **Workout** and notes and link. The end of a new item
+  moves with its start, also past midnight, until you set the end yourself; what stops a save
+  scrolls into view and gets the focus (#1178). A new item is a
   **Workout**: its load is that of its workout, so the Workout row stands out and, until it
   has one, says "Workout still to add" with the three ways to add it. Under **Workout**, **Add** offers **Build it
   now** (sport, minutes and one line on what it is: planned on that day, so it goes to your

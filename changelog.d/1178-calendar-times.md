@@ -1,0 +1,1 @@
+- Calendar: when you move the start of a new item, its end moves along until you set the end yourself, also past midnight; a refusal now scrolls into view and gets the focus (#1178).

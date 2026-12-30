@@ -108,6 +108,16 @@ const toMinutes = (hhmm) => {
 const UNSAVED = "item-sheet";
 const clockOf = (minutes) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+/** Where the end of a new item goes when its start moves, for as long as the person has not
+ * set the end: `length` minutes after the start, on the next day when it passes midnight.
+ * `start` in minutes after midnight, null for an all-day item (it ends on its own day). */
+export function endFor(date, start, length) {
+  if (!date) return null;
+  if (start === null || !isNum(length)) return { day: date, time: null };
+  const end = start + length;
+  return { day: addDays(date, Math.floor(end / 1440)), time: clockOf(end) };
+}
+
 /** One line for a race card: "Sat 31 Dec · 10 km · goal 0:45:00". */
 export function raceLine(item) {
   const km = isNum(item.distance_m) ? distance(item.distance_m, item.distance_m % 1000 ? 1 : 0) : "";
@@ -288,7 +298,7 @@ function sheetHtml(v, { isNew, race, fromSource, suggested, talk = "" }) {
       <div class="item-row item-big"><label class="item-k" for="item-notes">${esc(t("Notes"))}</label><textarea id="item-notes" name="notes" rows="2" maxlength="2000">${esc(v.notes || "")}</textarea></div>
       <div class="item-row"><label class="item-k" for="item-url">${esc(t("Link"))}</label><input id="item-url" name="url" type="url" maxlength="500" placeholder="https://" value="${esc(v.url || "")}"${lock}></div>
     </div>
-    <p class="notice warning" data-item-error role="alert" hidden></p>
+    <p class="notice warning" data-item-error role="alert" tabindex="-1" hidden></p>
     ${isNew || fromSource ? "" : `<button class="item-dest" type="button" data-item-delete>${esc(race ? t("Delete race") : t("Delete item"))}</button>`}
     <div class="item-scope" data-item-scope role="group" aria-labelledby="item-scope-text" hidden>
       <p id="item-scope-text" data-scope-text></p>
@@ -571,6 +581,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   if (restore?.snapshot) {
     fillForm(form, restoredFields);
     if (restore.repeatTouched) form.dataset.repeatTouched = "1";
+    if (restore.endTouched) form.dataset.endTouched = "1";
     dirty = true;
   }
   let kindNow = isRace ? "race" : item.kind || "other";
@@ -605,7 +616,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     markDirty(UNSAVED);
     readSportInputs(form, st);
     const { kb: _kb, ...sport } = st;
-    keepUnsaved(UNSAVED, { opened, snapshot: snapshotOf(form), repeatTouched: Boolean(form.dataset.repeatTouched), workoutMode: form.dataset.workoutMode || "", sport });
+    keepUnsaved(UNSAVED, { opened, snapshot: snapshotOf(form), repeatTouched: Boolean(form.dataset.repeatTouched), endTouched: Boolean(form.dataset.endTouched), workoutMode: form.dataset.workoutMode || "", sport });
   };
   // Gone at once, not in the dialog's close event: that event comes in a later task, at
   // times after the next sheet has opened, and its focus move would pull focus out of it.
@@ -658,13 +669,36 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     const box = form.querySelector("[data-item-error]");
     box.textContent = text;
     box.hidden = !text;
+    if (!text) return;
+    // The sheet is longer than the screen: the refusal comes into view and gets the focus.
+    box.focus({ preventScroll: true });
+    box.scrollIntoView({ block: "center" });
+  };
+  // A saved item's end was chosen before, and a stored end date too: those stay as they are.
+  if (!isNew || (item.end_date && item.end_date !== item.date)) form.dataset.endTouched = "1";
+  const moveEnd = () => {
+    const allDay = form.elements.all_day.checked;
+    const start = allDay ? null : parseClock(form.elements.start_time.value);
+    if (!allDay && start === null) return; // no time yet: Save says so
+    const end = endFor(form.elements.date.value, start, item.duration_min);
+    if (!end) return;
+    form.elements.end_day.value = end.day;
+    if (end.time) form.elements.end_time.value = clockOfMinutes(toMinutes(end.time));
   };
   const changedSome = () => {
     if (fromSource) form.querySelector(".item-ok").disabled = false;
     fail("");
   };
 
-  form.addEventListener("input", () => {
+  const setsEnd = (name) => name === "end_time" || name === "end_day";
+  // Input kept while the start was still being typed: its end moves along now.
+  if (restore && !form.dataset.endTouched) {
+    moveEnd();
+    sync(form);
+  }
+
+  form.addEventListener("input", (event) => {
+    if (setsEnd(event.target.name)) form.dataset.endTouched = "1";
     changedSome();
     remember();
   });
@@ -698,6 +732,8 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       }
     }
     if (event.target.closest("[data-repeat-more]") || name === "repeat_every") form.dataset.repeatTouched = "1";
+    if (setsEnd(name)) form.dataset.endTouched = "1";
+    if (!form.dataset.endTouched && ["start_time", "date", "all_day"].includes(name)) moveEnd();
     if (event.target.name === "date" && form.elements.end_day.value < form.elements.date.value) form.elements.end_day.value = form.elements.date.value;
     changedSome();
     sync(form);
