@@ -7,7 +7,11 @@ kept per sport, two sessions can share a day, and a long ride with the run after
 whole. The weekends take turns: when the long ride goes first the long run is shorter, and the
 other way round.
 
-Nothing here reads or writes an athlete's plan: the plan builder does not use it yet.
+A season that is under way follows the same rule as one sport's (``plan_templates._Level``),
+per sport and for all three together.
+
+Nothing here reads or writes an athlete's plan: who uses it hands over the athlete and what
+was done, and stores what comes out.
 """
 
 from __future__ import annotations
@@ -71,11 +75,20 @@ def _rules(kb: dict[str, Any], sport: str) -> dict[str, Any]:
 
 
 def _least_swim(made: dict[str, Method], g: dict[str, Any], css: float | None) -> int:
-    """The minutes this swimmer needs for the shortest swim there is. It always fits, also
-    when a slow swimmer needs more time for it: else there would never be a first one."""
+    """The minutes this swimmer needs for the shortest swim there is."""
     drills, sets = g["technique_steps"][0]
     params = {"drills": drills, "sets": sets}
     return plan_templates._minutes(made["swim"], EASY["swim"], params, css)
+
+
+def _swim_rules(
+    kb: dict[str, Any], made: dict[str, Method], g: dict[str, Any], css: float | None
+) -> dict[str, Any]:
+    """The rules for swimming. The shortest swim there is always fits, also when a slow
+    swimmer needs more time for it: else there would never be a first one."""
+    rules, least = _rules(kb, "swim"), _least_swim(made, g, css)
+    names = ("first_long_minutes", "first_week_minutes")
+    return {**rules, **{name: max(rules[name], least) for name in names}}
 
 
 def _params(entry: list[Any]) -> dict[str, Any]:
@@ -96,7 +109,17 @@ class _Season:
         names: tuple[str, str, str],
         weeks: int | None,
         athlete: Athlete | None,
+        past: plan_templates.Past = (),
     ) -> None:
+        self.past = past = plan_templates.behind(past)
+        # The season from the start: no week under way holds more than it did there.
+        first = _Season(kb, base, names, weeks, athlete) if past else None
+        self.first_plan = first.make() if first else []
+        # The endurance of each week before its strength was placed: a later look at the
+        # season is held against the week at that same stage (:meth:`no_more`).
+        self.first_laid = first.laid if first else []
+        self.laid: list[list[dict[str, Any]]] = []
+        self.limit: dict[str, dict[str, float]] = {}  # the limit of this week, per sport
         plan_templates.check_weeks(weeks)
         method, goal, size = names
         try:
@@ -116,6 +139,20 @@ class _Season:
                 swim, longest=max(swim.longest or 0, least), week=max(swim.week or 0, least)
             )
             self.athlete.sports["swim"] = swim
+        css = self.athlete.css
+        missed = plan_templates.MISSED
+        self.skipped = [[s for s in week if s.get(missed)] for week in past]  # asked, not done
+        # Strength belongs to no sport: its rows stay as they are, only endurance is counted.
+        self.past = [
+            [
+                s
+                if s["role"] == STRENGTH
+                else plan_templates.as_counted(self.rules, self.methods[s["sport"]], s, css)
+                for s in week
+                if not s.get(missed)
+            ]
+            for week in past
+        ]
         self.before: int | None = None  # the last hard or long day of the week before
         self.kinds = plan_templates._kinds(self.m, self.g["taper_weeks"], weeks or self.m["weeks"])
         self.work = [left for left, kind, _ in self.kinds if kind in ("load", "peak")]
@@ -129,6 +166,8 @@ class _Season:
             least = self._swim(self.keys["swim"][0]) if sport == "swim" else self.z[sport][0]
             self.first[sport] = float(own.longest or least)
             rules = _rules(kb, sport)
+            if sport == "swim":
+                rules = _swim_rules(kb, self.methods, self.g, self.athlete.css)
             self.longs[sport] = plan_templates._recent(rules, "long", self.first[sport])
             self.weekly[sport] = plan_templates._recent(rules, "week", own.week)
             known = self.template or own.quality
@@ -176,7 +215,8 @@ class _Season:
 
     def cap(self, sport: str) -> float:
         most = self.longs[sport].most()
-        return 1e9 if most is None else most
+        most = 1e9 if most is None else most
+        return min(most, self.limit[sport]["longest"]) if self.limit else most
 
     def floor(self, value: float) -> int:
         to = self.rules["round_minutes"]
@@ -201,11 +241,29 @@ class _Season:
             )
             if shares is None:
                 return 0
-            window = self.longs[sport].found[-self.rules["long_window_weeks"] :]
-            wanted = max(window, default=0) * shares[0 if sport == "ride" else 1]
+            wanted = self.longs[sport].holds * shares[0 if sport == "ride" else 1]
             wanted = max(wanted, self.z["easy_minutes"][sport][0])
         wanted = plan_templates._round(wanted, self.rules["round_minutes"])
+        if kind in ("load", "peak"):
+            wanted = max(wanted, self._needed(sport, left))
+        if left == 1 and plan_templates.early_race(self.athlete.race_day):
+            wanted = min(wanted, self.z["easy_minutes"][sport][0])
         return self.floor(min(wanted, self.cap(sport)))
+
+    def _needed(self, sport: str, left: int) -> int:
+        """The least a long ride or run may hold to still reach the longest by safe steps,
+        one in every week that is its turn."""
+        rules, to = _rules(self.kb, sport), self.rules["round_minutes"]
+        growth, step = rules["long_growth"], rules["long_step_minutes"]
+        need = self.z[sport][1]
+        for _ in range(sum(x < left and self.focus[x] == sport for x in self.work)):
+            before = need
+            while (
+                before > to and self.floor(plan_templates.safe(before - to, growth, step)) >= need
+            ):
+                before -= to
+            need = before
+        return need
 
     def both(self, left: int, kind: str) -> dict[str, int]:
         """The long ride and the long run of one weekend: at most one of them a long day."""
@@ -266,7 +324,8 @@ class _Season:
     ) -> dict[str, Any] | None:
         """What a place in the week holds."""
         day, sport, role, rank = slot
-        low, top = self.z["easy_minutes"].get(sport, [0, 0])
+        lengths = self.z["easy_minutes"]
+        low, top = lengths.get(sport, [0, 0])
         share = self.share(sport, left) if kind == "load" and sport != "swim" else 0.0
         easy = plan_templates._round(low + (top - low) * share, self.rules["round_minutes"])
         plain = {"swim": "swim_technique", "ride": "ride_endurance", "run": "run_easy"}
@@ -278,6 +337,7 @@ class _Season:
             if tested:
                 sport, kept = tested, "test"
                 entry = [self.m["tests"][tested][0]]
+                low = lengths.get(sport, [0, 0])[0]  # what takes its place is of that sport
         elif role == "key" and not self.intro[sport]:
             if kind == "load":
                 entry = self.ladders[(sport, phase)].peek()
@@ -323,7 +383,17 @@ class _Season:
         at = self.work.index(left) if left in self.work else 0
         behind = sum(self._swim(r) < self.first["swim"] for r in rungs[:-1])
         wanted = behind + at * (len(rungs) - behind) // len(self.work)
-        return known[min(wanted, len(known) - 1)] if known else ["swim_technique"]
+        found = known[min(wanted, len(known) - 1)] if known else ["swim_technique"]
+        entry, least = rungs[wanted], self._swim(found) if known else 0
+        # A step too large is made smaller, or the swims would stay at the step before it.
+        for count in range(entry[1], 0, -1):
+            less = [entry[0], count, *entry[2:]]
+            if self._swim(less) <= self.cap("swim") + 1e-6:
+                return less if self._swim(less) > least else found
+        return found
+
+    def race_room(self, left: int, day: str) -> bool:
+        return not plan_templates.near_race(left, day, self.athlete.race_day, self.rules)
 
     def place(self, sessions: list[dict[str, Any]], left: int) -> tuple[list[dict], list[dict]]:
         """The sessions on the athlete's own days. One whose day they do not have goes to the
@@ -352,7 +422,11 @@ class _Season:
             elif s["role"] in heavy:
                 near = ("long",)
             else:
+                if s["role"] == "css" and not self.race_room(left, day):
+                    return False
                 return not any(x["role"] == BRICK for x in here)
+            if s["role"] in heavy and not self.race_room(left, day):
+                return False
             if self.before is not None:
                 since = DAYS.index(day) + 7 - self.before
                 if s["sport"] != "swim" and 24 * since < between:
@@ -386,6 +460,8 @@ class _Season:
         off = {(sport, *x) for sport in SPORTS for x in self.athlete.start(sport).off}
         gone = [s for s in sessions if (s["sport"], left, s["day"]) in off]
         kept = [s for s in sessions if s not in gone]
+        for s in gone:  # without its run a ride has no race pace and gets its cool-down back
+            kept = self._without(kept, s) if s["role"] == BRICK else kept
         if not any(s["role"] == "long" and s["sport"] == "ride" for s in kept):
             gone += [s for s in kept if s["role"] == BRICK]
             kept = [s for s in kept if s["role"] != BRICK]
@@ -423,6 +499,10 @@ class _Season:
                     return
             s.update(template=PLAIN_RIDE, params={"minutes": params["minutes"]})
 
+    def achieved(self, s: dict[str, Any]) -> bool:
+        method = self.methods[s["sport"]]
+        return plan_templates.achieved(method, s, "work", self.rules, self.athlete.css)
+
     def size(self, s: dict[str, Any]) -> dict[str, float]:
         return plan_templates._session(self.methods[s["sport"]], s, self.athlete.css)
 
@@ -435,12 +515,15 @@ class _Season:
             by[s["sport"]] += x["minutes"]  # pyright: ignore[reportArgumentType]
             hard[s["sport"]] += _above(x)  # pyright: ignore[reportArgumentType]
         over = {sport for sport in by if by[sport] > (self.weekly[sport].most() or 1e9) + 1e-6}
+        if self.limit:
+            over |= {sport for sport in by if by[sport] > self.limit[sport]["minutes"] + 1e-6}
         over |= {s["sport"] for s, x in found if x["minutes"] > self.cap(s["sport"]) + 1e-6}
         total = sum(x["minutes"] for _, x in found)
         if not over and total > (self.total.most() or 1e9) + 1e-6:
             over = set(by)
         easy = max(self.m["easy_share_week"], 0 if self.template else self.m["easy_share_phase"])
-        steep = {x for x in ("ride", "run") if hard[x] > self.hard[x].most() + 1e-6}
+        steep = {x for x in ("ride", "run") if hard[x] > plan_templates._most(self.hard[x]) + 1e-6}
+        steep |= {x for x in hard if self.limit and hard[x] > self.limit[x]["hard"] + 1e-6}
         return over, steep, 100 * sum(x["work"] for _, x in found) > total * (100 - easy)
 
     def lighten(self, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -458,6 +541,33 @@ class _Season:
                 self._softer(sessions)
             else:
                 break
+        return sessions
+
+    def no_more(self, sessions: list[dict[str, Any]], first: list[dict[str, Any]]) -> list[dict]:
+        """The week, no heavier in any sport than it was in the season from the start. What
+        was done says what the athlete can take; more of it is no reason for a harder rest.
+        ``first``: that week before its strength was placed, as ``sessions`` is here: placing
+        strength can take an easy session out, and that is no reason for a lighter week."""
+        self.limit = {x: {"minutes": 0.0, "longest": 0.0, "hard": 0.0} for x in SPORTS}
+        pace = dict.fromkeys(SPORTS, 0.0)
+        for s in first:
+            if s["role"] != STRENGTH:
+                x, most = self.size(s), self.limit[s["sport"]]
+                most["minutes"] += x["minutes"]
+                most["longest"] = max(most["longest"], x["minutes"])
+                most["hard"] += _above(x)
+                pace[s["sport"]] += x["pace"]
+        sessions = self.lighten(sessions)
+        self.limit = {}
+        # Race pace too. In the season from the start a week that was too hard as a whole
+        # gave up a block of it; a week that is lighter elsewhere now, with a sport skipped
+        # and its hard session gone, would keep that block.
+        for sport in SPORTS:
+            for _ in range(len(sessions) * 8):
+                paced = [s for s in sessions if s["sport"] == sport and self.size(s)["pace"]]
+                if sum(self.size(s)["pace"] for s in paced) <= pace[sport] + 1e-6:
+                    break
+                self._softer_one(max(paced, key=lambda s: self.size(s)["pace"]))
         return sessions
 
     def _without(self, sessions: list[dict[str, Any]], gone: dict[str, Any]) -> list[dict]:
@@ -505,8 +615,17 @@ class _Season:
         rest = [s for s in here if s["rank"] > 1]
         if grown.get(id(most), 0) > 0 and (not rest or self._waits(sessions, grown)):
             return self._shorter(sessions, most)
+        twice = [s for s in rest if held[s["sport"]] > 1]
+        if rest and not twice:  # the last one of its sport: rather a shorter long ride or run
+            first = [s for s in here if s["role"] == "long" and "minutes" in s["params"]]
+            first = [s for s in first if s["params"]["minutes"] > low[s["sport"]]]
+            if first:
+                return self._shorter(sessions, max(first, key=lambda s: s["params"]["minutes"]))
         if rest:
-            return self._without(sessions, least([s for s in rest if held[s["sport"]] > 1] or rest))
+            gone = least(twice or rest)
+            if gone["sport"] == "swim" and gone["template"] != EASY["swim"]:
+                return self._shorter(sessions, gone)  # an easier swim before no swim
+            return self._without(sessions, gone)
         return self._shorter(sessions, least(here))
 
     def _waits(self, sessions: list[dict[str, Any]], grown: dict[int, float]) -> bool:
@@ -519,11 +638,13 @@ class _Season:
         return not self._over(same)[0]
 
     def _grown(self, s: dict[str, Any]) -> float:
-        """How much longer a long ride or run is than the longest of the last weeks."""
+        """How much longer a long ride or run is than what the athlete last showed, and never
+        so much that less than an easy one would be left of it."""
         if s["sport"] == "swim":
             return 0
-        window = self.longs[s["sport"]].found[-self.rules["long_window_weeks"] :]
-        return self.size(s)["minutes"] - max(window, default=0)
+        known = self.longs[s["sport"]]
+        least = max(known.shown, self.z["easy_minutes"][s["sport"]][0]) if known.levels else 0
+        return self.size(s)["minutes"] - least
 
     def _shorter(self, sessions: list[dict[str, Any]], s: dict[str, Any]) -> list[dict]:
         """One step less of this session, and without it when there is no step left."""
@@ -559,16 +680,19 @@ class _Season:
         elif s["role"] != "test" and reps > (3 if s["role"] == "css" else 2):
             s["params"] = {**s["params"], "reps": reps - 1}
         elif (
-            s["role"] == "key" and s["params"].get("work_min", 0) >= 3 * self.rules["round_minutes"]
+            s["role"] == "key" and s["params"].get("work_min", 0) >= 2 * self.rules["round_minutes"]
         ):
-            less = s["params"]["work_min"] - self.rules["round_minutes"]
+            to = self.rules["round_minutes"]
+            less = (s["params"]["work_min"] - 1) // to * to  # 12 minutes becomes 10
             s["params"] = {**s["params"], "work_min": less}
         else:
             low = self.z["easy_minutes"].get(s["sport"], [0])[0]
             params = self.technique() if s["sport"] == "swim" else {"minutes": low}
             s.update(role="easy", template=EASY[s["sport"]], params=params)
 
-    def strength(self, sessions: list[dict], kind: str, phase: str, first: bool) -> list[dict]:
+    def strength(
+        self, sessions: list[dict], left: int, kind: str, phase: str, first: bool
+    ) -> list[dict]:
         """The week with its strength, which counts as a training: never a third one on a day,
         and never on the last free day. Without room the least important easy one makes way."""
         m, own = self.m, self.athlete
@@ -578,6 +702,7 @@ class _Season:
         long = {s["day"] for s in sessions if s["role"] == "long" and s["sport"] != "swim"}
         days = [d for d in m["strength_days"] if not own.days or d in own.days]
         days = [d for d in (*days, *(d for d in own.days if d not in days)) if d not in long]
+        days = [d for d in days if self.race_room(left, d)]
         out, used = list(sessions), Counter(s["day"] for s in sessions)
         for i in range(n):
             taken = {s["day"] for s in out if s["role"] == STRENGTH}
@@ -615,41 +740,117 @@ class _Season:
             if kind == "race":
                 last = DAYS.index(self.athlete.race_day)
                 sessions = [s for s in sessions if DAYS.index(s["day"]) < last]
-            sessions, off = self.available(sessions, left)
             self.strides(sessions)
             self.blocks(sessions, left)
-            sessions = self.lighten(sessions)
+            # The whole week first: what a limit takes out makes the rest no heavier.
+            sessions, off = self.available(self.lighten(sessions), left)
+            sessions = self.lighten(sessions) if off else sessions
+            if self.first_plan:  # a week under way holds no more than it did from the start
+                sessions = self.no_more(sessions, self.first_laid[len(out)])
+            self.laid.append([dict(s) for s in sessions])
             first = phase == "base" and len(out) < self.m["strength_start_weeks"]
-            sessions = self.strength(sessions, kind, phase, first)
+            sessions = self.strength(sessions, left, kind, phase, first)
             sessions.sort(
                 key=lambda s: (DAYS.index(s["day"]), s["role"] == STRENGTH, s["role"] == BRICK)
             )
-            self.done([s for s in sessions if s["role"] != STRENGTH], kind, phase)
+            asked = self.asks([*sessions, *off])
+            if self.first_plan:  # read against the season from the start, whatever came before
+                asked = self.first_plan[len(out)]["asked"]
+            if past := len(out) < len(self.past):
+                sessions, off, dropped = list(self.past[len(out)]), [], []
+            skipped = self.skipped[len(out)] if past else []
+            held = [s for s in sessions if s["role"] != STRENGTH]
+            meant = self.done(held, kind, phase, asked, skipped)
             week = {"to_race": left, "kind": kind, "phase": phase, "sessions": sessions}
+            # Asked and not done at all: no session of the week, and read back from here.
+            week |= {"past": past, plan_templates.MISSED: skipped, "asked": asked, "meant": meant}
             out.append({**week, "off": off, "dropped": dropped})
         return out
 
-    def done(self, sessions: list[dict[str, Any]], kind: str, phase: str) -> None:
-        """What the week held, for the weeks after it."""
+    def asks(self, sessions: list[dict[str, Any]]) -> dict[str, Any]:
+        """What this week asks on all its days, in all and per sport, with the most the last
+        weeks asked (``plan_templates._Level.asks``)."""
+        found = [(s, self.size(s)) for s in sessions if s["role"] != STRENGTH]
+        asked: dict[str, Any] = {"together": self.total.asks(sum(x["minutes"] for _, x in found))}
+        for sport in SPORTS:
+            mine = [x for s, x in found if s["sport"] == sport]
+            asked[sport] = {
+                "week": self.weekly[sport].asks(sum(x["minutes"] for x in mine)),
+                "long": self.longs[sport].asks(max((x["minutes"] for x in mine), default=0.0)),
+                "hard": self.hard[sport].asks(sum(_above(x) for x in mine)),
+            }
+        return asked
+
+    def meant(self, sessions: list[dict[str, Any]]) -> dict[str, Any]:
+        """What the athlete was to do in a week, in all and per sport: for a week that is
+        behind what its sessions held as planned (``plan_templates.planned``)."""
+        css = self.athlete.css
+        found = [
+            (s, plan_templates.planned(self.methods[s["sport"]], s, css))
+            for s in sessions
+            if s["role"] != STRENGTH
+        ]
+        return _lengths(found)
+
+    def done(
+        self,
+        sessions: list[dict[str, Any]],
+        kind: str,
+        phase: str,
+        asked: dict[str, Any],
+        skipped: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """What the week held, for the weeks after it. ``asked``: what the season from the
+        start asked of it (:meth:`asks`); ``skipped``: its sessions that were not done at
+        all. Gives what the athlete was to do (:meth:`meant`)."""
         found = [(s, self.size(s)) for s in sessions]
-        self.total.add(sum(x["minutes"] for _, x in found))
+        held, meant = _lengths(found), self.meant([*sessions, *(skipped or [])])
+        self.total.add(held["together"], asked["together"], meant["together"])
         self.before = max((n for x in _heavy(self.rules, found) for n in x), default=None)
         for sport in SPORTS:
             mine = [x for s, x in found if s["sport"] == sport]
-            self.longs[sport].add(max((x["minutes"] for x in mine), default=0))
-            self.weekly[sport].add(sum(x["minutes"] for x in mine))
-            self.hard[sport].add(sum(_above(x) for x in mine))
+            _add(self.longs[sport], self.weekly[sport], self.hard[sport], held, asked, meant, sport)
             if kind != "load":
                 continue
-            if any(s["role"] == "key" and s["sport"] == sport for s in sessions):
+            keys = [s for s in sessions if s["role"] == "key" and s["sport"] == sport]
+            if any(self.achieved(s) for s in keys):
                 self.ladders[(sport, phase)].n += 1
             # Running starts with strides; on the bike and in the water easy weeks are enough.
             if any(x["strides"] for x in mine) if sport == "run" else mine:
                 self.intro[sport] = max(self.intro[sport] - 1, 0)
+        return meant
 
 
-def _hard(rules: dict[str, Any], start: Start | None) -> plan_templates._Hard:
-    return plan_templates._Hard(rules, None if start is None else start.quality or 0)
+def _lengths(found: list[tuple[dict[str, Any], dict[str, float]]]) -> dict[str, Any]:
+    """The lengths of a week: all minutes together, and per sport the week, the longest
+    session and the hard minutes."""
+    out: dict[str, Any] = {"together": sum(x["minutes"] for _, x in found)}
+    for sport in SPORTS:
+        mine = [x for s, x in found if s["sport"] == sport]
+        out[sport] = {
+            "week": sum(x["minutes"] for x in mine),
+            "long": max((x["minutes"] for x in mine), default=0.0),
+            "hard": sum(_above(x) for x in mine),
+        }
+    return out
+
+
+def _add(
+    long: plan_templates._Level,
+    week: plan_templates._Level,
+    hard: plan_templates._Level,
+    held: dict[str, Any],
+    asked: dict[str, Any],
+    meant: dict[str, Any],
+    sport: str,
+) -> None:
+    """One sport's week into its three levels."""
+    for what, level in (("long", long), ("week", week), ("hard", hard)):
+        level.add(held[sport][what], asked[sport][what], meant[sport][what])
+
+
+def _hard(rules: dict[str, Any], start: Start | None) -> plan_templates._Level:
+    return plan_templates._hard_work(rules, None if start is None else start.quality or 0)
 
 
 def _above(x: dict[str, float]) -> float:
@@ -666,7 +867,8 @@ def _heavy(
         here = [(s["sport"], x) for s, x in found if s["day"] == day]
         dry = [x for sport, x in here if sport != "swim"]
         wet = [x for sport, x in here if sport == "swim"]
-        threshold = sum(x["threshold"] for x in dry)
+        # With what a recording showed besides the plan: for the room around the day only.
+        threshold = sum(x["threshold"] + x.get(plan_templates.SHOWN, 0.0) for x in dry)
         if (
             threshold >= rules["hard_threshold_minutes"]
             or threshold + sum(x["race"] for x in dry) >= rules["hard_race_minutes"]
@@ -689,10 +891,13 @@ def season(
     *,
     weeks: int | None = None,
     athlete: Athlete | None = None,
+    done: plan_templates.Past = (),
 ) -> dict[str, Any]:
-    """The template with its weeks, the first week first; ``athlete`` fits it to someone.
+    """The template with its weeks, the first week first; ``athlete`` fits it to someone, and
+    ``done`` holds the first weeks as they really went (``plan_templates.season``).
     A week also says what a limit took out (``off``) and what found no day (``dropped``)."""
-    made = _Season(kb, base, (method, goal, size), weeks, athlete)
+    done = plan_templates.behind(done)
+    made = _Season(kb, base, (method, goal, size), weeks, athlete, done)
     return {
         "method": method,
         "goal": goal,
@@ -701,8 +906,13 @@ def season(
         "race": made.g["race"],
         "start": None if athlete is None else made.athlete,
         # The sports the athlete does not do at all: a zero, not a start that was not given.
+        # Until the first session of it in this season is done.
         "from_nothing": [
-            s for s in SPORTS if athlete and plan_templates.from_nothing(athlete.sports.get(s))
+            sport
+            for sport in SPORTS
+            if athlete
+            and plan_templates.from_nothing(athlete.sports.get(sport))
+            and not any("did" in s and s.get("sport") == sport for week in done for s in week)
         ],
         "kept": sorted(i for i in made.athlete.never if i not in made.m["instead"]),
         "weeks": made.make(),
@@ -719,14 +929,12 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
     made = methods(kb, base, template["race"])
     first = kb["methods"][template["method"]]["keys"][template["size"]]["swim"][0]
     swim = plan_templates._minutes(made["swim"], first[0], _params(first))
-    shares = kb["methods"][template["method"]]["week_shares"]
-    longs, weekly, steep, most = {}, {}, {}, Counter[str]()
+    longs, weekly, steep = {}, {}, {}
     for sport in SPORTS:
         start, least = own.start(sport), swim if sport == "swim" else size[sport][0]
-        longs[sport] = plan_templates._recent(
-            _rules(kb, sport), "long", float(start.longest or least)
-        )
-        weekly[sport] = plan_templates._recent(_rules(kb, sport), "week", start.week)
+        own_rules = _rules(kb, sport) if sport != "swim" else _swim_rules(kb, made, g, own.css)
+        longs[sport] = plan_templates._recent(own_rules, "long", float(start.longest or least))
+        weekly[sport] = plan_templates._recent(own_rules, "week", start.week)
         steep[sport] = _hard(_rules(kb, sport), template["start"] and start)
     given = [own.start(s).week or 0 for s in SPORTS]
     total = plan_templates._recent(_rules(kb, "together"), "week", sum(given) or None)
@@ -751,9 +959,9 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
                 "broken": longs[sport].broken,
                 "work": sum(x["work"] for _, x in mine),
                 "hard": sum(_above(x) for _, x in mine),
-                "hard_most": steep[sport].most() if sport != "swim" else 1e9,
+                "hard_most": plan_templates._most(steep[sport]) if sport != "swim" else 1e9,
                 "strides": sum(x["strides"] for _, x in mine),
-                "usual": most[sport] * shares.get(week["kind"], 1),
+                "usual": week["asked"][sport]["week"][1],
             }
         row = {
             "to_race": week["to_race"],
@@ -769,7 +977,7 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             "week_most": total.most(),
             "above": sum(x["above"] for _, x in found),
             "pace": sum(x["pace"] for _, x in found),
-            "brick": _brick(g, found),
+            "brick": _brick(g, rules, made, found),
             "missing_pace": [
                 s["day"]
                 for s, x in found
@@ -779,15 +987,26 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             "continuous": max((x["metres"] for s, x in found if s["sport"] == "swim"), default=0),
             "key_work": sum(x["work"] for s, x in found if s["role"] == "key"),
             "empty": plan_templates._empty_roles(found),
+            "near_race": plan_templates.race_faults(
+                rules,
+                week,
+                [
+                    *((s, x, DAYS.index(s["day"]) in long_days) for s, x in found),
+                    *((s, {}, False) for s in week["sessions"] if s["role"] == STRENGTH),
+                ],
+                own.race_day,
+            ),
             "strength": sum(s["role"] == STRENGTH for s in week["sessions"]),
         }
         rows.append(row)
-        total.add(minutes)
+        asked, meant = week["asked"], week["meant"]
+        total.add(minutes, asked["together"], meant["together"])
+        held = {
+            x: {"long": by[x]["longest"], "week": by[x]["minutes"], "hard": by[x]["hard"]}
+            for x in SPORTS
+        }
         for sport in SPORTS:
-            longs[sport].add(by[sport]["longest"])
-            weekly[sport].add(by[sport]["minutes"])
-            steep[sport].add(by[sport]["hard"])
-            most[sport] = max(most[sport], by[sport]["minutes"])
+            _add(longs[sport], weekly[sport], steep[sport], held, asked, meant, sport)
     return rows
 
 
@@ -795,18 +1014,27 @@ def _promised(s: dict[str, Any]) -> float:
     return s["params"]["reps"] * s["params"]["work_min"]
 
 
-def _brick(g: dict[str, Any], found: list[tuple[dict, dict[str, float]]]) -> bool:
-    """Whether the week holds a long brick as the goal means it: a long enough ride with race
-    pace, and right after it a run of the right length."""
+def _brick(
+    g: dict[str, Any],
+    rules: dict[str, Any],
+    made: dict[str, Method],
+    found: list[tuple[dict, dict[str, float]]],
+) -> bool:
+    """Whether the week holds a long brick as the goal means it: a long enough ride and right
+    after it a run of the right length, both with their race pace. The sessions of a day stand
+    in the order in which they are done, also in a week that is behind the athlete. The most
+    a run is to be is for laying one out: a run that was done for longer was a brick too."""
     rule = g[BRICK]
-    rides = {
-        s["day"]
-        for s, x in found
-        if s["template"] == RACE_RIDE and x["minutes"] >= rule["ride_minutes"] and x["pace"]
-    }
     low, high = rule["run_minutes"]
     return any(
-        s["role"] == BRICK and s["day"] in rides and low <= x["minutes"] <= high for s, x in found
+        (ride["sport"], run["sport"]) == ("ride", "run")
+        and ride["day"] == run["day"]
+        and x["minutes"] >= rule["ride_minutes"]
+        and low <= y["minutes"]
+        and ("did" in run or y["minutes"] <= high)
+        and plan_templates.achieved(made["ride"], ride, "pace", rules)
+        and plan_templates.achieved(made["run"], run, "pace", rules)
+        for (ride, x), (run, y) in pairwise(found)
     )
 
 
@@ -844,7 +1072,11 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
                 out.append(f"{name}: hard {sport} work grows to {x['hard']:.0f}")
             if row["kind"] == "load" and (x["strides"] if sport == "run" else x["sessions"]):
                 intro[sport] = max(intro[sport] - 1, 0)
+        if week["past"]:  # the athlete's own, and never a fault of the plan
+            out = []
+            continue
         out += [f"{name}: a {role} without hard work" for role in row["empty"]]
+        out += [f"{name}: {f}" for f in row["near_race"]]
         if row["kind"] == "race" and row["above"]:
             out.append(f"{name}: harder than race pace")
         if row["missing_pace"]:
@@ -865,14 +1097,15 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     heavy = [
         7 * n + d for n, r in enumerate(rows) for d in sorted({*r["hard_days"], *r["long_days"]})
     ]
+    past = 7 * sum(week["past"] for week in template["weeks"])
     for a, b in pairwise(heavy):
-        if 24 * (b - a) < rules["hours_between"]:
+        if b >= past and 24 * (b - a) < rules["hours_between"]:
             out.append(f"hard days {24 * (b - a)} hours apart in week {b // 7 + 1}")
     for phase in ("base", "build"):
         found = [r for r in rows if r["phase"] == phase]
         minutes = sum(r["minutes"] for r in found)
         share = 100 * (1 - sum(r["work"] for r in found) / minutes) if minutes else 100
-        if share < m["easy_share_phase"] - 1e-6:
+        if share < m["easy_share_phase"] - 1e-6 and not past:
             out.append(f"{phase}: only {share:.0f}% easy")
     if athlete is None:
         for sport in ("ride", "run"):
@@ -905,8 +1138,9 @@ def _day_faults(
     if rides != bricks:
         out.append("half a brick")
     for n, s in enumerate(sessions):
-        before = sessions[n - 1] if n else None
-        if s["role"] == BRICK and before and before["template"] not in (RACE_RIDE, PLAIN_RIDE):
+        before = sessions[n - 1] if n else {"day": None, "template": None}
+        rode = before["day"] == s["day"] and before["template"] in (RACE_RIDE, PLAIN_RIDE)
+        if s["role"] == BRICK and not rode:
             out.append("a brick that does not start on the bike")
     if athlete is None:
         return out
@@ -943,7 +1177,7 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     """Whether the season brings the athlete to what the goal asks, as in
     :func:`plan_templates.outlook`, per sport and with the long bricks and the open water."""
     rows, rules, g = card(kb, base, template), kb["rules"], kb["goals"][template["goal"]]
-    enough, last = g["enough"], [r for r in rows if r["to_race"] <= rules["enough_weeks"] + 1]
+    enough, last = g["enough"], [r for r in rows if r["to_race"] <= rules["enough_weeks"]]
     reasons, worst = [], 1.0
 
     def ask(code: str, reached: float, wanted: float) -> None:
@@ -955,7 +1189,10 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     ask("minutes", max(r["minutes"] for r in last), enough["minutes"])
     for sport in ("ride", "run"):
         ask(sport, max(r["sports"][sport]["longest"] for r in last), enough[sport])
-    ask("bricks", _long_bricks(g, rows), enough["bricks"])
+    bricks = _long_bricks(g, rows)
+    if bricks < enough["bricks"]:  # a count: one that fell out is no share of the distance
+        reasons.append({"code": "bricks", "reached": bricks, "wanted": enough["bricks"]})
+        worst = min(worst, rules["tight_share"] if bricks >= g[BRICK]["tight"] else 0.0)
     times, metres = enough["continuous"]
     ask("continuous", sum(r["continuous"] >= metres for r in last), times)
     full = [r for r in last if r["kind"] in ("load", "peak")]

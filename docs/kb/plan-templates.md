@@ -34,11 +34,28 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
 
 ## Voor wie
-- De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er een klein jaar voor nodig; het oordeel zegt dat.
+- De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`).
 - De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
+- Per lengte (de week, de langste sessie, het harde werk; bij triatlon per sport en samen) houdt het schema bij wat je nu aankunt. Trainen houdt dat vast en laat het met de gewone stap groeien. Een gemiste of grotendeels gemiste week laat er een deel van over, minder naarmate het langer geleden is (`after_gap_shares`, na een maand `after_break_share`); daarna mag er elke week een stap bij (`after_gap_step`), geteld vanaf wat je echt deed, tot je terug bent bij wat het schema vraagt.
+- Een beetje trainen levert voor wat je daarna mag niet minder op dan niets doen, en meer doen niet minder dan minder doen.
+- Geen week die nog komt is zwaarder dan dezelfde week in het schema zoals het begon: niet in minuten, niet in de langste sessie (per sport) en niet in hard werk. Dat geldt ook voor het racetempo in de lange rit en de loop erna. Wat je deed, kan een week lichter maken, nooit zwaarder. Eigen keuze.
+- De langste sessie volgt op de langste die je in de laatste vier weken echt deed: de gewone stap, of de stap van de weg terug, langer. Het kan meer zijn wanneer het schema je naar zijn eigen week toe tilt (de volgende punten), na weken waarvan je het meeste maar niet bijna alles deed. Gemeten over een paar honderd verzonnen seizoenen was dat hooguit zo'n 15 minuten voor de lange loop van een loopschema, en bij een hele triatlon zo'n 20 minuten voor de lange loop, 15 voor de lange zwemtraining en 55 voor de lange rit. De grens van de regel zelf is nooit lager dan wat een maand zonder overlaat (`after_break_share` van wat hij was): wie 100 minuten liep, begint na een maand zonder niet opnieuw bij de eerste stappen, en een beetje doen in die maand levert niet minder op dan niets.
+- Wat een gemiste week van de langste sessie overlaat, wordt afgerond op de dichtstbijzijnde vijf minuten, niet naar beneden: een gemiste week kost zo geen ronde stap extra.
+- Wie minstens 90% van een sessie deed, deed de sessie: niemand traint op de minuut. Tussen 70% en 90% is er geen sprong. Wat je daarna mag, ligt dan gelijkmatig tussen twee antwoorden: dat van de regel voor wat je deed (bij 70% en lager), en dat voor iemand die in elke grotendeels gedane week alles deed wat gevraagd was (vanaf 90%); die laatste miste dezelfde weken als jij. Dat optillen is hooguit een gewone stap boven wat je schema in de laatste vier weken echt had opgezet; een week die je helemaal miste, telt daarin voor niets, dus na een onderbreking bouwt het schema verder vanaf je eerste weken terug. De 90% en deze vorm zijn onze eigen keuze.
+- Een sessie die je helemaal oversloeg, hoort bij wat de week vroeg.
+- Een week telt tegen wat hij vroeg. Een herstelweek of taper die je deed, telt als de belastingsweken ervoor. Een week die iets niet vroeg (geen lange loop in het weekend van de lange rit, geen hard werk in een herstelweek) zegt daar niets over: één gemiste sessie telt als één sessie.
+- Een herstelweek blijft een herstelweek, ook op de weg terug. Vlak na een pauze is hij ongeveer zo groot als de eerste week terug.
+- Wie van één week 70% doet, houdt wat het schema had bereikt. Wie van elke week 70% doet, krijgt niet dezelfde week nog eens: elke week wordt iets kleiner opgezet, omdat hij volgt op wat je echt deed, en het doel raakt buiten bereik. Een schema voor 10 km dat begint met een week van 85 minuten en een lange loop van 35, staat na tien van zulke weken op 60 en 20. Hoe dichter bij 90%, hoe meer van de groei van het schema je meekrijgt. Wie meer doet, krijgt niet vanzelf meer.
+- Voor het doel is het krap onder wat genoeg is, en te weinig onder 80% daarvan (eigen keuze). Van de twee lange combinaties voor een hele triatlon mag er één wegvallen: dat is krap, niet te weinig.
+- Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
+- Harde minuten die een opname laat zien buiten het werk dat meetelt (in een rustige training, of in een training naast het schema) tellen als drempelwerk mee voor de vraag of die dag zwaar was. Ze geven alleen ruimte rond die dag; als gedaan werk van het schema tellen ze niet.
+- Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Of het hard was, blijkt uit de opgenomen hartslag, of op de fiets uit het vermogen. Hartslag loopt achter; daar houdt de app rekening mee. Bovenin rustig telt nog als rustig. Is dat niet bekend, dan telt de sessie als gedaan: niet weten is iets anders dan niet doen. Die 70 % is onze eigen keuze.
+- Een lange combinatie is een rit met direct erna een loop, allebei met racetempo. Eerst lopen telt niet, en een paar snelle minuten in een rustige rit en loop ook niet.
+- Vaak lopen gaat voor ver lopen. De lange loop is hooguit de helft van de week, met 5 minuten speling voor het afronden, en nooit langer dan de langste van de maat, ook voor wie ooit verder liep. Met twee loopdagen is hij dus hooguit 10 minuten langer dan de andere loop; voor een halve marathon is dat krap. Eigen keuze.
+- Wie bijna niets loopt, bouwt op vanaf twee keer 20 minuten per week. Minder dan twee keer in een belastingsweek komt alleen voor bij wie één loopdag heeft. Eigen keuze.
 
 ```toml
 # Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
@@ -384,15 +401,52 @@ test_minutes = 30
 hard_threshold_minutes = 15
 hard_race_minutes = 20
 long_day_run_minutes = 120
+# Tussen twee zware of lange dagen, ook over de weekgrens. Zo lang voor de race ook geen hard
+# werk, geen lange dag en geen kracht. Eigen keuze.
 hours_between = 48
+# De lange loop is hooguit dit deel van de week zoals die uitkomt, met zoveel minuten speling voor
+# het afronden, en nooit langer dan de langste van de maat (`long_to`), ook als iemand ooit verder
+# liep. Met twee loopdagen is hij dus hooguit 10 minuten langer dan de andere loop. Eigen keuze.
+long_week_share = 0.5
+long_week_slack_minutes = 5
+# Zo vaak lopen is het minste in een belastingsweek. Wie minder dan dat doet, bouwt op vanaf zoveel keer
+# `first_long_minutes`; met één loopdag blijft het één keer. Eigen keuze.
+least_runs = 2
 long_growth = 0.10
 # Korte lopen mogen met zoveel minuten groeien, ook als dat meer is dan het percentage.
 long_step_minutes = 5
 long_window_weeks = 4
 week_growth = 0.10
 week_step_minutes = 15
-# Na een maand zonder lopen: verder op dit deel van de langste loop en de week ervoor.
+# Na een maand zonder: verder op dit deel van wat het was. Minder dan dit laat geen pauze over,
+# ook niet van de langste sessie.
 after_break_share = 0.5
+# Wat een gemiste week overlaat van wat iemand aankon: dit deel van wat het een, twee of drie
+# weken geleden was; van langer geleden `after_break_share`. Daarna elke week zoveel meer, als
+# deel van het hoogste dat het was. Voor de langste sessie geeft deze regel hooguit de gewone stap
+# of deze stap boven de langste die in de laatste `long_window_weeks` weken echt is gedaan, en die
+# grens is nooit lager dan `after_break_share` van wat hij was; het optillen tussen `held_share`
+# en `done_share` kan daar bovenop komen. Wat een gemiste week van de langste sessie overlaat,
+# wordt afgerond op de dichtstbijzijnde `round_minutes`. Oordeel.
+after_gap_shares = [0.75, 0.65, 0.55]
+after_gap_step = 0.15
+# Wie minstens dit deel van een week deed, houdt voor die week wat bereikt was, zonder stap
+# erbovenop; wie dat elke week doet, krijgt elke week iets minder. Oordeel.
+held_share = 0.7
+# Wie minstens dit deel van een sessie deed, deed de sessie: niemand traint op de minuut. Tussen
+# `held_share` en dit deel loopt wat mag volgen gelijkmatig van de regel voor wat gedaan is naar
+# die voor wie alles deed wat gevraagd was, zodat een minuut meer niet minder oplevert. Het
+# optillen is hooguit een gewone stap boven wat het schema in de laatste `long_window_weeks`
+# weken echt had opgezet; een helemaal gemiste week telt daarin voor niets. Eigen keuze.
+done_share = 0.9
+# Een sleutelsessie of een racetempoblok telt als gedaan vanaf dit deel van het harde werk dat
+# erin hoort. Alleen de tijd volmaken, rustig, telt niet. Eigen keuze.
+stimulus_share = 0.7
+# Hartslag loopt achter en laat van korte blokken maar een deel zien, minstens dit. Oordeel.
+heart_rate_shows = 0.7
+# Hard begint op dit deel van de weg van bovenin rustig naar onderin het harde doel:
+# bovenin rustig is nog rustig. Oordeel.
+hard_from = 0.5
 # Is er niets bekend, of deed iemand niets: de langste sessie en de week om vandaan te groeien.
 # Ook na een maand stilstand mag er altijd weer zoveel. Oordeel.
 first_long_minutes = 20
@@ -401,8 +455,8 @@ first_week_minutes = 60
 # zoveel meer dan het meeste van de laatste weken. Oordeel.
 hard_first_minutes = 20
 hard_step_minutes = 15
-# Krap is onder wat genoeg is voor het doel, te weinig is onder dit deel daarvan.
-tight_share = 0.85
+# Krap is onder wat genoeg is voor het doel, te weinig is onder dit deel daarvan. Eigen keuze.
+tight_share = 0.8
 # Alleen de laatste zoveel weken voor de race tellen daarvoor.
 enough_weeks = 8
 # Een week telt als gemist onder dit deel van wat zo'n week zou zijn. Vanaf zoveel gemiste
@@ -539,15 +593,18 @@ other_share = 0.72
 # Wie al verder is, begint op hooguit dit deel van de langste sessie en groeit daar vandaan.
 start_share_max = 0.8
 # Zwemtechniek voor wie nog kort zwemt [oefeningen, keer 100 m], tot de maat hieronder.
-# De kortste past altijd, ook als een langzame zwemmer er langer over doet: anders komt er nooit een eerste.
 technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
-# Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en een loop erachter.
+# Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en direct erna een
+# loop met racetempo. Eerst fietsen, dan lopen: andersom telt niet.
 [goals.full.brick]
 last_weeks = 10
 count = [2, 3]
 ride_minutes = 240
 run_minutes = [30, 45]
 last_before_weeks = 2
+# Met minstens zoveel van die combinaties is het krap en niet te weinig: één die wegvalt maakt
+# het doel niet onhaalbaar. Eigen keuze.
+tight = 1
 # Racetempo in die ritten [herhalingen, minuten], de laatste het dichtst bij de race.
 blocks = [[2, 30], [2, 45], [3, 40]]
 # Het racetempo in de loop erachter, en de korte rustige loop na de rit in de andere weken (BRICK-1).
