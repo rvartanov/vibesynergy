@@ -243,6 +243,25 @@ def test_switched_off_the_builder_does_what_it_did(runtime, off):
     assert out["revision"]
 
 
+def test_switched_off_lighter_weeks_mean_nothing(runtime, off, monkeypatch):
+    """The yes to lighter weeks belongs to a plan from a template: any other plan is judged
+    against its goal as before, and no proposal is made."""
+    _settings(runtime, distance="marathon", method="", weeks=16, hours_max=8)
+    judged, real = [], plan_goal.refuse
+
+    def refuse(*args: Any, **more: Any) -> None:
+        judged.append(more["whole"])
+        real(*args, **more)
+
+    monkeypatch.setattr(plan_goal, "refuse", refuse)
+    plain = _apply(runtime, dry_run=True, whole=True)
+    lighter = _apply(runtime, dry_run=True, whole=True, lighter=True)
+    assert judged == [True, True]
+    assert json.dumps(plain, default=str) == json.dumps(lighter, default=str)
+    with runtime.engine.connect() as conn:
+        assert not conn.execute(select(plan_proposal.c.id)).all()
+
+
 def test_a_wrong_builder_is_refused_when_switched_off_too(off):
     with pytest.raises(ValueError, match=r"plan_builder\.builder"):
         plan_builder.validate({"builder": "nonsense"})
