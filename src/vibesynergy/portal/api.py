@@ -409,6 +409,8 @@ SLEEP_METRICS = [
     "sleep.avg_respiration",
 ]
 HYPNOGRAM_NIGHTS = 31
+# Over this many days (a leap year) Recovery & sleep shows averages per week.
+SLEEP_WEEKS_AFTER_DAYS = 366
 
 # Body page: weight and composition from the scale, blood pressure from the monitor.
 BODY_METRICS = [
@@ -423,7 +425,8 @@ BODY_METRICS = [
     "bp.diastolic",
     "bp.pulse",
 ]
-MAX_SLEEP_NIGHTS = 3660
+# Longer than "All time" (from 2000), so that choice always opens; pages/recovery.js has the same.
+MAX_SLEEP_NIGHTS = 15000
 
 # SQL notebook: rows returned at most (as vibesynergy_sql).
 MAX_SQL_ROWS = 5000

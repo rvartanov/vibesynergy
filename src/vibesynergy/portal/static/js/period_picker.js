@@ -27,8 +27,7 @@ export const PERIOD_PRESETS = [
   ["custom", N("Custom range")],
 ];
 
-/** Fetching data from a source "since 2000" makes no sense, and a page with a point per day
- * cannot show it: they leave "All time" out. */
+/** Fetching data from a source "since 2000" makes no sense: that leaves "All time" out. */
 export const NO_ALL_TIME = ["all"];
 
 const FORWARD_PRESET_ROWS = [
