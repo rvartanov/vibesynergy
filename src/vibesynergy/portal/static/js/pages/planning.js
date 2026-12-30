@@ -11,7 +11,7 @@
 // the shell redirects its address there.
 import { summarySpan } from "../accordion.js";
 import { get, post, url } from "../api.js";
-import { addDays, esc, userDate } from "../format.js";
+import { addDays, esc, mondayOf, userDate } from "../format.js";
 import { language, t } from "../i18n.js";
 
 // A running plan revision (#267): its progress under the tabs (the header's line announces).
@@ -47,7 +47,7 @@ async function renderProgress(view, ctx) {
   const today = meta?.data?.today || new Date().toISOString().slice(0, 10);
   const share = meta?.data?.share;
   const calendar = !share || (share.pages || []).includes("schedule");
-  const [{ mondayOf, conclusionText }, { planBarsHtml }, { planDoneChart, planDoneHtml }] = await Promise.all([
+  const [{ conclusionText }, { planBarsHtml }, { planDoneChart, planDoneHtml }] = await Promise.all([
     import("../week_view.js"),
     import("../plan_bars.js"),
     import("../plan_done.js"),

@@ -10,7 +10,7 @@
 // workout of the plan too (#424 phase d2); a done one opens its activity.
 import { summarySpan, workoutLine } from "./accordion.js";
 import { get } from "./api.js";
-import { addDays, esc, hoursMinutes, isNum, km as kmText, longDate, number, weekday } from "./format.js";
+import { addDays, esc, hoursMinutes, isNum, km as kmText, longDate, mondayOf, number, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
 import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
@@ -26,11 +26,6 @@ import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
 import { choose, doneText, fitRequest, hoursLineHtml, undo } from "./plan_hours_line.js";
 
 const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
-
-/** Monday of the training week of `day` (the plan's weeks run Monday to Sunday). */
-export function mondayOf(day) {
-  return addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
-}
 
 const hours = (seconds) => number((seconds || 0) / 3600, 1);
 const hoursText = (seconds) => t("{n} h", { n: hours(seconds) });

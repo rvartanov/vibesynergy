@@ -509,10 +509,17 @@ export function firstWeekday() {
   return loc.week_start === "sun" ? 6 : 0;
 }
 
-// The first day of the week `iso` falls in: its Monday, or its Sunday in the United States.
-export function weekStartOf(iso) {
-  const back = (parseDay(iso).getUTCDay() + 6 - firstWeekday() + 7) % 7;
+// The first day of the week `iso` falls in, for a month's grid: its Monday, or its Sunday in
+// the United States. `first`: another first weekday, 0 = Monday.
+export function weekStartOf(iso, first = firstWeekday()) {
+  const back = (parseDay(iso).getUTCDay() + 6 - first + 7) % 7;
   return addDays(iso, -back);
+}
+
+/** The Monday of the training week of `iso`: the plan's weeks, and all that is counted per
+ * week, run Monday to Sunday in every region, as on the server. */
+export function mondayOf(iso) {
+  return weekStartOf(iso, 0);
 }
 
 // A weekday by number, 0 = Monday: "ma" / "Mon", or "maandag" / "Monday" with { long: true }.

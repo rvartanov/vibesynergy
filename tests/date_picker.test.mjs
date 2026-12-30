@@ -24,6 +24,8 @@ test("with the United States region the weeks start on Sunday (#436)", () => {
   try {
     // 01-12-2026 is a Tuesday: its week starts on Sunday 29-11-2026.
     assert.deepEqual(monthWeeks("2026-12-01"), ["2026-11-29", "2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"]);
+    // The rows that open the week view are the training weeks, from Monday (#1178).
+    assert.deepEqual(monthWeeks("2026-12-01", 0), ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
   } finally {
     setLocalisation({ region: "nl", chosen: false });
   }

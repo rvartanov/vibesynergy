@@ -2714,8 +2714,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Localisation** (#436, Settings → System): one region choice (Netherlands, the default;
   United States; United Kingdom; Germany/Europe) sets how dates, times, numbers and units
   look everywhere: date order (dd-mm-yyyy, or mm/dd/yyyy in the United States), 24- or
-  12-hour clock, the first day of the week in the calendar and its mini calendar (Sunday in
-  the United States), decimal comma or point, distance with pace and speed (km or miles),
+  12-hour clock, the first day of the week in the month and its mini calendar (Sunday in
+  the United States; the week view and all that is counted per week run Monday to Sunday, as
+  the plan does), decimal comma or point, distance with pace and speed (km or miles),
   elevation (m or ft), temperature (°C or °F), wind (km/h, m/s, knots, Beaufort or mph),
   weight and height (kg and cm, or lb and in in the United States). Under **Custom choices**
   each part can be set on its own; picking a region sets them all again. Language and time

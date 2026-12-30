@@ -1,1 +1,2 @@
 - Calendar: when you move the start of a new item, its end moves along until you set the end yourself, also past midnight; a refusal now scrolls into view and gets the focus (#1178).
+- Calendar: with a region that starts the week on Sunday, the week view's title and its mini calendar name the week that is shown, the plan's Monday to Sunday; the month still starts on Sunday (#1178).

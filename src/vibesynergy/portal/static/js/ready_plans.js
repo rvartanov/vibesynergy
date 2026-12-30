@@ -3,7 +3,7 @@
 // preview shows the weeks; "Put in calendar" applies it as one plan revision with undo.
 import { fillForm } from "./dirty_forms.js";
 import { get, post } from "./api.js";
-import { addDays, esc, hoursMinutes, number, shortDay, userDate, weekdayName } from "./format.js";
+import { addDays, esc, hoursMinutes, mondayOf, number, shortDay, userDate, weekdayName } from "./format.js";
 import { language, N, t } from "./i18n.js";
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -39,7 +39,7 @@ function planHtml(plan, picked) {
 }
 
 export async function mountReadyPlans(host, { today = new Date().toISOString().slice(0, 10), changed } = {}) {
-  const nextMonday = addDays(today, 7 - ((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const nextMonday = addDays(mondayOf(today), 7);
   // With a race ahead the plan is built around it; without one, or when it cannot be read, from
   // next Monday.
   const ahead = await get("plan/ready", {}).then(({ data }) => data.race, () => null);
