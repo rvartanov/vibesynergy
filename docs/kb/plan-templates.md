@@ -29,6 +29,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - `[goal_time]`: hoe een doeltijd beoordeeld wordt. De winst per 12 weken is oordeel.
 - `[rules]`: grenzen voor elk sjabloon. `[goals]`: wat een doel vraagt, per maat. `[methods]`: hoe een methode traint.
 - Sleutelsessies staan als workout, herhalingen, minuten (zwemmen: meters). Weken tellen terug vanaf de race.
+- Wie de sport helemaal niet doet (nul, iets anders dan niet opgegeven) begint bij de eerste stappen uit `[rules]` en nooit bij de eerste week van een sjabloon alsof die al gedaan is. Het schema is compleet en het oordeel zegt erbij dat dit geen schema voor een eerste loop is (`from_nothing`, hooguit krap).
 - Een rustige loop met versnellingen is een derde van de week lang, minstens 20 minuten, en in een belastingsweek hooguit 10 minuten langer dan de kortste rustige loop (`[rules] strides`). Praktijk en oordeel.
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
 

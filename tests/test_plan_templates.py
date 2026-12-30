@@ -331,6 +331,35 @@ def test_the_start_comes_from_what_was_done(runtime):
         _activity(runtime, date.fromisoformat(day), "running", minutes / 60)
     start = plan_templates.start_of(engine, today)
     assert (start.longest, start.week, start.quality) == (70, 30, None)
+    nothing = plan_templates.start_of(engine, date(2031, 3, 6))
+    assert (nothing.longest, nothing.week) == (0, 0)  # nothing done is known, not unknown
+
+
+@pytest.mark.parametrize("goal", ["half"])
+def test_a_start_from_nothing_is_not_the_first_week_of_a_template(kb, base, goal):
+    """A zero is not "not given": who does not run at all begins with the first steps of the
+    knowledge base, the plan grows from there without a fault, and the outlook says so."""
+    rules = kb["rules"]
+    zero = plan_templates.Start(longest=0, week=0, quality=0)
+    size = plan_templates.size_for(kb, goal, zero)
+    found = plan_templates.season(kb, base, "pyramidal", goal, size, weeks=16, start=zero)
+    rows = plan_templates.card(kb, base, found)
+    assert rows[0]["long"] <= plan_templates.safe(
+        rules["first_long_minutes"], rules["long_growth"], rules["long_step_minutes"]
+    )
+    assert rows[0]["minutes"] <= plan_templates.safe(
+        rules["first_week_minutes"], rules["week_growth"], rules["week_step_minutes"]
+    )
+    assert plan_templates.faults(kb, base, found) == []
+    said = plan_templates.outlook(kb, base, found)
+    assert said["state"] != "on_course"
+    assert "from_nothing" in {r["code"] for r in said["reasons"]}
+    given = plan_templates.Start(longest=60, week=230, quality=0)
+    size = plan_templates.size_for(kb, goal, given)
+    known = plan_templates.season(kb, base, "pyramidal", goal, size, weeks=16, start=given)
+    assert "from_nothing" not in {
+        r["code"] for r in plan_templates.outlook(kb, base, known)["reasons"]
+    }
 
 
 # --- goal time -------------------------------------------------------------------------------

@@ -3,7 +3,8 @@
 // said first in Today's say-it box (the same component and card: the AI coach fills the
 // tags, the plain fields are always there, Undo takes the tags back); a check-in is made on Today or with +, pain and complaints have their own home,
 // Health → Complaints, and the search is More → Search. Saving or deleting a note redraws
-// only the days, and what you type survives a reload (dirty_forms.js).
+// only the days, and what you type survives a reload (dirty_forms.js). A long period shows its
+// newest month first; "Load more" adds the month before it, until the period is complete.
 import { get, post } from "../api.js";
 import { mountSay } from "../today_say.js";
 import { patternFieldsHtml, patternValues } from "../quicklog.js";
@@ -13,6 +14,7 @@ import { N, t } from "../i18n.js";
 import { pagePeriod } from "../period_picker.js";
 import { oneOpenPerGroup } from "../accordion.js";
 import { noteActivityHtml } from "./day.js";
+import { shownBefore } from "../view_memory.js";
 import { bindDiaryTalk, diaryTalkButtonHtml } from "../diary_chat.js";
 
 const DEFAULT = { period: "last_1m" };
@@ -37,7 +39,11 @@ export async function render(view, ctx) {
   }
   const period = pagePeriod({ screen: "diary", route: "#/diary", query, today, defaultValue: DEFAULT });
   const params = { ...period.api() };
-  const reply = await get("diary", params);
+  // Drawn again in place, or after a reload: the months that were loaded stay (they belong to
+  // this period only).
+  const periodKey = Object.values(params).join(" ");
+  const [shownPeriod, shownFrom] = shownBefore(view).split("|");
+  const reply = await get("diary", { ...params, ...(shownFrom && shownPeriod === periodKey ? { since: shownFrom } : { months: 1 }) });
   if (stale()) return;
   document.title = `${t("Diary")} · ${t("Today")} · VibeSynergy`;
   const { data } = reply;
@@ -49,12 +55,76 @@ export async function render(view, ctx) {
     <form class="filters">${period.html()}</form>
     <div class="flash" role="status"></div>
     <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(t("Day by day"))}</h2>
-      <div data-diary-days>${historyHtml(data, write, meta.data)}</div></section>`;
+      <div data-diary-days></div>
+      <p class="sub" role="status" data-diary-shown></p>
+      <p class="actions" data-diary-more hidden><button class="btn" type="button">${esc(t("Load more"))}</button></p></section>`;
 
   oneOpenPerGroup(view);
   period.bind(view);
   const days = view.querySelector("[data-diary-days]");
-  let latest = data;
+  const shown = view.querySelector("[data-diary-shown]");
+  const more = view.querySelector("[data-diary-more]");
+  const moreButton = more.querySelector("button");
+  let part = data.part;
+  const say = (message, tone = "") => {
+    if (shown.textContent !== message) shown.textContent = message; // the same is not said twice
+    shown.classList.toggle("error-text", tone === "error");
+  };
+  const covers = () => (part.more ? t("Shown from {date}.", { date: shortDate(part.from) }) : "");
+  const setPart = (next) => {
+    part = next;
+    days.dataset.viewShown = `${periodKey}|${part.from}`;
+    more.hidden = !part.more;
+  };
+  const drawDays = (fresh) => {
+    days.innerHTML = historyHtml(fresh, write, meta.data);
+    setPart(fresh.part);
+    say(covers());
+  };
+  drawDays(data);
+  // One change of the days at a time: a redraw after a save and a month being added would
+  // otherwise overwrite each other.
+  let turn = Promise.resolve();
+  const inTurn = (work) => (turn = turn.catch(() => {}).then(work));
+
+  const loadMore = async () => {
+    const { data: older } = await get("diary", { ...params, months: 1, before: part.from });
+    if (stale()) return;
+    const holder = document.createElement("div");
+    holder.innerHTML = historyHtml(older, write, meta.data);
+    const added = [...holder.querySelectorAll(".diary-history > li")];
+    const y = window.scrollY;
+    const list = days.querySelector(".diary-history");
+    if (list) list.append(...added);
+    else days.replaceChildren(...holder.childNodes);
+    setPart(older.part);
+    const count = new Set(added.map((li) => li.dataset.day)).size;
+    const said = count === 1 ? t("1 day added.") : t("{n} days added.", { n: count });
+    say(`${said} ${part.more ? covers() : t("The whole period is shown.")}`);
+    // Reading goes on at the first new entry, without a jump (the button moved down, or went).
+    if (added[0]) {
+      added[0].tabIndex = -1;
+      added[0].focus({ preventScroll: true });
+    }
+    window.scrollTo(0, y);
+  };
+  let loading = false;
+  moreButton.addEventListener("click", async () => {
+    if (loading) return;
+    loading = true;
+    // Not `disabled`: that would take the focus away.
+    moreButton.setAttribute("aria-disabled", "true");
+    moreButton.textContent = t("Loading…");
+    try {
+      await inTurn(loadMore);
+    } catch (error) {
+      say(t("Could not load more: {error}", { error: error.message }), "error");
+    } finally {
+      loading = false;
+      moreButton.removeAttribute("aria-disabled");
+      moreButton.textContent = t("Load more");
+    }
+  });
   bindDiaryTalk(days);
   if (!write) return;
 
@@ -73,12 +143,12 @@ export async function render(view, ctx) {
     });
   };
   // Only the days are drawn again: the say-it box keeps its words and an open card.
-  const redrawDays = async () => {
-    const fresh = await get("diary", params);
-    if (stale()) return;
-    latest = fresh.data;
-    days.innerHTML = historyHtml(latest, write, meta.data);
-  };
+  // The months that were loaded stay.
+  const redrawDays = () =>
+    inTurn(async () => {
+      const fresh = await get("diary", { ...params, since: part.from });
+      if (!stale()) drawDays(fresh.data);
+    });
   mountSay(view.querySelector("[data-diary-say]"), {
     choices: data.choices,
     today,
@@ -147,7 +217,7 @@ function dayNumbersHtml(date, nums, share) {
   if (isNum(nums.ctl)) parts.push(link("zones", "#/zones/form", bit(t("Fitness"), number(nums.ctl))));
   if (isNum(nums.tsb)) parts.push(link("zones", "#/zones/form", bit(t("Form"), `${nums.tsb > 0 ? "+" : ""}${number(nums.tsb)}`)));
   if (!parts.length) return "";
-  return `<li class="diary-daynums"><span class="when">${esc(shortDate(date))}</span><div><span class="chip recovery">${esc(t("Day"))}</span> ${parts.join(" · ")}</div></li>`;
+  return `<li class="diary-daynums" data-day="${date}"><span class="when">${esc(shortDate(date))}</span><div><span class="chip recovery">${esc(t("Day"))}</span> ${parts.join(" · ")}</div></li>`;
 }
 
 function historyHtml(data, write, talk) {
@@ -188,7 +258,7 @@ function historyHtml(data, write, talk) {
       if (kind === "event") {
         const bits = [item.distance_m ? km(item.distance_m) : null, item.moving_s ? hoursMinutes(item.moving_s) : null].filter(Boolean);
         const own = (notes || []).map((n) => `<li>${noteBody(n, write, talk)}</li>`).join("");
-        return `<li>${day}<div><span class="chip">${t("workout")}</span> <a href="#/activity/${encodeURIComponent(item.group_id)}">${esc(item.name || sportName(item.sport))}</a>${bits.length ? ` · ${esc(bits.join(" · "))}` : ""}${own ? `<ul class="diary-event-notes">${own}</ul>` : ""}</div></li>`;
+        return `<li data-day="${date}">${day}<div><span class="chip">${t("workout")}</span> <a href="#/activity/${encodeURIComponent(item.group_id)}">${esc(item.name || sportName(item.sport))}</a>${bits.length ? ` · ${esc(bits.join(" · "))}` : ""}${own ? `<ul class="diary-event-notes">${own}</ul>` : ""}</div></li>`;
       }
       if (kind === "checkin") {
         const scores = Object.entries(CHECKIN_LABELS)
@@ -199,13 +269,13 @@ function historyHtml(data, write, talk) {
             return `${esc(t(label))} <b title="1 = ${esc(low)}, 5 = ${esc(high)}">${item[k]}</b>`;
           })
           .join(" · ");
-        return `<li>${day}<div><span class="chip recovery">${t("check-in")}</span> ${scores}${item.note ? `<div>${esc(item.note)}</div>` : ""}</div></li>`;
+        return `<li data-day="${date}">${day}<div><span class="chip recovery">${t("check-in")}</span> ${scores}${item.note ? `<div>${esc(item.note)}</div>` : ""}</div></li>`;
       }
       const range = item.end_date !== item.start_date ? ` – ${esc(shortDate(item.end_date))}` : "";
       // A standalone note can still be tied to an activity outside this page's events (e.g. an
       // edge case at the edge of the period): keep its own link back in that case.
       // It says which workout (date, sport, name) and links to it.
       const activity = item.activity_id && !byGroup[item.activity_id] ? noteActivityHtml(item) : "";
-      return `<li>${day}${range ? `<span class="when">${range}</span>` : ""}<div>${noteBody(item, write, talk)}${activity}</div></li>`;
+      return `<li data-day="${date}">${day}${range ? `<span class="when">${range}</span>` : ""}<div>${noteBody(item, write, talk)}${activity}</div></li>`;
   }
 }

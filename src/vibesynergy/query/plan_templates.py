@@ -203,6 +203,12 @@ class _Recent:
         self.found.append(done)
 
 
+def from_nothing(start: Start | None) -> bool:
+    """Whether the athlete said, or the archive shows, that they do not do the sport at all:
+    a zero, which is something else than a start that was not given."""
+    return start is not None and start.longest == 0 and not start.week
+
+
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Recent:
     growth, step = rules[f"{what}_growth"], rules[f"{what}_step_minutes"]
     return _Recent(start, growth, step, rules, rules[f"first_{what}_minutes"])
@@ -448,6 +454,7 @@ def season(
     template, start = start is None, start or Start(quality=z.get("quality", 1))
     start = replace(start, days=start.days or tuple(z.get("days") or ()))
     rules = kb["rules"]
+    nothing = not template and from_nothing(start)
     start = start if template else known(rules, start)
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     day = layout(m, rules, start, every["load"])
@@ -634,6 +641,7 @@ def season(
         "sport": g["sport"],
         "race": g["race"],
         "start": None if template else start,
+        "from_nothing": nothing,
         "kept": sorted(i for i in start.never if i not in m["instead"]),
         "weeks": out,
     }
@@ -876,6 +884,9 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     if start and (0, start.race_day) in start.off:
         reasons.append({"code": "race_day"})
         worst = 0.0
+    if template.get("from_nothing"):  # complete, and said: this is no plan for a first run
+        reasons.append({"code": "from_nothing"})
+        worst = min(worst, rules["tight_share"])
     if not any(r["key_work"] for r in last if r["to_race"] > taper):
         reasons.append({"code": "no_key"})
         worst = min(worst, rules["tight_share"])
@@ -900,7 +911,7 @@ def start_of(engine: Engine, today: date, sport: str = "run", **chosen: Any) -> 
     )
     longest = max((w[sport] for w in long.values()), default=0.0)
     week = sum(w[sport] for w in weeks.values()) * 60 / 4
-    return Start(longest=longest or None, week=week or None, **chosen)
+    return Start(longest=longest, week=week, **chosen)  # nothing done is a zero, and known
 
 
 def days_off(
