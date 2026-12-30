@@ -48,6 +48,9 @@ TARGET = {"pace": "pct_pace", "heart_rate": "pct_lthr", "power": "pct_ftp"}
 MISSED = "missed"  # a session of a week behind the athlete that was not done at all
 SHOWN = "shown"  # in what was done: hard minutes above the work that counts, for the room only
 STRENGTH = "strength"
+# With a session that is behind the athlete: what was really done, next to ``did`` that holds
+# what counts of it. So a season given back as ``done`` is counted from the same values again.
+AS_DONE = "as_done"
 DAYS_A_WEEK = len(DAYS)
 Past = Sequence[list[dict[str, Any]]]
 
@@ -404,11 +407,21 @@ def as_counted(
 ) -> dict[str, Any]:
     """A session that is behind the athlete, with what counts of what was done in it
     (:func:`counted`, for all it holds): nearly all of a session is the session. Its minutes,
-    its hard work, its race pace and the metres of a swim are read like that everywhere."""
+    its hard work, its race pace and the metres of a swim are read like that everywhere.
+    What was really done stays with it (``AS_DONE``), so counting it twice changes nothing."""
     if "did" not in s or s["role"] == STRENGTH:
         return s  # strength is no endurance: its row stays as it is
     was = planned(method, s, css)
-    return {**s, "did": {k: counted(rules, v, was.get(k, 0.0)) for k, v in s["did"].items()}}
+
+    def count(raw: dict[str, float]) -> dict[str, float]:
+        return {k: counted(rules, v, was.get(k, 0.0)) for k, v in raw.items()}
+
+    # Counted before, and ``did`` still is what came of it: count from the same values, or
+    # every round would lift it further. A ``did`` that was changed since is the new truth.
+    raw = s.get(AS_DONE)
+    if raw is None or count(raw) != s["did"]:
+        raw = s["did"]
+    return {**s, "did": count(raw), AS_DONE: raw}
 
 
 def _most(level: _Level) -> float:

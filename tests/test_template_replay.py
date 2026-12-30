@@ -164,6 +164,78 @@ def test_strength_in_the_weeks_behind_stays_as_it_is(who):
         assert player.judge(season) == player.judge(without)
 
 
+def _templates():
+    kb = _tools()[0]
+    for goal, g in kb["goals"].items():
+        for method, m in kb["methods"].items():
+            for size in g["sizes"]:
+                keys = m["keys"] if goal == "full" else m["keys"].get(g["sport"], {})
+                if size in keys and (goal == "full") == ("week" in m):
+                    yield method, goal, size
+
+
+def _shown(week):
+    return [(s["day"], s["role"], s["template"], s["params"]) for s in week["sessions"]]
+
+
+@pytest.mark.parametrize("names", sorted(_templates()), ids="-".join)
+@pytest.mark.parametrize("who", ["template", "athlete"])
+def test_a_plan_done_as_laid_out_stays_the_plan(names, who):
+    """Any template, done for some weeks exactly as it was laid out, gives the same plan for
+    the weeks to come: and given back as it came out, it comes out the same once more."""
+    three = names[1] == "full"
+    start = None if who == "template" else Athlete() if three else Start()
+    player = replay.Replay(*_tools(), names)
+    whole = player.look(None, start, [])
+    for behind in (1, 4, 9):
+        done = [
+            [
+                s if s["role"] == "strength" else {**s, "did": player.session(s)[1]}
+                for s in w["sessions"]
+            ]
+            for w in whole["weeks"][:behind]
+        ]
+        season = player.look(None, start, done)
+        after = [(w["to_race"], _shown(w)) for w in season["weeks"][behind:]]
+        assert after == [(w["to_race"], _shown(w)) for w in whole["weeks"][behind:]], behind
+        back = [w["sessions"] for w in season["weeks"][:behind]]
+        again = player.look(None, start, back)
+        assert again["weeks"] == season["weeks"], behind
+
+
+@pytest.mark.parametrize("who", EVERYONE, ids=WHO)
+@pytest.mark.parametrize("share", [0.5, 0.8, 0.9, 1.2])
+def test_a_season_given_back_as_done_changes_nothing(who, share):
+    """The weeks behind the athlete come out with what counts of what was done. Given back
+    as ``done`` they are counted from what was really done again, not lifted once more."""
+    names, weeks, start = who
+    player = replay.Replay(*_tools(), names)
+    whole = player.look(weeks, start, [])["weeks"][:5]
+    done = [
+        [
+            {**s, "did": {k: v * share for k, v in player.session(s)[1].items()}}
+            for s in w["sessions"]
+            if s["role"] != "strength"
+        ]
+        for w in whole
+    ]
+    once = player.look(weeks, start, done)
+    back = [w["sessions"] for w in once["weeks"][:5]]
+    for given, out in zip(done, back, strict=True):
+        raw = [s[plan_templates.AS_DONE] for s in out]
+        assert sorted(map(str, raw)) == sorted(str(s["did"]) for s in given)
+    twice = player.look(weeks, start, back)
+    assert twice["weeks"] == once["weeks"]
+    thrice = player.look(weeks, start, [w["sessions"] for w in twice["weeks"][:5]])
+    assert thrice["weeks"] == once["weeks"]
+    # A value that was changed since is the new truth, not the one kept from before.
+    was = back[0][0]
+    changed = {**was, "did": {k: v / 2 for k, v in was["did"].items()}}
+    method = player.methods[was.get("sport") or player.sports[0]]
+    counted = plan_templates.as_counted(_tools()[0]["rules"], method, changed)
+    assert counted[plan_templates.AS_DONE] == changed["did"]
+
+
 HALF = [
     RUNNER,
     (("pyramidal", "half", "middle"), 20, Start(longest=60, week=230, quality=15)),

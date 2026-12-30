@@ -113,7 +113,12 @@ class _Season:
     ) -> None:
         self.past = past
         # The season from the start: no week under way holds more than it did there.
-        self.first_plan = _Season(kb, base, names, weeks, athlete).make() if past else []
+        first = _Season(kb, base, names, weeks, athlete) if past else None
+        self.first_plan = first.make() if first else []
+        # The endurance of each week before its strength was placed: a later look at the
+        # season is held against the week at that same stage (:meth:`no_more`).
+        self.first_laid = first.laid if first else []
+        self.laid: list[list[dict[str, Any]]] = []
         self.limit: dict[str, dict[str, float]] = {}  # the limit of this week, per sport
         plan_templates.check_weeks(weeks)
         method, goal, size = names
@@ -538,12 +543,14 @@ class _Season:
                 break
         return sessions
 
-    def no_more(self, sessions: list[dict[str, Any]], first: dict[str, Any]) -> list[dict]:
+    def no_more(self, sessions: list[dict[str, Any]], first: list[dict[str, Any]]) -> list[dict]:
         """The week, no heavier in any sport than it was in the season from the start. What
-        was done says what the athlete can take; more of it is no reason for a harder rest."""
+        was done says what the athlete can take; more of it is no reason for a harder rest.
+        ``first``: that week before its strength was placed, as ``sessions`` is here: placing
+        strength can take an easy session out, and that is no reason for a lighter week."""
         self.limit = {x: {"minutes": 0.0, "longest": 0.0, "hard": 0.0} for x in SPORTS}
         pace = dict.fromkeys(SPORTS, 0.0)
-        for s in first["sessions"]:
+        for s in first:
             if s["role"] != STRENGTH:
                 x, most = self.size(s), self.limit[s["sport"]]
                 most["minutes"] += x["minutes"]
@@ -739,7 +746,8 @@ class _Season:
             sessions, off = self.available(self.lighten(sessions), left)
             sessions = self.lighten(sessions) if off else sessions
             if self.first_plan:  # a week under way holds no more than it did from the start
-                sessions = self.no_more(sessions, self.first_plan[len(out)])
+                sessions = self.no_more(sessions, self.first_laid[len(out)])
+            self.laid.append([dict(s) for s in sessions])
             first = phase == "base" and len(out) < self.m["strength_start_weeks"]
             sessions = self.strength(sessions, left, kind, phase, first)
             sessions.sort(
