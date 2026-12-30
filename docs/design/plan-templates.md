@@ -157,34 +157,39 @@ The season is looked at again from what was really done: the weeks behind the at
 own sessions, and the weeks to come follow from those and from the same season. It is never made
 again from scratch: that would forget the recovery weeks and shrink after every missed week.
 
-- **Who does the plan keeps the plan**, session for session.
+- **Who does the plan keeps the plan**, session for session. Nearly all of it is all of it:
+  from `done_share` of a session, or of a length of a week, it counts as asked, and between
+  `held_share` and `done_share` it counts for evenly more, without a jump.
 - **One rule says what follows safely.** Per length (the week, the longest session, the hard
   minutes; with three sports per sport and for all together) the season keeps what the athlete is
   good for now. Each week that follows from what it was and from what was done, read against what
-  the season from the start asked in that week, and it never gets lower by doing more. Training
-  that was done raises it by the normal step at most. A week that was missed, or mostly, leaves
-  a share of what it was (`after_gap_shares`: one, two, three weeks ago; `after_break_share`
-  for longer), and from there each week may hold a step more (`after_gap_step`), counted from
-  what was really done. So a little training is never worse than none, missing more is never
-  better, and no week ever falls out of a window.
+  the season from the start asked in that week, and it does not get lower by doing more.
+  Training that was done raises it by the normal step at most. A week that was missed, or
+  mostly, leaves a share of what it was (`after_gap_shares`: one, two, three weeks ago;
+  `after_break_share` for longer), and from there each week may hold a step more
+  (`after_gap_step`), counted from what was really done.
 - **A week is read against what it asked.** A recovery week or a taper that was done holds what
   the load weeks before it reached. A week that asked nothing of a kind (no long run in the
   weekend of the long ride, no hard work in a recovery week) says nothing about it, so one
   skipped session weighs as one session. What the season from the start asked is the same for
   every history: two athletes are compared with the same yardstick.
-- **Never more than holding the season gives.** What a gap leaves and the way back stay within
-  what an athlete who did every week may do. A season that is held as planned is therefore
-  the season from the start, week for week.
-- **On the way back there is no recovery week**: as long as the coming week may not hold what
-  the season stands at, the gap was the rest, and the week is a load week within what the rule
-  allows. Afterwards it is read as a load week: it asks the share of what the season stands at
-  that the two load weeks before it asked at least in the season from the start, so a long
-  session that was not its turn costs nothing, and where every load week asks it all the week
-  counts as it is.
+- **No week above the season from the start.** A week to come holds no more than the same week
+  of that season: in minutes, in the longest session and in hard work, per sport. What was done
+  can make a week lighter and not heavier, whether the athlete did more, skipped one kind of
+  session or missed weeks. A season that is held as planned is therefore the season from the
+  start, week for week.
+- **A longest session follows on what was really done.** It is at most the normal step, or
+  `after_gap_step`, above the longest of the last `long_window_weeks` weeks, whatever the
+  shorter sessions of the weekends between held. After a month without it starts with the first
+  steps again.
+- **A week keeps its kind.** A recovery week stays a recovery week, also on the way back: it is
+  then a share of what the athlete is good for now. The season under way has the weeks of the
+  season from the start, each as heavy as it was or lighter.
 - **Most of a week done** (`held_share`) counts as that week: it may come again, without a step
-  on top, so the plan does not shrink for who always skips one session.
-- **More done** is no reason for more: that is an offer. A recovery week, a peak week, a taper
-  and the race week are never heavier than in the season from the start.
+  on top. The plan does not grow then, and it gets smaller once what is done falls under that
+  share of what the season asks by that time; who skips the long run every week sees the week
+  stay where it was and later shrink.
+- **More done** is no reason for more: that is an offer.
   Days off count once: that comparison is made before a limit takes its days out.
 - **The week after** keeps 48 hours from the last hard or long day that was really done; the key
   session moves for it.
@@ -196,9 +201,11 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   Whoever hands over the weeks says which of the two it is.
 
 `tests/template_replay.py` replays whole seasons with made-up athletes who are ill, skip sessions,
-come irregularly or do more. `tests/test_template_wayback.py` holds the rule by itself and, over
-random seasons, that who did more never gets less or a worse outlook, that no week is above what
-the rule allows, and that a season held as planned stays what it was. Whether a changed season is offered, and when, is step 6.
+come irregularly or do more. `tests/test_template_wayback.py` holds the rule by itself and checks
+on whole seasons: that who did more gets no lower ceiling and no worse outlook over random
+histories, that no week is above what the rule allows or above the season from the start, that
+90% and more of every session keeps the season, one or two missed weeks at every moment, and
+that a season held as planned stays what it was. These are tests over many seasons, not a proof. Whether a changed season is offered, and when, is step 6.
 
 ## A season with three sports
 

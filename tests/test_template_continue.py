@@ -338,7 +338,9 @@ def test_every_length_of_a_triathlon_gives_an_answer():
     for size in ("small", "middle", "large"):
         for weeks in (1, 2, 3, 5, 7):
             names = ("friel", "full", size)
-            assert _state(names, _season(names, weeks)) == "not_enough"
+            state = _state(names, _season(names, weeks))
+            # Seven weeks are tight at the most for who starts at the largest size.
+            assert state == ("tight" if (size, weeks) == ("large", 7) else "not_enough")
 
 
 # --- the readiness window, a slower swimmer, a test that is not wanted -----------------------

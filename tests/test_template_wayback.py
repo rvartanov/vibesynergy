@@ -7,6 +7,7 @@ import hashlib
 import json
 import random
 from functools import cache
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -91,13 +92,13 @@ def test_a_week_that_does_not_ask_says_nothing():
     held, skipped = _after((200, 200)), _after((200, 200))
     skipped.add(0, skipped.asks(0))
     assert skipped.most() == held.most() and skipped.level == held.level
-    assert not skipped.rested
 
 
 def test_a_lighter_week_done_holds_what_the_weeks_before_reached():
     level = _after((200, 200))
     level.add(120, level.asks(120))  # a recovery week, done as it was asked
-    assert level.level == pytest.approx(200) and not level.rested
+    assert level.level == pytest.approx(200)
+    assert level.most() == pytest.approx(plan_templates.safe(200, level.growth, level.step))
     half = _after((200, 200))
     half.add(60, half.asks(120))  # half of it: as half a load week
     assert half.shown == pytest.approx(100) and half.level == pytest.approx(150)
@@ -122,15 +123,47 @@ def test_one_missed_session_of_many_weighs_little():
     assert all(found[n] == found[n + 1] for n in (1, 5, 7))  # the ride's weekends between
 
 
-@pytest.mark.parametrize(("missed", "weeks"), [(1, 2), (2, 3), (3, 3), (6, 4)])
-def test_on_the_way_back_there_is_no_recovery_week(missed, weeks):
-    """As long as the week may not hold what the season stands at, the gap was the rest."""
-    level, rests = _after((200, 200, *[0] * missed)), []
-    for _ in range(6):
-        rests.append(not level.rested)
-        level.add(level.most() or 0, level.asks(200))
-    assert rests == [False] * weeks + [True] * (6 - weeks)
-    assert not _after((200, 200, 200)).rested and not _after((200, 150)).rested
+@pytest.mark.parametrize("share", [0.9, 0.95, 0.97, 0.98, 1.0])
+def test_nearly_all_of_a_week_is_all_of_it(share):
+    """Nobody trains to the minute: from ``done_share`` on a length counts as asked."""
+    rules = _rules()
+    assert plan_templates.counted(rules, share * 200, 200) == pytest.approx(200)
+    whole, nearly = _level(), _level()
+    for asked in (200, 210, 220, 150, 230):
+        for level, part in ((whole, 1.0), (nearly, share)):
+            level.add(asked * part, level.asks(asked), asked)
+        assert nearly.most() == pytest.approx(whole.most())
+        assert nearly.level == pytest.approx(whole.level)
+
+
+def test_what_counts_of_a_week_rises_evenly():
+    """No cliff at the line: a minute more is never worth less, and never worth a jump."""
+    rules = _rules()
+    low, high = rules["held_share"], rules["done_share"]
+    assert low < high < 1
+    found = [plan_templates.counted(rules, minutes, 200) for minutes in range(0, 261)]
+    assert found == sorted(found)
+    assert max(b - a for a, b in pairwise(found)) <= (1 - low) / (high - low) + 1e-9
+    assert found[: int(200 * low) + 1] == list(range(int(200 * low) + 1))  # below it: as it is
+    assert found[200:] == list(range(200, 261))  # more than asked: as it is
+    assert plan_templates.counted(rules, 50, 0) == 50  # besides the plan
+
+
+def test_a_longest_session_follows_on_what_was_really_done():
+    """The long run of every other weekend, never done, and the shorter one of the weekends
+    between always: the shorter ones do not make the long one safe. The coming one is no more
+    than a step above the longest of the last weeks."""
+    rules = _rules()
+    long, week = _level(100, "long"), _level(100, "week")
+    for n in range(6):
+        asked = 50 if n % 2 else 100
+        for level in (long, week):
+            level.add(50 if n % 2 else 0, level.asks(asked), asked)
+    step = max(plan_templates.safe(50, long.growth, long.step), 50 + rules["after_gap_step"] * 100)
+    assert long.most() == pytest.approx(step)
+    assert week.most() > step  # only a longest session is held to it
+    long.add(step, long.asks(100), step)
+    assert step < long.most() <= step + rules["after_gap_step"] * 100 + 1e-9
 
 
 def test_a_month_without_it_starts_again():
@@ -169,22 +202,32 @@ def test_doing_more_never_gives_less(what, seed):
 
 def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[float, ...]]) -> float:
     """The most the week after ``weeks`` may hold of ``what``. Per week: what was done, what
-    the season from the start stood at, and what that week of it asked."""
+    the season from the start stood at, what that week of it asked, and what the athlete was
+    to do in it."""
     hard = what == "hard"
     growth = 0.0 if hard else rules[f"{what}_growth"]
     step = rules["hard_step_minutes" if hard else f"{what}_step_minutes"]
     first = rules["hard_first_minutes" if hard else f"first_{what}_minutes"]
     left = [*rules["after_gap_shares"], rules["after_break_share"]]
-    good, shown, stands = [float(start)], float(start), float(start)
+    good, shown, stands, real = [float(start)], float(start), float(start), [float(start)]
+    low, high = rules["held_share"], rules["done_share"]
 
     def most() -> float:
         top = max(good)
         grown = max(shown * (1 + growth), shown + step)
         held = max(stands * (1 + growth), stands + step)
         back = min(top, shown + rules["after_gap_step"] * top)
-        return max(grown, min(held, max(back, good[-1])), first if hard else min(first, top))
+        found = max(grown, min(held, max(back, good[-1])))
+        if what == "long":
+            last = max(real[-rules["long_window_weeks"] :])
+            near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
+            found = min(found, near)
+        return max(found, first if hard else min(first, top))
 
-    for done, at, laid in weeks:
+    for done, at, laid, meant in weeks:
+        if 0 < done < meant and done / meant > low:
+            done = meant * min(low + (done / meant - low) * (1 - low) / (high - low), 1.0)
+        real.append(done)
         if not laid:
             stands, shown = at, min(shown, at)
             continue
@@ -318,11 +361,47 @@ def _replayed(name: str, seed: int) -> tuple[Any, dict[str, Any], list]:
     return player, player.look(who[1], who[2], done), done
 
 
+def _held(week: dict[str, Any], sport: str | None = None) -> list[dict[str, float]]:
+    """What the sessions of a week behind the athlete held, as the season counts it."""
+    return [
+        s["did"]
+        for s in week["sessions"]
+        if s["role"] != "strength" and sport in (None, s.get("sport"))
+    ]
+
+
+def _sizes(player, week: dict[str, Any], start: Any) -> dict[str, float]:
+    """Every length of a week that the season from the start limits: the week, and per
+    sport the week, the longest session and the hard minutes."""
+    found = [(s, *player.session(s, start)) for s in week["sessions"] if s["role"] != "strength"]
+    out = {"minutes": sum(x["minutes"] for _, _, x in found)}
+    for sport in player.sports:
+        mine = [x for _, own, x in found if own == sport]
+        out[f"{sport} week"] = sum(x["minutes"] for x in mine)
+        out[f"{sport} longest"] = max((x["minutes"] for x in mine), default=0.0)
+        out[f"{sport} hard"] = sum(x["work"] - (x["pace"] if player.three else 0) for x in mine)
+    return out
+
+
+def _within_the_first(name: str, season: dict[str, Any], at: int) -> None:
+    """From week ``at`` on: every week keeps its kind and holds no more than the same week of
+    the season from the start, in any length."""
+    who, first = WHO[name], _first(name)
+    player = _player(who)
+    for n in range(at, who[1]):
+        now, was = season["weeks"][n], first["weeks"][n]
+        assert now["kind"] == was["kind"], n
+        mine, most = _sizes(player, now, who[2]), _sizes(player, was, who[2])
+        assert all(mine[k] <= most[k] + 1e-6 for k in mine), (n, mine, most)
+
+
 @pytest.mark.parametrize(("name", "seed"), CASES)
 def test_no_week_after_a_gap_is_above_what_the_rule_allows(name, seed):
     player, season, done = _replayed(name, seed)
     assert player.judge(season)[2] == []  # the builder's own check of every week to come
     first, at = _first(name), len(done)
+    _within_the_first(name, season, at)
+    behind = season["weeks"][:at]
     now = [player.session(s, WHO[name][2]) for s in season["weeks"][at]["sessions"]]
     now = [
         (sport, x)
@@ -330,45 +409,124 @@ def test_no_week_after_a_gap_is_above_what_the_rule_allows(name, seed):
         if s["role"] != "strength"
     ]
     if name == "full":
-        _full_week_is_allowed(first, done, now)
+        _full_week_is_allowed(first, behind, now)
         return
     rules, start = _rules(), WHO[name][2]
-    lengths = {
-        "week": (start.week, lambda xs: sum(x["minutes"] for x in xs)),
-        "long": (start.longest, lambda xs: max((x["minutes"] for x in xs), default=0.0)),
-        "hard": (start.quality or 0, lambda xs: sum(x["work"] for x in xs)),
-    }
-    for what, (begin, size) in lengths.items():
+    begin = {"week": start.week, "long": start.longest, "hard": start.quality or 0}
+    for what, level in begin.items():
         weeks = [
-            (size([s["did"] for s in week]), *first["weeks"][n]["asked"][what])
-            for n, week in enumerate(done)
+            (
+                plan_templates._length(what, _held(week)),
+                *first["weeks"][n]["asked"][what],
+                week["meant"][what],
+            )
+            for n, week in enumerate(behind)
         ]
-        most = _most(rules, what, begin, weeks)
-        assert size([x for _, x in now]) <= most + 1e-6, (what, most)
+        most = _most(rules, what, level, weeks)
+        assert plan_templates._length(what, [x for _, x in now]) <= most + 1e-6, (what, most)
 
 
-def _full_week_is_allowed(first: dict[str, Any], done: list, now: list) -> None:
+def _full_week_is_allowed(first: dict[str, Any], behind: list, now: list) -> None:
     """The week of all sports together, and the week and the longest session of the run."""
     kb = _tools()[0]
     together = triathlon_templates._rules(kb, "together")
     weeks = [
-        (sum(s["did"]["minutes"] for s in week), *first["weeks"][n]["asked"]["together"])
-        for n, week in enumerate(done)
+        (
+            sum(x["minutes"] for x in _held(week)),
+            *first["weeks"][n]["asked"]["together"],
+            week["meant"]["together"],
+        )
+        for n, week in enumerate(behind)
     ]
     total = sum(x.week or 0 for x in SPORTS.values())
     assert sum(x["minutes"] for _, x in now) <= _most(together, "week", total, weeks) + 1e-6
     rules = triathlon_templates._rules(kb, "run")
     for what, begin in (("week", SPORTS["run"].week), ("long", SPORTS["run"].longest)):
-        size = sum if what == "week" else lambda xs: max(xs, default=0.0)
         weeks = [
             (
-                size([s["did"]["minutes"] for s in week if s["sport"] == "run"]),
+                plan_templates._length(what, _held(week, "run")),
                 *first["weeks"][n]["asked"]["run"][what],
+                week["meant"]["run"][what],
             )
-            for n, week in enumerate(done)
+            for n, week in enumerate(behind)
         ]
-        mine = size([x["minutes"] for sport, x in now if sport == "run"])
+        mine = plan_templates._length(what, [x for sport, x in now if sport == "run"])
         assert mine <= _most(rules, what, float(begin or 0), weeks) + 1e-6, what
+
+
+@pytest.mark.parametrize("name", list(WHO))
+@pytest.mark.parametrize("share", [0.9, 0.95, 0.97, 0.98])
+def test_who_does_nearly_all_of_it_keeps_the_plan(name, share):
+    """Nobody trains to the minute: with 90% and more of every session the season stays the
+    season from the start, session for session, to its last week, and so does its outlook."""
+    who = WHO[name]
+    player, first, done = _player(who), _first(name), []
+    for n in range(who[1]):
+        if n % 3 == 0 or n == who[1] - 1:
+            season = player.look(who[1], who[2], done)
+            assert [w["sessions"] for w in season["weeks"][n:]] == [
+                w["sessions"] for w in first["weeks"][n:]
+            ], n
+            assert player.judge(season) == player.judge(first), n
+        done.append(_did(player, first["weeks"][n], who[2], [share] * 12))
+
+
+@pytest.mark.parametrize("name", list(WHO))
+@pytest.mark.parametrize("missed", [1, 2])
+def test_a_missed_week_or_two_at_every_moment(name, missed):
+    """Ill for one week or two, whenever: the weeks after are within the rule and within the
+    season from the start, every week keeps its kind, and missing two is never better than
+    missing one."""
+    who = WHO[name]
+    player, first = _player(who), _first(name)
+    for at in range(1, who[1] - missed - 1):
+        done = [_did(player, week, who[2], [1.0] * 12) for week in first["weeks"][:at]]
+        states = []
+        for gone in (missed - 1, missed):
+            season = player.look(who[1], who[2], [*done, *[[]] * gone])
+            state, _, faults = player.judge(season)
+            assert faults == [], (at, gone, faults[:3])
+            _within_the_first(name, season, at + gone)
+            states.append(ORDER.index(state))
+        assert states[1] <= states[0], (at, states)
+        before = _sizes(player, first["weeks"][at - 1], who[2])["minutes"]
+        back = _sizes(player, season["weeks"][at + missed], who[2])["minutes"]
+        assert back <= max(before, _sizes(player, first["weeks"][at + missed], who[2])["minutes"])
+
+
+@pytest.mark.parametrize("name", list(WHO))
+def test_a_recovery_week_after_a_gap_is_one_and_counts_as_done(name):
+    """The recovery week that follows on missed weeks, done as it was planned then: it is
+    still a recovery week, and it does not count as a week that was mostly missed."""
+    who = WHO[name]
+    player, first = _player(who), _first(name)
+    rests = [n for n, w in enumerate(first["weeks"]) if w["kind"] == "recovery" and n > 4]
+    for rest in rests[:3]:
+        for missed in (1, 2):
+            done = [_did(player, w, who[2], [1.0] * 12) for w in first["weeks"][: rest - missed]]
+            done += [[]] * missed
+            season = player.look(who[1], who[2], done)
+            week = season["weeks"][rest]
+            assert week["kind"] == "recovery"
+            ahead = _ceilings(name, season, rest)
+            done.append(_did(player, week, who[2], [1.0] * 12))
+            after = player.look(who[1], who[2], done)
+            assert after["weeks"][rest]["kind"] == "recovery" and after["weeks"][rest]["past"]
+            found = _ceilings(name, after, rest + 1)
+            # Hard work waits when the test of that week did not fit in it yet.
+            kept = [k for k in ahead if "work" not in k and "hard" not in k]
+            assert all(found[k] >= ahead[k] - 1e-6 for k in kept), (rest, missed, ahead, found)
+            _within_the_first(name, after, rest + 1)
+
+
+@pytest.mark.parametrize("name", list(WHO))
+@pytest.mark.parametrize("role", ["long", "key", "easy"])
+def test_skipping_one_kind_of_session_gives_no_more_of_another(name, role):
+    who = WHO[name]
+    for n, week in enumerate(_player(who).run(who[1], who[2], replay.without(role))):
+        assert week.faults == [], (n, week.faults[:3])
+        if n % 2 == 0:
+            _within_the_first(name, week.season, n)
 
 
 @pytest.mark.parametrize("name", list(WHO))
