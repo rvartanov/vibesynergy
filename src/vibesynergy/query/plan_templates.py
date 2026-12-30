@@ -187,6 +187,27 @@ class _Recent:
         self.found.append(done)
 
 
+def from_nothing(start: Start | None) -> bool:
+    """Whether the athlete said, or the archive shows, that they do not do the sport at all:
+    a zero, which is something else than a start that was not given."""
+    return start is not None and start.longest == 0 and not start.week
+
+
+def known(rules: dict[str, Any], start: Start) -> Start:
+    """``start`` with a zero filled in: who did nothing begins with the first steps of
+    someone who starts (the knowledge base's), never with the first week of a template as
+    if it were done. What was not given stays the template's own."""
+    first = rules["first_long_minutes"]
+    longest, week = start.longest, start.week
+    if longest == 0:
+        longest = max(min(first, week or first), rules["long_step_minutes"])
+    if not week and start.longest == 0:
+        week = rules["first_week_minutes"]
+    elif week == 0:
+        week = longest
+    return replace(start, longest=longest, week=week)
+
+
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Recent:
     return _Recent(start, rules[f"{what}_growth"], rules[f"{what}_step_minutes"], rules)
 
@@ -379,6 +400,7 @@ def season(
         raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
     template, start = start is None, start or Start(quality=1)
     rules = kb["rules"]
+    nothing, start = from_nothing(start), known(rules, start)
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     day = layout(m, rules, start, every["load"])
     long_race = z.get("long_race", g["long_race"])
@@ -552,6 +574,7 @@ def season(
         "sport": g["sport"],
         "race": g["race"],
         "start": None if template else start,
+        "from_nothing": nothing,
         "kept": sorted(i for i in start.never if i not in m["instead"]),
         "weeks": out,
     }
@@ -760,6 +783,9 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     if start and (0, start.race_day) in start.off:
         reasons.append({"code": "race_day"})
         worst = 0.0
+    if template.get("from_nothing"):  # complete, and said: this is no plan for a first run
+        reasons.append({"code": "from_nothing"})
+        worst = min(worst, rules["tight_share"])
     recent = template["weeks"][-rules["enough_weeks"] - 1 : -taper - 1]
     if not any(s["role"] == "key" for w in recent for s in w["sessions"]):
         reasons.append({"code": "no_key"})
@@ -785,7 +811,7 @@ def start_of(engine: Engine, today: date, sport: str = "run", **chosen: Any) -> 
     )
     longest = max((w[sport] for w in long.values()), default=0.0)
     week = sum(w[sport] for w in weeks.values()) * 60 / 4
-    return Start(longest=longest or None, week=week or None, **chosen)
+    return Start(longest=longest, week=week, **chosen)  # nothing done is a zero, and known
 
 
 def days_off(
