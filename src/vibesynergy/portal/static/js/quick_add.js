@@ -37,7 +37,7 @@ const AI_SETTINGS = "#/coach/settings";
  * dialog), `checkin(el)` (mounts the check-in), `itemSaved(day)`, `opener`. With `only`
  * ("measurement" or "activity") just that form, as under an answer in the chat: no menu, the
  * focus stays where it is, and what is typed comes back when the form is drawn again. `key`
- * keeps its ids apart. */
+ * keeps its ids apart. `again` ({ form, values }) opens that form with what was typed. */
 export async function mountQuickAdd(body, ctx) {
   const { dayChip, timeChip } = await import("./calendar_item.js");
   const { only = null, key = "quick" } = ctx;
@@ -154,9 +154,9 @@ export async function mountQuickAdd(body, ctx) {
   }
 
   // A form with an explicit Save; after it the entry is said back with Undo.
-  function form(title, fields, save, { sayOf }) {
+  function form(title, fields, save, { name, sayOf }) {
     show(
-      `${back}<form data-dirty-key="quick-add" class="quick-form" novalidate><h3 class="quick-sub">${esc(t(title))}</h3>${fields}
+      `${back}<form data-dirty-key="quick-add"${only ? "" : ` data-quick-form="${name}"`} class="quick-form" novalidate><h3 class="quick-sub">${esc(t(title))}</h3>${fields}
         <p class="notice warning" data-quick-error role="alert" hidden></p>
         <div class="settings-save"><button class="btn primary" type="submit">${esc(t("Save"))}</button></div>
         <p class="sub" data-quick-said role="status" aria-live="polite"></p></form>`,
@@ -165,7 +165,7 @@ export async function mountQuickAdd(body, ctx) {
         const error = formEl.querySelector("[data-quick-error]");
         const said = formEl.querySelector("[data-quick-said]");
         for (const input of formEl.querySelectorAll('input[type="date"]')) {
-          input.addEventListener("change", () => {
+          input.addEventListener("input", () => {
             const shown = formEl.querySelector(`[data-day-shown="${input.name}"]`);
             if (shown) shown.textContent = input.value ? shortDay(input.value) : "";
           });
@@ -296,6 +296,7 @@ export async function mountQuickAdd(body, ctx) {
         return { send: () => post("manual/weight", { date, time, kg: Math.round(kg * 100) / 100 }) };
       },
       {
+        name: "measurement",
         sayOf: (saved) =>
           saved.kind === "sizes"
             ? t("Saved: {value}.", { value: sizesText(saved.values) })
@@ -349,13 +350,14 @@ export async function mountQuickAdd(body, ctx) {
             }),
         };
       },
-      { sayOf: () => t("Saved: the activity is in your calendar.") },
+      { name: "activity", sayOf: () => t("Saved: the activity is in your calendar.") },
     );
   }
 
-  if (!only) return menu();
-  const typed = storedUnsaved(`chat-${only}`);
-  const again = await (only === "activity" ? activity() : measurement());
+  const which = only || ctx.again?.form;
+  if (!which) return menu();
+  const typed = only ? storedUnsaved(`chat-${only}`) : ctx.again.values;
+  const again = await (which === "activity" ? activity() : measurement());
   if (!typed) return;
   restoring = true;
   fillForm(body.querySelector("form"), typed);

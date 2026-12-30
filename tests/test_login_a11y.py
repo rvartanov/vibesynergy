@@ -120,5 +120,28 @@ def test_a_login_that_ran_out_comes_back_to_the_page_with_what_was_typed(runtime
         page.get_by_role("button", name="Activity", exact=True).click()
         page.locator("dialog[open] [name=minutes]").fill("30")
         page.locator("dialog[open] [type=submit]").click()
-        page.locator("dialog[open] .login-notice a").wait_for()
+        page.locator("dialog[open] .login-notice a").click()
+        page.wait_for_url(re.compile(r"/login\?next="))
+        _sign_in(page)
+        page.wait_for_url(base + "/#/recovery")
+        page.locator("dialog[open] [name=minutes]").wait_for()
+        page.wait_for_function(
+            "document.querySelector('dialog[open] [name=minutes]').value === '30'"
+        )
+        page.locator("dialog[open] [type=submit]").click()
+        page.locator("dialog[open] [data-quick-undo]").wait_for()
+
+        # A password that is shown is not kept; the other fields are.
+        page.goto(base + "/#/recovery")
+        kept = page.evaluate("""async () => {
+          const { keepTyped } = await import('/static/js/login_again.js');
+          const { markDirty } = await import('/static/js/dirty_forms.js');
+          const root = document.createElement('div');
+          root.innerHTML = `<form data-dirty-key="x"><input name="user" value="made-up-name">
+            <input name="password" type="text" data-secret value="made-up-secret"></form>`;
+          markDirty('x');
+          keepTyped(root);
+          return JSON.stringify(sessionStorage);
+        }""")
+        assert "made-up-name" in kept and "made-up-secret" not in kept
         browser.close()

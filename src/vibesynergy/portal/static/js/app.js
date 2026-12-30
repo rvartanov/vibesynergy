@@ -453,7 +453,8 @@ async function render() {
       reopen(view, kept.open);
       restoreScroll(kept.y);
     }
-    restoreTyped(view);
+    const quick = restoreTyped(view);
+    if (quick) openQuickAdd(quick);
   }
   if (rendered) loadedOnce = true;
   if (rendered) {
@@ -835,8 +836,11 @@ loadRefresh();
 const quickDialog = document.querySelector(".quick-dialog");
 const chatButton = header.querySelector(".chat-open");
 const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
-header.querySelector(".quick-add")?.addEventListener("click", async () => {
-  if (!quickDialog) return;
+header.querySelector(".quick-add")?.addEventListener("click", () => openQuickAdd());
+
+// `again`: the form that was open when the login ran out, with what was typed (login_again.js).
+async function openQuickAdd(again = null) {
+  if (!quickDialog || quickDialog.open) return;
   const body = quickDialog.querySelector("[data-quick-body]");
   body.innerHTML = `<p class="sub" role="status">${esc(t("Loading…"))}</p>`;
   quickDialog.showModal();
@@ -852,6 +856,7 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
     const { mountQuickAdd } = await import("./quick_add.js");
     await mountQuickAdd(body, {
       today: info.data.today,
+      again,
       opener: header.querySelector(".quick-add"),
       close: () => quickDialog.close(),
       ai: Boolean(info.data.coach_chat),
@@ -870,7 +875,7 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
   } catch (error) {
     body.innerHTML = `<p class="notice error" role="alert">${esc(t(error.message || "This part could not load right now."))}</p>`;
   }
-});
+}
 quickDialog?.querySelector("[data-quick-close]")?.addEventListener("click", () => quickDialog.close());
 quickDialog?.addEventListener("close", () => {
   // What was saved shows on the page you are on after the next refresh of its data.

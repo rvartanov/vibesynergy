@@ -13,9 +13,13 @@ export function loginAddress(place = location) {
   return `/login?next=${encodeURIComponent(`${place.pathname}${place.search}${place.hash}`)}`;
 }
 
-// A password or a file is never kept.
-function typed(form) {
-  const secret = new Set([...form.elements].filter((el) => ["password", "file"].includes(el.type)).map((el) => el.name));
+// A password or a file is never kept. A password field with a Show button changes its type, so
+// it says what it is itself (`data-secret`).
+const isSecret = (el) => ["password", "file"].includes(el.type) || el.dataset?.secret !== undefined;
+
+/** What a form holds, as [name, value], without its secrets. */
+export function typed(form) {
+  const secret = new Set([...form.elements].filter(isSecret).map((el) => el.name));
   return snapshotOf(form).filter(([name]) => !secret.has(name));
 }
 
@@ -32,10 +36,18 @@ export function identified(root) {
   });
 }
 
-/** Keep the input of the page's forms that do not do so themselves. */
+// The open form of Quick add, which lies over the page: { form, values }. One that was just
+// saved (Save is off) has nothing to keep.
+function quickForm() {
+  const form = document.querySelector("dialog[open] form[data-quick-form]");
+  if (!form || form.querySelector('[type="submit"]').disabled) return null;
+  return { form: form.dataset.quickForm, values: typed(form) };
+}
+
+/** Keep the input of the page's forms that do not do so themselves, and of Quick add. */
 export function keepTyped(root, hash = location.hash) {
   const forms = identified(root).filter(([, form]) => isDirty(formKey(form)));
-  keepUnsaved(KEPT, { hash, forms: Object.fromEntries(forms.map(([id, form]) => [id, typed(form)])) });
+  keepUnsaved(KEPT, { hash, forms: Object.fromEntries(forms.map(([id, form]) => [id, typed(form)])), quick: quickForm() });
 }
 
 // Open the closed rows around `el`, so it is seen.
@@ -44,12 +56,12 @@ function reveal(el) {
 }
 
 /** Back after logging in: fill the forms of this page again, and show what the forms that keep
- * their own input offer back. */
+ * their own input offer back. Returns the form of Quick add to open again, if one was open. */
 export function restoreTyped(root, hash = location.hash) {
   const kept = storedUnsaved(KEPT);
-  if (!kept) return;
+  if (!kept) return null;
   dropUnsaved(KEPT);
-  if (kept.hash !== hash) return;
+  if (kept.hash !== hash) return null;
   for (const offer of root.querySelectorAll("[data-unsaved-restore]")) reveal(offer);
   for (const [id, form] of identified(root)) {
     if (!Object.hasOwn(kept.forms, id)) continue;
@@ -57,6 +69,7 @@ export function restoreTyped(root, hash = location.hash) {
     fillForm(form, kept.forms[id]);
     markDirty(formKey(form));
   }
+  return kept.quick ?? null;
 }
 
 /** Show the notice as soon as a call says the login ran out (api.js). */

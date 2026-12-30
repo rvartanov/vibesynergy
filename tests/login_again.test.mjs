@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { identified, loginAddress } from "../src/vibesynergy/portal/static/js/login_again.js";
+import { identified, loginAddress, typed } from "../src/vibesynergy/portal/static/js/login_again.js";
 
 const form = (...names) => ({ dataset: {}, getAttribute: () => null, elements: names.map((name) => ({ name })) });
 
@@ -16,6 +16,22 @@ test("every form of a page has an id of its own, the same after a reload", () =>
 
 test("the login page gets the whole address, the page part included", () => {
   assert.equal(loginAddress({ pathname: "/", search: "", hash: "#/recovery?x=1" }), "/login?next=%2F%23%2Frecovery%3Fx%3D1");
+});
+
+test("a password is not kept, not even while it is shown", () => {
+  const field = (name, type, dataset = {}) => ({ name, type, value: "made up", dataset });
+  const elements = [field("username", "text"), field("password", "text", { secret: "" }), field("other", "password"), field("photo", "file")];
+  assert.deepEqual(typed({ elements }), [["username", "made up"]]);
+});
+
+test("a file that can show a password marks its password fields", () => {
+  const root = new URL("../src/vibesynergy/portal/static/js/", import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter((name) => name.endsWith(".js") && name !== "login.js");
+  const showing = files.map((name) => [name, readFileSync(new URL(name, root), "utf8")]).filter(([, code]) => /\.type = .*"password"/.test(code));
+  assert.ok(showing.length > 0);
+  for (const [name, code] of showing) {
+    for (const [tag] of code.matchAll(/<input[^>]*type="password"[^>]*/g)) assert.match(tag, /data-secret/, `${name}: ${tag}`);
+  }
 });
 
 // Forms that keep "form" as their only name: one on its page, and told apart by `identified`.

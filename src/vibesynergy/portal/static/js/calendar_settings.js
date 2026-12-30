@@ -137,7 +137,7 @@ export async function caldavSettings(el, { stale, query }) {
             <div class="field"><label for="caldav-username">${t("Username")}</label>
               <input class="btn" id="caldav-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(draft.username ?? (status.username || ""))}"${described}></div>
             <div class="field"><label for="caldav-password">${t("App-specific password")}</label>
-              <span class="password-row"><input class="btn" id="caldav-password" name="password" type="password" autocomplete="current-password" required aria-describedby="caldav-hint${message ? " caldav-error" : ""}"${message ? ' aria-invalid="true"' : ""}>
+              <span class="password-row"><input class="btn" id="caldav-password" name="password" type="password" data-secret autocomplete="current-password" required aria-describedby="caldav-hint${message ? " caldav-error" : ""}"${message ? ' aria-invalid="true"' : ""}>
               <button class="btn" type="button" data-toggle-password aria-controls="caldav-password" aria-pressed="false">${t("Show")}</button></span></div>
           </div>
           <p class="sub" id="caldav-hint" data-hint></p>
@@ -159,7 +159,7 @@ export async function caldavSettings(el, { stale, query }) {
         <div class="field"><label for="caldav-gid">${t("Google client ID")}${g.client_set ? ` ${t("(set)")}` : ""}</label>
           <input class="btn" id="caldav-gid" name="client_id" autocomplete="off" spellcheck="false"${described}></div>
         <div class="field"><label for="caldav-gsecret">${t("Google client secret")}${g.client_set ? ` ${t("(set)")}` : ""}</label>
-          <input class="btn" id="caldav-gsecret" name="client_secret" type="password" autocomplete="off"${described}></div>
+          <input class="btn" id="caldav-gsecret" name="client_secret" type="password" data-secret autocomplete="off"${described}></div>
       </div>
       <div class="settings-save">
         <button class="btn" type="button" data-google-save>${t("Save Google client")}</button>
