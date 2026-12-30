@@ -326,3 +326,44 @@ def test_task_rows_at_phone_width(runtime):
             assert page.evaluate(NO_OVERFLOW)
             assert not errors
             browser.close()
+
+
+def test_a_gateway_model_is_offered_once(runtime):
+    """A gateway that also lists its models per thinking level: the plain name is offered; a
+    name with a level that was chosen stays, says so, and shows no second level."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    plain = "sub-x/claude-opus-9-test"
+    names = [plain, f"{plain}/low", f"{plain}/medium", f"{plain}/high"]
+    runner_settings.save(runtime, {"compatible_url": "http://127.0.0.1:9/v1"})
+    rows = [{"id": x, "name": "", "created": "", "reasoning": {}} for x in names]
+    now = utc_now().isoformat()
+    runner_settings.store(runtime).set(
+        catalog.CACHE_DOC, {"compatible": {"models": rows, "fetched_at": now, "error": None}}
+    )
+    chosen = {"provider": "compatible", "model": f"{plain}/medium", "reasoning": ""}
+    tasks = {t: dict(chosen) for t in ("chat", "reply", "chat_summary")}
+    runner_settings.save(runtime, {"tasks": tasks})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(
+            viewport={"width": 390, "height": 844}, locale="nl-NL"
+        ).new_page()
+        page.goto(base + "/#/coach/tasks")
+        page.locator("[data-group-card=chat]").wait_for()
+        main = _open_group(page, "chat").locator('[data-model-slot="chat.main"]')
+        model = main.locator("select[data-pick=model]")
+        assert model.input_value() == f"{plain}/medium"
+        options = model.locator("option").evaluate_all("els => els.map((el) => el.value)")
+        assert options == [plain, f"{plain}/medium"]
+        note = main.locator("[data-pick=note]")
+        assert note.inner_text() == "Het denkniveau hoort bij deze naam: Middel."
+        level = main.locator("select[data-pick=reasoning]")
+        assert not level.is_visible()
+        assert page.evaluate(NO_OVERFLOW)
+        model.select_option(plain)
+        page.wait_for_function(SAVED)
+        assert _chosen(runtime, "chat")[1] == plain
+        level.wait_for()
+        browser.close()

@@ -1,0 +1,2 @@
+- A model from a gateway that puts the thinking level in the name (`model/medium`) works again: VibeSynergy no longer sends a second level with it, sees that it reads images, and offers each model once in the list, with the levels the gateway lists (#1181).
+- An answer that breaks off with an error halfway now says so instead of ending as if it were complete, for services that speak the OpenAI format (#1181).
