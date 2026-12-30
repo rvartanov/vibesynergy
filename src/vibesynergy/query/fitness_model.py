@@ -38,7 +38,7 @@ from datetime import date, timedelta
 from functools import cache
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 
 CTL_DAYS = 42
@@ -120,6 +120,63 @@ def form_zone(ctl: float | None, tsb: float | None, found: Zones | None) -> str 
         if low is None or pct > low:
             return name
     return None  # pragma: no cover
+
+
+# Load is compared with the athlete's own last four weeks. Before there are four weeks of
+# training, that comparison is with empty days and always reads as a steep rise.
+HISTORY_DAYS = 28
+
+
+@dataclass(frozen=True)
+class LoadHistory:
+    """How long the athlete has trained on ``day``: the one rule for whether load can be
+    judged (load ratio, rising fast, form zone and band)."""
+
+    first: date | None
+    day: date
+
+    @property
+    def days(self) -> int:
+        return (self.day - self.first).days + 1 if self.first else 0
+
+    @property
+    def enough(self) -> bool:
+        return self.judged(self.day)
+
+    def judged(self, day: date) -> bool:
+        """Whether load on ``day`` can be judged."""
+        return self.first is not None and (day - self.first).days + 1 >= HISTORY_DAYS
+
+    def payload(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "first": str(self.first) if self.first else None,
+            "days": self.days,
+            "needed_days": HISTORY_DAYS,
+            "enough": self.enough,
+        }
+        if not self.enough:
+            out["note"] = "Load and form can be judged after four weeks of training."
+        return out
+
+
+def load_history(engine: Engine, day: date) -> LoadHistory:
+    """The training history up to ``day``, from the first activity."""
+    from vibesynergy.store.schema import activity_unified
+
+    with engine.connect() as conn:
+        first = conn.scalar(
+            select(func.min(activity_unified.c.local_date)).where(
+                activity_unified.c.local_date <= day
+            )
+        )
+    return LoadHistory(first, day)
+
+
+def short_history(load: Any) -> bool:
+    """Whether a load block says its history is too short to judge (``LoadHistory.payload``
+    under ``history``); a block without it is judged."""
+    found = load.get("history") if isinstance(load, dict) else None
+    return isinstance(found, dict) and found.get("enough") is False
 
 
 @dataclass(frozen=True)
@@ -291,9 +348,11 @@ def project(
     loads: dict[date, float],
     end: date,
     found: Zones | None = None,
+    history: LoadHistory | None = None,
 ) -> list[dict[str, Any]]:
     """Fitness, fatigue and form from the day after ``start`` through ``end`` if the
-    athlete does exactly ``loads`` (a planned load per day; days without one rest)."""
+    athlete does exactly ``loads`` (a planned load per day; days without one rest). With
+    ``history`` a day before four weeks of training has no zone."""
     out = []
     day = start + timedelta(days=1)
     while day <= end:
@@ -307,7 +366,9 @@ def project(
                 "atl": round(atl, 1),
                 "tsb": round(tsb, 1),
                 "form_pct": form_pct(ctl, tsb),
-                "form_zone": form_zone(ctl, tsb, found),
+                "form_zone": form_zone(ctl, tsb, found)
+                if history is None or history.judged(day)
+                else None,
             }
         )
         day += timedelta(days=1)

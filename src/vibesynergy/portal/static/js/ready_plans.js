@@ -1,6 +1,7 @@
 // Plan → Build a plan: a shipped plan without the AI coach (#430). Choose a start or race
 // date and your training days; a plan that does not fit is greyed with its reason. The
 // preview shows the weeks; "Put in calendar" applies it as one plan revision with undo.
+import { fillForm } from "./dirty_forms.js";
 import { get, post } from "./api.js";
 import { addDays, esc, hoursMinutes, number, shortDay, userDate, weekdayName } from "./format.js";
 import { language, N, t } from "./i18n.js";
@@ -46,7 +47,7 @@ export async function mountReadyPlans(host, { today = new Date().toISOString().s
   const dates = { start: nextMonday, race: ahead?.date || nextMonday };
   const around = ahead ? "race" : "start";
   const chosenMode = (mode) => (mode === around ? " selected" : "");
-  host.innerHTML = `<form class="ready-form" data-ready-form novalidate>
+  host.innerHTML = `<form data-dirty-key="ready-plans" class="ready-form" data-ready-form novalidate>
       <div class="ready-fields">
         <div class="field"><label for="ready-mode">${esc(t("Plan around"))}</label>
           <select class="btn" id="ready-mode" name="mode"><option value="start"${chosenMode("start")}>${esc(t("Start date"))}</option><option value="race"${chosenMode("race")}>${esc(ahead ? `${t("Race date")}: ${ahead.name}` : t("Race date"))}</option></select></div>
@@ -94,6 +95,11 @@ export async function mountReadyPlans(host, { today = new Date().toISOString().s
   form.addEventListener("change", (event) => {
     if (event.target.name === "mode") form.elements.date.value = dates[event.target.value];
     if (event.target.name === "ready-plan") { preview.innerHTML = ""; say(""); } else refresh();
+  });
+  // Back after logging in again: the list for what was filled in, then the plan picked in it.
+  form.addEventListener("vibesynergy-restored", async ({ detail }) => {
+    await refresh();
+    fillForm(form, detail.filter(([name]) => name === "ready-plan"));
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

@@ -193,7 +193,7 @@ export function configurationHtml(s) {
         <h3 class="settings-subhead" id="portal-domains">${t("Portal domains")}</h3>
         <p class="sub">${t("Names the portal answers on. The first one is the main address, unless canonical_url is set under [server]. DNS and the web server in front (Caddy) must also send the name to the portal; VibeSynergy only allows it. A change applies after a restart.")}</p>
         ${list}
-        <form class="host-add" data-add-host aria-labelledby="portal-domains">
+        <form data-dirty-key="portal-host-add" class="host-add" data-add-host aria-labelledby="portal-domains">
           <label>${t("Add a domain")} <input class="btn" name="host" autocomplete="off" spellcheck="false" inputmode="url" placeholder="vibesynergy.example.org" required></label>
           <button class="btn" type="submit">${t("Add")}</button>
         </form>
@@ -210,7 +210,7 @@ function addressesHtml(s) {
   const input = (name, value, placeholder) =>
     `<input class="btn" type="url" name="${name}" value="${esc(value || "")}" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" inputmode="url" data-autosave-skip>`;
   return `<h3 class="settings-subhead" id="addresses-title">${t("Addresses")}</h3>
-        <form class="addresses-form" data-addresses aria-labelledby="addresses-title" novalidate>
+        <form data-dirty-key="portal-addresses" class="addresses-form" data-addresses aria-labelledby="addresses-title" novalidate>
           <div class="settings-grid">
             <label>${t("Public address")} ${input("public_url", a.public_url, "https://server.example.ts.net")}
               <span class="sub">${t("Where services on the internet reach VibeSynergy: logins, webhooks and coach apps. Usually the Tailscale Funnel name.")}</span></label>

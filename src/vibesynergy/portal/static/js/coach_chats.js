@@ -75,7 +75,7 @@ async function fillList(side, selected, stale) {
   side.innerHTML = `${stateHtml(data)}
     <div class="chats-head"><h2 id="chats-list-title">${esc(t("Your conversations"))}</h2>
       <details class="chats-start" name="chats-start"><summary class="btn small" aria-label="${esc(t("Start a conversation"))}"><span aria-hidden="true">+</span></summary>
-        <form class="chats-new" data-chats-new novalidate>
+        <form data-dirty-key="chats-new" class="chats-new" data-chats-new novalidate>
           <label for="chats-title">${esc(t("Title (optional)"))}</label>
           <input class="btn" id="chats-title" name="title" maxlength="80" autocomplete="off" aria-describedby="chats-title-hint">
           <p class="sub" id="chats-title-hint">${esc(t("Without a title, your first message names it."))}</p>

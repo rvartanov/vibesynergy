@@ -57,3 +57,11 @@ test("the check-in counts as filled in once every question has an answer", () =>
   // Filled in, the closed tile's line gives the answers.
   assert.equal(checkinLine({ sleep_quality: 3, soreness: 2, mood: 4, stress: 2, motivation: 5 }), "Checked in · Sleep 3 · Muscle soreness 2 · Mood 4 · Stress 2 · Motivation 5");
 });
+
+test("under four weeks of training the Form tile gives numbers and one sentence, no judgement", () => {
+  const load = { ctl: 5, atl: 20, tsb: -15, form_zone: null, ctl_ramp_7d: null, history: { days: 7, needed_days: 28, enough: false } };
+  const html = formTileHtml(load);
+  assert.equal(html.split("data-short-history").length, 2);
+  assert.ok(html.includes("after four weeks of training") && !html.includes("data-form-zone"));
+  assert.ok(!formTileHtml({ ...load, history: { enough: true } }).includes("data-short-history"));
+});

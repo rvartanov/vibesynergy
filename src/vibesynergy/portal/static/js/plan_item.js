@@ -44,7 +44,7 @@ function sheetHtml(item, today) {
   const day = canMove
     ? `<span class="item-chip item-day"><span aria-hidden="true" data-day-shown="date">${esc(shortDay(item.date))}</span><input type="date" name="date" value="${esc(item.date)}" min="${esc(today)}" aria-label="${esc(t("Date"))}" required></span>`
     : `<span>${esc(shortDay(item.date))}</span>`;
-  return `<form class="item-sheet-form" novalidate data-plan-item="${esc(item.id)}" aria-labelledby="item-sheet-title">
+  return `<form data-dirty-key="plan-item-${esc(item.id)}" class="item-sheet-form" novalidate data-plan-item="${esc(item.id)}" aria-labelledby="item-sheet-title">
     <div class="item-head">
       <button class="item-round" type="button" data-item-close aria-label="${esc(t("Close without saving"))}">✕</button>
       <h2 id="item-sheet-title">${esc(plainName(item.title) || sportName(item.sport))}</h2>

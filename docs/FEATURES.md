@@ -28,6 +28,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   the server for 30 minutes, only for the session that started it, and Settings → Account picks
   it up again (or cancels it). Every method turned on or off is mailed to the account's address
   with the source address and device; turning one off asks the password.
+- **Login ran out**: every page and every failed save shows **Log in again**; it brings you
+  back to the same page, with what you typed.
   With a second step on, a reset stores the new password only after that step passed. A new
   password and "log out everywhere" also end every unused login link, reset link and mailed
   code sent before (#310).
@@ -314,7 +316,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **Form zones** (#247): form is named by one of five zones everywhere (Overgang, Fris,
   Grijze zone, Optimaal, Hoog risico), on form as a percentage of fitness. The bounds come
   from the knowledge-base article `form-zones` (added once by migration 0077); without valid
-  bounds no zone is named.
+  bounds no zone is named. In the first four weeks of training there is no zone, no load ratio
+  and no warning that load rises fast, on the start page, under Form, in the advice and in the
+  MCP answers: there is nothing to compare with yet, and one sentence says so.
   Every night gets an automatic sleep check (heart rate all night, the usual bedtime and
   wake time, plausible sleep stages, HRV over the night, a night updated later, the check-in
   against the measurement): a night that may be off, incomplete or badly recorded is shown
@@ -369,6 +373,8 @@ Details: [SOURCES.md](SOURCES.md).
 - **Any day** (`#/dashboard/<date>`): past days with what happened. A day ahead opens the
   calendar's Day view (#466); a shared view without the calendar keeps the old page with
   what is planned and the weather forecast.
+- **Typed numbers**: decimals with a comma or a point, and the region's thousands separator
+  (5.000 in Dutch). When a number can mean two things in a field, the app asks which.
 - **Quick add** (+ in the header) starts with one line, "Say what you did or plan", and a Send
   button; below it are **Measurement** (weight, blood pressure, girths or skinfolds), **Morning check-in** (each number with a face, from bad to good) and the
   four calendar types as buttons: Training, Note, Race or event and Activity. Send turns the
@@ -791,6 +797,8 @@ Details: [SOURCES.md](SOURCES.md).
   under **Earlier**, closed. **+ Race** and a tap on a card open the item sheet with Race
   chosen. A race draft is listed here too; Edit opens it in the sheet. Read-only on a share
   link.
+- **No race and no AI coach**: the plan builder only makes plans toward a race, so its button is
+  off with that reason and a link to the ready-made plans.
 - **Ready-made plans** (#430), on Build a plan below the form, without the AI coach: 10 km
   (10 weeks), half marathon (14) and ride base (8). Choose a start or race date, your
   training days and the long-session day; a plan that does not fit is greyed with its

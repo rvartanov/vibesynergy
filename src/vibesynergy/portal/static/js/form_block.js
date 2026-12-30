@@ -43,6 +43,11 @@ export function zoneChipHtml(zone) {
   return `<span class="chip ${CHIP_CLASS[ZONE_ROLE[zone]] || ""}" data-form-zone="${esc(zone)}">${esc(t(found[0]))}</span> ${esc(t(found[1]))}`;
 }
 
+// Under four weeks of training the server judges neither load nor form (`history.enough`):
+// one sentence says so instead.
+const shortHistory = (part) => part?.history?.enough === false;
+const historyText = () => t("Load and form can be judged after four weeks of training.");
+
 // Any training load at all in the past rows (fitness or fatigue above zero)?
 export function hasLoad(fitness) {
   return (fitness?.rows || []).some((r) => (isNum(r[2]) && r[2] !== 0) || (isNum(r[3]) && r[3] !== 0));
@@ -82,7 +87,7 @@ export function formHtml(fitness, projection, { note = "" } = {}) {
     : "";
   return `<section class="card" aria-labelledby="form-title">
     <h2 id="form-title">${t("Fitness, fatigue and form")}</h2>
-    ${trendLine(c)}
+    ${shortHistory(fitness) ? `<p class="dash-recovery-summary" data-short-history>${esc(historyText())}</p>` : trendLine(c)}
     <div class="grid tiles">
       ${tile(t("Fitness"), number(c.ctl), esc(t("42-day average load")))}
       ${tile(t("Fatigue"), number(c.atl), esc(t("7-day average load")))}
@@ -100,7 +105,7 @@ export function formHtml(fitness, projection, { note = "" } = {}) {
 export function mountForm(root, fitness, projection) {
   const el = root.querySelector(".form-chart");
   if (el && hasLoad(fitness)) {
-    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: fitness.form_bands?.deep_tsb });
+    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: shortHistory(fitness) ? undefined : fitness.form_bands?.deep_tsb });
   }
 }
 
@@ -147,6 +152,7 @@ export function formTileHtml(load, { linkForm = true } = {}) {
       <div><dt>${esc(t("Fitness"))}</dt><dd>${esc(number(load.ctl))} <span class="sub">${esc(change(load.ctl, load.ctl_7d_ago))}</span></dd></div>
       <div><dt>${esc(t("Fatigue"))}</dt><dd>${esc(number(load.atl))} <span class="sub">${esc(change(load.atl, load.atl_7d_ago))}</span></dd></div>
     </dl>`;
+  const learning = shortHistory(load) ? `<p class="sub" data-short-history>${esc(historyText())}</p>` : "";
   const ramp = isNum(load.ctl_ramp_7d)
     ? `<p class="sub">${esc(t("Ramp rate: {n} fitness per week.", { n: `${load.ctl_ramp_7d > 0 ? "+" : ""}${number(load.ctl_ramp_7d, 1)}` }))}</p>`
     : "";
@@ -154,7 +160,7 @@ export function formTileHtml(load, { linkForm = true } = {}) {
   const perSport = sports.length
     ? `<h3>${esc(t("Load this week"))}</h3><ul class="trends">${sports.map((row) => `<li>${esc(sportName(FAMILY_SPORT[row.family] || row.family))}: ${esc(number(row.load))}</li>`).join("")}</ul>`
     : "";
-  return `${zoneLine}${numbers}
+  return `${zoneLine}${learning}${numbers}
     <div data-form-chart-host><p class="sub" role="status">${esc(t("Loading…"))}</p></div>
     ${ramp}${perSport}
     <p class="sub">${esc(t("Your load as VibeSynergy counts it: power on the bike, pace in the water, otherwise heart rate."))}</p>
@@ -176,7 +182,7 @@ export async function mountFormTileChart(host, stale) {
     const zoned = (data.fitness.row_zones || []).some(Boolean);
     host.innerHTML = `${fitnessLegendHtml({ projection, zones: zoned ? FORM_ZONES_CHART : null })}
       <div class="chart pmc form-chart dash-form-chart" role="img" aria-label="${esc(t("Fitness, fatigue and form over the last six weeks and projected to the races"))}"></div>`;
-    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: data.fitness.form_bands?.deep_tsb });
+    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: shortHistory(data.fitness) ? undefined : data.fitness.form_bands?.deep_tsb });
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   }

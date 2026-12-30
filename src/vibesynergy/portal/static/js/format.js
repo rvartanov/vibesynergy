@@ -129,11 +129,80 @@ export function inputUnit(kind) {
   return loc[kind];
 }
 
+// A number in the app's own text (a stored value, "21.0975"). What a person typed goes through
+// typedNumber.
 export function parseDecimal(text) {
   const raw = String(text ?? "").trim();
   if (!raw) return null;
   const value = Number(raw.replace(",", "."));
   return Number.isFinite(value) ? value : NaN;
+}
+
+// The two ways to read a typed number with one group of three behind the region's thousands
+// separator ("5.000" in Dutch): thousands, or a decimal typed with the other separator. Null
+// when there is only one way.
+function twoWays(raw) {
+  const group = numberLocale().startsWith("nl") ? "." : ",";
+  const [whole, rest, more] = raw.split(group);
+  if (more !== undefined || !/^-?[1-9]\d{0,2}$/.test(whole) || !/^\d{3}$/.test(rest ?? "")) return null;
+  return { thousands: Number(whole + rest), decimal: Number(`${whole}.${rest}`) };
+}
+
+const ANY = { min: 0, max: Infinity };
+
+function readTyped(text, { min, max }) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return { value: null };
+  const ways = twoWays(raw);
+  if (ways) {
+    const fits = (v) => Math.abs(v) >= min && Math.abs(v) <= max;
+    if (fits(ways.thousands) && fits(ways.decimal)) return { value: NaN, ways };
+    return { value: fits(ways.decimal) ? ways.decimal : ways.thousands };
+  }
+  const [group, decimal] = numberLocale().startsWith("nl") ? [".", ","] : [",", "."];
+  const grouped = new RegExp(`^-?[1-9]\\d{0,2}(\\${group}\\d{3})+(\\${decimal}\\d+)?$`);
+  if (grouped.test(raw)) return { value: Number(raw.replaceAll(group, "").replace(decimal, ".")) };
+  return { value: parseDecimal(raw) };
+}
+
+/**
+ * A number a person typed: both decimal separators, and the region's thousands separator.
+ * "5.000" in Dutch is 5000 where the field can hold that (`range`: the values that make sense
+ * in it). When both 5000 and 5 make sense the result is NaN and `numberQuestion` asks which.
+ * Null when the field is empty.
+ */
+export function typedNumber(text, range = ANY) {
+  return readTyped(text, range).value;
+}
+
+/** The question for a typed number that can mean two things, or "". */
+export function numberQuestion(text, range = ANY) {
+  const { ways } = readTyped(text, range);
+  if (!ways) return "";
+  const plain = (v) => (numberLocale().startsWith("nl") ? String(v).replace(".", ",") : String(v));
+  return t("Do you mean {a} or {b}? Type it like that.", { a: plain(ways.thousands), b: plain(ways.decimal) });
+}
+
+/** Minutes of a training that make sense. */
+export const MINUTES = { min: 5, max: 6000 };
+
+// What makes sense in a unit field, in SI.
+const KIND_RANGE = {
+  distance: { min: 0, max: 2000000 },
+  swimLeg: { min: 10, max: 100000 },
+  elevation: { min: 10, max: 20000 },
+  weight: { min: 0, max: 700 },
+  height: { min: 0, max: 300 },
+};
+
+function inUnit(kind, range = KIND_RANGE[kind] || ANY) {
+  const scale = SI_PER_UNIT[inputUnit(kind)];
+  return { min: range.min / scale, max: range.max / scale };
+}
+
+/** `numberQuestion` for a unit field; `range` in SI, as in `fromInput`. */
+export function inputQuestion(kind, text, range) {
+  return numberQuestion(text, inUnit(kind, range));
 }
 
 export function toInput(kind, siValue) {
@@ -149,9 +218,10 @@ export function inputText(kind, siValue) {
   return numberLocale().startsWith("nl") ? String(value).replace(".", ",") : String(value);
 }
 
-// Keep the original precision when a rounded prefill is submitted without an edit.
-export function fromInput(kind, typedValue, original = null) {
-  const value = parseDecimal(typedValue);
+// Keep the original precision when a rounded prefill is submitted without an edit. `range`: what
+// makes sense in this field, in SI, where that is not the unit's own (KIND_RANGE).
+export function fromInput(kind, typedValue, original = null, range = undefined) {
+  const value = isNum(typedValue) ? typedValue : typedNumber(typedValue, inUnit(kind, range));
   if (value === null) return null;
   if (isNum(original) && value === toInput(kind, original)) return original;
   const siValue = value * SI_PER_UNIT[inputUnit(kind)];

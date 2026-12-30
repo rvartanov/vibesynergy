@@ -87,7 +87,7 @@ export function changeEntryHtml(change, { canAct = true, body = true, link = tru
     : "";
   const form = canAct
     ? `<details class="change-comment-form"><summary>${esc(t("Add a comment"))}</summary>
-        <form data-change-comment>
+        <form data-dirty-key="change-comment-${key}" data-change-comment>
           <label for="change-comment-${key}">${esc(t("Your comment for your AI coach"))}</label>
           <textarea id="change-comment-${key}" name="text" rows="3" maxlength="2000" required></textarea>
           <p><button class="btn" type="submit">${esc(t("Send comment"))}</button></p>

@@ -24,6 +24,7 @@ import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDa
 import { N, t } from "./i18n.js";
 import { phaseText } from "./plan_phase.js";
 import { lengthText } from "./workout_read.js";
+import { noRaceHtml, openReady } from "./ready_link.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
@@ -318,13 +319,22 @@ export function blockedHtml(blocked, { first = false } = {}) {
     <p>${esc(first ? t("So no plan is made yet. What helps: {helps}.", { helps: helps.join(", ") }) : t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
 }
 
+// A refusal with the builder's own prefix is written for a log, not for a reader.
+const plainError = (text) => (String(text || "").startsWith("plan_builder:")
+  ? t("These choices do not go together. Check the race, the sport and the method.")
+  : t(text));
+
+// Nothing would be made: a first plan the builder cannot build. A change beside a plan that is
+// there can still be saved.
+export const cannotApply = (data) => Boolean(data.blocked || data.stays || (data.new_plan && data.error));
+
 const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
 
 function summaryText(data) {
   if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   // No goal yet is a step to take, not a fault: its sentence says what to choose.
   if (data.error === NO_GOAL) return t(NO_GOAL);
-  if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: t(data.error) });
+  if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: plainError(data.error) });
   const n = data.counts;
   if (!n.weeks && !n.targets && !n.sessions) return t("This changes nothing in your season plan.");
   if (data.new_plan) {
@@ -412,6 +422,7 @@ function firstPlanHtml(data) {
 export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
+  if (data.no_race) return `<p class="notice" data-no-race>${noRaceHtml()}</p>`;
   if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
@@ -450,6 +461,7 @@ export function changeProblem(error) {
       date: error.values?.date ? longDate(error.values.date) : "",
     });
   }
+  if (error?.english?.startsWith("plan_builder:")) return plainError(error.english);
   return t(error?.message || "Could not save.");
 }
 
@@ -479,7 +491,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply${data.blocked || data.stays ? " disabled" : ""}>${esc(words(data).apply)}</button>
+      <button class="btn primary" type="button" data-preview-apply${cannotApply(data) ? " disabled" : ""}>${esc(words(data).apply)}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
       <button class="btn" type="button" data-preview-cancel>${esc(words(data).cancel)}</button>
     </p>`;
@@ -505,7 +517,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
       const go = el.querySelector("[data-preview-apply]");
       go.textContent = apply;
-      go.disabled = Boolean(shown.blocked || shown.stays);
+      go.disabled = cannotApply(shown);
       el.querySelector("[data-preview-actions] [data-preview-cancel]").textContent = cancel;
     };
     const status = (text) => { el.querySelector("[data-preview-status]").textContent = text; };
@@ -600,6 +612,11 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       }
     };
     const onClick = async (event) => {
+      if (event.target.closest("[data-ready-link]")) {
+        finish({ action: "cancel" });
+        if (openReady()) event.preventDefault();
+        return;
+      }
       const button = event.target.closest("button");
       if (!button || busy) return;
       if (button.matches("[data-preview-cancel]")) return finish({ action: "cancel" });

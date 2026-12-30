@@ -57,7 +57,7 @@ function setupHtml(aiState) {
   const why = WHY[aiState] || WHY.off;
   return `<section class="card coach-setup" aria-labelledby="setup-title" data-setup>
     <h2 id="setup-title">${esc(t("Set up my coach"))}</h2>
-    <form data-setup-form novalidate>
+    <form data-dirty-key="coach-setup" data-setup-form novalidate>
       <label for="setup-text">${esc(t("Say how you want your AI coach, for example: short and friendly advice in English, and no month report."))}</label>
       <textarea class="btn wide" id="setup-text" name="text" rows="2" maxlength="1000"${off ? ` disabled aria-describedby="setup-why"` : ""}></textarea>
       <p class="actions"><button class="btn primary" type="submit"${off ? " disabled" : ""}>${esc(t("Suggest changes"))}</button></p>

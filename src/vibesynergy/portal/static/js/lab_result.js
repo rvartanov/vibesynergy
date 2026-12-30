@@ -1,6 +1,6 @@
 // What the lab results page and its import from a file share (#219): the names of the listed
 // tests, how a result reads, and the fields of one result with their check.
-import { esc, exactNumber, parseDecimal } from "./format.js";
+import { esc, exactNumber, numberQuestion, typedNumber } from "./format.js";
 import { N, t } from "./i18n.js";
 
 export const CUSTOM = "custom";
@@ -84,8 +84,8 @@ export function readFields(fields, today) {
   if (!test) return wrong(t("Choose a test or give its name."), fields.test.value === CUSTOM ? fields.custom : fields.test);
   const numbers = {};
   for (const name of ["value", "ref_low", "ref_high"]) {
-    numbers[name] = parseDecimal(fields[name].value);
-    if (Number.isNaN(numbers[name]) || (name === "value" && numbers[name] === null)) return wrong(t("Enter a number, without a thousands separator."), fields[name]);
+    numbers[name] = typedNumber(fields[name].value);
+    if (Number.isNaN(numbers[name]) || (name === "value" && numbers[name] === null)) return wrong(numberQuestion(fields[name].value) || t("Enter a number."), fields[name]);
   }
   if (!fields.unit.value.trim()) return wrong(t("Give the unit the lab used."), fields.unit);
   if (numbers.ref_low !== null && numbers.ref_high !== null && numbers.ref_low > numbers.ref_high) return wrong(t("The reference range starts above where it ends."), fields.ref_low);

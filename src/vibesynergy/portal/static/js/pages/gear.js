@@ -11,7 +11,7 @@
 import { oneOpenPerGroup, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { availableHtml, bindAvailable } from "../equipment.js";
-import { esc, fromInput, inputText, inputUnit, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
+import { esc, fromInput, inputQuestion, inputText, inputUnit, isNum, km, longDate, metresPerUnit, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
 import { dropForm, formKey, inPlace, keepForms } from "../dirty_forms.js";
 
@@ -241,6 +241,9 @@ function bindDefaults(view) {
   }
 }
 
+// How far a bike or a pair of shoes goes, in metres: thousands of kilometres, never a few.
+const GEAR_RANGE = { min: 50000, max: 99999000 };
+
 function bindItem(li, view, ctx) {
   const form = li.querySelector("[data-gear-form]");
   if (!form) return;
@@ -251,10 +254,10 @@ function bindItem(li, view, ctx) {
     const status = form.querySelector("[data-gear-status]");
     const button = form.querySelector("[type=submit]");
     const field = form.elements.life_km;
-    const life = fromInput("distance", field.value, Number(field.dataset.lifeKm) * 1000);
+    const life = fromInput("distance", field.value, Number(field.dataset.lifeKm) * 1000, GEAR_RANGE);
     if (life !== null && !(life >= 1000 && life <= 99999000)) {
       status.classList.add("error-text");
-      status.textContent = t("Enter a distance between {min} and {max}.", { min: km(1000), max: km(99999000) });
+      status.textContent = inputQuestion("distance", field.value, GEAR_RANGE) || t("Enter a distance between {min} and {max}.", { min: km(1000), max: km(99999000) });
       field.focus();
       return;
     }
@@ -291,9 +294,9 @@ function bindItem(li, view, ctx) {
       return;
     }
     const field = li.querySelector("[name=svc_km]");
-    const metres = fromInput("distance", field.value);
+    const metres = fromInput("distance", field.value, null, GEAR_RANGE);
     if (metres !== null && !(metres > 0)) {
-      say(t("Give the distance as a number."));
+      say(inputQuestion("distance", field.value, GEAR_RANGE) || t("Give the distance as a number."));
       field.focus();
       return;
     }

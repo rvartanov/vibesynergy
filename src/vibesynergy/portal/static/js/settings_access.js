@@ -213,7 +213,7 @@ export function coachAppsHtml(access) {
     : `<h3 class="settings-subhead">${t("Passphrase")}</h3>
       <p class="sub">${t("Only needed while there is no portal account. Once there is one, you approve apps by logging in with it.")}</p>
       <p class="sub" role="status">${access.passphrase_set ? t("A passphrase is set.") : t("No passphrase yet.")}</p>
-      <form data-passphrase novalidate>
+      <form data-dirty-key="access-passphrase" data-passphrase novalidate>
         ${access.passphrase_set ? `<label>${t("Current passphrase")} <input class="btn" type="password" name="current" autocomplete="current-password" required data-empty="${esc(t("Fill in your passphrase."))}"></label>` : ""}
         <label>${t("New passphrase")} <input class="btn" type="password" name="new" autocomplete="new-password" minlength="12" required></label>
         <label>${t("Again")} <input class="btn" type="password" name="again" autocomplete="new-password" minlength="12" required></label>
@@ -249,7 +249,7 @@ export function coachAppsHtml(access) {
     <section class="card" data-pat-card>
       <h2>${t("Personal tokens")}</h2>
       <p class="sub">${t("A token expires. Choose 30, 90 or 365 days. It is shown once.")}</p>
-      <form data-pat novalidate>
+      <form data-dirty-key="access-pat" data-pat novalidate>
         <div class="settings-grid">
           <label>${t("Name")} <input class="btn" name="name" required maxlength="80" data-empty="${esc(t("Give the token a name."))}"></label>
           <label>${t("Expires")} <select class="btn" name="days">

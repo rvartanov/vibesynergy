@@ -14,7 +14,17 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import assessments, coach, journal, plan, series, snapshot, training, views
+from vibesynergy.query import (
+    assessments,
+    coach,
+    fitness_model,
+    journal,
+    plan,
+    series,
+    snapshot,
+    training,
+    views,
+)
 from vibesynergy.store.schema import activity_unified, daily_unified, training_plan
 
 SUBJECT = 1
@@ -280,7 +290,9 @@ def _signals(
             "planned_7d_moving_s": plan.planned_moving_s(
                 reader, Window(day - timedelta(days=6), day)
             ),
-            "volume_ramp_pct": round(100 * (recent_s / usual_s - 1), 1) if usual_s else None,
+            "volume_ramp_pct": round(100 * (recent_s / usual_s - 1), 1)
+            if usual_s and not fitness_model.short_history(load)
+            else None,
             "last_7d_sessions": recent.get("count", 0),
             "ctl_ramp_7d": load["current"]["ctl_ramp_7d"]
             if (load.get("hr_profile") or {}).get("max_hr")

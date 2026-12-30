@@ -17,7 +17,7 @@ function rowHtml(start) {
 }
 
 function formHtml(start) {
-  return `<form class="route-start-form" data-start-form novalidate>
+  return `<form data-dirty-key="route-start" class="route-start-form" data-start-form novalidate>
     <h3>${esc(start ? t("Change {name}", { name: start.name }) : t("New place"))}</h3>
     <div class="settings-field"><label for="route-start-find">${esc(t("Look up a place"))}</label>
       <div class="settings-save"><input class="btn" id="route-start-find" type="search" autocomplete="off">

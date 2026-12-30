@@ -88,7 +88,7 @@ export async function render(view, { stale }) {
         <button class="btn" type="button" data-save>${t("Save…")}</button>
         <button class="btn" type="button" data-delete hidden>${t("Delete saved")}</button>
       </div>
-      <form class="inline-name sql-save-name" hidden>
+      <form data-dirty-key="sql-save-name" class="inline-name sql-save-name" hidden>
         <label>${t("Name for this query")}
           <input class="btn" name="saved-name" type="text" required autocomplete="off" maxlength="80">
         </label>

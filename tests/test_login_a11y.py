@@ -52,7 +52,7 @@ def test_login_and_account_by_keyboard_and_axe(runtime):
                 page.keyboard.press("Tab")
                 page.keyboard.type(GOOD)
                 page.keyboard.press("Enter")
-                page.wait_for_url(base + "/")
+                page.wait_for_url(base + "/#/settings/account")  # the page asked for
                 # The account section: password, second step, devices, log out.
                 page.goto(base + "/#/settings/account")
                 page.locator("#account-title").wait_for()
@@ -67,6 +67,105 @@ def test_login_and_account_by_keyboard_and_axe(runtime):
                 assert not errors, errors
                 context.close()
             browser.close()
+
+
+def _sign_in(page) -> None:
+    page.locator("#email").fill(EMAIL)
+    page.locator("#email").press("Tab")
+    page.keyboard.type(GOOD)
+    page.keyboard.press("Enter")
+
+
+def test_a_login_that_ran_out_comes_back_to_the_page_with_what_was_typed(runtime):
+    """Every page and every failed save shows "Log in again"; the link comes back to the same
+    page and the typed text is there (#1177). In an open dialog the notice is in the dialog."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    notice = ".login-notice a"
+    field = "[data-limit-add] textarea"
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800}, locale="en-GB")
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        page.goto(base + "/#/injuries")
+        _sign_in(page)
+        page.wait_for_url(base + "/#/injuries")
+        page.locator("[data-limit-add]").wait_for(state="attached")
+        page.locator("[data-limits-row] > summary").click()
+        page.locator(field).first.fill("no jumping for now")
+        context.clear_cookies()  # the login ran out
+        page.locator("[data-limit-add] [type=submit]").click()
+        page.locator(notice).wait_for()
+        assert page.locator(notice).inner_text() == "Log in again"
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.locator(notice).click()
+        page.wait_for_url(re.compile(r"/login\?next="))
+        _sign_in(page)
+        page.wait_for_url(base + "/#/injuries")
+        page.locator("[data-unsaved-yes]").click()
+        assert page.locator(field).first.input_value() == "no jumping for now"
+
+        # Another page, and a form in a dialog.
+        context.clear_cookies()
+        page.goto(base + "/#/recovery")
+        page.locator(notice).wait_for()
+        assert page.locator(notice).get_attribute("href") == "/login?next=%2F%23%2Frecovery"
+        page.locator(".quick-add").click()
+        page.locator("dialog[open] .quick-menu").wait_for()
+        page.get_by_role("button", name="Activity", exact=True).click()
+        page.locator("dialog[open] [name=minutes]").fill("30")
+        page.locator("dialog[open] [type=submit]").click()
+        page.locator("dialog[open] .login-notice a").click()
+        page.wait_for_url(re.compile(r"/login\?next="))
+        _sign_in(page)
+        page.wait_for_url(base + "/#/recovery")
+        page.locator("dialog[open] [name=minutes]").wait_for()
+        page.wait_for_function(
+            "document.querySelector('dialog[open] [name=minutes]').value === '30'"
+        )
+        page.locator("dialog[open] [type=submit]").click()
+        page.locator("dialog[open] [data-quick-undo]").wait_for()
+
+        # A form that its section loads later: the date, the days and the plan picked.
+        page.locator("dialog[open] [data-quick-close]").click()
+        page.goto(base + "/#/planning/builder")
+        page.locator("[data-ready] > summary").click()
+        page.locator("input[name='ready-plan']").first.wait_for()
+        with page.expect_response("**/plan/ready?*"):
+            page.locator("[data-ready-form] input[name='days'][value='2']").check()
+        page.locator("input[name='ready-plan'][value='run-10k']:not([disabled])").check()
+        context.clear_cookies()
+        page.locator("[data-ready-form] [type=submit]").click()
+        page.locator(notice).click()
+        page.wait_for_url(re.compile(r"/login\?next="))
+        _sign_in(page)
+        page.wait_for_url(base + "/#/planning/builder")
+        page.locator("[data-ready] > summary").wait_for()
+        if page.locator("[data-ready][open]").count() == 0:
+            page.locator("[data-ready] > summary").click()
+        page.locator("input[name='ready-plan'][value='run-10k']:checked").wait_for()
+        assert page.locator("[data-ready-form] input[name='days'][value='2']").is_checked()
+
+        # A password that is shown is not kept; the other fields are.
+        page.goto(base + "/#/recovery")
+        kept = page.evaluate("""async () => {
+          const { keepTyped } = await import('/static/js/login_again.js');
+          const { markDirty } = await import('/static/js/dirty_forms.js');
+          const root = document.createElement('div');
+          root.innerHTML = `<form data-dirty-key="x"><input name="user" value="made-up-name">
+            <input name="password" type="text" data-secret value="made-up-secret"></form>`;
+          markDirty('x');
+          keepTyped(root);
+          return JSON.stringify(sessionStorage);
+        }""")
+        assert "made-up-name" in kept and "made-up-secret" not in kept
+        browser.close()
 
 
 def test_without_an_account_settings_says_so_and_empty_forms_say_what_is_missing(

@@ -7,10 +7,11 @@ safety rules, the coach brief's load block and the form chart all take the bands
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from conftest import drop_workout_method
+from test_runtime_repeats import _put, _ride
 from tests_helpers import as_seed
 
 from vibesynergy.query import fitness_model, knowledge, safety_floor, training
@@ -117,7 +118,16 @@ def test_a_missing_value_uses_the_named_and_logged_fallback(runtime, caplog) -> 
     assert other.source == "fallback" and "[absolute]" in (other.reason or "")
 
 
+def _four_weeks(runtime, day: date) -> None:
+    """A first training 40 days before ``day``: long enough to judge form."""
+    from vibesynergy.derive import unify
+
+    _put(runtime, "garmin", [_ride("first", day - timedelta(days=40), 8, 100.0)], "first")
+    unify.rebuild(runtime.engine)
+
+
 def test_the_load_label_and_payload_use_the_reader(runtime) -> None:
+    _four_weeks(runtime, date(2026, 9, 20))
     _write(runtime.engine, _article())
     from vibesynergy.core.timeutil import Window
 
@@ -212,6 +222,7 @@ def test_a_captured_morning_carries_the_form_signal(runtime) -> None:
     from vibesynergy.query import daily_coach
 
     day = today_in(runtime.settings.timezone)
+    _four_weeks(runtime, day)
     captured = daily_coach.capture(runtime, day, "morning")["inputs"]
     signal = captured["form"]
     assert signal["date"] == str(day) and signal["below_deep"] is False

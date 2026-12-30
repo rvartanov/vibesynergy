@@ -428,3 +428,30 @@ def test_a_power_meter_tick_keeps_the_focus(runtime, monkeypatch) -> None:
         assert page.evaluate("document.activeElement.value") == "power_meter"
         assert errors == []
         browser.close()
+
+
+def test_without_a_race_and_ai_coach_the_way_to_the_ready_made_plans(runtime, monkeypatch) -> None:
+    """The builder makes no plan without a race (#1179): it says so, the button is off with that
+    reason, and the link opens the ready-made plans on the same page."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    _open(rt, monkeypatch, {"goal": {"none": True}, "sport": "run"}, coach=False)
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        send = page.locator("[data-fn-send]")
+        assert send.is_disabled()
+        why = page.locator(f"#{send.get_attribute('aria-describedby')}")
+        assert "Zonder wedstrijd" in why.inner_text()
+        assert run_axe(page) == []
+        assert page.evaluate(SIDEWAYS) <= 0
+        why.locator("a").click()
+        page.locator("[data-ready] .ready-plan").first.wait_for()
+        page.goto(f"{base}/#/planning")
+        page.goto(f"{base}/#/planning/builder?ready=1")  # the same link from another page
+        page.locator("[data-ready] .ready-plan").first.wait_for()
+        assert not errors, errors
+        browser.close()

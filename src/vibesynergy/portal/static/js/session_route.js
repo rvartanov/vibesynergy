@@ -4,7 +4,7 @@
 // "Another route" the shape, surface, start point and a place to pass. A new route applies at once, with Undo.
 // Nothing is shown when no route router is set up or the session is not a run or ride outdoors.
 import { get, meta, post, url } from "./api.js";
-import { elevation, esc, fromInput, inputText, inputUnit, km, longDate } from "./format.js";
+import { elevation, esc, fromInput, inputQuestion, inputText, inputUnit, km, longDate } from "./format.js";
 import { N, t } from "./i18n.js";
 import { cssToken, focusMap, loadMapLibrary, mapStyle, pickMap } from "./map_base.js";
 import { windText } from "./weather_units.js";
@@ -382,7 +382,7 @@ export function mountSessionRoute(el, sessionId, ask, { distance = null, onRoute
       if (length) {
         const typed = fromInput("distance", length.value);
         if (!(typed > 0)) {
-          status(t("Fill in the length."));
+          status(inputQuestion("distance", length.value) || t("Fill in the length."));
           length.focus();
           return;
         }

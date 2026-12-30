@@ -7,7 +7,7 @@
 // aria-checked, arrow keys move the choice, Tab leaves the group; each keeps its value in a
 // hidden field, so the sheet's unsaved-input store keeps it too.
 import { ICONS, iconSvg } from "./ds_icons.js";
-import { distance, esc, fromInput, inputText, inputUnit, number, parseDecimal } from "./format.js";
+import { distance, esc, fromInput, inputQuestion, inputText, inputUnit, number, parseDecimal } from "./format.js";
 import { N, t } from "./i18n.js";
 
 /** Every item sport, the six chips first (the server's `item_sports.SPORTS`). */
@@ -331,6 +331,7 @@ export function readLegs(root, state) {
     const kind = leg.sport === "swim" ? "swimLeg" : "distance";
     const metres = fromInput(kind, input.value, leg.distance_m);
     leg.distance_m = metres;
+    leg.ask = inputQuestion(kind, input.value);
   }
   for (const input of root.querySelectorAll("[data-leg-goal]")) {
     const leg = state.legs?.[Number(input.dataset.legGoal)];
@@ -343,7 +344,7 @@ export function readLegs(root, state) {
 /** The legs as the server stores them, or a problem: a leg goal time that is no time. */
 export function legsForSave(state) {
   const legs = (state.legs || []).map((l) => ({ sport: l.sport, distance_m: l.sport === "transition" ? null : l.distance_m, goal_time: l.goal_time || null }));
-  if (legs.some((leg) => leg.distance_m != null && !(leg.distance_m > 0))) return { problem: t("Give the distance as a number.") };
+  if (legs.some((leg) => leg.distance_m != null && !(leg.distance_m > 0))) return { problem: state.legs.find((leg) => leg.ask)?.ask || t("Give the distance as a number.") };
   const bad = legs.find((l) => l.goal_time && seconds(l.goal_time) === null);
   return bad ? { problem: t("Hours, minutes and seconds, for example 3:30:00.") } : { legs };
 }

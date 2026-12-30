@@ -155,7 +155,7 @@ function frameHtml(ids, { head }) {
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <div data-chat-live></div>
-    <form class="chat-form" data-chat-form novalidate>
+    <form data-dirty-key="chat-form" class="chat-form" data-chat-form novalidate>
       <div id="${ids}-waiting" data-chat-waiting hidden></div>
       <label class="visually-hidden" for="${ids}-input" data-chat-label></label>
       <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>

@@ -2,6 +2,7 @@
 import { get, invalidateMeta, newReads, post, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
+import { restoreTyped, watchLogin } from "./login_again.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, setLocalisation, timeOfDay } from "./format.js";
 import { coachScreenOn, keepCoachScreen } from "./coach_screen.js";
@@ -67,6 +68,7 @@ const view = document.getElementById("view");
 document.querySelector(".skip-main").addEventListener("click", () => view.focus());
 window.addEventListener("resize", watchTables(view));
 const header = document.querySelector("header.top");
+watchLogin(header, view);
 const nav = header.querySelector("nav.homes");
 // On a phone the homes are a bar fixed to the bottom edge. A fixed element inside the sticky
 // header scrolls along with it in some mobile browsers (the header is its own layer there), so
@@ -451,6 +453,8 @@ async function render() {
       reopen(view, kept.open);
       restoreScroll(kept.y);
     }
+    const quick = restoreTyped(view);
+    if (quick) openQuickAdd(quick);
   }
   if (rendered) loadedOnce = true;
   if (rendered) {
@@ -832,8 +836,11 @@ loadRefresh();
 const quickDialog = document.querySelector(".quick-dialog");
 const chatButton = header.querySelector(".chat-open");
 const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
-header.querySelector(".quick-add")?.addEventListener("click", async () => {
-  if (!quickDialog) return;
+header.querySelector(".quick-add")?.addEventListener("click", () => openQuickAdd());
+
+// `again`: the form that was open when the login ran out, with what was typed (login_again.js).
+async function openQuickAdd(again = null) {
+  if (!quickDialog || quickDialog.open) return;
   const body = quickDialog.querySelector("[data-quick-body]");
   body.innerHTML = `<p class="sub" role="status">${esc(t("Loading…"))}</p>`;
   quickDialog.showModal();
@@ -849,6 +856,7 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
     const { mountQuickAdd } = await import("./quick_add.js");
     await mountQuickAdd(body, {
       today: info.data.today,
+      again,
       opener: header.querySelector(".quick-add"),
       close: () => quickDialog.close(),
       ai: Boolean(info.data.coach_chat),
@@ -867,7 +875,7 @@ header.querySelector(".quick-add")?.addEventListener("click", async () => {
   } catch (error) {
     body.innerHTML = `<p class="notice error" role="alert">${esc(t(error.message || "This part could not load right now."))}</p>`;
   }
-});
+}
 quickDialog?.querySelector("[data-quick-close]")?.addEventListener("click", () => quickDialog.close());
 quickDialog?.addEventListener("close", () => {
   // What was saved shows on the page you are on after the next refresh of its data.

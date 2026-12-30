@@ -7,7 +7,7 @@
 // blocks. Typed fields have an explicit Save; what is saved says so, with Undo.
 import { get, post } from "./api.js";
 import { readSizeFields, sizeFieldsHtml, sizesText } from "./body_sizes.js";
-import { distanceUnit, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay, weight, weightUnit } from "./format.js";
+import { MINUTES, distanceUnit, esc, fromInput, inputQuestion, isNum, number, parseClock, parseDecimal, shortDay, typedNumber, weight, weightUnit } from "./format.js";
 import { dropUnsaved, fillForm, keepUnsaved, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { N, t } from "./i18n.js";
 import { mountSay } from "./today_say.js";
@@ -37,7 +37,7 @@ const AI_SETTINGS = "#/coach/settings";
  * dialog), `checkin(el)` (mounts the check-in), `itemSaved(day)`, `opener`. With `only`
  * ("measurement" or "activity") just that form, as under an answer in the chat: no menu, the
  * focus stays where it is, and what is typed comes back when the form is drawn again. `key`
- * keeps its ids apart. */
+ * keeps its ids apart. `again` ({ form, values }) opens that form with what was typed. */
 export async function mountQuickAdd(body, ctx) {
   const { dayChip, timeChip } = await import("./calendar_item.js");
   const { only = null, key = "quick" } = ctx;
@@ -154,9 +154,9 @@ export async function mountQuickAdd(body, ctx) {
   }
 
   // A form with an explicit Save; after it the entry is said back with Undo.
-  function form(title, fields, save, { sayOf }) {
+  function form(title, fields, save, { name, sayOf }) {
     show(
-      `${back}<form class="quick-form" novalidate><h3 class="quick-sub">${esc(t(title))}</h3>${fields}
+      `${back}<form data-dirty-key="quick-add"${only ? "" : ` data-quick-form="${name}"`} class="quick-form" novalidate><h3 class="quick-sub">${esc(t(title))}</h3>${fields}
         <p class="notice warning" data-quick-error role="alert" hidden></p>
         <div class="settings-save"><button class="btn primary" type="submit">${esc(t("Save"))}</button></div>
         <p class="sub" data-quick-said role="status" aria-live="polite"></p></form>`,
@@ -165,13 +165,22 @@ export async function mountQuickAdd(body, ctx) {
         const error = formEl.querySelector("[data-quick-error]");
         const said = formEl.querySelector("[data-quick-said]");
         for (const input of formEl.querySelectorAll('input[type="date"]')) {
-          input.addEventListener("change", () => {
+          input.addEventListener("input", () => {
             const shown = formEl.querySelector(`[data-day-shown="${input.name}"]`);
             if (shown) shown.textContent = input.value ? shortDay(input.value) : "";
           });
         }
+        // What is stored is not stored again: Save is off until something changes.
+        const button = formEl.querySelector('[type="submit"]');
+        let busy = false;
+        let stored = null;
+        const holds = () => JSON.stringify(snapshotOf(formEl));
+        const offer = () => { button.disabled = busy || stored === holds(); };
+        formEl.addEventListener("input", offer);
+        formEl.addEventListener("change", offer);
         formEl.addEventListener("submit", async (event) => {
           event.preventDefault();
+          if (busy || stored === holds()) return;
           error.hidden = true;
           let sent;
           try {
@@ -181,12 +190,14 @@ export async function mountQuickAdd(body, ctx) {
             error.hidden = false;
             return;
           }
-          const submit = formEl.querySelector('[type="submit"]');
-          const pressed = document.activeElement === submit;
-          submit.disabled = true; // takes the focus off the button
-          let next = submit;
+          const pressed = document.activeElement === button;
+          const sending = holds();
+          busy = true;
+          offer(); // takes the focus off the button
+          let next = button;
           try {
             const reply = await sent.send();
+            stored = sending;
             if (only) dropUnsaved(`chat-${only}`);
             said.innerHTML = `${esc(sayOf(reply.data))} <button class="btn small" type="button" data-quick-undo="${esc(reply.data.id)}">${esc(t("Undo"))}</button>`;
             next = said.querySelector("[data-quick-undo]");
@@ -194,10 +205,11 @@ export async function mountQuickAdd(body, ctx) {
           } catch (problem) {
             error.textContent = t(problem.message || "Could not save.");
             error.hidden = false;
-            next = formEl.elements[problem.values?.field] || submit;
+            next = formEl.elements[problem.values?.field] || button;
           } finally {
-            submit.disabled = false;
-            if (pressed && [null, document.body, submit].includes(document.activeElement)) next.focus();
+            busy = false;
+            offer();
+            if (pressed && [null, document.body, button].includes(document.activeElement)) next.focus();
           }
         });
         if (only) {
@@ -212,7 +224,9 @@ export async function mountQuickAdd(body, ctx) {
           try {
             await post("manual/undo", { id: undo.dataset.quickUndo });
             said.textContent = t("Removed again.");
-            formEl.querySelector('[type="submit"]').focus(); // the Undo button is gone
+            stored = null;
+            offer();
+            button.focus(); // the Undo button is gone
             window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
           } catch (problem) {
             said.textContent = t(problem.message || "Could not save.");
@@ -278,10 +292,11 @@ export async function mountQuickAdd(body, ctx) {
           return { send: () => post("manual/sizes", { date, time, values }) };
         }
         const kg = fromInput("weight", formEl.elements.kg.value);
-        if (!isNum(kg) || kg <= 0) throw new Error(t("Fill in your weight."));
+        if (!isNum(kg) || kg <= 0) throw new Error(inputQuestion("weight", formEl.elements.kg.value) || t("Fill in your weight."));
         return { send: () => post("manual/weight", { date, time, kg: Math.round(kg * 100) / 100 }) };
       },
       {
+        name: "measurement",
         sayOf: (saved) =>
           saved.kind === "sizes"
             ? t("Saved: {value}.", { value: sizesText(saved.values) })
@@ -318,11 +333,11 @@ export async function mountQuickAdd(body, ctx) {
        <label class="quick-row" for="${key}-dist"><span class="item-k">${esc(t("Distance (optional)"))} (${esc(unit)})</span><input class="item-chip" id="${key}-dist" name="distance" inputmode="decimal" autocomplete="off" maxlength="7"></label>`,
       (formEl) => {
         const { date, time } = dayAndTime(formEl);
-        const minutes = parseDecimal(formEl.elements.minutes.value);
+        const minutes = typedNumber(formEl.elements.minutes.value, MINUTES);
         if (!isNum(minutes) || minutes <= 0) throw new Error(t("Fill in how many minutes."));
         const typed = formEl.elements.distance.value.trim();
         const distance = fromInput("distance", typed);
-        if (typed && (!isNum(distance) || distance < 0)) throw new Error(t("Give the distance as a number."));
+        if (typed && (!isNum(distance) || distance < 0)) throw new Error(inputQuestion("distance", typed) || t("Give the distance as a number."));
         return {
           send: () =>
             post("manual/activity", {
@@ -335,13 +350,14 @@ export async function mountQuickAdd(body, ctx) {
             }),
         };
       },
-      { sayOf: () => t("Saved: the activity is in your calendar.") },
+      { name: "activity", sayOf: () => t("Saved: the activity is in your calendar.") },
     );
   }
 
-  if (!only) return menu();
-  const typed = storedUnsaved(`chat-${only}`);
-  const again = await (only === "activity" ? activity() : measurement());
+  const which = only || ctx.again?.form;
+  if (!which) return menu();
+  const typed = only ? storedUnsaved(`chat-${only}`) : ctx.again.values;
+  const again = await (which === "activity" ? activity() : measurement());
   if (!typed) return;
   restoring = true;
   fillForm(body.querySelector("form"), typed);

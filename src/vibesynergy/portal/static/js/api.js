@@ -112,6 +112,11 @@ async function parse(response) {
   // The server says when this session was revoked (logged out elsewhere): its drafts go too.
   // A session that only expired keeps them for the same athlete's next sign-in.
   if (response.status === 401 && body?.code === "session_revoked") clearSessionBound();
+  // The login ran out (auth_gate.py): login_again.js shows the way back. Any other 401 is a
+  // wrong password or code.
+  if (response.status === 401 && (body?.code === "session_revoked" || body?.error === "Log in first.")) {
+    globalThis.window?.dispatchEvent?.(new CustomEvent("vibesynergy-login-expired", { detail: { revoked: body.code === "session_revoked" } }));
+  }
   if (!response.ok) {
     const message = body?.error || (typeof body?.detail === "string" ? body.detail : null) || (response.status === 422 ? BAD_VALUES : null);
     throw new ApiError(message || `${response.status} ${response.statusText}`, body?.code, body?.values);

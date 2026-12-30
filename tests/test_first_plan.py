@@ -10,6 +10,7 @@ from importlib.resources import files
 
 import pytest
 from sqlalchemy import insert, select
+from test_plan_methods import _method_kb
 from test_plan_preview import _next_monday, _today
 
 from vibesynergy.core.timeutil import utc_now
@@ -316,3 +317,13 @@ def test_a_first_plan_in_numbers():
         "longest": {"run": 80},
         "over_max": {"weeks": 1, "hours": 4},
     }
+
+
+def test_no_race_says_so_in_the_preview(runtime):
+    """The builder makes no plan without a race (#1179): the page reads that from the preview
+    and points to the ready-made plans."""
+    _method_kb(runtime)
+    today = _today(runtime)
+    edit = _edit(today, goal={"none": True}, method="stayfit")
+    found = plan_changes.preview(runtime.engine, runtime.settings.data_dir, today, [edit])
+    assert found["new_plan"] and found["error"] and found["no_race"]

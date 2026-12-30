@@ -145,6 +145,11 @@ async function renderBuilder(view, ctx) {
     if (ctx.stale() || host.firstChild) return;
     await mountReadyPlans(host, { today: ctx.meta?.data?.today, changed: () => more.then((changes) => changes?.redraw(), () => {}) });
   });
+  if (ctx.query?.get("ready")) {
+    const { openReady } = await import("../ready_link.js");
+    if (ctx.stale()) return;
+    openReady(view);
+  }
   if (share) {
     const { mountBuilder } = await import("../plan_builder.js");
     if (ctx.stale()) return;

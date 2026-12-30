@@ -32,7 +32,7 @@ import { bindLibraryBoxes, libraryBoxHtml } from "./workout_library_save.js";
 import { workoutHtml } from "./workout_text.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
-import { addDays, clockOfMinutes, distance, esc, fromInput, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
+import { addDays, clockOfMinutes, distance, esc, fromInput, inputQuestion, isNum, number, parseClock, parseDecimal, shortDay } from "./format.js";
 import { hasSport, legGoalsHtml, templateFits, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
@@ -374,6 +374,7 @@ function readSportInputs(form, st) {
   if (el.distance_km) {
     const original = st.otherKm ? parseDecimal(st.otherKm) * 1000 : st.distance_m;
     const metres = fromInput("distance", el.distance_km.value, original);
+    st.distanceAsk = inputQuestion("distance", el.distance_km.value);
     st.otherKm = metres === null ? "" : String(metres / 1000);
   }
   if (el.elevation_m) st.elevation_m = fromInput("elevation", el.elevation_m.value, parseDecimal(st.elevation_m)) ?? "";
@@ -399,7 +400,7 @@ function sportValues(form, race) {
   const rules = st.kb?.sports?.[sport] || {};
   const pick = st.distancePick || "";
   const distance = pick === "other" ? st.otherKm || "" : pick ? String(Number(pick) / 1000) : st.distance_m != null && !rules.presets_m?.length ? String(st.distance_m / 1000) : "";
-  if (distance && !(parseDecimal(distance) > 0)) return { problem: t("Give the distance as a number.") };
+  if (distance && !(parseDecimal(distance) > 0)) return { problem: st.distanceAsk || t("Give the distance as a number.") };
   if (rules.elevation && Number.isNaN(st.elevation_m)) return { problem: t("Enter a number.") };
   return { values: { distance_km: distance, elevation_m: rules.elevation ? String(st.elevation_m ?? "") : "", water: rules.water ? st.water || "pool" : "", format: "", legs: "" } };
 }

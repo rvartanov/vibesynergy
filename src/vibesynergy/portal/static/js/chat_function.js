@@ -19,6 +19,7 @@ import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from
 import { DAYS, chipValues, chipsHtml, shortWeekday, toggleChip } from "./chips.js";
 import { esc, hoursMinutes, km, shortDate, shortDay, sportName } from "./format.js";
 import { N, language, t } from "./i18n.js";
+import { noRaceHtml, openReady } from "./ready_link.js";
 import { returning } from "./view_memory.js";
 
 const COACH = "coach";
@@ -640,10 +641,23 @@ export async function mountRequest(host, id = "plan") {
     : "";
   host.innerHTML = `${formHtml(data, answers, { prefix: "req" })}
     <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(data.state ? t("Make a draft plan") : title)}</button></p>
+    <p class="notice" id="fn-no-race" data-fn-no-race role="status" hidden></p>
     <p class="sub" role="status" data-fn-status></p>
     ${coachless}
     ${keptHtml(data.kept)}`;
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
+  // Without an AI coach there is no plan without a race: the button is off and says why.
+  const withoutRace = (now) => {
+    const off = Boolean(data.state) && now.goal === "none";
+    const button = host.querySelector("[data-fn-send]");
+    const why = host.querySelector("[data-fn-no-race]");
+    button.disabled = off;
+    if (off) button.setAttribute("aria-describedby", why.id);
+    else button.removeAttribute("aria-describedby");
+    if (why.hidden === !off) return;
+    why.hidden = !off;
+    why.innerHTML = off ? noRaceHtml() : "";
+  };
   // The choices work at once; the settings groups join them when they have loaded.
   let details = null;
   let touched = false; // you changed something here: only then is the input kept
@@ -661,7 +675,8 @@ export async function mountRequest(host, id = "plan") {
     details?.days(now.days);
     details?.method(now.method);
   };
-  let shown = bindForm(host, data, { prefix: "req", base: answers, say, changed: (now) => { shown = now; follow(now); keep(); } });
+  let shown = bindForm(host, data, { prefix: "req", base: answers, say, changed: (now) => { shown = now; follow(now); withoutRace(now); keep(); } });
+  withoutRace(shown);
   host.dataset.dirtyKey = KEPT;
   host.addEventListener("input", () => { touched = true; keep(); });
   host.addEventListener("change", () => { touched = true; keep(); });
@@ -703,6 +718,10 @@ export async function mountRequest(host, id = "plan") {
     askChat(button, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: { ...all, ...own } } });
   });
   host.addEventListener("click", async (event) => {
+    if (event.target.closest?.("[data-ready-link]") && openReady()) {
+      event.preventDefault();
+      return;
+    }
     const aside = event.target.closest?.("[data-fn-discard]");
     if (aside) {
       aside.disabled = true;

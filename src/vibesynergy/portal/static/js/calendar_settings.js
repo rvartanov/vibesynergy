@@ -124,7 +124,7 @@ export async function caldavSettings(el, { stale, query }) {
     const described = message ? ' aria-invalid="true" aria-describedby="caldav-error"' : "";
     return `<h3 tabindex="-1" data-step-heading>${t("Step 1 of 2: sign in")}</h3>
       ${errorBox(message)}
-      <form data-signin novalidate>
+      <form data-dirty-key="calendar-signin" data-signin novalidate>
         <div class="settings-grid">
           <div class="field">${providerSelect(current)}</div>
           <div class="field" data-url-field hidden>
@@ -137,7 +137,7 @@ export async function caldavSettings(el, { stale, query }) {
             <div class="field"><label for="caldav-username">${t("Username")}</label>
               <input class="btn" id="caldav-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(draft.username ?? (status.username || ""))}"${described}></div>
             <div class="field"><label for="caldav-password">${t("App-specific password")}</label>
-              <span class="password-row"><input class="btn" id="caldav-password" name="password" type="password" autocomplete="current-password" required aria-describedby="caldav-hint${message ? " caldav-error" : ""}"${message ? ' aria-invalid="true"' : ""}>
+              <span class="password-row"><input class="btn" id="caldav-password" name="password" type="password" data-secret autocomplete="current-password" required aria-describedby="caldav-hint${message ? " caldav-error" : ""}"${message ? ' aria-invalid="true"' : ""}>
               <button class="btn" type="button" data-toggle-password aria-controls="caldav-password" aria-pressed="false">${t("Show")}</button></span></div>
           </div>
           <p class="sub" id="caldav-hint" data-hint></p>
@@ -159,7 +159,7 @@ export async function caldavSettings(el, { stale, query }) {
         <div class="field"><label for="caldav-gid">${t("Google client ID")}${g.client_set ? ` ${t("(set)")}` : ""}</label>
           <input class="btn" id="caldav-gid" name="client_id" autocomplete="off" spellcheck="false"${described}></div>
         <div class="field"><label for="caldav-gsecret">${t("Google client secret")}${g.client_set ? ` ${t("(set)")}` : ""}</label>
-          <input class="btn" id="caldav-gsecret" name="client_secret" type="password" autocomplete="off"${described}></div>
+          <input class="btn" id="caldav-gsecret" name="client_secret" type="password" data-secret autocomplete="off"${described}></div>
       </div>
       <div class="settings-save">
         <button class="btn" type="button" data-google-save>${t("Save Google client")}</button>
@@ -185,7 +185,7 @@ export async function caldavSettings(el, { stale, query }) {
     return `<h3 tabindex="-1" data-step-heading>${t("Step 2 of 2: choose calendars")}</h3>
       ${errorBox(message)}
       <p class="sub">${t("Signed in as {name} ({provider}).", { name: status.username || providerName(), provider: providerName() })}</p>
-      <form data-choose novalidate>
+      <form data-dirty-key="calendar-choose" data-choose novalidate>
         <fieldset class="cal-list"${message ? ' aria-describedby="caldav-error"' : ""}><legend>${t("Calendars to read")}</legend>
           <ul>${rows}</ul></fieldset>
         <div class="settings-save"><button class="btn primary" type="submit"${status.discovered.length ? "" : " disabled"}>${t("Save selection")}</button>
@@ -321,10 +321,12 @@ export async function caldavSettings(el, { stale, query }) {
       urlField.hidden = id !== "other";
       hint.textContent = t(PROVIDER_HINTS[id] || PROVIDER_HINTS.other);
     }
-    provider.addEventListener("change", () => {
+    const choose = () => {
       chosenProvider = provider.value;
       sync();
-    });
+    };
+    provider.addEventListener("change", choose);
+    form.addEventListener("vibesynergy-restored", choose); // filled in again after logging in
     sync();
     form.querySelector("[data-toggle-password]")?.addEventListener("click", (event) => {
       const input = form.querySelector("#caldav-password");

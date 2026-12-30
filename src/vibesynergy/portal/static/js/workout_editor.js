@@ -8,7 +8,7 @@
 // Undo (the page shows it); the values (cadence, zones) are the method's, typed here only by you.
 import { draftKey } from "./session_state.js";
 import { get, post } from "./api.js";
-import { esc, fromInput, inputText, inputUnit } from "./format.js";
+import { esc, fromInput, inputQuestion, inputText, inputUnit } from "./format.js";
 import { language, N, t } from "./i18n.js";
 import { STEP_KIND, field, offReason, sportLabel } from "./workout_labels.js";
 
@@ -71,7 +71,7 @@ function toApi(list, sport) {
     if (s.lap) step.until_lap = true;
     if (s.amount === "distance") {
       const metres = fromInput(distKind(sport), s.dist);
-      if (!Number.isFinite(metres) || metres <= 0) throw new Error(t("Give each step its distance or its time."));
+      if (!Number.isFinite(metres) || metres <= 0) throw new Error(inputQuestion(distKind(sport), s.dist) || t("Give each step its distance or its time."));
       step.distance_m = Math.round(metres);
     } else {
       const seconds = (whole(s.min) ?? 0) * 60 + (whole(s.sec) ?? 0);
@@ -218,7 +218,7 @@ export function mountEditor(body, found, { profiles, stepsHtml, sources = [], on
   let list = draft ? fresh(draft.list) : found.steps.map((s) => stateOf(s, found.sport));
   const sports = [...new Set([...Object.keys(profiles), found.sport])];
   const uid = `wke-${++counter}`;
-  body.innerHTML = `<form class="wk-edit" novalidate aria-label="${esc(t("Edit workout"))}">
+  body.innerHTML = `<form data-dirty-key="workout-editor" class="wk-edit" novalidate aria-label="${esc(t("Edit workout"))}">
     <div class="field"><label for="${uid}-name">${esc(t("Name"))}</label><input id="${uid}-name" name="name" maxlength="200" autocomplete="off" required value="${esc(draft?.name ?? found.name)}"></div>
     <div class="field"><label for="${uid}-purpose">${esc(t("What it is for"))}</label><input id="${uid}-purpose" name="purpose" maxlength="300" autocomplete="off" value="${esc(draft?.purpose ?? found.purpose)}"></div>
     <div class="field"><label for="${uid}-sport">${esc(t("Sport"))}</label><select id="${uid}-sport" name="sport">${sports.map((s) => option(s, sportLabel(s), draft?.sport ?? found.sport)).join("")}</select></div>
