@@ -7876,11 +7876,19 @@ def merge(
     undone = undone | standing_agreements.versions(engine, plan_id)
     methods = workout_method.versions(engine)
     method = replace(workout_method.load(engine), lang=season.get("language") or "nl")
+    # The days still to come of the week that is running, made lighter after missed weeks
+    # (``template_season``): only with all the weeks after it.
+    running = season.get("running") if until is None and only is None else None
+    if running is not None and first <= date.fromisoformat(season["start"]):
+        first = today
+    else:
+        running = None
+    stays = set((running or {}).get("keep") or [])
     first = max(first, today + timedelta(days=1))
     first_monday = _monday(first)
     wanted = [
         w
-        for w in season["weeks"]
+        for w in [*([running] if running else []), *season["weeks"]]
         if date.fromisoformat(w["start"]) >= first_monday
         and (until is None or date.fromisoformat(w["start"]) <= until)
     ]
@@ -7975,7 +7983,9 @@ def merge(
             why = "agreement"
         elif row["status"] == "planned" and _hand_made(engine, row, methods):
             why = "hand_edit"
-        if why:
+        if why is None and row["id"] in stays:
+            protected.append(row)  # it fits as it is stored
+        elif why:
             protected.append(row)
             if row["status"] == "planned":
                 kept.append({"session": row["id"], "date": row["date"].isoformat(), "why": why})

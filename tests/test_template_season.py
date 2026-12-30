@@ -48,6 +48,7 @@ from vibesynergy.store.schema import (
     dataset_state,
     plan_proposal,
     plan_session,
+    plan_week,
 )
 from vibesynergy.store.schema import plan as plan_table
 from vibesynergy.store.schema import plan_revision as revision_table
@@ -613,7 +614,12 @@ def test_a_missed_week_is_followed_from_the_plans_own_start(runtime, on):
     assert out["revision"]
     now = {r["id"]: r for r in _rows(runtime)}
     third = MONDAY + timedelta(weeks=2)
-    assert all(now[i] == r for i, r in planned.items() if r["date"] < third)  # not rewritten
+    assert all(now[i] == r for i, r in planned.items() if r["date"] <= LATER)  # not rewritten
+    running = [
+        sum(r["duration_s"] for r in rows.values() if LATER < r["date"] < third)
+        for rows in (planned, now)
+    ]
+    assert 0 < running[1] < running[0]  # the days still to come of this week are lighter too
     until = third + timedelta(weeks=1)
     was = sum(r["duration_s"] for r in planned.values() if third <= r["date"] < until)
     new = sum(r["duration_s"] for r in now.values() if third <= r["date"] < until)
@@ -748,7 +754,7 @@ def test_a_template_plan_the_week_calculation_takes_over(runtime, on, seeded):
     assert _apply(runtime, LATER)["revision"]
     record = _record(runtime)
     assert record["kind"] == "weeks" and record["first"] == MONDAY.isoformat()
-    # Chosen again: the season is not started anew in the middle.
+    # Chosen again counts when the athlete does so, not for a build that asks for nothing.
     _choose(runtime, builder="template")
     assert _answer(runtime, LATER).reasons == (template_season.RUNNING_PLAN,)
     assert _answer(runtime, LATER + timedelta(weeks=1)).reasons == (template_season.RUNNING_PLAN,)
@@ -1646,6 +1652,61 @@ def test_the_running_week_counts_for_what_follows_on_the_weeks_before(runtime, o
         assert held < 0.8 * whole
 
 
+@pytest.mark.parametrize("case", ["half", "full"])
+@pytest.mark.parametrize("day", [0, 3])
+def test_the_running_week_of_a_return_is_stored_lighter(runtime, on, case, day):
+    """The days still to come follow on what was done, as the weeks after them do; what is
+    behind, today and an own edit stay, and building again changes nothing."""
+    _trained(runtime)
+    _settings(runtime, **CASES[case])
+    _apply(runtime)
+    ill, monday = MONDAY + timedelta(weeks=7), MONDAY + timedelta(weeks=10)
+    _do(runtime, MONDAY, ill)
+    _synchronised(runtime, ill, monday + timedelta(days=day))
+    today, sunday = monday + timedelta(days=day), monday + timedelta(days=6)
+    before = {r["id"]: r for r in _rows(runtime)}
+    _apply(runtime, today, cause={"kind": "limit"})
+    now = {r["id"]: r for r in _rows(runtime)}
+    assert all(now[i] == r for i, r in before.items() if r["date"] <= today)
+
+    def to_come(rows: dict[str, Any], sport: str) -> list[float]:
+        found = [r for r in rows.values() if today < r["date"] <= sunday and r["sport"] == sport]
+        return sorted((r["duration_s"] / 60 for r in found), reverse=True)
+
+    totals = [sum(sum(to_come(rows, sport)) for sport in SPORTS) for rows in (before, now)]
+    assert 0 < totals[1] < 0.8 * totals[0]
+    for sport in SPORTS:
+        was, new = to_come(before, sport), to_come(now, sport)
+        assert len(new) <= len(was)
+        assert all(b <= a + 1e-6 for a, b in zip(was, new, strict=False)), (sport, was, new)
+    strength = [
+        [r for r in rows.values() if today < r["date"] <= sunday and r["sport"] not in SPORTS]
+        for rows in (before, now)
+    ]
+    assert strength[0] == strength[1]
+    # The hours of the week are those of its sessions.
+    with runtime.engine.connect() as conn:
+        hours = conn.execute(select(plan_week.c.hours).where(plan_week.c.monday == monday)).scalar()
+    runs = [r for r in now.values() if monday <= r["date"] <= sunday and r["sport"] == "Run"]
+    assert hours["run"] == pytest.approx(sum(r["duration_s"] for r in runs) / 3600, abs=0.05)
+    after = _plan(runtime)
+    assert _apply(runtime, today, cause={"kind": "limit"})["revision"] is None
+    assert _plan(runtime) == after
+
+
+def test_the_running_week_stays_when_only_later_weeks_are_made_again(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    ill, monday = MONDAY + timedelta(weeks=7), MONDAY + timedelta(weeks=10)
+    _do(runtime, MONDAY, ill)
+    _synchronised(runtime, ill, monday)
+    before, later = {r["id"]: r for r in _rows(runtime)}, monday + timedelta(weeks=2)
+    _apply(runtime, monday, cause={"kind": "limit"}, from_day=later)
+    now = {r["id"]: r for r in _rows(runtime)}
+    assert now != before and all(now[i] == r for i, r in before.items() if r["date"] < later)
+
+
 def test_an_irregular_athlete_gets_no_jump(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
@@ -2063,14 +2124,41 @@ def test_the_choice_for_a_template_can_be_taken_back(runtime, on, seeded, monkey
     assert _record(runtime)["kind"] == "template"
     edits = [{"subject": "settings", "settings": {"builder": None}}]
     assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None
-    # Chosen again: no template in the middle of the season.
+    # Chosen again: the template makes the rest of the season, from the start it had.
     edits = [{"subject": "settings", "settings": {"builder": "template"}}]
-    assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None
-    assert _answer(runtime, LATER).reasons == (template_season.RUNNING_PLAN,)
+    done = plan_changes.commit(runtime, edits, today=LATER, **more)
+    assert done["error"] is None and done["revision"]
+    again = _record(runtime)
+    assert again["kind"] == "template" and again["first"] == MONDAY.isoformat()
+    assert again["weeks"] == RUN_10K["weeks"]
+    assert _made_by_template(runtime, third) == {True}
+    assert _answer(runtime, LATER).season is not None  # and it goes on like that
+    # The undo of that gives the plan of the week calculation back, without the choice.
+    plan_revision.revert(runtime.engine, done["revision"], author="athlete", today=LATER)
+    assert template_season.restore(runtime.engine, data_dir, done["revision"])
+    assert "builder" not in plan_builder.chosen_settings(data_dir)
+    assert _made_by_template(runtime, third) == {False}
     # Switched off there is no such setting to take back.
     monkeypatch.delenv(template_season.ENV)
     with pytest.raises(ValueError, match="unknown setting 'builder'"):
         plan_builder.validate({"builder": None, "tests": False}, removals=True)
+
+
+def test_a_template_that_cannot_make_the_rest_is_not_chosen_again(runtime, on, seeded):
+    """The choice is refused with the reason, not saved without a word."""
+    race = _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    more = {"author": "portal", "builder_author": "athlete", "reason": "own change"}
+    edits = [{"subject": "settings", "settings": {"builder": None}}]
+    assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
+    before = _plan(runtime)
+    edits = [{"subject": "settings", "settings": {"builder": "template"}}]
+    with pytest.raises(plan_changes.ChangeError, match="cannot make the rest of this") as said:
+        plan_changes.commit(runtime, edits, today=LATER, **more)
+    assert "een andere race vóór je hoofdrace" in said.value.values["text"]
+    assert "builder" not in plan_builder.chosen_settings(runtime.settings.data_dir)
+    assert _plan(runtime) == before
 
 
 # --- a season under way stays within the season from the start --------------------------------

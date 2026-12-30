@@ -107,9 +107,17 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
         last = found[max(n - 4, 0) : n]
         if len(last) == 4:
             did, asked = max(w.minutes for w in last), max(w.planned for w in last)
-            # A lighter week that was done counts as the load weeks before it: a step on
-            # top of what the plan asked follows on that, never on what nobody was asked.
-            step = plan_templates.safe(asked, rules["week_growth"], rules["week_step_minutes"])
+            # A lighter week that was done counts as the load weeks before it, in the share
+            # the season has it: a step on top of that follows, or on what the plan asked.
+            lighter = [
+                w.minutes * max(whole[max(i - 3, 0) : i + 1]) / whole[i]
+                for i, w in enumerate(last, n - 4)
+                if w.season["weeks"][i]["kind"] == "recovery" and w.minutes >= w.planned - 1e-6
+            ]
+            worth = max(lighter, default=0.0)
+            step = plan_templates.safe(
+                max(asked, worth), rules["week_growth"], rules["week_step_minutes"]
+            )
             most = max(did * 1.2 + 45, step, least, _left(whole, n))
             assert week.planned <= most + 1
 
