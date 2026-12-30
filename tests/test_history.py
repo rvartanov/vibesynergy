@@ -15,6 +15,7 @@ from vibesynergy import dropfolder, history
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import training_ready
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import activity, daily_metric, job
 from vibesynergy.sync.engine import DatasetResult
@@ -25,8 +26,10 @@ WRITE = {"x-vibesynergy": "portal", "origin": f"https://{TAILNET}:8447"}
 
 
 def drain(rt, limit: int = 50) -> int:
-    """Run every job that is due; returns how many ran."""
+    """Run every job that is due, but for the figures worked out after new data; returns how
+    many ran."""
     worker = rt.worker()
+    worker._exclude_kinds = (training_ready.JOB,)
     ran = 0
     while ran < limit and worker.run_once():
         ran += 1

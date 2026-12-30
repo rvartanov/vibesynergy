@@ -102,6 +102,10 @@ def test_a_shared_coach_page_only_offers_what_works(runtime) -> None:
         page.goto(f"{base}/vibesynergy/share/{code}/#/coach/report/{said['id']}")
         page.locator("[data-coach-tab] .coach-entry").get_by_text("A made-up message.").wait_for()
         assert page.locator(owner).count() == 0
+        # A visitor reads who wrote it as a name, and nothing speaks to them as the owner.
+        report = page.locator("main").text_content() or ""
+        assert "client:coach" not in report and "Written by: AI coach" in report
+        assert "your AI coach" not in report and "All messages from the AI coach" in report
         page.goto(f"{base}/vibesynergy/share/{code}/#/coach/prompts")
         page.locator("article.kb-method details summary").first.click()
         page.locator("article.kb-rule").first.wait_for()

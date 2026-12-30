@@ -252,7 +252,12 @@ def test_the_notice_with_undo_and_the_filter_stay_when_the_coach_screen_reads_ag
             page.evaluate(answered)
         week.get_by_text("Testloop").first.wait_for(state="attached")
         assert text.get_attribute("open") is not None and day.get_attribute("open") is not None
-        assert day.locator("> summary").evaluate("el => el === document.activeElement")
+        # Failed a few times in CI only: say then where the focus is and which day is meant.
+        focus = "document.activeElement.outerHTML.slice(0, 200)"
+        found = day.locator("> summary").evaluate(
+            f"el => el === document.activeElement ? '' : `${{el.ariaLabel}}: ${{{focus}}}`"
+        )
+        assert found == ""
         state["more"] = False
         week.locator("[data-wv-filter]:not([data-wv-filter=''])").first.click()
         name = week.locator(".wv-filter").inner_text()

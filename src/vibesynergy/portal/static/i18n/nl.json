@@ -2223,7 +2223,6 @@
  "Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.": "Je schema loopt maar tot {day}. Vraag je AI-coach het aan te vullen tot {end}.",
  "Your AI coach skipped the {task} ({day}).": "Overgeslagen door je AI-coach: {task} ({day}).",
  "Tasks": "Taken",
- "What your AI coach does, when, and when it last did it.": "Wat je AI-coach doet, wanneer, en wanneer het voor het laatst gebeurde.",
  "Every day": "Elke dag",
  "After each activity": "Na elke activiteit",
  "Not yet": "Nog niet",

@@ -518,7 +518,9 @@ Details: [SOURCES.md](SOURCES.md).
   counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),
   the fitness chart with the projection, the volume per week per sport, and the time in
   heart-rate, power and pace zones (counted from the streams with the zones of that day,
-  with the easy/moderate/hard split and polarisation index; per week folded away).
+  with the easy/moderate/hard split and polarisation index; per week folded away). After new
+  data the load and the zones are counted in the background, so the page need not wait for
+  it; what is not counted yet when you open it is counted then, never shown old.
 - **Form coloured by zone** (#218): the form line takes the colour of each day's form zone
   (bounds from the knowledge base, the zone named per day by the server), a marker on days
   in transition or high risk, and the zone's name in the tooltip and the key; the same on

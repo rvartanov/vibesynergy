@@ -163,6 +163,7 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
         "injury_id": item.get("id"),
         "title": item.get("title"),
         "body_part": item.get("body_part"),
+        "side": item.get("side"),
         "pain": pain,
     }
     worse = "worsening" in names or entry.get("course") == "worse"

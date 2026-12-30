@@ -13,7 +13,7 @@ export const REPLYABLE = new Set(["morning", "evening", "note"]);
 function sharedReplyHtml(reply) {
   const when = esc(dayDateTime(reply.updated_at || reply.at));
   return `<li class="coach-reply${reply.by_coach ? " coach-reply-answer" : ""}"><p>${esc(reply.text)}</p>
-    <p class="sub">${when}${reply.by_coach ? ` · ${aiMark()} ${esc(t("Answer from your AI coach"))}` : ""}</p></li>`;
+    <p class="sub">${when}${reply.by_coach ? ` · ${aiMark()} ${esc(t("Answer from the AI coach"))}` : ""}</p></li>`;
 }
 
 function replyHtml(reply, answeredAt = "") {

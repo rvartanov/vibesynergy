@@ -3,7 +3,8 @@
 // as at a workout. A route of your own also has a name to change, "Use for a workout" and Delete with
 // Undo. "New route" asks run or ride and the length first; the rest starts from what you chose last.
 // Below the list your places, to start from or to pass. Only the owner sees this page.
-import { get, newReads, post } from "../api.js";
+import { afterChat } from "../after_chat.js";
+import { get, post } from "../api.js";
 import { esc, fromInput, inputUnit, km, longDate, shortDay, sportName } from "../format.js";
 import { t } from "../i18n.js";
 import { routeStarts } from "../route_starts.js";
@@ -70,10 +71,12 @@ export async function render(view, { stale }) {
     row.open = true;
     if (focus) row.querySelector("summary").focus();
   };
-  // True when it showed the list again; with `changedOnly` not when nothing changed.
-  const load = async (open = null, changedOnly = false) => {
+  const load = async (open = null) => {
     const { data } = await get("routes");
-    if (stale()) return false;
+    return !stale() && show(data, open);
+  };
+  // True when it showed the list again; with `changedOnly` not when nothing changed.
+  const show = (data, open = null, changedOnly = false) => {
     const now = JSON.stringify([data.routes, data.deleted]);
     if (changedOnly && now === shown) return false;
     shown = now;
@@ -105,54 +108,26 @@ export async function render(view, { stale }) {
   window.addEventListener("hashchange", () => {
     freeOpen();
     freeNew();
-    document.removeEventListener("close", chatClosed, true);
-    answering?.disconnect();
+    stopChat();
   }, { once: true });
 
-  // The coach may change routes in the chat: show them as they are when it closes, or when an
-  // answer still being written then is done. A new one opens in place of the form it was asked
+  // The coach may change routes in the chat. A new one opens in place of the form it was asked
   // from; what you are typing stays.
-  const refresh = async () => {
-    const known = new Set(rows.map((r) => r.id));
-    const field = view.querySelector("#route-name");
-    const row = view.querySelector("[data-route-row][open]")?.dataset.routeRow;
-    typed = field && field.value !== field.defaultValue ? { row, name: field.value } : null;
-    newReads(); // the coach changed something: not what was on its way before that
-    try {
-      if (!(await load(row, true))) return;
+  const stopChat = afterChat({
+    gone: stale,
+    read: async () => (await get("routes")).data,
+    parts: () => [$("[data-new-slot]"), $("[data-routes]")],
+    failed,
+    draw: (data) => {
+      const known = new Set(rows.map((r) => r.id));
+      const field = view.querySelector("#route-name");
+      const row = view.querySelector("[data-route-row][open]")?.dataset.routeRow;
+      typed = field && field.value !== field.defaultValue ? { row, name: field.value } : null;
+      if (!show(data, row, true)) return;
       const made = rows.find((r) => r.own && !known.has(r.id));
       if (made && $("[data-new-form]")) openRow(made.id);
-    } catch (error) {
-      failed(error);
-    }
-  };
-  // A field you are in is never drawn again under your hands: then after you leave it.
-  const refreshLater = () => {
-    if (stale()) return;
-    const at = document.activeElement;
-    if (view.contains(at) && at.matches("input:not([type=radio], [type=checkbox])")) at.addEventListener("blur", refreshLater, { once: true });
-    else refresh();
-  };
-  let answering = null; // waits for the answer the coach is still writing
-  const chatClosed = (event) => {
-    if (!event.target.matches?.("dialog.chat-dialog")) return;
-    if (stale()) {
-      document.removeEventListener("close", chatClosed, true);
-      return;
-    }
-    refresh();
-    answering?.disconnect();
-    const stop = event.target.querySelector("[data-chat-stop]"); // there while it answers
-    if (!stop || stop.hidden) return;
-    answering = new MutationObserver(() => {
-      if (!stop.hidden) return;
-      answering.disconnect();
-      // Open again: closing it refreshes.
-      if (!event.target.open) refreshLater();
-    });
-    answering.observe(stop, { attributes: true, attributeFilter: ["hidden"] });
-  };
-  document.addEventListener("close", chatClosed, true); // a dialog's close does not bubble
+    },
+  });
 
   const fill = (el) => {
     const row = rows.find((r) => r.id === el.dataset.routeRow);
