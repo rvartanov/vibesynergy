@@ -526,7 +526,10 @@ def season(
         free_second = day["second"] and not blocks and entry
         if kind == "load" and phase == "build" and free_second and seconds < len(keys["second"]):
             second = _wanted(m, start, keys["second"][seconds])
-        short = min(top if kind == "recovery" else low + 10, max(_round(wanted / 3, to), 20))
+        # An easy run with strides: its length is the knowledge base's (``[rules] strides``).
+        stride = rules["strides"]
+        most = top if kind == "recovery" else low + stride["above_easy_minutes"]
+        short = min(most, max(_round(wanted / stride["week_parts"], to), stride["least_minutes"]))
         short = min(short, top)
 
         def week(

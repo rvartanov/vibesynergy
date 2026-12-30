@@ -160,6 +160,34 @@ def test_an_unknown_pair_is_named(kb, base):
         plan_templates.season(kb, base, "pyramidal", "half", "huge")
 
 
+def test_the_length_of_a_run_with_strides_is_the_knowledge_bases(kb, base):
+    """A third of the week, at least so many minutes, at most so many above the shortest easy
+    run: read from ``[rules] strides``, so another value there gives another run."""
+
+    def strides(rules: dict) -> list[int]:
+        start = plan_templates.Start(longest=45, week=150, quality=0)
+        size = plan_templates.size_for(rules, "half", start)
+        found = plan_templates.season(rules, base, "pyramidal", "half", size, weeks=12, start=start)
+        return [
+            s["params"]["minutes"]
+            for w in found["weeks"]
+            for s in w["sessions"]
+            if s["template"] == "run_strides"
+        ]
+
+    assert kb["rules"]["strides"] == {
+        "week_parts": 3,
+        "least_minutes": 20,
+        "above_easy_minutes": 10,
+    }
+    now = strides(kb)
+    assert now and min(now) >= 20
+    longer = copy.deepcopy(kb)
+    longer["rules"]["strides"]["least_minutes"] = max(now) + 5
+    longer["rules"]["strides"]["above_easy_minutes"] = 60
+    assert min(strides(longer)) > min(now)
+
+
 # --- the athlete's own start -----------------------------------------------------------------
 
 
