@@ -643,21 +643,50 @@ def register(kit: PortalKit) -> None:
             )
         return envelope(data)
 
+    def weekly_span(span: Window) -> tuple[Window, bool]:
+        """For Recovery & sleep, which asks for ``weeks``: a long period from its first value,
+        and whether it is still long enough for averages per week. One answer for both of the
+        page's reads, so its charts never mix days and weeks."""
+        if len(span) <= SLEEP_WEEKS_AFTER_DAYS:
+            return span, False
+        first = qs.first_date(engine, [*views.RECOVERY_WEEK_METRICS, *SLEEP_METRICS])
+        if first and span.start < first <= span.end:
+            span = Window(first, span.end)
+        if len(span) > MAX_SLEEP_NIGHTS:
+            raise Refusal("Choose at most {n} days.", n=MAX_SLEEP_NIGHTS)
+        return span, len(span) > SLEEP_WEEKS_AFTER_DAYS
+
     @router.get("/recovery")
     def recovery_page(
-        period: str | None = None, start: str | None = None, end: str | None = None
+        period: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        weeks: bool = False,
     ) -> dict[str, Any]:
         """Health → Recovery: HRV with your normal band, resting heart rate, readiness,
         Body Battery and stress per day (vibesynergy_recovery's series), the recovery markers
         your AI coach reads (resting heart rate over 60 days, the HRV normal range, HRV this
-        week; #247, from Zones & thresholds) and the morning check-ins (shown in the Diary)."""
+        week; #247, from Zones & thresholds) and the morning check-ins (shown in the Diary).
+        With ``weeks``, as the page asks, the check-ins are left out and a period over
+        SLEEP_WEEKS_AFTER_DAYS gives averages per week (``by`` is "week")."""
         span = periods.resolve(period, start, end, today=today(), default="last_28d")
-        if len(span) > 400:
+        by_week = False
+        if weeks:
+            span, by_week = weekly_span(span)
+        elif len(span) > 400:
             raise Refusal("Choose at most {n} days.", n=400)
-        checkins = journal.checkins(engine, span, newest_first=True, with_updated_at=False)
+        data: dict[str, Any]
+        if by_week:
+            data = {"by": "week", **views.recovery_weeks(engine, span)}
+        else:
+            data = {"series": views.recovery(engine, span)}
+        if not weeks:
+            data["checkins"] = journal.checkins(
+                engine, span, newest_first=True, with_updated_at=False
+            )
         return envelope(
             {
-                "series": views.recovery(engine, span),
+                **data,
                 "markers": recovery_markers(engine, today()),
                 # Today's readiness in its parts, and which count after the sleep check (#125).
                 "readiness_parts": readiness_parts.for_day(
@@ -665,7 +694,6 @@ def register(kit: PortalKit) -> None:
                 ),
                 # Where resting heart rate and readiness cross a limit, for the charts (#218).
                 "ranges": chart_ranges.daily(engine, span.end),
-                "checkins": checkins,
             },
             period={"start": str(span.start), "end": str(span.end)},
         )
@@ -682,7 +710,10 @@ def register(kit: PortalKit) -> None:
         metrics as a series; the same query as the MCP tool vibesynergy_sleep. With ``weeks``
         a period over SLEEP_WEEKS_AFTER_DAYS gives averages per week (``by`` is "week")."""
         span = periods.resolve(period, start, end, today=today(), default="last_28d")
-        first = qs.first_date(engine, ["sleep.duration"])
+        by_week = False
+        if weeks:
+            span, by_week = weekly_span(span)
+        first = None if by_week else qs.first_date(engine, ["sleep.duration"])
         if first and span.start < first <= span.end:
             span = Window(first, span.end)
         if len(span) > MAX_SLEEP_NIGHTS:
@@ -692,7 +723,7 @@ def register(kit: PortalKit) -> None:
             "raw": rt.raw,
             "tr": translator(lang),
         }
-        if weeks and len(span) > SLEEP_WEEKS_AFTER_DAYS:
+        if by_week:
             data = views.sleep_weeks(engine, span, SLEEP_METRICS, **how)
         else:
             data = views.sleep(engine, span, stages=len(span) <= HYPNOGRAM_NIGHTS, **how)

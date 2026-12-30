@@ -99,7 +99,7 @@ export function stagesChart(el, seriesData, hasStages = true, shortRange = null,
     const n = seriesData.n[i];
     return weekText(periods[i], Math.max(n["sleep.duration"] || 0, n["sleep.score"] || 0));
   };
-  const scoreLine = weekly ? { connectNulls: false, symbolSize: 4, showAllSymbol: true } : { connectNulls: true, symbolSize: 5 };
+  const scoreLine = weekly ? { connectNulls: false, ...weekSymbols(column(seriesData, "sleep.score")) } : { connectNulls: true, symbolSize: 5 };
   const noNights = (i) => weekly && !isNum(column(seriesData, "sleep.duration")[i]) && !isNum(column(seriesData, "sleep.score")[i]);
   if (!hasStages) {
     mount(el, {
@@ -237,8 +237,19 @@ export function weeksHtml(weeks, seriesData) {
       .join("")}</tbody></table></div></details>`;
 }
 
-export function weekText(monday, nights) {
-  const count = nights === 1 ? t("1 night") : nights ? t("{n} nights", { n: number(nights) }) : t("no nights");
+// The dots of a line per week: over many weeks only a week that stands alone keeps its dot
+// (without neighbours it has no line).
+export function weekSymbols(values) {
+  const alone = (i) => !isNum(values[i - 1]) && !isNum(values[i + 1]);
+  return { showAllSymbol: true, symbolSize: (_, { dataIndex }) => (values.length <= 80 || alone(dataIndex) ? 4 : 0) };
+}
+
+// `days`: count days instead of nights.
+export function weekText(monday, n, { days = false } = {}) {
+  const many = days ? t("{n} days", { n: number(n) }) : t("{n} nights", { n: number(n) });
+  const one = days ? t("1 day") : t("1 night");
+  const none = days ? t("no days") : t("no nights");
+  const count = n === 1 ? one : n ? many : none;
   return `${t("Week of {date}", { date: shortDate(monday) })} · ${count}`;
 }
 

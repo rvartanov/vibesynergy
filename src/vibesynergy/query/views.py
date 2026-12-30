@@ -249,18 +249,9 @@ def sleep_weeks(
     for night in nights:
         monday = qs.bucket(date.fromisoformat(night["local_date"]), "week")
         per_week.setdefault(monday, []).append(night)
-    series = qs.series(engine, metrics, window, granularity="week", max_points=len(window))
-    rows = {
-        date.fromisoformat(r[0]): (r, n) for r, n in zip(series["rows"], series["n"], strict=True)
-    }
-    known = sorted(per_week.keys() | rows.keys())
-    mondays = list(Window(known[0], known[-1]).days())[::7] if known else []
-    for monday in mondays:  # a week without a value is a row too, so a chart shows the gap
-        rows.setdefault(monday, ([str(monday), *[None] * len(metrics)], dict.fromkeys(metrics, 0)))
-    series["rows"] = [rows[monday][0] for monday in mondays]
-    series["n"] = [rows[monday][1] for monday in mondays]
+    series = _week_series(engine, metrics, window, per_week)
     weeks = []
-    for monday in mondays:
+    for monday in (date.fromisoformat(row[0]) for row in series["rows"]):
         mine = per_week.get(monday, [])
         timed = [n for n in mine if n.get("start_utc") and n.get("end_utc")]
         bed = _mean_clock([_minutes_from_noon(n["start_utc"], zone) for n in timed])
@@ -281,6 +272,25 @@ def sleep_weeks(
     out |= {"by": "week", "weeks": weeks, "series": series}
     out["during"] = qs.stats(engine, [m for m in metrics if m in SLEEP_DURING], window)
     return out
+
+
+def _week_series(
+    engine: Engine, metrics: list[str], window: Window, also: Iterable[date] = ()
+) -> dict[str, Any]:
+    """The average of ``metrics`` per week (Monday to Sunday) over the days that have a value,
+    from the first week with one (or in ``also``) to the last. A week without a value is a row
+    too, so a chart shows the gap."""
+    series = qs.series(engine, metrics, window, granularity="week", max_points=len(window))
+    rows = {
+        date.fromisoformat(r[0]): (r, n) for r, n in zip(series["rows"], series["n"], strict=True)
+    }
+    known = sorted({*rows, *also})
+    mondays = list(Window(known[0], known[-1]).days())[::7] if known else []
+    for monday in mondays:
+        rows.setdefault(monday, ([str(monday), *[None] * len(metrics)], dict.fromkeys(metrics, 0)))
+    series["rows"] = [rows[monday][0] for monday in mondays]
+    series["n"] = [rows[monday][1] for monday in mondays]
+    return series
 
 
 def _minutes_from_noon(value: Any, zone: ZoneInfo) -> float:
@@ -332,6 +342,31 @@ def sleep_regularity(nights: list[dict[str, Any]], timezone: str) -> dict[str, A
         "bedtime": summary(beds),
         "wake": summary(wakes),
         "midpoint": summary(mids),
+    }
+
+
+RECOVERY_WEEK_METRICS = [
+    "hrv.night_avg",
+    "hrv.baseline_low",
+    "hrv.baseline_high",
+    "hr.resting",
+    "recovery.readiness",
+    "recovery.body_battery.max",
+]
+
+
+def recovery_weeks(engine: Engine, window: Window) -> dict[str, Any]:
+    """``recovery`` for a long period: ``series`` is the average per week of what the page
+    charts, ``latest`` the days themselves that hold the last value of each metric."""
+    metrics = RECOVERY_WEEK_METRICS
+    values = qs.daily_values(engine, metrics, window)
+    days = sorted({max(by_day) for by_day in values.values() if by_day})
+    return {
+        "series": _week_series(engine, metrics, window),
+        "latest": {
+            "columns": ["period", *metrics],
+            "rows": [[str(d), *(values[m].get(d) for m in metrics)] for d in days],
+        },
     }
 
 

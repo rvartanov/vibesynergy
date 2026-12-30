@@ -1,1 +1,1 @@
-- Health → Recovery & sleep shows sleep as an average per week over more than a year, and says so; a shorter period shows each night as before. Sleep over a long period also loads faster, for your AI apps too (#1175).
+- Health → Recovery & sleep has "All time" and long periods of your own again: over more than a year it shows averages per week, and says so; a shorter period shows each day as before. Sleep over a long period also loads faster, for your AI apps too (#1175).
