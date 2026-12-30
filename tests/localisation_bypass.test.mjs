@@ -57,7 +57,7 @@ allow("sport_units.js", ["km/h", "/km", "/mi"], "Sport unit dispatch; values go 
 for (const file of ["training_analysis.js", "zone_presentation.js"]) {
   allow(file, ["km/h"], "Unit comparison chooses Speed or Pace, not a displayed value.");
 }
-allow("weather_units.js", ["°F", "°C", " km/h"], "Shared weather formatter already reads the active localisation.");
+allow("weather_units.js", ["°F", "°C", "km/h"], "Shared weather formatter already reads the active localisation.");
 // SQL examples intentionally expose storage units, not portal display formatting.
 allow("pages/sql.js", [
   "SELECT substr(local_date, 1, 7) AS month,\n       round(sum(distance_m) / 1000, 1) AS km,\n       count(*) AS runs\nFROM activity_unified\nWHERE sport LIKE '%run%'\nGROUP BY month\nORDER BY month",

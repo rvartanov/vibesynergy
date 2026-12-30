@@ -35,7 +35,18 @@ test("sections, repeats and steps come apart; the intro stays text", () => {
   // zone: swatch + label, the name for screen readers; rest in words
   assert.match(html, /Licht 300mtr <span class="zone-badge"><i class="zone-swatch"[^>]*aria-hidden="true"><\/i>/);
   assert.match(html, /<span class="visually-hidden">Zone 2<\/span><\/span> Pace/);
-  assert.match(html, /<li>20s rest<\/li>/);
+  assert.match(html, /<li>20 s rest<\/li>/);
+});
+
+test("a step's length and kind read as words, not as plan syntax", () => {
+  const plan = workoutHtml("Main set\n8x\n- Easy run (RPE 3-4) 1m free\n- Walk (RPE 1-2) 2m free intensity=recovery\n- Walk 90s intensity=recovery\n\nCooldown\n- 5m Z1 HR intensity=cooldown\n- Easy walk (RPE 1-2) 5m\n- Sprint 50m, hard");
+  assert.match(plan, /<li>Easy run \(RPE 3-4\) 1 min free<\/li>/);
+  assert.match(plan, /<li>Walk \(RPE 1-2\) 2 min, recovery<\/li>/);
+  assert.match(plan, /<li>Walk 90 s, recovery<\/li>/);
+  assert.match(plan, /<li>Easy walk \(RPE 1-2\) 5 min<\/li>/);
+  assert.match(plan, /<li>5 min .* HR, cool down<\/li>/);
+  assert.match(plan, /Sprint 50m, hard/); // the coach's own words stay
+  assert.doesNotMatch(plan, /intensity=/);
 });
 
 test("the strength block reads as exercises", () => {

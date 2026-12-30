@@ -49,7 +49,7 @@ export function averageSpeed(activity) {
 export function speedChannel(sport) {
   const unit = speedUnit(sport);
   if (!unit) return null;
-  if (isSpeed(unit)) return ["speed", t("Speed"), unit, (v) => (unit === "mph" ? (v * 3600) / metresPerUnit() : v * 3.6), (v) => number(v, 1)];
+  if (isSpeed(unit)) return ["speed", t("Speed"), unit === "km/h" ? t("km/h") : unit, (v) => (unit === "mph" ? (v * 3600) / metresPerUnit() : v * 3.6), (v) => number(v, 1)];
   const metres = paceMetres(unit);
   return ["speed", t("Pace"), unit, (v) => v > 0 ? metres / v / 60 : null, (v) => clock(v * 60)];
 }

@@ -20,6 +20,7 @@ import { richSummary, richTextHtml } from "./rich_text.js";
 import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
+import { phaseText } from "./plan_phase.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
 import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
 import { choose, doneText, fitRequest, hoursLineHtml, undo } from "./plan_hours_line.js";
@@ -59,7 +60,7 @@ export function weekBarHtml(start, data, planWeek, { always = false, below = "",
   if (!always && !week?.title && !note && !targets.length && !planWeek) return "";
   const name = isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "";
   const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
-  const meta = [planWeek?.phase, planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
+  const meta = [phaseText(planWeek?.phase), planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
   const planned = Object.values(data.week_planned?.[start] || {});
   // The total comes from the query layer (`week_goal_s`), the same rule as the Σ row of
   // "plan against done": the week targets without optional sessions, else the required ones.
@@ -89,14 +90,25 @@ export function conclusionParts(progress) {
   if (!progress?.has_plan || !sports.length) return { headline: "", detail: "" };
   const totals = progress.totals || {};
   const behind = sports.filter((s) => s.state === "behind");
+  const done = hoursText(totals.done_s);
+  // A week that is over: what became of it, against the whole week's plan.
+  if (progress.end && progress.today && progress.end < progress.today) {
+    const planned = hoursText(totals.goal_s);
+    if (!totals.done_s) return { headline: t("None of the {planned} planned was done.", { planned }), detail: "" };
+    const short = behind.map((s) => t("{sport} {time}", { sport: sportLabel(s.family), time: hoursMinutes(s.behind_s) })).join(", ");
+    return { headline: t("{done} done, {planned} planned.", { done, planned }), detail: short ? t("Less than planned: {list}.", { list: short }) : "" };
+  }
   const lag = behind.map((s) => t("{sport} is {time} behind", { sport: sportLabel(s.family), time: hoursMinutes(s.behind_s) })).join(", ");
   if (!totals.expected_s) {
     return { headline: t("The week starts: {planned} planned.", { planned: hoursText(totals.goal_s) }), detail: "" };
   }
-  const so_far = t("You did {done} of the {expected} planned so far.", { done: hoursText(totals.done_s), expected: hoursText(totals.expected_s) });
+  const expected = hoursText(totals.expected_s);
+  // More done than planned until now (as the figures read): "of the" would not add up.
+  const more = totals.done_s > totals.expected_s && done !== expected;
+  const so_far = more ? t("{done} done, {expected} planned so far.", { done, expected }) : t("You did {done} of the {expected} planned so far.", { done, expected });
   if (totals.state === "behind") return { headline: t("Behind schedule."), detail: `${so_far}${lag ? ` ${t("{list}.", { list: lag })}` : ""}` };
   if (behind.length) return { headline: t("Almost on schedule."), detail: `${so_far} ${t("Only {list}.", { list: lag })}` };
-  return { headline: t("On schedule."), detail: so_far };
+  return { headline: more ? t("Ahead of schedule.") : t("On schedule."), detail: so_far };
 }
 
 /** The conclusion first, in one or two short sentences (advice first, numbers as meaning). */
@@ -311,7 +323,7 @@ export function weekViewHtml(week, { today, anchor = today, compact = false, lis
   const below = !compact;
   const sentence = headline ? `<p class="wv-conclusion"><span class="wv-headline">${esc(headline)}</span>${detail ? ` <span class="wv-detail">${esc(detail)}</span>` : ""}</p>` : detail ? `<p class="wv-conclusion">${esc(detail)}</p>` : "";
   const total = progress?.totals;
-  const done = total && isNum(total.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: hours(total.done_s), total: hours(total.goal_s), unit: "h" }) : "";
+  const done = total && isNum(total.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: hours(total.done_s), total: hours(total.goal_s), unit: t("h") }) : "";
   // In the calendar the week's note holds plan against done: the conclusion, the bars and the
   // way to every week, in the same closed row as the note (#617). The tile on Today keeps its
   // sentence and bars on top.
