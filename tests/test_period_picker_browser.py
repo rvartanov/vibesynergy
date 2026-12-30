@@ -87,9 +87,12 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         )
         assert page.locator(PRESET).input_value() == "last_6m"
 
-        # Health → Recovery & sleep: the same picker with the same choices.
+        # Health → Recovery & sleep: the same picker with the same choices, without "All time":
+        # the page shows a point per day, at most 400.
         _go(page, base, "recovery", "recovery")
-        assert page.locator(f"{PRESET} option").all_inner_texts() == CHOICES
+        assert page.locator(f"{PRESET} option").all_inner_texts() == [
+            name for name in CHOICES if name != "All time"
+        ]
         assert page.locator(PRESET).input_value() == "last_1m"  # the page's own default
         # The custom range opens two labelled dates and Apply, still within the phone.
         page.locator(PRESET).select_option("custom")
@@ -110,4 +113,28 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         _go(page, base, "recovery", "recovery")
         assert page.locator(PRESET).input_value() == "last_12m"
         assert not errors, errors
+        browser.close()
+
+
+@pytest.mark.parametrize(
+    "stored", ['{"period":"all"}', '{"start":"2020-01-01","end":"2026-01-01"}'], ids=["all", "own"]
+)
+def test_a_remembered_period_that_is_too_long_recovers(runtime, stored) -> None:
+    """A browser that remembered "All time" (or long dates of its own) for Recovery opens the
+    page on its default; own dates over the limit are refused at the picker."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(viewport={"width": 375, "height": 844}).new_page()
+        page.goto(f"{base}/#/dashboard")
+        page.evaluate("v => localStorage.setItem('vibesynergy.period.recovery', v)", stored)
+        _go(page, base, "recovery", "recovery")
+        assert page.locator(PRESET).input_value() == "last_1m"
+        page.locator(PRESET).select_option("custom")
+        page.locator(f"{PICKER} [name=period-start]").fill("2020-01-01")
+        page.locator(f"{PICKER} [data-apply=period]").click()
+        page.get_by_text("Choose at most 400 days.").wait_for()
+        assert not page.locator("#view > .notice.error").count()
         browser.close()

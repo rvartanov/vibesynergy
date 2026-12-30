@@ -28,6 +28,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.i18n import Refusal
 from vibesynergy.query import gear_map, views, workouts
 from vibesynergy.store.raw import RawStore
 from vibesynergy.store.schema import (
@@ -223,7 +224,7 @@ def _check(engine: Engine, raw: RawStore, main: str | None, extras: list[str], t
         if found["source"] == "vs" and found["kind"] not in gear_map.MAIN_KINDS:
             raise ValueError("swim gear and other gear are extras, not the main item")
     if not isinstance(extras, list) or len(extras) > MAX_EXTRAS:
-        raise ValueError(f"at most {MAX_EXTRAS} extra items")
+        raise Refusal("at most {n} extra items", n=MAX_EXTRAS)
     for ref in extras:
         found = items.get(ref)
         if found is None or found["source"] != "vs":

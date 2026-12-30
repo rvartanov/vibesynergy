@@ -19,7 +19,7 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.model import BodyMeasurement, DailyMetric, Record
-from vibesynergy.query import manual_entries
+from vibesynergy.query import catalog, manual_entries
 from vibesynergy.store.schema import body_measurement
 
 GIRTH = "body.girth."
@@ -75,8 +75,9 @@ def _checked(values: Mapping[str, Any]) -> dict[str, float]:
         value = values.get(metric)
         if value is None or not str(value).strip():
             continue
-        name = metric.rsplit(".", 1)[1].replace("_", " ")
-        out[metric] = round(manual_entries._number(value, name, *_limits(metric)), 2)
+        name = catalog.KNOWN[metric].label
+        number = manual_entries._number(value, name, *_limits(metric), unit(metric), at=metric)
+        out[metric] = round(number, 2)
     if not out:
         raise ValueError("fill in at least one place")
     return out

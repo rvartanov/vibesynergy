@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -97,6 +98,39 @@ class Translator:
 
 
 ENGLISH = Translator("en")
+
+
+class Refusal(ValueError):
+    """What a person filled in and the app does not take, with a sentence to read: the English
+    ``text`` is the catalogue key and ``values`` fill its {name} placeholders (a value that is
+    itself a ``Text``, such as a field's name, is translated too). The portal writes it in the
+    language of the request; chat and MCP read the English. ``at`` names the form field it is
+    about. ``shown`` gives the values as the reader fills them in, such as limits in pounds; the
+    English for chat and MCP keeps the stored unit, which is what a tool takes. A refusal
+    without placeholders can stay a plain ``ValueError``: the portal's pages
+    translate it (``js/api.js``)."""
+
+    def __init__(
+        self,
+        text: str,
+        *,
+        at: str | None = None,
+        shown: Callable[[], dict[str, Any]] | None = None,
+        **values: Any,
+    ) -> None:
+        super().__init__(str(ENGLISH(text, **values)))
+        self.text = text
+        self.values = values
+        self.at = at
+        self.shown = shown
+
+    def say(self, tr: Translator) -> str:
+        values = {**self.values, **(self.shown() if self.shown else {})}
+        shown = {
+            name: tr(value.key, **value.values) if isinstance(value, Text) else value
+            for name, value in values.items()
+        }
+        return str(tr(self.text, **shown))
 
 
 def translator(lang: str | None) -> Translator:

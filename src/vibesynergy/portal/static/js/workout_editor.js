@@ -459,7 +459,7 @@ export function mountEditor(body, found, { profiles, stepsHtml, sources = [], on
       onSaved(data);
     } catch (error) {
       submit.disabled = false;
-      say(error?.message === "stale" ? t("This workout changed since you opened it. Close it and open it again; what you typed stays here.") : t("Couldn't save. Check the name and the amounts, then try again."));
+      say(error?.english === "stale" ? t("This workout changed since you opened it. Close it and open it again; what you typed stays here.") : t("Couldn't save. Check the name and the amounts, then try again."));
     }
   });
 }

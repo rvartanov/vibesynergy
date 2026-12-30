@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from vibesynergy import dropfolder, history, imports, uploads
 from vibesynergy.core.timeutil import Window
-from vibesynergy.i18n import translator
+from vibesynergy.i18n import Refusal, translator
 from vibesynergy.portal.api import (
     BACKFILL_PRIORITY,
     BODY_METRICS,
@@ -275,7 +275,7 @@ def register(kit: PortalKit) -> None:
         if not _in_bounds(span.start) or not _in_bounds(span.end):
             raise ValueError("choose a year with data")
         if len(span) > _CALENDAR_MAX_DAYS:
-            raise ValueError(f"Choose a range of up to {_CALENDAR_MAX_DAYS} days")
+            raise Refusal("Choose at most {n} days.", n=_CALENDAR_MAX_DAYS)
         heatmap_year = span.start.year if span.start.year == span.end.year else year or tdy.year
         link = request.scope.get("vibesynergy_share")
         if link is not None and not link.allows("GET", "/series"):
@@ -305,7 +305,7 @@ def register(kit: PortalKit) -> None:
         else:
             agenda_span = periods.resolve("next_14d", today=tdy)
         if len(agenda_span) > _AGENDA_MAX_DAYS:
-            raise ValueError(f"Choose an agenda range of up to {_AGENDA_MAX_DAYS + 1} days")
+            raise Refusal("Choose at most {n} days.", n=_AGENDA_MAX_DAYS + 1)
         agenda_start_d, agenda_end_d = agenda_span.start, agenda_span.end
         agenda = (
             plan_q.plan(engine, Window(agenda_start_d, agenda_end_d), tdy) if not shared else None
@@ -720,7 +720,7 @@ def register(kit: PortalKit) -> None:
         runs first thing; longer periods are split into months that run in the background,
         oldest first, like `vibesynergy backfill`."""
         if request.source not in rt.registry.enabled_ids():
-            raise ValueError(f"{request.source!r} is not an enabled source")
+            raise Refusal("{source} is not an enabled source", source=request.source)
         source = rt.registry.get(request.source)
         if request.dataset and request.dataset not in {d.name for d in source.datasets()}:
             raise ValueError(f"{request.source} has no dataset {request.dataset!r}")
@@ -802,13 +802,16 @@ def register(kit: PortalKit) -> None:
                 async for chunk in request.stream():
                     size += len(chunk)
                     if size > uploads.MAX_BYTES:
-                        raise ValueError(f"larger than {uploads.MAX_BYTES // 1024**3} GB")
+                        raise Refusal(
+                            "The file is larger than {n} GB.", n=uploads.MAX_BYTES // 1024**3
+                        )
                     await run_in_threadpool(fh.write, chunk)
             kind = await run_in_threadpool(imports.archive_kind, part)
             if kind is None:
-                raise ValueError(
-                    f"{name} isn't a Garmin or Strava account export; activity files go "
-                    "under Import files"
+                raise Refusal(
+                    "{file} isn't a Garmin or Strava account export; activity files go under "
+                    "Import files",
+                    file=name,
                 )
         except BaseException:
             part.unlink(missing_ok=True)

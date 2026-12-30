@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from vibesynergy.core.timeutil import today_in
+from vibesynergy.i18n import Refusal
 from vibesynergy.query import start_page, views
 from vibesynergy.runtime import Runtime
 
@@ -66,4 +67,4 @@ def _day(text: str) -> date:
     try:
         return date.fromisoformat(text)
     except ValueError as exc:
-        raise ValueError(f"not a date: {text!r} (use YYYY-MM-DD)") from exc
+        raise Refusal("not a date: {value} (use YYYY-MM-DD)", value=text) from exc
