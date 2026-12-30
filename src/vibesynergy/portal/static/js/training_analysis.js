@@ -157,7 +157,7 @@ function zonePanel(z, kind, sport) {
     : "";
   const coaching = Object.values(z.coaching_seconds_by_zone || {}).reduce((sum, value) => sum + value, 0);
   return `${zoneRows(rows, { kind, sport })}${zoneTable(rows, { kind, sport })}${split}${weekBlock}
-    <p class="sub">${esc(t("From {n} activities with recorded zone data.", { n: number(z.activities_with_zones) }))}${coaching ? ` ${esc(t("Coaching zone time: {time}", { time: hoursMinutes(coaching) }))}` : ""}</p>`;
+    <p class="sub">${esc(t("Activities with zone data: {n}.", { n: number(z.activities_with_zones) }))}${coaching ? ` ${esc(t("Coaching zone time: {time}", { time: hoursMinutes(coaching) }))}` : ""}</p>`;
 }
 
 function zoneIds(weekly) {
@@ -322,7 +322,7 @@ export const CURVE_SPORTS = [
 function duration(seconds) {
   if (seconds < 60) return `${seconds} s`;
   if (seconds < 3600) return `${seconds / 60} min`;
-  return `${seconds / 3600} h`;
+  return t("{n} h", { n: seconds / 3600 });
 }
 
 /** Best average power per duration for one sport and period; reads every power stream, so
@@ -350,7 +350,7 @@ function curveHtml(el, data) {
           `<tr><th scope="row">${esc(duration(p.seconds))}</th><td>${number(p.watts)} W</td><td><a href="#/activity/${encodeURIComponent(p.activity)}">${esc(p.name || sportName(p.sport))}</a> <span class="muted">${esc(shortDate(p.date))}</span></td></tr>`,
       )
       .join("")}</tbody></table></div>
-    <p class="sub">${esc(t("From {n} activities with power data.", { n: number(data.activities_with_power) }))}</p>`;
+    <p class="sub">${esc(t("Activities with power data: {n}.", { n: number(data.activities_with_power) }))}</p>`;
   const muted = token("muted");
   mount(el.querySelector(".chart"), {
     grid: { left: 44, right: 16, top: 16, bottom: 28 },

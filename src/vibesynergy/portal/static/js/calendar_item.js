@@ -93,6 +93,7 @@ const PRIORITY_HINTS = {
   B: N("B: an important race; your plan makes room for it."),
   C: N("C: a race as training; your plan keeps going."),
 };
+const PRIORITY_ASK = N("How important is this race? A: your whole plan works towards it. B: important. C: as training.");
 const EVERY = [1, 2, 3, 4];
 // A small note icon (Lucide "sticky-note", ISC licence), decorative.
 export const NOTE_ICON = `<svg class="ds-i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>`;
@@ -172,7 +173,7 @@ function raceBlockHtml(v) {
   return `<div class="item-block" data-race-only>
       <fieldset class="item-row item-big"><legend class="item-k">${esc(t("Priority"))}</legend>
         <div class="item-picks item-priorities">${priority}</div>
-        <p class="item-eff" data-priority-hint>${esc(v.priority ? t(PRIORITY_HINTS[v.priority]) : t("Choose A, B or C."))}</p>
+        <p class="item-eff" data-priority-hint>${esc(v.priority ? t(PRIORITY_HINTS[v.priority]) : t(PRIORITY_ASK))}</p>
       </fieldset>
       <div class="item-row"><label class="item-k" for="item-goal">${esc(t("Goal time"))}</label><input class="item-chip" id="item-goal" name="goal_time" inputmode="numeric" placeholder="0:45:00" aria-describedby="item-goal-hint" value="${esc(v.goal_time || "")}"></div>
       <p class="item-eff item-pad" id="item-goal-hint">${esc(t("Hours, minutes and seconds, may stay empty."))}</p>
@@ -331,7 +332,7 @@ function sync(form) {
   syncGroups(form);
   const priority = form.querySelector('input[name="priority"]:checked')?.value;
   const priorityHint = form.querySelector("[data-priority-hint]");
-  if (priorityHint) priorityHint.textContent = priority ? t(PRIORITY_HINTS[priority]) : t("Choose A, B or C.");
+  if (priorityHint) priorityHint.textContent = priority ? t(PRIORITY_HINTS[priority]) : t(PRIORITY_ASK);
   const box = form.querySelector("[data-workout-box]");
   if (box && !race) box.hidden = !sporty;
   // A Workout item is about its workout: the row stands out, and without one yet it says so

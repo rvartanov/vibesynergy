@@ -206,7 +206,7 @@ def test_strength_equipment_follows_the_strength_choice(runtime, monkeypatch) ->
         lifting = page.locator("fieldset.equipment-ticks").filter(has_text="Halterstang")
         assert lifting.locator("legend").inner_text() == "Kracht"
         assert lifting.locator('input[value="barbell"]').is_disabled()
-        assert "geen kracht" in lifting.inner_text()
+        assert "zodra er kracht in je schema staat" in lifting.inner_text()
         assert not lifting.locator('input[value="barbell"]').is_checked()
         page.locator('[data-chips="req-extras"]').evaluate(
             "(x) => { x.closest('details').open = true; }"

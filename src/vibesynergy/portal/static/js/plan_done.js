@@ -5,9 +5,10 @@
 // Build a plan; a week in the table opens that week in the calendar. Data: the `trend` of
 // GET /planning (query/planning.py).
 import { mount, series, token, tooltipBase } from "./charts.js";
-import { esc, hoursMinutes, isNum, number, shortDate, sportName } from "./format.js";
+import { esc, hoursMinutes, isNum, longDate, number, shortDate, sportName } from "./format.js";
 import { summarySpan } from "./accordion.js";
 import { t } from "./i18n.js";
+import { phaseText } from "./plan_phase.js";
 import { sportKey } from "./symbols.js";
 
 const FAMILY_SPORT = { swim: "swimming", ride: "cycling", run: "running", strength: "strength_training", walk: "walking" };
@@ -42,23 +43,25 @@ function tableRow(label, x) {
       <td>${esc(pct(x.compliance_avg))}</td>`;
 }
 
-/** The card: the sentence, the chart and the numbers. Empty without weeks to show. */
-export function planDoneHtml(trend) {
+/** The card: the sentence, the chart and the numbers. Without weeks to show it says
+ * when that changes: `starts`, the day a plan that is still to come begins, or once there is one. */
+export function planDoneHtml(trend, { starts = "" } = {}) {
   const weeks = shownWeeks(trend);
   if (!weeks.length) {
     return `<section class="card empty-state" aria-labelledby="plan-done-title">
       <h2 id="plan-done-title">${esc(t("Nothing to compare yet"))}</h2>
-      <p>${esc(t("Once you have a plan and train with it, you see here how the weeks went against it."))}</p>
-      <p class="actions"><a class="btn" href="#/planning/builder">${esc(t("Build a plan"))}</a></p>
+      ${starts ? `<p>${esc(t("Your plan starts on {date}. After that you see here how each week went.", { date: longDate(starts) }))}</p>`
+        : `<p>${esc(t("Once you have a plan and train with it, you see here how the weeks went against it."))}</p>
+      <p class="actions"><a class="btn" href="#/planning/builder">${esc(t("Build a plan"))}</a></p>`}
     </section>`;
   }
   const rows = weeks.map((w) => `<tr${w.when === "current" ? ' aria-current="date"' : ""}>${tableRow(
-    `<th scope="row"><a href="#/schedule?view=week&amp;date=${esc(w.start)}">${esc(weekName(w))}</a>${w.phase ? `<div class="sub">${esc(w.phase)}</div>` : ""}</th>`,
+    `<th scope="row"><a href="#/schedule?view=week&amp;date=${esc(w.start)}">${esc(weekName(w))}</a>${w.phase ? `<div class="sub">${esc(phaseText(w.phase))}</div>` : ""}</th>`,
     w,
   )}</tr>`).join("");
   const phases = (trend.phases || []).filter((p) => p.phase);
   const phaseRows = phases.map((p) => `<tr>${tableRow(
-    `<th scope="row">${esc(p.phase)}<div class="sub">${esc(`${shortDate(p.start)} – ${shortDate(p.end)}`)}</div></th>`,
+    `<th scope="row">${esc(phaseText(p.phase))}<div class="sub">${esc(`${shortDate(p.start)} – ${shortDate(p.end)}`)}</div></th>`,
     p,
   )}</tr>`).join("");
   const head = (first) => `<thead><tr><th scope="col">${esc(first)}</th><th scope="col">${esc(t("Planned"))}</th><th scope="col">${esc(t("Done"))}</th><th scope="col">${esc(t("Of plan"))}</th><th scope="col">${esc(t("Workouts as planned"))}</th><th scope="col">${esc(t("Time as planned"))}</th></tr></thead>`;

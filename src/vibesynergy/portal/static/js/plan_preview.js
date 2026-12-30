@@ -22,16 +22,12 @@
 import { get, post } from "./api.js";
 import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { phaseText } from "./plan_phase.js";
 import { lengthText } from "./workout_read.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
-const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
 let opened = null;
-
-function phaseText(phase) {
-  return PHASES[phase] ? t(PHASES[phase]) : phase || "";
-}
 
 function stateText(state) {
   if (!state) return t("none");
@@ -322,8 +318,12 @@ export function blockedHtml(blocked, { first = false } = {}) {
     <p>${esc(first ? t("So no plan is made yet. What helps: {helps}.", { helps: helps.join(", ") }) : t("Your current plan stays as it is. What helps: {helps}.", { helps: helps.join(", ") }))}</p></div>`;
 }
 
+const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
+
 function summaryText(data) {
   if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
+  // No goal yet is a step to take, not a fault: its sentence says what to choose.
+  if (data.error === NO_GOAL) return t(NO_GOAL);
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: t(data.error) });
   const n = data.counts;
   if (!n.weeks && !n.targets && !n.sessions) return t("This changes nothing in your season plan.");
@@ -409,7 +409,7 @@ function firstPlanHtml(data) {
     </details>`;
 }
 
-function bodyHtml(data) {
+export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
@@ -421,7 +421,7 @@ function bodyHtml(data) {
     ${weeksHtml(data)}
     ${listsHtml(data)}
     ${racesHtml(data)}
-    <p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`;
+    ${data.error ? "" : `<p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`}`;
 }
 
 // The dialog's own words: a first plan is made, a change is carried out.

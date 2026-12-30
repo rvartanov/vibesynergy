@@ -2,6 +2,7 @@
 // km/h, m/s, knots, Beaufort or mph; format.js holds the choice). Values arrive in °C and m/s;
 // the server has the same rules in core/weather_units.py for what it writes itself.
 import { localisation } from "./format.js";
+import { t } from "./i18n.js";
 
 const BEAUFORT_MS = [0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
 
@@ -23,5 +24,5 @@ export function windText(ms, unit = localisation().wind) {
   if (unit === "ms") return `${Math.round(ms)} m/s`;
   if (unit === "kn") return `${Math.round((ms * 3600) / 1852)} kn`;
   if (unit === "bft") return `${beaufort(ms)} Bft`;
-  return `${Math.round(ms * 3.6)} km/h`;
+  return `${Math.round(ms * 3.6)} ${t("km/h")}`;
 }

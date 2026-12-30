@@ -580,3 +580,15 @@ def test_an_optional_moment_with_the_task_off_is_only_logged(runtime) -> None:
     assert out == {"queued": False, "why": "off"}
     assert [d["kinds"] for d in _audit(runtime, replan.ACTION)] == [["moment"]]
     assert "pending" not in replan.state(runtime)
+
+
+def test_the_replan_tool_promises_a_notice_only_where_one_goes_out(runtime) -> None:
+    """``alerts._plan_revisions`` is silent about a revision the athlete made or asked for."""
+    import anyio
+
+    from vibesynergy.mcp import server
+
+    tools = {t.name: t for t in anyio.run(server.build_server(runtime).list_tools)}
+    text = " ".join((tools["vibesynergy_plan_replan_apply"].description or "").split())
+    assert "a notice and one undo" not in text
+    assert "a notice only of a revision they did not make or ask for" in text

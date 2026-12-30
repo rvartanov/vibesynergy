@@ -566,7 +566,7 @@ green."); the Coach page lists the earlier versions under the advice card.
 `query/advice_view.view(entry)`: `label` ("Advies voor vandaag – za 21 nov"), `stamp`
 ("Bijgewerkt 13:48, na je training", or "Geschreven 21:46, avondvooruitblik" for a first
 version), `why` (from `meta.harness.changes` and `trigger`: na je training, na je
-check-in, nacht binnen, plan gewijzigd, na je notitie, na je pijnmelding, na je reactie,
+check-in, nacht binnen, schema gewijzigd, na je notitie, na je pijnmelding, na je reactie,
 op je verzoek, ochtendupdate, avondvooruitblik), `state`, `verdict`, `recovery`, `notice`
 and `push`. The banner, the push, the mail, Meldingen, the start page, the Coach feed, the
 report page and the MCP (`advice.view`, `advice_tomorrow.view`, `advice_view` in
@@ -1102,7 +1102,11 @@ has no setting and the page hides it. Sent as:
 **Another OpenAI-compatible API** (`compatible`): any service or gateway with `POST
 {address}/chat/completions` and tool use. The address is the part before `/chat/completions`
 (pasted with it, that end is dropped). Its models show the thinking levels known for their name,
-also as `maker/model`, sent as `reasoning_effort`; an unknown name has none. A saved key belongs to
+also as `maker/model`, sent as `reasoning_effort`; an unknown name has none. A gateway may list a
+model once more per level, as `maker/model/medium`: such a name fixes the level, so none is sent
+with it. The picker offers only the plain name, with the levels it is listed at (a chosen name with
+a level stays). An error inside a stream ends the answer as failed, and a call is not repeated when
+the service says `x-should-retry: false`, except after a 503. A saved key belongs to
 its server: another host removes it, and a changed address drops the kept model list.
 
 **Google (Gemini)** runs through its OpenAI-compatible endpoint

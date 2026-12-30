@@ -6503,7 +6503,10 @@ def _season_once(
         # article; this builder only builds towards a race.
         raise InputError("no main race: ask the AI coach in the chat for a plan without a race")
     if race is None or race <= today:
-        raise InputError("choose a race in the future first")
+        raise InputError(
+            "Choose a race in the future first. For a plan without a race, ask your AI coach "
+            "or take a ready-made plan."
+        )
     goal_name = _race_name(current, info["races"])
     start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
     if begin_at is not None:

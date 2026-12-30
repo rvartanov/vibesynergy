@@ -32,7 +32,7 @@ def test_queue_then_worker(env) -> None:
     run("init")
     assert "job 1" in run("sync", "demo", "--days", "2", "--queue")
     assert "already queued" in run("sync", "demo", "--days", "2", "--queue")
-    assert "ran 1 jobs" in run("worker", "--once")
+    assert "ran 2 jobs" in run("worker", "--once")  # the sync, then the figures of its data
     assert "done" in run("jobs")
 
 

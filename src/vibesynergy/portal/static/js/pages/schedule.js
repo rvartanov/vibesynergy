@@ -200,7 +200,7 @@ async function fillNowBars(root, start, load) {
   fold.querySelector("[data-sched-now-bars]").innerHTML = html ? html + (root.dataset.canEdit === "1" ? progressLinkHtml() : "") : "";
   fold.hidden = !html;
   const total = progress?.totals;
-  fold.querySelector("[data-sched-now-sum]").textContent = html && isNum(total?.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: number((total.done_s || 0) / 3600, 1), total: number(total.goal_s / 3600, 1), unit: "h" }) : "";
+  fold.querySelector("[data-sched-now-sum]").textContent = html && isNum(total?.goal_s) && total.goal_s > 0 ? t("{done} / {total} {unit}", { done: number((total.done_s || 0) / 3600, 1), total: number(total.goal_s / 3600, 1), unit: t("h") }) : "";
 }
 
 function statsLine(x) {

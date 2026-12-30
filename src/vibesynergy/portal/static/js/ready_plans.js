@@ -55,7 +55,7 @@ export async function mountReadyPlans(host, { today = new Date().toISOString().s
           <select class="btn" id="ready-long" name="long_day">${DAYS.map((d) => `<option value="${d}"${d === 5 ? " selected" : ""}>${esc(weekdayName(d, { long: true }))}</option>`).join("")}</select></div>
       </div>
       <fieldset class="settings-fieldset"><legend>${esc(t("Training days"))}</legend><div class="ready-days">${DAYS.map((d) => `<label class="check"><input type="checkbox" name="days" value="${d}"${[1, 3, 5, 6].includes(d) ? " checked" : ""}> <span aria-hidden="true">${esc(weekdayName(d))}</span><span class="visually-hidden">${esc(weekdayName(d, { long: true }))}</span></label>`).join("")}</div></fieldset>
-      <fieldset class="settings-fieldset"><legend>${esc(t("Plan"))}</legend><ul class="plain" data-ready-list></ul></fieldset>
+      <fieldset class="settings-fieldset"><legend>${esc(t("Which plan?"))}</legend><ul class="plain" data-ready-list></ul></fieldset>
       <p class="actions"><button class="btn primary" type="submit">${esc(t("Show preview"))}</button></p>
     </form>
     <p class="sub" role="status" data-ready-status></p>

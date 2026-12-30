@@ -6,6 +6,7 @@ All names, dates and data are synthetic."""
 from __future__ import annotations
 
 from datetime import date, timedelta
+from importlib.resources import files
 
 import pytest
 from sqlalchemy import insert, select
@@ -64,6 +65,15 @@ def test_the_settings_make_the_first_plan(runtime):
     assert row.name == "Hometown 10K" and row.start == _next_monday(today)
     assert len(planned) == shown["sessions"]["added"]
     assert min(_weeks(runtime).values()) == 1
+
+
+def test_without_a_race_the_preview_says_what_to_do(runtime):
+    """The page shows this sentence as it is, so it must be the one the page knows."""
+    today, data_dir = _today(runtime), runtime.settings.data_dir
+    shown = plan_changes.preview(runtime.engine, data_dir, today, [_edit(today, goal={})])
+    assert shown["error"].startswith("Choose a race in the future first.")
+    page = files("vibesynergy.portal").joinpath("static/js/plan_preview.js")
+    assert f'NO_GOAL = N("{shown["error"]}")' in page.read_text(encoding="utf-8")
 
 
 def test_no_first_plan_that_falls_short(runtime, monkeypatch):

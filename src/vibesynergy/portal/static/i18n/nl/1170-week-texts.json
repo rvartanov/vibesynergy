@@ -1,0 +1,15 @@
+{
+ "Ahead of schedule.": "Voor op schema.",
+ "{done} done, {expected} planned so far.": "{done} gedaan, {expected} gepland tot nu toe.",
+ "None of the {planned} planned was done.": "Niets gedaan van de {planned} die gepland stond.",
+ "{done} done, {planned} planned.": "{done} gedaan, {planned} gepland.",
+ "{sport} {time}": "{sport} {time}",
+ "Less than planned: {list}.": "Minder dan gepland: {list}.",
+ "km/h": "km/u",
+ "Your night was as usual.": "Je nacht was zoals gewoonlijk.",
+ "a lot of training in a short time; plan rest soon": "veel getraind in korte tijd; plan snel rust",
+ "Done: {list}. Nothing else planned.": "Gedaan: {list}. Verder niets gepland.",
+ "What you change here also updates your calendar and linked services, within minutes.": "Wat je hier wijzigt, staat binnen enkele minuten ook in je kalender en gekoppelde diensten.",
+ "Skip this session? It leaves your plan and linked services.": "Deze sessie overslaan? Hij verdwijnt uit je schema en uit gekoppelde diensten.",
+ "Skipped: {name}. It leaves your plan and linked services.": "Overgeslagen: {name}. Hij verdwijnt uit je schema en uit gekoppelde diensten."
+}

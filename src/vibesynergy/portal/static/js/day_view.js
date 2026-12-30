@@ -70,7 +70,9 @@ function headText(items, { date, today }) {
     return done.length ? t("Done: {list}.", { list: names(done) }) : t("Nothing done this day.");
   }
   const open = items.filter((i) => i.status !== "done");
-  return open.length ? t("Planned: {list}.", { list: names(open) }) : t("Nothing planned.");
+  if (open.length) return t("Planned: {list}.", { list: names(open) });
+  const done = names(items);
+  return done ? t("Done: {list}. Nothing else planned.", { list: done }) : t("Nothing planned.");
 }
 
 function rangeText(span) {

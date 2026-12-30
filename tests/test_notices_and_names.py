@@ -65,7 +65,7 @@ def test_the_coach_skipped_notice_is_in_dutch_with_the_users_date_format(runtime
         lambda rt, now=None: [{"title": "Morning advice", "missing": ["2026-09-24"]}],
     )
     nl = dashboard._coach_runs(runtime, runtime.engine, "Europe/Amsterdam", i18n.translator("nl"))
-    assert nl[0]["message"] == "Je AI-coach heeft de ochtendadvies overgeslagen (24-09-2026)."
+    assert nl[0]["message"] == "Overgeslagen door je AI-coach: ochtendadvies (24-09-2026)."
     en = dashboard._coach_runs(runtime, runtime.engine, "Europe/Amsterdam", i18n.ENGLISH)
     assert "(24-09-2026)" in en[0]["message"] and "2026-09-24" not in en[0]["message"]
 
@@ -100,7 +100,7 @@ def test_a_notice_made_from_a_translated_task_name_follows_the_language() -> Non
         day="24-09-2026",
     )
     again = i18n.render(en.message(), i18n.translator("nl"))
-    assert again == "Je AI-coach heeft de ochtendadvies overgeslagen (24-09-2026)."
+    assert again == "Overgeslagen door je AI-coach: ochtendadvies (24-09-2026)."
 
 
 def test_the_demo_names_its_sessions_in_the_regions_language() -> None:
