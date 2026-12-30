@@ -653,6 +653,16 @@ read_by = ["query/season_method.py", "query/plan_gate.py"]
 grade = "C"
 
 [[article]]
+slug = "plan-templates"
+file = "kb/plan-templates.md"
+file_en = "kb/en/plan-templates.md"
+title = "Sjablonen: van methode en doel naar een compleet schema"
+topic = "season-method"
+used_for = "Gebruikt door de samensteller van sjablonen (query/plan_templates.py): bepaalt hoe een compleet seizoen per methode en doel is opgebouwd en wat elke inspanning is in tempo, hartslag of vermogen. Nog niet gebruikt voor schema's in de app."
+read_by = ["query/plan_templates.py"]
+grade = "C"
+
+[[article]]
 slug = "event-kinds"
 file = "kb/event-kinds.md"
 file_en = "kb/en/event-kinds.md"

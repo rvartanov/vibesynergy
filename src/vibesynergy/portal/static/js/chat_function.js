@@ -101,13 +101,14 @@ function answerText(field, answers) {
   return (Array.isArray(value) ? value : [value]).map((v) => valueLabel(field, v)).join(", ");
 }
 
-// A closed group's one-line summary: its answers, or that the AI coach works it out.
+// A closed group's one-line summary: its answers, or that the AI coach works it out (when
+// one is on).
 export function groupSummary(data, groupId, answers, isAsked = () => true) {
   const parts = data.fields
     .filter((f) => f.group === groupId && f.kind !== "text" && isAsked(f))
     .map((f) => answerText(f, answers || {}))
     .filter(Boolean);
-  return parts.join(" · ") || t("Open: your AI coach works it out");
+  return parts.join(" · ") || (data.state === "off" ? t("Nothing chosen yet") : t("Open: your AI coach works it out"));
 }
 
 // The answers as one short line: "No race · 12 weeks · Running · 4 days a week · 6–8 h".
@@ -118,7 +119,7 @@ export function formSummary(data, answers) {
     .filter(Boolean)
     .map((f) => answerText(f, answers || {}))
     .filter(Boolean)
-    .join(" · ") || t("Nothing chosen: your AI coach works it out");
+    .join(" · ") || (data.state === "off" ? t("Nothing chosen yet") : t("Nothing chosen: your AI coach works it out"));
 }
 
 // The short names of the fields, for the line that says a choice moved.
@@ -633,8 +634,9 @@ export async function mountRequest(host, id = "plan") {
   const answers = { ...data.prefill };
   // Without an AI coach the one button makes the builder's draft; it says so, and says the draft is one.
   const coachless = data.state
-    ? `<p class="sub" data-fn-coachless>${esc(data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed to make your plan in a conversation."))}
-      ${esc(t("This makes a draft from your choices; your AI coach fine-tunes it."))}
+    ? `<p class="sub" data-fn-coachless>${esc(data.state === "budget"
+      ? `${t("The AI coach reached its monthly limit.")} ${t("This makes a draft from your choices; your AI coach fine-tunes it.")}`
+      : t("No AI coach is on. You get a draft plan based on your choices; to talk it over you need an AI coach."))}
       <a href="${esc(data.settings_link)}">${esc(data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"))}</a></p>`
     : "";
   host.innerHTML = `${formHtml(data, answers, { prefix: "req" })}

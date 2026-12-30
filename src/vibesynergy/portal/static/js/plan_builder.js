@@ -503,11 +503,13 @@ function equipmentHtml(s, c) {
   const off = new Set(s.equipment?.off || []);
   const today = new Date().toISOString().slice(0, 10);
   const away = (s.equipment?.away || []).filter((p) => p.to >= today);
-  return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. Without a pool your swims are left out; the drills go without the rest.") : t("Swim sessions use these; your plan has no swimming."), off)
-    + equipmentGroupHtml(t("Running"), running, runs, runs ? t("Untick what you do not have. Hill sessions then become repeats on the flat.") : t("Runs use this; your plan has no running."), off)
-    + equipmentGroupHtml(t("Cycling"), riding, rides, rides ? t("Untick what you do not have. Your rides then go by heart rate, without an FTP test.") : t("Rides use these; your plan has no cycling."), off)
-    + equipmentGroupHtml(t("Strength"), heavy, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : t("Strength workouts use these; your plan has no strength training."), off, ownWeightsHtml(s.equipment?.weights, lifting))
-    + equipmentGroupHtml(t("Mobility and core"), light, lightOn, lightOn ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : t("Mobility and core sessions use these; your plan has neither."), off)
+  // True with a plan and without one yet.
+  const later = (sport) => t("This counts once your plan has {sport}.", { sport: sport.toLowerCase() });
+  return equipmentGroupHtml(t("Swimming"), swimming, swims, swims ? t("Untick what you do not have. Without a pool your swims are left out; the drills go without the rest.") : later(t("Swimming")), off)
+    + equipmentGroupHtml(t("Running"), running, runs, runs ? t("Untick what you do not have. Hill sessions then become repeats on the flat.") : later(t("Running")), off)
+    + equipmentGroupHtml(t("Cycling"), riding, rides, rides ? t("Untick what you do not have. Your rides then go by heart rate, without an FTP test.") : later(t("Cycling")), off)
+    + equipmentGroupHtml(t("Strength"), heavy, s.strength, s.strength ? t("Untick what you do not have. Your strength workouts then take another exercise.") : later(t("Strength")), off, ownWeightsHtml(s.equipment?.weights, lifting))
+    + equipmentGroupHtml(t("Mobility and core"), light, lightOn, lightOn ? t("Untick what you do not have. Your mobility and core sessions then take another exercise.") : later(t("Mobility and core")), off)
     + away.map((p) => `<p class="sub">${esc(t("Not available from {from} to {to}: {item}", { from: longDate(p.from), to: longDate(p.to), item: equipmentName(p.item) }))}</p>`).join("");
 }
 

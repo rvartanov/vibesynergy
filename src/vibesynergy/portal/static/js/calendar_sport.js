@@ -84,10 +84,15 @@ const store = (key, value) => {
     /* private mode: nothing to keep */
   }
 };
+// The sport of the last race or item, "" when there was none.
+function known(race) {
+  const last = stored(race ? LAST.race : LAST.item);
+  return ALL.includes(last) && !(race && NO_RACE.includes(last)) ? last : "";
+}
+
 /** The suggested sport of a new item or race: the last one used, else running. */
 export function suggestedSport(race) {
-  const last = stored(race ? LAST.race : LAST.item);
-  return ALL.includes(last) && !(race && NO_RACE.includes(last)) ? last : "run";
+  return known(race) || "run";
 }
 /** Keep the sport just saved, for the next suggestion. */
 export function rememberSport(race, sport) {
@@ -153,8 +158,8 @@ export function sportRowHtml(v, { race, fromSource, suggested }) {
   return `<div class="item-block" data-sport-block><div class="item-row item-big">
       <span class="item-k" id="item-sport-label">${esc(t("Sport"))}</span>
       <div data-sport-chips>${sportChipsHtml(sport, { race, suggested })}</div>
-      <p class="item-eff" data-sport-hint${suggested ? "" : " hidden"}>${esc(race ? t("Suggested: the sport of your last race. Tap another to switch.") : t("Suggested: your last used sport. Tap another to switch."))}</p>
-      <p class="item-eff" data-race-only>${esc(t("Strength is not here: a race is an endurance or multisport race."))}</p>
+      <p class="item-eff" data-sport-hint${suggested ? "" : " hidden"}>${esc(!known(race) ? t("Running is filled in. Tap another sport to switch.") : race ? t("Suggested: the sport of your last race. Tap another to switch.") : t("Suggested: your last used sport. Tap another to switch."))}</p>
+      <p class="item-eff" data-race-only>${esc(t("You cannot add strength competitions here."))}</p>
       <div class="item-all" data-sport-all role="group" aria-labelledby="item-sport-all" hidden>
         <p class="item-k" id="item-sport-all">${esc(t("All sports"))}</p>
         <div class="item-all-list">${ALL.map((s) => `<button type="button" class="btn item-all-pick" data-sport-pick="${esc(s)}"${race && NO_RACE.includes(s) ? " data-no-race" : ""}>${sportIconHtml(s)}${esc(sportName(s))}</button>`).join("")}</div>

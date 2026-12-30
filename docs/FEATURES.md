@@ -1800,6 +1800,11 @@ Details: [SOURCES.md](SOURCES.md).
   against your own normal band (each night in the colour of where it falls, below the band
   also marked), resting heart rate, sleep per night (stages and score) and readiness with
   Body Battery. The chart opens on HRV, or on Sleep when the last night was marked bad.
+  Over more than a year (366 days), "All time" too, every chart shows averages per week, Monday
+  to Sunday, and the page says so: missing days are left out, a week without values stays a gap,
+  the tooltips name the week and its number of days or nights, and a table lists the nights per
+  week. A week is not judged against a limit or your band, which are meant per day; the chips
+  keep your latest values and the period's sleep averages stay over all its nights.
   Closed rows hold the detail: this morning's readiness (Garmin's score and its six parts;
   after a night marked bad or incomplete the parts from that night are greyed with the reason,
   and recovery time, training load and stress still count, for your AI coach too), sleep stages and regularity (bed and wake times, hypnograms),

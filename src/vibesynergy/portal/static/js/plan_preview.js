@@ -328,8 +328,12 @@ const plainError = (text) => (String(text || "").startsWith("plan_builder:")
 // there can still be saved.
 export const cannotApply = (data) => Boolean(data.blocked || (data.new_plan && data.error));
 
+const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
+
 function summaryText(data) {
   if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
+  // No goal yet is a step to take, not a fault: its sentence says what to choose.
+  if (data.error === NO_GOAL) return t(NO_GOAL);
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: plainError(data.error) });
   const n = data.counts;
   if (!n.weeks && !n.targets && !n.sessions) return t("This changes nothing in your season plan.");
@@ -427,7 +431,7 @@ export function bodyHtml(data) {
     ${weeksHtml(data)}
     ${listsHtml(data)}
     ${racesHtml(data)}
-    <p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`;
+    ${data.error ? "" : `<p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`}`;
 }
 
 // The dialog's own words: a first plan is made, a change is carried out.

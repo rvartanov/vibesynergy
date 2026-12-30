@@ -1,0 +1,232 @@
+# Sjablonen: van methode en doel naar een compleet schema
+
+## Wat dit is
+Een sjabloon is een compleet seizoen voor één methode, één doel en één maat (uren per week). De app stelt het samen uit deze waarden en rekent het na, voordat iemand het gebruikt (`docs/design/plan-templates.md`). De code kent alleen de opbouw; elke coachingwaarde staat hier.
+
+Sjablonen worden nog niet gebruikt voor schema's in de app.
+
+## Inspanning en maat
+Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, drempel of vlot. Pas bij het maken van de workout wordt dat een doel in **tempo, hartslag of vermogen**. Het schema verandert dus niet als iemand van maat wisselt.
+
+- Alle waarden zijn percentages van de eigen drempel in die maat.
+- Hartslag loopt achter. Korte snelle stukken gaan daarom op gevoel als hartslag de maat is.
+- De belasting volgt uit de inspanning, niet uit de maat. Dezelfde workout telt dus altijd even zwaar.
+- Loopvermogen is alleen vergelijkbaar met een drempel uit dezelfde meter.
+- Zonder drempel in een maat gaat de workout op gevoel (RPE).
+
+## Herkomst
+- Tempo voor de halve marathon (95 tot 98 % van het tempo dat je een uur volhoudt): uitgerekend met de formules van Daniels en Gilbert, voor lopers van ongeveer 1:18 tot 2:20 uur.
+- Drempel op hartslag: Friel. Vermogen: interpretatie van de vijf zones in `workout-method`. Overige grenzen: interpretatie.
+- Verdeling van de intensiteit: `evidence-intensity-distribution`. Taper: `evidence-tapering`. De weekindeling, de minuten en de grens voor een zware dag zijn praktijk en oordeel, geen bewezen getallen.
+
+## Vorm
+- `[efforts]`: wat elke inspanning meetelt. `[measures.<sport>.<inspanning>]`: het doel per maat.
+- `[steps.<workout>]`: de inspanning per stap. `[workouts]`: extra workouts voor sjablonen.
+- `[rules]`: grenzen voor elk sjabloon. `[goals]`: wat een doel vraagt, per maat. `[methods]`: hoe een methode traint.
+- Sleutelsessies staan als workout, herhalingen, minuten. Weken tellen terug vanaf de race.
+
+```toml
+# Inspanning is hoe zwaar een stuk is. `above_easy`: telt als werk (alles boven rustig).
+# `counts`: telt mee voor een zware dag als drempelwerk of als racetempo.
+# `load`: belasting per uur; een uur op de drempel is 100. Zo telt een workout in elke maat even zwaar.
+[efforts.recovery]
+load = 40
+above_easy = false
+[efforts.easy]
+load = 60
+above_easy = false
+[efforts.strides]
+load = 70
+above_easy = false
+[efforts.tempo]
+load = 88
+above_easy = true
+counts = "race"
+[efforts.race]
+load = 92
+above_easy = true
+counts = "race"
+[efforts.threshold]
+load = 98
+above_easy = true
+counts = "threshold"
+[efforts.fast]
+load = 110
+above_easy = true
+counts = "threshold"
+[efforts.test]
+load = 102
+above_easy = true
+counts = "threshold"
+
+# Elke maat als % van de eigen drempel; een hoger percentage tempo is sneller. Ontbreekt een
+# maat, dan gaat dat stuk op gevoel (RPE).
+[measures.run.recovery]
+pace = [65, 77]
+heart_rate = [70, 84]
+power = [60, 75]
+rpe = [1, 2]
+[measures.run.easy]
+pace = [75, 87]
+heart_rate = [75, 89]
+power = [68, 80]
+rpe = [2, 3]
+[measures.run.strides]
+rpe = [8, 9]
+[measures.run.tempo]
+pace = [93, 97]
+heart_rate = [90, 95]
+power = [90, 95]
+rpe = [5, 6]
+[measures.run.threshold]
+pace = [97, 101]
+heart_rate = [95, 100]
+power = [95, 100]
+rpe = [6, 7]
+[measures.run.fast]
+pace = [104, 108]
+power = [103, 110]
+rpe = [8, 9]
+[measures.run.test]
+rpe = [9, 10]
+[measures.run.race.half]
+pace = [95, 98]
+heart_rate = [92, 97]
+power = [92, 97]
+rpe = [6, 7]
+
+# De inspanning van elke stap van een workout uit `workout-method`.
+[steps.run_easy]
+work = "easy"
+[steps.run_long]
+warmup = "easy"
+work = "easy"
+[steps.run_strides]
+work = "easy"
+stride = "strides"
+stride_rest = "recovery"
+[steps.run_threshold]
+warmup = "easy"
+work = "threshold"
+recovery = "recovery"
+cooldown = "easy"
+[steps.run_vo2]
+warmup = "easy"
+work = "fast"
+recovery = "recovery"
+cooldown = "easy"
+[steps.run_test]
+warmup = "easy"
+work = "test"
+cooldown = "easy"
+[steps.run_tempo_blocks]
+warmup = "easy"
+work = "tempo"
+recovery = "recovery"
+cooldown = "easy"
+[steps.run_race_blocks]
+warmup = "easy"
+work = "race"
+recovery = "recovery"
+cooldown = "easy"
+[steps.run_long_race]
+warmup = "easy"
+part_a = "easy"
+work = "race"
+recovery = "easy"
+cooldown = "easy"
+
+# Workouts die alleen de sjablonen gebruiken.
+[workouts.run_tempo_blocks]
+sport = "run"
+structure = "intervals"
+name = { nl = "Tempoblokken {reps}x{work_min}'", en = "Tempo blocks {reps}x{work_min}'" }
+purpose = { nl = "Wennen aan sneller lopen, net onder de drempel.", en = "Getting used to faster running, just below threshold." }
+cue = { nl = "Vlot maar beheerst; je kunt nog korte zinnen zeggen.", en = "Brisk but controlled; you can still say short sentences." }
+phases = ["base"]
+load = "moderate"
+params = { reps = 2, work_min = 10, rest_min = 2 }
+easier = "run_easy"
+steps = { warmup = { minutes = 15 }, work = {}, recovery = {}, cooldown = { minutes = 10 } }
+[workouts.run_race_blocks]
+sport = "run"
+structure = "intervals"
+name = { nl = "Racetempo {reps}x{work_min}'", en = "Race pace {reps}x{work_min}'" }
+purpose = { nl = "Het racetempo in je benen houden zonder vermoeid te raken.", en = "Keeping race pace in your legs without fatigue." }
+cue = { nl = "Precies je racetempo, niet sneller. Je moet fris eindigen.", en = "Exactly race pace, no faster. You should finish fresh." }
+phases = ["taper"]
+load = "moderate"
+params = { reps = 2, work_min = 8, rest_min = 2 }
+easier = "run_easy"
+steps = { warmup = { minutes = 15 }, work = {}, recovery = {}, cooldown = { minutes = 10 } }
+[workouts.run_long_race]
+sport = "run"
+structure = "long_blocks"
+name = { nl = "Lange duurloop {minutes}' met racetempo {reps}x{work_min}'", en = "Long run {minutes}' with race pace {reps}x{work_min}'" }
+purpose = { nl = "Racetempo leren lopen op vermoeide benen.", en = "Learning race pace on tired legs." }
+cue = { nl = "Eerst rustig, de blokken op racetempo, rustig ertussen. Oefen drinken en eten zoals in de race.", en = "Easy first, the blocks at race pace, easy between. Practise drinking and eating as in the race." }
+phases = ["build", "peak"]
+load = "hard"
+params = { minutes = 110, reps = 2, work_min = 10, rest_min = 5 }
+easier = "run_long"
+steps = { warmup = { minutes = 10 }, part_a = {}, work = {}, recovery = {}, cooldown = { minutes = 10 } }
+
+# Regels voor elk sjabloon.
+[rules]
+hard_threshold_minutes = 15
+hard_race_minutes = 20
+long_day_run_minutes = 120
+hours_between = 48
+long_growth = 0.10
+long_window_weeks = 4
+week_growth = 0.10
+round_minutes = 5
+
+# Wat het doel vraagt.
+[goals.half]
+sport = "run"
+race = "half"
+taper_weeks = 2
+# Racetempo in de lange loop, voor de laatste belastings- en piekweken [herhalingen, minuten].
+long_race = [[2, 10], [2, 15], [3, 10]]
+taper_keys = [["run_race_blocks", 2, 8], ["run_race_blocks", 3, 3]]
+[goals.half.long]
+peak_share = 0.83
+taper_share = 0.52
+[goals.half.sizes.middle]
+hours = [5, 7]
+long_from = 60
+long_to = 115
+week_minutes = [250, 315]
+days = ["tue", "wed", "fri", "sat", "sun"]
+
+# Hoe de methode traint.
+[methods.pyramidal]
+basis = ["heart_rate", "pace", "power"]
+weeks = 16
+build_weeks = 5
+peak_weeks = 1
+recovery_every = 4
+easy_share_phase = 80
+easy_share_week = 78
+hard_days_max = 2
+recovery_long_share = 0.7
+week_shares = { recovery = 0.65, peak = 0.87, taper = 0.55, race = 0.25 }
+sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
+easy_minutes = { load = [40, 55], recovery = [30, 40], peak = [35, 50], taper = [25, 40], race = [20, 25] }
+tests = [12, 4]
+strength = { load_base = 2, load_build = 1, recovery = 1, peak = 1, taper = 0, race = 0 }
+strength_templates = { start = ["strength_aa"], base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
+strength_start_weeks = 3
+[methods.pyramidal.week]
+long = "sun"
+key = "tue"
+second = "fri"
+easy = ["wed", "sat", "fri"]
+strength = ["tue", "fri"]
+[methods.pyramidal.keys.run.middle]
+base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_threshold", 4, 8], ["run_threshold", 3, 11], ["run_threshold", 3, 12]]
+build = [["run_threshold", 4, 8], ["run_threshold", 3, 12], ["run_threshold", 3, 11], ["run_threshold", 3, 10]]
+second = [["run_vo2", 5, 3], ["run_vo2", 6, 3]]
+peak = ["run_vo2", 5, 3]
+```

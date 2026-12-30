@@ -5,7 +5,8 @@
 // Battery) and closed rows for the detail: sleep stages and regularity, during sleep, the
 // recovery markers your AI coach reads, and the nights the sleep check marked. The former
 // Sleep page is this page with the Sleep chart (#/sleep redirects). The morning check-ins
-// are in the Diary. Missing data is never drawn as zero.
+// are in the Diary. Missing data is never drawn as zero. Over more than a year the server gives
+// averages per week (`by` is "week"): then no day or night is judged against a limit or band.
 import { get } from "../api.js";
 import { mountDayDetails, settleDayDetails } from "./day.js";
 import { summarySpan } from "../accordion.js";
@@ -14,12 +15,12 @@ import { chipsHtml, toggleChip } from "../chips.js";
 import { failedAdvice, verdictHtml } from "../daily_advice.js";
 import { esc, hoursMinutes, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
-import { NO_ALL_TIME, isoToday, pagePeriod, periodHash } from "../period_picker.js";
+import { isoToday, pagePeriod, periodHash } from "../period_picker.js";
 import { readinessParts } from "../readiness_parts.js";
-import { checksHtml, column as sleepColumn, duringSleep, hypnogramsHtml, otherHtml, perNightHtml, regularityText, stagesChart, STAGES, timesChart } from "../sleep_detail.js";
+import { checksHtml, column as sleepColumn, duringSleep, hypnogramsHtml, otherHtml, perNightHtml, regularityText, stagesChart, STAGES, timesChart, weeksHtml, weekSymbols, weekText, weekTimesChart } from "../sleep_detail.js";
 
 const DEFAULT = { period: "last_1m" };
-const MAX_DAYS = 400; // the most /api/recovery gives: a point per day
+const MAX_DAYS = 15000; // the most the server gives (MAX_SLEEP_NIGHTS): more than "All time"
 const CHARTS = ["hrv", "rhr", "sleep", "ready"];
 const CHART_NAMES = { hrv: N("HRV"), rhr: N("Resting heart rate"), sleep: N("Sleep"), ready: N("Readiness") };
 const NO_DATA = { hrv: N("No HRV in this period."), rhr: N("No resting heart rate in this period."), sleep: N("No sleep recorded in this period."), ready: N("No readiness in this period.") };
@@ -51,8 +52,10 @@ function chipsRowHtml(s, nights) {
 }
 
 // `ranges` (#218): the limits per metric from the server; a day past one gets the range's
-// colour and a triangle, the limit is a dashed line, and the tooltip names it.
-function lineChart(el, data, lines, { band = null, ranges = {} } = {}) {
+// colour and a triangle, the limit is a dashed line, and the tooltip names it. `weekly`: the
+// rows are averages per week; the band is that week's average, and nothing is judged.
+function lineChart(el, data, lines, { band = null, ranges: dayRanges = {}, weekly = false } = {}) {
+  const ranges = weekly ? {} : dayRanges;
   const days = data.rows.map((row) => row[0]);
   const muted = token("muted");
   const series = lines.map(([metric, label, colour]) => ({
@@ -66,6 +69,7 @@ function lineChart(el, data, lines, { band = null, ranges = {} } = {}) {
     lineStyle: { width: 2, color: token(colour) },
     itemStyle: { color: token(colour) },
     markLine: limitLines(ranges[metric]),
+    ...(weekly ? weekSymbols(column(data, metric)) : {}),
   }));
   const lineValues = lines.map(([metric]) => column(data, metric));
   let tooltip = { ...tooltipBase(), trigger: "axis" };
@@ -90,7 +94,7 @@ function lineChart(el, data, lines, { band = null, ranges = {} } = {}) {
     // Each night of the first line takes the colour of where it falls against the band;
     // a night below it also gets a marker (never colour alone). The line keeps its colour.
     const values = series[0].data;
-    const places = values.map((v, i) => bandPlace(v, low[i], high[i]));
+    const places = values.map((v, i) => (weekly ? null : bandPlace(v, low[i], high[i])));
     series[0].data = values.map((v, i) => {
       const place = places[i];
       if (!place) return v;
@@ -121,6 +125,23 @@ function lineChart(el, data, lines, { band = null, ranges = {} } = {}) {
         tooltip: { show: false },
       },
     );
+  }
+  if (weekly) {
+    tooltip = {
+      ...tooltip,
+      formatter: (items) => {
+        const i = items[0].dataIndex;
+        const n = Math.max(...lines.map(([metric]) => data.n[i][metric] || 0));
+        const rows = lines.map(([, label, , unit = ""], k) => {
+          const v = lineValues[k][i];
+          return isNum(v) ? `${esc(t(label))} ${esc(`${number(v)}${unit ? ` ${unit}` : ""}`)}` : null;
+        });
+        const low = band && column(data, band[0])[i];
+        const high = band && column(data, band[1])[i];
+        if (isNum(low) && isNum(high)) rows.push(`${esc(t("Normal band"))} ${esc(number(low))}–${esc(number(high))} ${esc(band[2])}`);
+        return [`<b>${esc(weekText(days[i], n, { days: !band }))}</b>`, ...rows.filter(Boolean)].join("<br>");
+      },
+    };
   }
   mount(el, {
     grid: { left: 44, right: 16, top: 16, bottom: 28 },
@@ -165,53 +186,66 @@ function row(key, title, summary, body) {
 }
 
 // What the chart area holds for one choice: its html, and how it is drawn into `host`.
-function chartPart(kind, { s, ranges, sleep, hasStages, hasScore }) {
+function chartPart(kind, { s, ranges, sleep, hasStages, hasScore, weekly }) {
+  const hrvLine = [["hrv.night_avg", N("HRV"), "s1", "ms"]];
+  const hrvBand = ["hrv.baseline_low", "hrv.baseline_high", "ms"];
+  if (kind === "hrv" && weekly) {
+    return {
+      html: `<div class="chart rec-hrv" role="img" aria-label="${esc(t("Average HRV per week with your normal band"))}"></div>
+        <div class="legend key"><span><i style="background:var(--s1);opacity:.35"></i>${esc(t("Normal band"))}</span></div>`,
+      draw: (el) => lineChart(el.querySelector(".rec-hrv"), s, hrvLine, { band: hrvBand, weekly }),
+    };
+  }
   if (kind === "hrv") {
     return {
       html: `<div class="chart rec-hrv" role="img" aria-label="${esc(t("HRV per night with your normal band"))}"></div>${bandKeyHtml()}
         <p class="sub">${esc(t("A night outside the band is not a signal on its own; several nights in a row are."))}</p>`,
-      draw: (el) => lineChart(el.querySelector(".rec-hrv"), s, [["hrv.night_avg", N("HRV"), "s1"]], { band: ["hrv.baseline_low", "hrv.baseline_high", "ms"] }),
+      draw: (el) => lineChart(el.querySelector(".rec-hrv"), s, hrvLine, { band: hrvBand }),
     };
   }
   if (kind === "rhr") {
     return {
-      html: `<div class="chart rec-rhr" role="img" aria-label="${esc(t("Resting heart rate per day"))}"></div>${limitKeyHtml(ranges["hr.resting"], (v) => `${number(v)} bpm`)}`,
-      draw: (el) => lineChart(el.querySelector(".rec-rhr"), s, [["hr.resting", N("Resting heart rate"), "s2", "bpm"]], { ranges }),
+      html: `<div class="chart rec-rhr" role="img" aria-label="${esc(weekly ? t("Average resting heart rate per week") : t("Resting heart rate per day"))}"></div>${weekly ? "" : limitKeyHtml(ranges["hr.resting"], (v) => `${number(v)} bpm`)}`,
+      draw: (el) => lineChart(el.querySelector(".rec-rhr"), s, [["hr.resting", N("Resting heart rate"), "s2", "bpm"]], { ranges, weekly }),
     };
   }
   if (kind === "ready") {
     return {
-      html: `<div class="chart rec-ready" role="img" aria-label="${esc(t("Readiness and highest Body Battery per day"))}"></div>${column(s, "recovery.readiness").some(isNum) ? limitKeyHtml(ranges["recovery.readiness"], number) : ""}`,
-      draw: (el) => lineChart(el.querySelector(".rec-ready"), s, [["recovery.readiness", N("Readiness"), "s3"], ["recovery.body_battery.max", N("Body Battery (highest)"), "s4"]], { ranges }),
+      html: `<div class="chart rec-ready" role="img" aria-label="${esc(weekly ? t("Average readiness and highest Body Battery per week") : t("Readiness and highest Body Battery per day"))}"></div>${!weekly && column(s, "recovery.readiness").some(isNum) ? limitKeyHtml(ranges["recovery.readiness"], number) : ""}`,
+      draw: (el) => lineChart(el.querySelector(".rec-ready"), s, [["recovery.readiness", N("Readiness"), "s3"], ["recovery.body_battery.max", N("Body Battery (highest)"), "s4"]], { ranges, weekly }),
     };
   }
   const range = sleep.data.ranges?.["sleep.duration"];
   return {
-    html: `${perNightHtml(hasStages, hasScore)}${hasStages && sleep.data.series.granularity === "day" ? limitKeyHtml(range, hoursMinutes) : ""}`,
+    html: `${perNightHtml(hasStages, hasScore, sleep.data.by === "week")}${hasStages && sleep.data.series.granularity === "day" ? limitKeyHtml(range, hoursMinutes) : ""}`,
     draw: (el) => {
       const chart = el.querySelector(".sleep-stages");
-      if (chart) stagesChart(chart, sleep.data.series, hasStages, range);
+      if (chart) stagesChart(chart, sleep.data.series, hasStages, range, { weekly: sleep.data.by === "week" });
     },
   };
 }
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const period = pagePeriod({ screen: "recovery", route: "#/recovery", query, today, defaultValue: DEFAULT, omit: NO_ALL_TIME, maxDays: MAX_DAYS });
+  const period = pagePeriod({ screen: "recovery", route: "#/recovery", query, today, defaultValue: DEFAULT, maxDays: MAX_DAYS });
   // The recovery series is the page; sleep and the day's advice add to it (a share link
   // that lacks them, or a failed call, only leaves that part out).
   const [reply, sleepReply, adviceReply] = await Promise.all([
-    get("recovery", period.api()),
-    get("sleep", period.api()).catch(() => null),
+    get("recovery", { ...period.api(), weeks: 1 }),
+    get("sleep", { ...period.api(), weeks: 1 }).catch(() => null),
     get("advice").catch(() => null),
   ]);
   if (stale()) return;
   document.title = `${t("Recovery & sleep")} · ${t("Health")} · VibeSynergy`;
   const { data, meta: replyMeta } = reply;
   const s = data.series;
+  const weekly = data.by === "week";
   const ranges = data.ranges || {};
   const sleep = sleepReply ? { data: sleepReply.data, tz: sleepReply.meta.timezone } : null;
+  // Over about a year the server gives weekly averages; `nights` then holds only the latest
+  // night and the ones the sleep check marked.
   const nights = sleep?.data.nights || [];
+  const weeks = sleep?.data.by === "week" ? sleep.data.weeks : null;
   const hasStages = !!sleep && STAGES.some(([, metric]) => sleepColumn(sleep.data.series, metric).some(isNum));
   const hasScore = !!sleep && sleepColumn(sleep.data.series, "sleep.score").some(isNum);
   const has = {
@@ -228,7 +262,7 @@ export async function render(view, { query, meta, stale }) {
   let current = first;
 
   const markers = markerItems(data.markers);
-  const during = sleep ? duringSleep(sleep.data.series) : [];
+  const during = sleep ? duringSleep(sleep.data.series, sleep.data.during) : [];
   const marked = nights.filter((n) => n.check);
   const rows = [];
   const parts = readinessParts(data.readiness_parts);
@@ -239,7 +273,8 @@ export async function render(view, { query, meta, stale }) {
     const summary = [avg && t("Asleep {time} on average", { time: hoursMinutes(avg.mean) }), r && t("bedtime around {time}", { time: r.bedtime.mean })].filter(Boolean).join(", ");
     rows.push(row("sleep", t("Sleep stages and regularity"), summary || t("Bedtimes and wake times"), `
       <h3>${t("When you sleep")}</h3>
-      <div class="chart sleep-times" role="img" aria-label="${esc(t("Bedtime to wake time per night"))}"></div>${regularityText(r)}
+      <div class="chart sleep-times" role="img" aria-label="${esc(weeks ? t("Average bedtime to wake time per week") : t("Bedtime to wake time per night"))}"></div>${regularityText(r)}
+      ${weeks ? weeksHtml(weeks, sleep.data.series) : ""}
       ${nights.some((n) => n.stages?.length) ? `<h3>${t("Hypnograms")}</h3>${hypnogramsHtml(nights, sleep.tz)}` : ""}`));
   }
   if (during.length) rows.push(row("during", t("During sleep"), during.slice(0, 2).map((d) => `${t(d.label)} ${number(d.mean)} ${d.unit}`).join(" · "), otherHtml(during)));
@@ -270,8 +305,9 @@ export async function render(view, { query, meta, stale }) {
     <div class="page-head"><h1>${t("Recovery & sleep")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))}</div></div>
     <form class="filters">${period.html()}</form>
+    ${weekly && (s.rows.length || nights.length) ? `<p class="sub" data-by-week>${esc(t("Averages per week; a shorter period shows each day."))}</p>` : ""}
     ${advice}
-    ${chipsRowHtml(s, nights)}
+    ${chipsRowHtml(data.latest || s, nights)}
     <section class="card health-chart-card" aria-label="${esc(t("Chart shown"))}">
       ${switchHtml}
       <p class="sub" role="status" data-health-say></p>
@@ -284,7 +320,7 @@ export async function render(view, { query, meta, stale }) {
   const say = view.querySelector("[data-health-say]");
   const show = (kind) => {
     current = kind;
-    const part = chartPart(kind, { s, ranges, sleep, hasStages, hasScore });
+    const part = chartPart(kind, { s, ranges, sleep, hasStages, hasScore, weekly });
     // A fresh box each time: the old chart is left with its detached element.
     host.innerHTML = has[kind] ? part.html : `<p class="empty">${esc(t(NO_DATA[kind]))}</p>`;
     if (has[kind]) part.draw(host);
@@ -317,7 +353,8 @@ export async function render(view, { query, meta, stale }) {
       if (!details.open || details.dataset.drawn) return;
       details.dataset.drawn = "1";
       const el = details.querySelector(".sleep-times");
-      if (el) timesChart(el, nights, sleep.tz);
+      if (el && weeks) weekTimesChart(el, weeks);
+      else if (el) timesChart(el, nights, sleep.tz);
       if (details.dataset.healthRow === "day") await mountDay(details, { today, meta, stale });
     });
   }

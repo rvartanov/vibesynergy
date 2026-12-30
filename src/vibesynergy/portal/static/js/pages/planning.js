@@ -82,7 +82,8 @@ async function renderProgress(view, ctx) {
     body.innerHTML = `<p class="notice error" role="alert">${esc(t("This could not be loaded. Try again later."))}</p>`;
     return;
   }
-  body.innerHTML = planDoneHtml(reply.trend);
+  const start = reply.plan?.weeks?.[0]?.start || "";
+  body.innerHTML = planDoneHtml(reply.trend, { starts: start > today ? start : "" });
   planDoneChart(body.querySelector(".planning-trend"), reply.trend);
 }
 
