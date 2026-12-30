@@ -40,6 +40,11 @@ from vibesynergy.query.workout_method import EFFORT, Method
 
 log = logging.getLogger(__name__)
 
+#: What an easy session of a sport is: its long one and any other.
+CALM = {"run": ("run_long", "run_easy"), "ride": ("ride_long", "ride_endurance")}
+ROW = "row"  # with a session of a week behind: the stored row it was read from
+RUNNING = "running"  # in a season: the days still to come of the week that is running
+
 ENV = "VIBESYNERGY_PLAN_TEMPLATES"
 SETTING = "builder"  # the builder setting: the plan's own choice
 TEMPLATE = "template"
@@ -734,6 +739,8 @@ class _Maker:
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = False
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
+        self.rows: list[dict[str, Any]] = []  # the stored sessions of the weeks behind
+        self.anew: dict[str, list[dict[str, Any]]] = {}  # per sport the running week, lighter
         self.lang = plan_changes.plan_language(data_dir)
         # The method as the athlete can carry it out, as a later rebuild of a workout has it.
         own = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
@@ -885,7 +892,8 @@ class _Maker:
             else:
                 weeks, notes = self._weeks(found, behind)
                 over = [w["start"] for w in weeks if w["hours"] > most]
-                made = (found, size, athlete, weeks, notes, outlook)
+                running = self._running(found, behind)
+                made = (found, size, athlete, weeks, notes, outlook, running)
                 if not over:
                     self._finish(*made)
                     return []
@@ -1001,6 +1009,7 @@ class _Maker:
         weeks: list[dict[str, Any]],
         notes: list[dict[str, Any]],
         outlook: dict[str, Any],
+        running: dict[str, Any] | None,
     ) -> None:
         from vibesynergy.query import (
             brick_pairs,
@@ -1075,6 +1084,8 @@ class _Maker:
             "outlook": outlook,
             "kept": found["kept"],
         }
+        if running is not None:
+            self.season[RUNNING] = running
 
     # --- what the goal asks ---
 
@@ -1134,6 +1145,7 @@ class _Maker:
                     .order_by(plan_session.c.date, plan_session.c.id)
                 ).mappings()
             ]
+        self.rows = rows
         did, seen = self._done(self.first, last)
         known = max(seen, default=None)  # the last day of which anything is known
         out = []
@@ -1158,9 +1170,16 @@ class _Maker:
         a season that builds on it as if it were done would go on from training nobody did."""
         now = (self.today - self.first).days // 7
         out = [[dict(s) for s in week] for week in done]
+        self.anew = {}
         for n in range(max(now, 1), len(done)):
             fits = self._template(size, athlete, out[:n])["weeks"][n]["sessions"]
             from_day = self.today.weekday() if n == now else 0
+            # The week that runs is stored lighter too, when all the weeks after it are made.
+            if n == now == len(done) - 1 and not self.partial:
+                self.anew = self._lighter_week(out[n], fits)
+                out[n] = [s for s in out[n] if s["sport"] not in self.anew or not self._open(s)]
+                out[n] += [s for sessions in self.anew.values() for s in sessions]
+                out[n].sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
             for sport in self.asked.sports:
                 mine = [s for s in fits if s.get("sport", sport) == sport]
                 held = [
@@ -1188,6 +1207,183 @@ class _Maker:
                     if asked > work + 1e-6:
                         s["did"] = self._worked(s["did"], s["did"]["work"] * work / asked)
         return out
+
+    @cached_property
+    def _stays(self) -> set[str]:
+        """The stored sessions that a rebuild leaves as they are (``plan_builder.merge``):
+        agreed with the athlete, or written by hand."""
+        from vibesynergy.query import chat_approval, plan_builder, workout_method
+
+        assert self.plan_id is not None
+        agreed = plan_builder.agreements(self.engine, self.plan_id)
+        with self.engine.connect() as conn:
+            asked = chat_approval.asked_sessions(conn, self.plan_id)
+        methods = workout_method.versions(self.engine)
+        return {
+            r["id"]
+            for r in self.rows
+            if r["version"] in agreed
+            or r["id"] in asked
+            or plan_builder._hand_made(self.engine, r, methods)  # pyright: ignore[reportPrivateUsage]
+        }
+
+    def _open(self, s: dict[str, Any]) -> bool:
+        """Whether a session of the running week can still be made another one: it is after
+        today, and nothing holds it."""
+        later = pt.DAYS.index(s["day"]) > self.today.weekday()
+        return later and s.get(ROW) not in self._stays
+
+    def _lighter_week(
+        self, week: list[dict[str, Any]], fits: list[dict[str, Any]]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Per sport the sessions for the days after today, when those that are stored are more
+        than follows on the weeks before (``fits``: this week as it follows on them); a sport
+        that fits is left out and stays as it is stored. What was done already, and what
+        stays, takes the place of the session most like it. Never more sessions, longer ones
+        or more hard work than was stored."""
+        found: dict[str, list[dict[str, Any]]] = {}
+        heavy: set[str] = set()
+        for sport in self.asked.sports:
+            mine = [s for s in week if s["sport"] == sport]
+            open_, held = [s for s in mine if self._open(s)], [s for s in mine if not self._open(s)]
+            pool = [
+                self._as_planned(sport, s)
+                for s in fits
+                if s["role"] != pt.STRENGTH and s.get("sport", sport) == sport
+            ]
+            work = sum(s["did"]["work"] for s in pool) - sum(s["did"]["work"] for s in held)
+            work = max(min(work, sum(s["did"]["work"] for s in open_)), 0.0)
+            for s in held:
+                if pool and s["planned"]["minutes"]:
+                    pool.remove(min(pool, key=lambda x, s=s: self._unlike(x, s)))
+            hard = [
+                pt.DAYS.index(s["day"])
+                for s in held
+                if pt._demanding(self.kb["rules"], s["did"])  # pyright: ignore[reportPrivateUsage]
+            ]
+            pool = sorted((s for s in pool if self._open(s)), key=lambda s: s["rank"])
+            new = self._no_longer(pool[: len(open_)], open_)
+            new = self._calmer(new, work, hard)
+            found[sport] = new
+            was, now = (
+                sorted((s["did"]["minutes"] for s in x), reverse=True) for x in (open_, new)
+            )
+            less = len(now) < len(was) or any(b < a - 1e-6 for a, b in zip(was, now, strict=True))
+            asked = sum(s["did"]["work"] for s in open_)
+            if less or sum(s["did"]["work"] for s in new) < asked - 1e-6:
+                heavy.add(sport)
+        # A long ride and the run after it are one whole: both are made again, or neither.
+        both = [*week, *(s for sessions in found.values() for s in sessions)]
+        if heavy & {"ride", "run"} and any(s["role"] == tt.BRICK for s in both):
+            heavy |= {"ride", "run"}
+        return {sport: found[sport] for sport in self.asked.sports if sport in heavy}
+
+    def _as_planned(self, sport: str, s: dict[str, Any]) -> dict[str, Any]:
+        """A session of the template as one that is still to be done, with what it holds."""
+        held = pt._session(self.plain[sport], s, self.css)  # pyright: ignore[reportPrivateUsage]
+        return {**s, "sport": sport, "did": held, "planned": held}
+
+    @staticmethod
+    def _unlike(x: dict[str, Any], s: dict[str, Any]) -> tuple[Any, ...]:
+        """How far a session of the template is from the stored one ``s``."""
+        apart = abs(x["did"]["minutes"] - s["planned"]["minutes"])
+        return (x["rank"], x["role"]) != (s["rank"], s["role"]), x["day"] != s["day"], apart
+
+    def _no_longer(
+        self, new: list[dict[str, Any]], was: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """``new`` with none longer than the stored session of its place, by length."""
+        to = self.kb["rules"]["round_minutes"]
+        lengths = sorted((s["did"]["minutes"] for s in was), reverse=True)
+        out = []
+        by_length = sorted(new, key=lambda s: -s["did"]["minutes"])
+        for s, most in zip(by_length, lengths, strict=False):
+            if s["did"]["minutes"] > most + 1e-6 and set(s["params"]) == {"minutes"}:
+                minutes = int((most + 1e-6) / to) * to
+                s = self._as_planned(s["sport"], {**s, "params": {"minutes": minutes}})
+            out.append(s)
+        return out
+
+    def _calmer(
+        self, new: list[dict[str, Any]], work: float, hard: list[int]
+    ) -> list[dict[str, Any]]:
+        """``new`` with easy sessions in the place of hard ones until it holds no more than
+        ``work`` hard minutes, and none without room after a hard day that was done."""
+        room, out = self.kb["rules"]["hours_between"], list(new)
+
+        def close(s: dict[str, Any]) -> bool:
+            return any(24 * (pt.DAYS.index(s["day"]) - day) < room for day in hard)
+
+        while paced := [s for s in out if s["did"]["work"]]:
+            near = [s for s in paced if s["role"] != "long" and close(s)]
+            if not near and sum(s["did"]["work"] for s in paced) <= work + 1e-6:
+                break
+            s = max(near or paced, key=lambda s: (s["role"] != "long", s["did"]["work"]))
+            out[out.index(s)] = self._calm(s)
+        return out
+
+    def _calm(self, s: dict[str, Any]) -> dict[str, Any]:
+        """The session without hard work, as long as it was."""
+        sport, to = s["sport"], self.kb["rules"]["round_minutes"]
+        params = {"minutes": max(int((s["did"]["minutes"] + 1e-6) / to), 1) * to}
+        role = s["role"] if s["role"] in ("long", tt.BRICK) else "easy"
+        if s["template"] == tt.RACE_RIDE:
+            ident = tt.PLAIN_RIDE
+        elif s["template"] == tt.RACE_RUN:
+            ident = tt.PLAIN_RUN
+        elif sport == "swim":
+            drills, sets = self.kb["goals"][self.asked.goal]["technique_steps"][0]
+            ident, role, params = tt.EASY[sport], "easy", {"drills": drills, "sets": sets}
+        else:
+            ident = CALM[sport][role != "long"]
+        return self._as_planned(sport, {**s, "role": role, "template": ident, "params": params})
+
+    def _running(self, found: dict[str, Any], behind: int) -> dict[str, Any] | None:
+        """The week that is running as the builder stores a week, when its days still to come
+        are made lighter: those sessions, the stored ones that stay (``keep``), and the hours
+        of all of them. None when it stays as it is stored."""
+        from vibesynergy.query import limits, plan_week_hours
+        from vibesynergy.query.plan import family
+
+        if not self.anew:
+            return None
+        n = behind - 1
+        monday, week = self.first + timedelta(days=7 * n), found["weeks"][n]
+        new = [self._session(monday, s) for sessions in self.anew.values() for s in sessions]
+        new, _counted, _cut = limits.apply_week(
+            new, self.limits, self.base, Methods(self.engine, self.kb)
+        )
+        new.sort(key=lambda s: (s["date"], s["role"] == "brick"))
+        rows = [r for r in self.rows if monday <= r["date"] < monday + timedelta(days=7)]
+        gone = {
+            r["id"]
+            for r in rows
+            if family(r["sport"]) in self.anew
+            and r["date"] > self.today
+            and r["id"] not in self._stays
+        }
+        kept = [
+            {"sport": family(r["sport"]) or "strength", "minutes": (r["duration_s"] or 0) / 60}
+            for r in rows
+            if r["id"] not in gone
+        ]
+        every = [*kept, *new]
+        covers = plan_week_hours.covers_of(self.asked.current)
+        counted = sum(s["minutes"] for s in every if plan_week_hours.counts(s, (), covers))
+        hours = round(counted / 60, 2)
+        return {
+            "start": monday.isoformat(),
+            "phase": week["phase"],
+            "kind": "load" if week["kind"] == "peak" else week["kind"],
+            "hours": hours,
+            "sports": {
+                sport: round(sum(s["minutes"] for s in every if s["sport"] == sport) / 60, 2)
+                for sport in self.asked.sports
+            },
+            "sessions": new,
+            "keep": sorted(r["id"] for r in rows if r["id"] not in gone),
+            "hours_detail": plan_week_hours.week_hours(hours, every, None, (), covers),
+        }
 
     def _done(self, first: date, last: date) -> tuple[list[_Act], set[date]]:
         """What was done before today, in the order it was done, and the days of which
@@ -1388,6 +1584,7 @@ class _Maker:
             "rank": int(made.get("rank") or 9),
             "template": str(stamp.get("id") or ""),
             "params": dict(stamp.get("params") or {}),
+            ROW: row["id"],
         }
         try:
             if not made:

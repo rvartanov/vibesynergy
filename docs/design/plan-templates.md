@@ -377,9 +377,13 @@ plan template made; any other run keeps such a step without a target, as before.
   proposal that waited is then closed as overtaken by that choice, with its log entry. By
   itself the app only ever proposes, and only the app: a replan proposal of anybody else with
   the lighter weeks is refused, and one that is there all the same is carried out without them.
-- **Open: the running week of return.** When a plan is stored after missed weeks, the days
-  still to come of the week that is running stay as they were stored. Making those lighter
-  too is for later. The lighter weeks are not offered through MCP either.
+- **The running week is stored lighter too** when its days still to come ask more than follows
+  on the weeks before it, together with the weeks after it. Per sport those days get the sessions
+  the season has for them now: never more of them, longer ones or more hard work than was
+  stored, with easy sessions where the hard work was done already or a hard day has just been.
+  Today, what is behind, own edits, agreements, strength and a sport that still fits stay as
+  they are stored, and the hours of the week follow its sessions. A replan of a part, or from a
+  later week, leaves the running week alone. The lighter weeks are not offered through MCP.
 - **A limit always holds.** It rebuilds the weeks after it step by step, whatever else is in the
   way: what a template cannot hold is left out and named, also when the goal is out of reach. Only
   when no template can be made at all does the week calculation make the weeks.
