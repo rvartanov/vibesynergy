@@ -16,6 +16,13 @@ pytestmark = pytest.mark.integration
 OPEN_DAYS = "() => document.querySelectorAll('details[name], details[data-group]').length"
 OPEN_NOW = "() => [...document.querySelectorAll('#view details[open]')].length"
 
+# All open is kept on the server, with this many parts that were opened by hand.
+SAVED = """async (parts) => {
+  const { data } = await (await fetch("api/open-parts")).json();
+  return Object.values(data).some((screen) => screen.all_open
+    && Object.values(screen.parts || {}).filter(Boolean).length >= parts);
+}"""
+
 
 def _ready(page) -> None:
     page.wait_for_function(
@@ -56,13 +63,16 @@ def test_compact_toggle_and_collapsed_more(runtime, width: int) -> None:
         assert compact.get_attribute("aria-pressed") == "false"
         days = page.locator("details[data-group]")
         assert days.count() >= 2
+        by_hand = 0
         for i in range(2):  # open the two first parts, whichever one was open
             if not days.nth(i).evaluate("d => d.open"):
+                by_hand += 1
                 days.nth(i).locator(":scope > summary").click()
         assert days.nth(0).evaluate("d => d.open") and days.nth(1).evaluate("d => d.open")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
         # Remembered per screen: it survives a reload, and another screen stays Compact.
+        page.wait_for_function(SAVED, arg=by_hand)  # one after another
         page.reload()
         _ready(page)
         assert page.locator("[data-page-compact]").get_attribute("aria-pressed") == "false"
