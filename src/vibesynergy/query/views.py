@@ -283,14 +283,14 @@ def sleep_weeks(
     return out
 
 
-def _minutes_from_noon(value: Any, zone: ZoneInfo) -> int:
+def _minutes_from_noon(value: Any, zone: ZoneInfo) -> float:
     """Local clock time counted from noon, so 23:30 and 00:30 are an hour apart."""
     moment = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
     local = moment.astimezone(zone)
     return (local.hour * 60 + local.minute - 12 * 60) % (24 * 60)
 
 
-def _mean_clock(minutes: list[int]) -> float | None:
+def _mean_clock(minutes: list[float]) -> float | None:
     """The average of clock times on a 24-hour circle: each is taken at most 12 hours from
     their common direction, so no hour of the day splits the average, also for who sleeps by
     day. For ordinary nights it is the plain average of the minutes from noon."""
