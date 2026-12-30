@@ -470,12 +470,14 @@ def _said_no(engine: Engine, key: str) -> list[dict[str, Any]] | None:
 
 
 def offer_lighter(
-    engine: Engine, data_dir: Any, flag: dict[str, Any] | None, chosen: bool = False
+    engine: Engine, data_dir: Any, flag: dict[str, Any] | None, why: str = "gone"
 ) -> tuple[bool, list[int]]:
     """Keep the one proposal of lighter weeks in step with the plan, after every build of the
-    whole season. ``flag``: of a plan that stays (``_stays``); None after a season was stored.
-    ``chosen``: that season was stored because the athlete changed a setting, so a proposal
-    that waited is closed as overtaken by that choice.
+    whole season. ``flag``: of a plan that stays because its goal is out of reach
+    (``_stays``); None after a season was stored. ``why`` such a season closes a proposal
+    that waited: ``chosen`` (the athlete changed a setting and so made the choice),
+    ``limit`` (a limit made the weeks again) or ``gone`` (any other build). A plan that
+    stays for another reason is not brought here: nothing changed, so the proposal waits on.
 
     When the plan stays because its goal is out of reach, the weeks to come made again from
     what was done are the one proposal that waits for the athlete: the plan there is can ask
@@ -513,17 +515,19 @@ def offer_lighter(
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         mine = _lighter_rows(conn)
         waiting = [r for r in mine if r["status"] == is_open]
+        # The one that is being decided at this moment is left to that decision; a claim
+        # that a stopped process left behind has lapsed and counts as none.
+        claimed = {r["id"] for r in waiting if plan_proposals.claimed(r["decided_at"])}
         if not lacks:
             for r in waiting:
-                if r["decided_at"] is None:
-                    why = "template_lighter_chosen" if chosen else "template_lighter_gone"
-                    result = {"withdrawn": True, "text": said(why)}
+                if r["id"] not in claimed:
+                    result = {"withdrawn": True, "text": said(f"template_lighter_{why}")}
                     plan_proposals.close(conn, r["id"], result, OFFERED_BY)
             conn.commit()
             return False, []
         if waiting:
             row, made = waiting[0], waiting[0]["id"]
-            if row["arguments"] != arguments and row["decided_at"] is None:
+            if row["arguments"] != arguments and made not in claimed:
                 conn.execute(
                     update(p)
                     .where(p.c.id == made, p.c.status == is_open)
@@ -1036,6 +1040,9 @@ class _Maker:
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":
             notes.append(plan_texts.with_text({"kind": "template_outlook", **outlook}))
+        if self.own and outlook["state"] == NOT_ENOUGH:
+            # The athlete's own change stores the lighter weeks: the preview says so first.
+            notes.append(plan_texts.with_text({"kind": "template_lighter_own"}))
         made = None
         if pair is not None:
             n, _why = brick_pairs.count({"race_date": race, "weeks": weeks}, pair)

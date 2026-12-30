@@ -497,6 +497,22 @@ def _template_lighter_gone(flag: dict[str, Any], tr: i18n.Translator) -> str:
     return tr("Taken back: your plan was made again, so these lighter weeks no longer fit it.")
 
 
+def _template_lighter_limit(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """Why the proposal of lighter weeks was taken back after a limit."""
+    return tr(
+        "Taken back: because of a limit your plan was made again from what you did, so "
+        "these lighter weeks are in it already."
+    )
+
+
+def _template_lighter_own(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """What a change of a setting stores while the goal is out of reach."""
+    return tr(
+        "With this change your plan gets the lighter weeks that follow on what you did; "
+        "your goal stays out of reach."
+    )
+
+
 def _template_lighter_chosen(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """Why the proposal of lighter weeks was closed after a setting of the athlete."""
     return tr(
@@ -1058,6 +1074,8 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_lighter": _template_lighter,
     "template_lighter_gone": _template_lighter_gone,
     "template_lighter_chosen": _template_lighter_chosen,
+    "template_lighter_limit": _template_lighter_limit,
+    "template_lighter_own": _template_lighter_own,
     "template_replaced": _template_replaced,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,

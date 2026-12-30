@@ -286,7 +286,10 @@ athlete does by hand is stored, with its cost named once.
 `query/template_season.py` connects the templates to the plan builder. It is behind a switch that
 is off: the environment variable `VIBESYNERGY_PLAN_TEMPLATES=1` and the builder setting
 `builder = "template"`. With the switch off the setting does not exist and the builder does what
-it did.
+it did: `builder` in a change of settings is an unknown setting like any other, and a choice
+that was stored while the switch was on is not read and not stored again. A run step in % of
+power gets a power target on the watch, and passes the plan check, only in a workout that a
+plan template made; any other run keeps such a step without a target, as before.
 
 - **Asked first.** The builder asks for a season from a template and gets one in its own shape,
   or the reasons why no template fits; then the week calculation builds the plan. The size is the
@@ -353,7 +356,11 @@ it did.
 - **The proposal of lighter weeks follows the plan.** Every build of the whole season looks at
   it. While the goal stays out of reach, the proposal that waits is brought up to date with what
   the goal lacks now. When a season can be stored again, after training or with another goal or
-  date, it is taken back. At most one waits, also when two builds run at the same moment:
+  date, it is taken back; after a limit the reason says that the limit made the weeks again
+  from what was done. When the plan stays for another reason (a race added before the main
+  race) nothing changed, and the proposal waits on. One that is being decided at that moment
+  is left to that decision; a claim older than the 15 minutes after which it lapses is none.
+  At most one waits, also when two builds run at the same moment:
   looking and writing are one transaction that starts with the write lock. An open proposal of
   somebody else to make the whole season again makes way for it, because it could not be
   carried out. Taking back and making way are decisions like the athlete's own, with an entry
@@ -369,8 +376,10 @@ it did.
   reached of what the goal asks under `done_share` of what it was), or when the goal or its
   date changed. The settings are never locked: a setting the athlete changes, while the
   proposal waits or after a no, stores the weeks that follow on what was done, and the preview
-  and the notes of the plan say what the goal lacks. A proposal that waited is then closed as
-  overtaken by that choice, with its log entry. By itself the app only ever proposes.
+  and the notes of the plan say in one sentence that it does, and what the goal lacks. A
+  proposal that waited is then closed as overtaken by that choice, with its log entry. By
+  itself the app only ever proposes, and only the app: a replan proposal of anybody else with
+  the lighter weeks is refused, and one that is there all the same is carried out without them.
 - **Open: the running week of return.** When a plan is stored after missed weeks, the days
   still to come of the week that is running stay as they were stored. Making those lighter
   too is for later. The lighter weeks are not offered through MCP either.

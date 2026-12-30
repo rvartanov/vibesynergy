@@ -113,6 +113,9 @@ def run_speeds(values: dict[str, float], low: int, high: int) -> tuple[float, fl
     return round(1000 / slow, 4), round(1000 / fast, 4)
 
 
+RUN_POWER = "threshold_power"  # the threshold a run's step in % of power is read against
+
+
 def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[str, Any]:
     target = step.get("target") or {}
     kind = target.get("type")
@@ -126,7 +129,7 @@ def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[
         bpm = (round(lthr * target["low"] / 100.0), round(lthr * target["high"] / 100.0))
         return {"targetType": dict(_HR), "range": (float(bpm[0]), float(bpm[1]))}
     # % of the power threshold: a run has its own, measured with its own meter.
-    power = values.get({"ride": "ftp", "run": "threshold_power"}.get(sport, ""))
+    power = values.get({"ride": "ftp", "run": RUN_POWER}.get(sport, ""))
     if kind == "pct_ftp" and power:
         ftp = power
         low, high = round(ftp * target["low"] / 100.0), round(ftp * target["high"] / 100.0)
@@ -470,8 +473,12 @@ def desired(
                 workout = build_swim(name, parsed, swim_table, pool_m)
             elif sport == "ride":
                 workout = build_ride(name, parsed, values)
-            else:
+            elif getattr(row, "of_template", False):
                 workout = build_run(name, parsed, values)
+            else:
+                # Power on a run is a plan template's measure: any other run keeps what it
+                # had before those came, a step in % of power without a target.
+                workout = build_run(name, parsed, {**values, RUN_POWER: 0.0})
             seen[str(row.id)] = row
             out[str(row.id)] = {
                 "session_id": str(row.id),

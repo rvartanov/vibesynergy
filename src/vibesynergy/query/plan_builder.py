@@ -91,17 +91,24 @@ def chosen_settings(data_dir: Any) -> dict[str, Any]:
 
     found = _PENDING.get()
     if found is not None:
-        return _migrated(_known(dict(found)))
-    return _migrated(_known(dict(prefs.load(data_dir).get("plan_builder") or {})))
+        return _migrated(known(dict(found)))
+    return _migrated(known(dict(prefs.load(data_dir).get("plan_builder") or {})))
 
 
-def _known(chosen: dict[str, Any]) -> dict[str, Any]:
-    """The settings without the choice of builder while plan templates are switched off
-    (``template_season``): the setting does not exist then."""
+def _templates() -> bool:
+    from vibesynergy.query import template_season
+
+    return template_season.enabled()
+
+
+def known(chosen: dict[str, Any]) -> dict[str, Any]:
+    """The stored settings without the choice of builder while plan templates are switched
+    off (``template_season``): the setting does not exist then, so what was stored while
+    they were on is not read and not stored again."""
     from vibesynergy.query import template_season
 
     if template_season.SETTING in chosen and not template_season.enabled():
-        del chosen[template_season.SETTING]
+        chosen = {k: v for k, v in chosen.items() if k != template_season.SETTING}
     return chosen
 
 
@@ -524,13 +531,14 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if not 1 <= weeks <= 4:
                 raise ValueError("plan_builder.taper_weeks: 1 to 4")
             out[key] = weeks
-        elif key == "builder":
+        elif key == "builder" and _templates():
             from vibesynergy.query import template_season
 
             # The plan's own choice of builder; while plan templates are switched off it
-            # does not exist, so it is checked and not stored. None takes the choice back.
+            # does not exist, and is an unknown setting like any other. None takes the
+            # choice back.
             checked = None if item is None else template_season.setting(item)
-            if template_season.enabled() and (checked is not None or removals):
+            if checked is not None or removals:
                 out[key] = checked
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
@@ -8434,7 +8442,8 @@ def apply(
             own=own,
         )
     except Stays as exc:
-        if not offers:
+        # The plan stays for another reason: nothing changed, so a proposal that waits does.
+        if not offers or not exc.flag.get("outlook"):
             raise
         waits, closed = template_season.offer_lighter(engine, data_dir, exc.flag)
         if not waits:
@@ -8492,6 +8501,8 @@ def apply(
     # A season from a template that is stored short of its goal is the athlete's own choice
     # (``template_season``): its notes say what the goal lacks.
     short = (season.get("outlook") or {}).get("state") == template_season.NOT_ENOUGH
+    # Why a proposal of lighter weeks that waits is closed once this season is stored.
+    why = "limit" if limit else "chosen" if own and short else "gone"
     if judge and not limit and not lighter and not short:
         plan_goal.refuse(
             engine,
@@ -8522,11 +8533,11 @@ def apply(
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         if offers:
-            template_season.offer_lighter(engine, data_dir, None, own and short)
+            template_season.offer_lighter(engine, data_dir, None, why)
         return out
     out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
     if offers:  # the season is stored: a proposal of lighter weeks no longer fits
-        template_season.offer_lighter(engine, data_dir, None, own and short)
+        template_season.offer_lighter(engine, data_dir, None, why)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}

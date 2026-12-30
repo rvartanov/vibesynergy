@@ -2696,10 +2696,19 @@ def delivery_rows(engine: Engine, start: date, end: date) -> list[Any]:
             external_id=s["id"],
             brick_part=s["slot"] if s.get("slot") in ("fiets", "loop") else None,
             icu_id=links.get(s["id"]),
+            of_template=_of_template(s),
         )
         for s in sessions
     ]
     return sorted(rows, key=lambda r: (r.date, r.id))
+
+
+def _of_template(session: dict[str, Any]) -> bool:
+    """Whether a plan template made this session's workout (``template_season.MEASURED``)."""
+    from vibesynergy.query import template_season
+
+    stamp = (session.get("workout") or {}).get("template")
+    return isinstance(stamp, dict) and isinstance(stamp.get(template_season.MEASURED), dict)
 
 
 def planned_seconds(engine: Engine, plan_id: str, start: date, end: date) -> float:

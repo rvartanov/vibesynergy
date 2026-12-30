@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from tests_helpers import add_race
 
 from vibesynergy.core.timeutil import utc_now
@@ -30,6 +30,7 @@ from vibesynergy.query import (
     plan_replan,
     plan_revision,
     plan_templates,
+    plan_texts,
     race_events,
     template_match,
     template_season,
@@ -238,7 +239,9 @@ def test_switched_off_the_builder_does_what_it_did(runtime, off):
     # The setting does not exist: not read, not stored, and nothing is kept with the plan.
     assert "builder" not in plan_builder.chosen_settings(runtime.settings.data_dir)
     assert "builder" not in plan_builder.settings(*asked)["settings"]
-    assert plan_builder.validate({"builder": "template", "tests": False}) == {"tests": False}
+    with pytest.raises(ValueError) as refused:
+        plan_builder.validate({"builder": "template", "tests": False})
+    assert str(refused.value) == "plan_builder: unknown setting 'builder'"
     out = _apply(runtime)
     assert template_season.stored(runtime.engine, "season") is None
     assert all(template_season.MEASURED not in _stamp(r) for r in _rows(runtime))
@@ -264,9 +267,71 @@ def test_switched_off_lighter_weeks_mean_nothing(runtime, off, monkeypatch):
         assert not conn.execute(select(plan_proposal.c.id)).all()
 
 
-def test_a_wrong_builder_is_refused_when_switched_off_too(off):
-    with pytest.raises(ValueError, match=r"plan_builder\.builder"):
-        plan_builder.validate({"builder": "nonsense"})
+@pytest.mark.parametrize("value", ["template", "weeks", "nonsense", None])
+def test_switched_off_the_setting_is_unknown_as_it_was(off, value):
+    """Exactly the error of before plan templates, for a change and for a removal."""
+    for removals in (False, True):
+        with pytest.raises(ValueError) as refused:
+            plan_builder.validate({"builder": value}, removals=removals)
+        assert type(refused.value) is ValueError
+        assert str(refused.value) == "plan_builder: unknown setting 'builder'"
+
+
+def test_switched_off_a_stored_choice_is_left_out_and_not_refused(runtime, on, monkeypatch):
+    """What was stored while plan templates were on does not stand in the way of saving the
+    settings once they are off: it is not read and not stored again."""
+    _settings(runtime, **RUN_10K)
+    data_dir = runtime.settings.data_dir
+    assert prefs.load(data_dir)["plan_builder"]["builder"] == "template"
+    monkeypatch.delenv(template_season.ENV)
+    assert "builder" not in plan_builder.chosen_settings(data_dir)
+    prefs.save(data_dir, {"plan_builder": prefs.load(data_dir)["plan_builder"]})
+    assert "builder" not in prefs.load(data_dir)["plan_builder"]
+
+
+def test_power_on_a_run_is_only_for_a_workout_of_a_template(runtime, monkeypatch):
+    """A run step in % of power got no target on the watch before plan templates; it still
+    gets none, unless a plan template made the workout."""
+    from types import SimpleNamespace
+
+    from vibesynergy.query import garmin_endurance, plan_invariants, plan_model, workout_model
+
+    thresholds.set_value(runtime.engine, sport="run", metric="threshold_power", value=280)
+    text = "- 20m 80%"
+    parsed = workout_model.parse_intervals(text)
+    assert [st["target"]["type"] for st in parsed.steps] == ["pct_ftp"]
+
+    def row(ident: str, of_template: bool) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=ident,
+            date=TODAY,
+            name="Run",
+            description=text,
+            type="Run",
+            external_id=ident,
+            brick_part=None,
+            icu_id=None,
+            of_template=of_template,
+        )
+
+    rows = [row("1", False), row("2", True)]
+    monkeypatch.setattr(plan_model, "delivery_rows", lambda *a, **k: rows)
+    monkeypatch.setattr(garmin_endurance, "_linked_groups", lambda *a, **k: [])
+    found = garmin_endurance.desired(runtime.engine, TODAY, ("run",), 7)
+
+    def target(ident: str) -> str:
+        (step,) = found[ident]["workout"]["workoutSegments"][0]["workoutSteps"]
+        return step["targetType"]["workoutTargetTypeKey"]
+
+    assert target("1") == "no.target" and target("2") == "power.zone"
+    # The stamp says which it is.
+    made = {"workout": {"template": {"id": "x", template_season.MEASURED: {"sport": "run"}}}}
+    assert plan_model._of_template(made)
+    assert not plan_model._of_template({"workout": {"template": {"id": "x"}}})
+    assert not plan_model._of_template({"workout": None})
+    # The plan check: such a target on a run is a fault, except in a template's workout.
+    assert plan_invariants._targets(None, "run", parsed.steps, "x")
+    assert not plan_invariants._targets(None, "run", parsed.steps, "x", True)
 
 
 def test_the_setting_is_checked_when_switched_on(on):
@@ -1204,6 +1269,104 @@ def test_lighter_weeks_that_no_longer_fit_are_taken_back(runtime, on):
     assert template_season._said_no(runtime.engine, waiting["arguments"]["for"]) is None
 
 
+def test_lighter_weeks_wait_on_when_the_plan_stays_for_another_reason(runtime, on, monkeypatch):
+    back, waiting = _out_of_reach(runtime, missed=4)
+    add_race(runtime.engine, "Made-up B race", back + timedelta(days=20), "B")
+    with pytest.raises(plan_builder.Stays) as stays:
+        _apply(runtime, back, whole=True)
+    assert template_season.NOT_ENOUGH not in stays.value.flag["reasons"]
+    assert not stays.value.flag.get("offered")
+    # Nothing changed in the plan, so the question stays: open, as it was, and no decision.
+    assert _waiting(runtime) == [waiting]
+    assert _decisions(runtime) == []
+    # A yes to it can not be carried out now: it stays open and the error says why.
+    _clock(monkeypatch, back)
+    with pytest.raises(plan_builder.Stays):
+        plan_proposals.approve(runtime, waiting["id"])
+    assert [p["id"] for p in _waiting(runtime)] == [waiting["id"]]
+
+
+def test_a_limit_takes_the_lighter_weeks_back_and_says_why(runtime, on):
+    from vibesynergy.query import limits
+
+    back, waiting = _out_of_reach(runtime, missed=4)
+    limits.add(
+        runtime.engine, "no running for 1 week", author="portal", today=back, confirm_sports=True
+    )
+    (active,) = limits.active_rows(runtime.engine)
+    out = plan_changes.follow(
+        runtime,
+        author="athlete",
+        today=back,
+        limits={"added": [active["id"]], "sports": ["run"]},
+        queue=False,
+    )
+    assert out["revision"]
+    gone = plan_proposals.get(runtime.engine, waiting["id"])
+    assert gone["status"] == "rejected" and gone["result"]["withdrawn"] is True
+    assert gone["result"]["text"] == (
+        "Ingetrokken: door een beperking is je schema opnieuw gemaakt vanuit wat je deed, "
+        "dus deze lichtere weken staan er al in."
+    )
+    # And that is so: the plan is stored short of its goal, from what was done.
+    assert _record(runtime).get(template_season.SHORT)
+    assert template_season._said_no(runtime.engine, waiting["arguments"]["for"]) is None
+
+
+@pytest.mark.parametrize("lapsed", [True, False])
+def test_a_claim_that_lapsed_counts_as_none(runtime, on, lapsed):
+    """A proposal that is being decided is left to that decision; a claim that a stopped
+    process left behind is none, as for approving and rejecting."""
+    back, waiting = _out_of_reach(runtime, missed=4)
+    margin = timedelta(minutes=1) * (1 if lapsed else -1)
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(plan_proposal)
+            .where(plan_proposal.c.id == waiting["id"])
+            .values(decided_at=utc_now() - plan_proposals.CLAIM_LAPSES - margin)
+        )
+    moved = MONDAY + timedelta(weeks=29, days=6)
+    _choose(runtime, goal={"new": {"name": "Made-up Race", "date": moved.isoformat()}})
+    assert _apply(runtime, back, whole=True)["revision"]
+    found = plan_proposals.get(runtime.engine, waiting["id"])
+    assert found["status"] == ("rejected" if lapsed else "open")
+    assert bool((found["result"] or {}).get("withdrawn")) is lapsed
+
+
+def test_nobody_else_proposes_the_lighter_weeks(runtime, on, monkeypatch):
+    """The weeks that give the goal up are the app's own offer: an agent's replan proposal
+    with them is refused, and one that is there all the same is carried out without them."""
+    back, waiting = _out_of_reach(runtime, missed=4)
+    who = {"author": "client:agent-a", "author_name": "agent-a", "role": "primary"}
+    tool = plan_proposals.REPLAN_TOOL
+    with pytest.raises(ValueError, match="lighter"):
+        plan_proposals.propose(
+            runtime.engine, tool=tool, arguments={"lighter": True}, reason="lighter", **who
+        )
+    with runtime.engine.begin() as conn:
+        own = conn.execute(
+            plan_proposal.insert()
+            .values(
+                created_at=utc_now(),
+                tool=tool,
+                arguments={"lighter": True},
+                reason="lighter",
+                summary={},
+                status="open",
+                **who,
+            )
+            .returning(plan_proposal.c.id)
+        ).scalar_one()
+    before = _plan(runtime)
+    _clock(monkeypatch, back)
+    with pytest.raises(plan_builder.Stays):
+        plan_proposals.approve(runtime, own)
+    assert _plan(runtime) == before and not _record(runtime).get(template_season.SHORT)
+    # The app's own offer is still the athlete's to take.
+    assert plan_proposals.approve(runtime, waiting["id"])["status"] == "approved"
+    assert _record(runtime).get(template_season.SHORT)
+
+
 def test_lighter_weeks_that_wait_follow_what_is_done_since(runtime, on):
     back, waiting = _out_of_reach(runtime, missed=4)
     later = back + timedelta(weeks=2)
@@ -1323,6 +1486,13 @@ def test_a_setting_of_the_athlete_decides_while_the_proposal_waits(runtime, on):
     cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["hours_max"]}]}
     seen = _apply(runtime, back, dry_run=True, cause=cause)
     assert [f["state"] for f in _notes(seen, "template_outlook")] == ["not_enough"]
+    # The preview says in one sentence what saving this will store.
+    (says,) = _notes(seen, "template_lighter_own")
+    assert says["text"].startswith("Met deze wijziging krijgt je schema de lichtere weken")
+    assert plan_texts.build({"kind": "template_lighter_own"}, "en") == (
+        "With this change your plan gets the lighter weeks that follow on what you did; "
+        "your goal stays out of reach."
+    )
     assert [p["id"] for p in _waiting(runtime)] == [waiting["id"]]  # a look closes nothing
     _choose(runtime, hours_max=9)
     out = _apply(runtime, back, cause=cause)
@@ -1869,9 +2039,8 @@ def test_the_choice_for_a_template_can_be_taken_back(runtime, on, seeded, monkey
     assert _answer(runtime, LATER).reasons == (template_season.RUNNING_PLAN,)
     # Switched off there is no such setting to take back.
     monkeypatch.delenv(template_season.ENV)
-    assert plan_builder.validate({"builder": None, "tests": False}, removals=True) == {
-        "tests": False
-    }
+    with pytest.raises(ValueError, match="unknown setting 'builder'"):
+        plan_builder.validate({"builder": None, "tests": False}, removals=True)
 
 
 # --- a season under way stays within the season from the start --------------------------------
@@ -1954,6 +2123,29 @@ def test_who_does_nearly_all_of_it_keeps_the_plan(runtime, on, case, share):
     _synchronised(runtime, MONDAY, today)
     before = _plan(runtime)
     assert _apply(runtime, today, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+@pytest.mark.parametrize("longer", [1.0, 1.6])
+def test_a_brick_run_done_for_longer_was_a_brick(runtime, on, longer):
+    """Past its long bricks: a run after the ride that took longer than one is laid out for
+    was a brick all the same, so the season stays on course."""
+    _trained(runtime)
+    _settings(runtime, **FULL)
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=FULL["weeks"] - 3)
+    most = plan_templates.load(runtime.engine)["goals"]["full"]["brick"]["run_minutes"][1]
+    runs = []
+    for row in _rows(runtime):
+        if MONDAY <= row["date"] < today and row["sport"] in SPORTS:
+            brick = (_stamp(row).get(template_season.MEASURED) or {}).get("role") == "brick"
+            minutes = (longer if brick else 1.0) * row["duration_s"] / 60
+            runs += [minutes] if brick else []
+            _activity(runtime, row["date"], SPORTS[row["sport"]], minutes)
+    assert (max(runs) > most) is (longer > 1)
+    _synchronised(runtime, MONDAY, today)
+    verdict, season = _now(runtime, today)
+    assert season is not None and season["outlook"]["reasons"] == []
+    assert verdict == 2
 
 
 @pytest.mark.parametrize("day", [0, 3])

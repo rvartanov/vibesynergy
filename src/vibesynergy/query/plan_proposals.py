@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, func, or_, select, update
@@ -491,7 +491,8 @@ def _execute(
             request=arguments.get("request"),
             release_agreed=bool(arguments.get("release_agreed")),
             to_day=_day(arguments["to_date"]) if arguments.get("to_date") else None,
-            lighter=bool(arguments.get("lighter")),
+            # Only the app's own offer of lighter weeks is the athlete's yes to them.
+            lighter=bool(arguments.get("lighter")) and author == _offered_by(),
         )
         if arguments.get("due_key") and rt is not None:
             # The answer to a coach.due of the task replan: logged as the MCP agent's run
@@ -1105,6 +1106,10 @@ def propose(
         raise ValueError(f"{tool} is not a plan tool")
     if not (reason or "").strip():
         raise ValueError("a reason is required")
+    if tool == REPLAN_TOOL and arguments.get("lighter"):
+        # The weeks that give the goal up are offered by the app alone, from what was done
+        # (``template_season.offer_lighter``): nobody else proposes them.
+        raise ValueError("lighter is not for a proposal: the app offers those weeks itself")
     arguments = resolved(engine, tool, arguments)
     summary = describe(engine, tool, arguments)
     seen = _seen(engine, tool, arguments)
@@ -1320,7 +1325,23 @@ def _decide(
     )
 
 
+def _offered_by() -> str:
+    from vibesynergy.query import template_season
+
+    return template_season.OFFERED_BY
+
+
 CLAIM_LAPSES = timedelta(minutes=15)
+
+
+def claimed(decided_at: Any) -> bool:
+    """Whether an open proposal is being decided at this moment (``_claim``): its claim is
+    there and has not lapsed."""
+    if decided_at is None:
+        return False
+    if decided_at.tzinfo is None:  # as SQLite hands a stored moment back
+        decided_at = decided_at.replace(tzinfo=UTC)
+    return decided_at >= utc_now() - CLAIM_LAPSES
 
 
 def _claim(engine: Engine, proposal_id: int) -> dict[str, Any]:
