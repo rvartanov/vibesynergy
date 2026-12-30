@@ -22,11 +22,13 @@ relational schema stays what Alembic compares.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sqlite3
-from collections import Counter
-from collections.abc import Mapping
+from collections import Counter, OrderedDict
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -855,6 +857,60 @@ def _text_warnings(
     return out
 
 
+# The outcome of the checks per text, so that a page does not check every text again (#1179).
+# A few times the texts of a knowledge base; the one unused longest goes first.
+_KEPT_MAX = 4096
+_kept: OrderedDict[bytes, tuple[dict[str, Any], ...]] = OrderedDict()
+_kept_lock = Lock()
+
+
+def _digest(value: object) -> bytes:
+    return hashlib.sha256(repr(value).encode("utf-8", "surrogatepass")).digest()
+
+
+def _context_digest(ctx: Mapping[str, Any]) -> bytes:
+    """All of ``_lint_context``, as one value: the rules and articles there are, the tools,
+    the retired names and the markers. Any change in it makes every kept outcome unused."""
+    parts: dict[str, Any] = dict(ctx)
+    parts["families"] = sorted((name, sorted(ids)) for name, ids in ctx["families"].items())
+    for key in ("known", "tools", "in_use", "out_of_use"):
+        parts[key] = sorted(ctx[key])
+    parts["retired"] = [
+        (r.name, r.pattern.pattern, r.pattern.flags, r.hint) for r in ctx["retired"]
+    ]
+    return _digest(sorted(parts.items()))
+
+
+def _copies(warnings: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{k: list(v) if isinstance(v, list) else v for k, v in w.items()} for w in warnings]
+
+
+def _kept_text_warnings(
+    ctx: Mapping[str, Any],
+    ctx_digest: bytes,
+    kind: str,
+    ref: str,
+    article: str | None,
+    texts: tuple[str | None, ...],
+    **scope: bool,
+) -> list[dict[str, Any]]:
+    """``_text_warnings``, kept by everything it reads: the text itself, what it belongs to,
+    which checks apply and the context. So an edit is a new key, never a stale outcome. The
+    caller gets its own copy."""
+    key = _digest((ctx_digest, kind, ref, article, texts, sorted(scope.items())))
+    with _kept_lock:
+        kept = _kept.get(key)
+        if kept is not None:
+            _kept.move_to_end(key)
+    if kept is None:
+        kept = tuple(_text_warnings(ctx, kind, ref, article, texts, **scope))
+        with _kept_lock:
+            _kept[key] = kept
+            while len(_kept) > _KEPT_MAX:
+                _kept.popitem(last=False)
+    return _copies(kept)
+
+
 def _workout_warnings(kind: str, slug: str, body_md: str | None) -> list[dict[str, Any]]:
     """The workout method's own check (#142): values the article lacks or holds in the wrong
     form, which the library then takes from its built-in seed."""
@@ -889,6 +945,7 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
     out: list[dict[str, Any]] = []
     with engine.connect() as conn:
         ctx = _lint_context(conn, markers)
+        ctx_digest = _context_digest(ctx)
         articles = conn.execute(
             select(
                 kb_article.c.id,
@@ -904,8 +961,9 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
         by_id = {row.id: row for row in articles}
         for row in articles:
             out.extend(
-                _text_warnings(
+                _kept_text_warnings(
                     ctx,
+                    ctx_digest,
                     "article",
                     row.slug,
                     row.slug,
@@ -929,8 +987,9 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                 continue  # a rule of an archived article is out of use with it
             coach = row.id.upper().startswith(COACH_RULE_PREFIX)
             out.extend(
-                _text_warnings(
+                _kept_text_warnings(
                     ctx,
+                    ctx_digest,
                     "rule",
                     row.id,
                     article.slug,

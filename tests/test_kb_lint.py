@@ -7,7 +7,9 @@ rules. A warning only: the text changes through a proposal the athlete approves.
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 
+import pytest
 from fastapi.testclient import TestClient
 
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
@@ -271,3 +273,104 @@ def test_methods_and_rules_shows_the_warnings(runtime) -> None:
     assert [(w["check"], w["article"], w["names"], w["expected"]) for w in data["warnings"]] == [
         ("rule_range", "ai-coach-loop", ["ICU-1..4"], ["ICU-1..6"])
     ]
+
+
+# --- the kept outcome per text (#1179) -----------------------------------------------------
+
+
+@pytest.fixture
+def checked(monkeypatch) -> list[str]:
+    """An empty store of kept outcomes, and the refs of the texts really checked."""
+    refs: list[str] = []
+    check = knowledge._text_warnings
+
+    def counted(ctx, kind, ref, *args, **scope):
+        if ref.startswith("example-"):  # a new database holds an article of its own
+            refs.append(ref)
+        return check(ctx, kind, ref, *args, **scope)
+
+    monkeypatch.setattr(knowledge, "_text_warnings", counted)
+    monkeypatch.setattr(knowledge, "_kept", OrderedDict())
+    return refs
+
+
+def _article(runtime, slug: str, body: str, **fields) -> None:
+    fields = {"title": "Example", "topic": "example", **fields}
+    knowledge.upsert_article(runtime.engine, slug=slug, author="user", body_md=body, **fields)
+
+
+def test_an_unchanged_text_is_checked_once_and_an_edited_one_at_once(runtime, checked) -> None:
+    engine = runtime.engine
+    _article(runtime, "example-a", "Lees vibesynergy_nope.")
+    _article(runtime, "example-b", "Rustig.")
+    first = knowledge.lint(engine)
+    assert _checks(engine, "unknown_tool") == [("example-a", ["vibesynergy_nope"])]
+    assert knowledge.lint(engine) == first
+    assert sorted(checked) == ["example-a", "example-b"]
+
+    checked.clear()
+    _article(runtime, "example-a", "Lees vibesynergy_gone.")
+    assert _checks(engine, "unknown_tool") == [("example-a", ["vibesynergy_gone"])]
+    assert checked == ["example-a"]
+
+
+def test_an_edit_of_what_a_text_depends_on_gives_the_new_outcome_at_once(
+    runtime, checked, monkeypatch
+) -> None:
+    engine = runtime.engine
+    _article(runtime, "example-a", "Zie `evidence-example`, regels ABC-1..2 en ABC-2. FTP 300 W.")
+    rules = [{"id": f"ABC-{n}", "text": f"Regel {n}.", "grade": "C"} for n in (1, 2, 3)]
+
+    assert _checks(engine, "dead_article") == [("example-a", ["evidence-example"])]
+    assert _checks(engine, "rule_range") == []
+    # The article it names comes, with one rule more than the text says.
+    _article(runtime, "evidence-example", "Rustig.", rules=rules)
+    assert _checks(engine, "dead_article") == []
+    assert _checks(engine, "rule_range") == [("example-a", ["ABC-1..2"])]
+    # It is archived, and its rules with it.
+    _article(runtime, "evidence-example", "Rustig.", status="archived")
+    assert _checks(engine, "dead_article") == [("example-a", ["evidence-example"])]
+    assert _checks(engine, "unknown_rule") == [("example-a", ["ABC-1..2", "ABC-2"])]
+
+    # Its own topic decides which checks apply.
+    assert _checks(engine, "fixed_threshold") == []
+    _article(
+        runtime,
+        "example-a",
+        "Zie `evidence-example`, regels ABC-1..2 en ABC-2. FTP 300 W.",
+        topic="coach-prompts",
+    )
+    assert _checks(engine, "fixed_threshold") == [("example-a", ["FTP 300 W"])]
+
+    # The install's markers and the retired names.
+    marked = knowledge.lint(engine, markers=("evidence-example",))
+    assert [(w["ref"], w["names"]) for w in marked if w["check"] == "private_marker"] == [
+        ("example-a", ["evidence-example"])
+    ]
+    assert _checks(engine, "private_marker") == []
+    monkeypatch.setitem(knowledge.SLUG_ALIASES, "regels", "example-b")
+    assert _checks(engine, "retired_name") == [("example-a", ["regels"])]
+
+
+def test_a_caller_cannot_change_the_kept_outcome(runtime, checked) -> None:
+    engine = runtime.engine
+    _article(runtime, "example-a", "Regels ABC-1..2.", rules=[{"id": "ABC-1", "text": "Rustig."}])
+    first = knowledge.lint(engine)
+    expected = json.dumps(first)
+    for _ in range(2):  # the outcome of the check itself, then a kept one
+        found = knowledge.lint(engine)
+        assert json.dumps(found) == expected
+        for item in [*first, *found]:
+            item["names"].append("x")
+            item["expected"].append("x")
+            item["message"] = "x"
+    assert json.dumps(knowledge.lint(engine)) == expected
+
+
+def test_the_kept_outcomes_are_bounded(runtime, checked, monkeypatch) -> None:
+    monkeypatch.setattr(knowledge, "_KEPT_MAX", 2)
+    for name in ("a", "b", "c"):
+        _article(runtime, f"example-{name}", "Lees vibesynergy_nope.")
+    for _ in range(2):
+        assert len(_checks(runtime.engine, "unknown_tool")) == 3
+        assert len(knowledge._kept) == 2

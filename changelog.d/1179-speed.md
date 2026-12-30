@@ -1,1 +1,2 @@
 - Looking for unusual days over several years is much faster, with the same result (#1179).
+- The knowledge base pages open faster: a text is checked again only when it, or something it refers to, has changed (#1179).
