@@ -56,12 +56,12 @@ export function reopen(root, keys) {
   }
 }
 
-/** Keep where you are on the page in `root` (route, open sections, scroll), for after a
- * reload of this tab. */
+/** Keep where you are on the page in `root` (route, open sections, scroll, and how much a page
+ * that loads in parts shows: its `data-view-shown`), for after a reload of this tab. */
 export function rememberView(root, storage = tabStorage()) {
   if (!root) return;
   try {
-    storage.setItem(KEY, JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY), open: openKeys(root), at: Date.now() }));
+    storage.setItem(KEY, JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY), open: openKeys(root), shown: root.querySelector("[data-view-shown]")?.dataset.viewShown, at: Date.now() }));
   } catch {
     // private mode or full: the page still works
   }
@@ -98,12 +98,22 @@ export function returning(storage = tabStorage()) {
   return discarded() && stored(storage) !== null;
 }
 
+const comesBack = () => discarded() || ["reload", "back_forward"].includes(loadType());
+
 /** The kept place for this route ({ y, open }), once; null when there is none or when you
  * simply opened the page again. */
 export function takeView(storage = tabStorage()) {
   const found = stored(storage);
   forgetView(storage);
-  return found && (discarded() || ["reload", "back_forward"].includes(loadType())) ? found : null;
+  return found && comesBack() ? found : null;
+}
+
+/** What the page in `root` showed of itself (`data-view-shown`) before this drawing of it: a
+ * redraw in place, or a load that puts you back where you were. "" when it is opened anew. */
+export function shownBefore(root, storage = tabStorage()) {
+  const here = root.querySelector("[data-view-shown]");
+  if (here) return here.dataset.viewShown;
+  return (comesBack() && stored(storage)?.shown) || "";
 }
 
 export function forgetView(storage = tabStorage()) {
