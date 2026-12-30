@@ -458,12 +458,17 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
 def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """Why a plan from a template is not made again, and what the athlete can do."""
     if flag.get("outlook") and flag.get("offered"):
-        return tr(
+        said = tr(
             "Your goal is out of reach: {lacks}. Your plan stays as it is until you choose: "
             "a proposal with lighter weeks waits for you. A later race or another goal helps "
             "too.",
             lacks=_template_lacks(flag["outlook"], tr),
         )
+        if flag.get("closed"):
+            said += " " + tr(
+                "Another proposal for your whole plan could not be carried out and is closed."
+            )
+        return said
     if flag.get("outlook"):
         return tr(
             "Your plan stays as it is. Made again from what you did, it would not reach your "
@@ -484,6 +489,19 @@ def _template_lighter(flag: dict[str, Any], tr: i18n.Translator) -> str:
         "after the weeks you missed, and your goal is out of reach: {lacks}. A later race or "
         "another goal helps too.",
         lacks=_template_lacks(flag["outlook"], tr),
+    )
+
+
+def _template_lighter_gone(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """Why the proposal of lighter weeks was taken back."""
+    return tr("Taken back: your plan was made again, so these lighter weeks no longer fit it.")
+
+
+def _template_replaced(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """Why another proposal for the whole season was closed."""
+    return tr(
+        "Closed: your goal is out of reach, so this could not be carried out. A proposal "
+        "with lighter weeks took its place."
     )
 
 
@@ -1030,6 +1048,8 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "recent": _recent,
     "template_stays": _template_stays,
     "template_lighter": _template_lighter,
+    "template_lighter_gone": _template_lighter_gone,
+    "template_replaced": _template_replaced,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,

@@ -1294,8 +1294,16 @@ def get(engine: Engine, proposal_id: int) -> dict[str, Any] | None:
     return _row(row) if row else None
 
 
-def _decide(conn: Any, proposal_id: int, status: str, result: dict[str, Any] | None) -> None:
-    now = utc_now()
+def close(conn: Any, proposal_id: int, result: dict[str, Any], actor: str) -> None:
+    """Close an open proposal that can no longer be carried out, by the same route as a
+    decision of the athlete: decided, with its log entry, and ``result`` says why (``text``)."""
+    _decide(conn, proposal_id, REJECTED, result, actor)
+
+
+def _decide(
+    conn: Any, proposal_id: int, status: str, result: dict[str, Any] | None, actor: str = "portal"
+) -> None:
+    now, why = utc_now(), (result or {}).get("text")
     conn.execute(
         update(plan_proposal)
         .where(plan_proposal.c.id == proposal_id)
@@ -1304,10 +1312,10 @@ def _decide(conn: Any, proposal_id: int, status: str, result: dict[str, Any] | N
     conn.execute(
         audit_log.insert().values(
             at=now,
-            actor="portal",
+            actor=actor,
             action=f"plan.proposal.{status}",
             target=f"plan_proposal:{proposal_id}",
-            detail={"id": proposal_id},
+            detail={"id": proposal_id, **({"why": why} if why else {})},
         )
     )
 

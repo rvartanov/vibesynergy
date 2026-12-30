@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import threading
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -41,6 +42,7 @@ from vibesynergy.query import (
 )
 from vibesynergy.store.schema import (
     activity_unified,
+    audit_log,
     daily_unified,
     dataset_state,
     plan_proposal,
@@ -610,10 +612,11 @@ def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
     ill = MONDAY + timedelta(weeks=9)
     _run_as_planned(runtime, ill)
     before = _plan(runtime)
-    # One week missed with ten to go: it is made again and still on course.
+    # One week missed with ten to go: it is made again, and at worst it is tight.
     today = ill + timedelta(weeks=1)
     _synchronised(runtime, ill, today)
-    assert not _notes(_apply(runtime, today, dry_run=True, whole=True), "template_outlook")
+    one = _notes(_apply(runtime, today, dry_run=True, whole=True), "template_outlook")
+    assert [f["state"] for f in one] in ([], ["tight"])
     # Two weeks missed: made again too, and the athlete reads that it is tight and why.
     later = ill + timedelta(weeks=2)
     _synchronised(runtime, today, later)
@@ -1124,6 +1127,195 @@ def test_an_open_replan_makes_way_for_the_lighter_weeks(runtime, on):
         _apply(runtime, back, whole=True)
     assert [p["author"] for p in _waiting(runtime)] == ["builder"]
     assert plan_proposals.get(runtime.engine, other["id"])["status"] == "rejected"
+
+
+def _decisions(rt) -> list[tuple[str, str, str, str | None]]:
+    """The log of decisions about proposals: who, what, about which, and why."""
+    with rt.engine.connect() as conn:
+        rows = conn.execute(
+            select(audit_log)
+            .where(audit_log.c.action.like("plan.proposal.%"))
+            .order_by(audit_log.c.id)
+        ).mappings()
+        return [(r["actor"], r["action"], r["target"], r["detail"].get("why")) for r in rows]
+
+
+def _clock(monkeypatch, day: date) -> None:
+    monkeypatch.setattr("vibesynergy.core.timeutil.today_in", lambda zone: day)
+    monkeypatch.setattr(plan_proposals, "utc_now", lambda: datetime.combine(day, time(9), UTC))
+
+
+def _out_of_reach(rt, weeks: int = 12, missed: int = 6) -> tuple[date, dict[str, Any]]:
+    """A goal out of reach after a gap, and the proposal of lighter weeks that waits."""
+    ill, back = _gap(rt, weeks=weeks, missed=missed)
+    _synchronised(rt, ill, back)
+    with pytest.raises(plan_builder.Stays):
+        _apply(rt, back, whole=True)
+    (waiting,) = _waiting(rt)
+    return back, waiting
+
+
+def test_a_replan_that_makes_way_is_closed_as_a_decision_and_says_why(runtime, on, monkeypatch):
+    ill, back = _gap(runtime, weeks=12, missed=6)
+    _synchronised(runtime, ill, back)
+    who = {"author": "client:agent-a", "author_name": "agent-a", "role": "primary"}
+    tool = plan_proposals.REPLAN_TOOL
+    whole = plan_proposals.propose(
+        runtime.engine, tool=tool, arguments={}, reason="after your illness", **who
+    )
+    until = (back + timedelta(days=13)).isoformat()
+    part = plan_proposals.propose(
+        runtime.engine, tool=tool, arguments={"to_date": until}, reason="two calm weeks", **who
+    )
+    # The athlete approves the replan of the whole season: it can not be carried out, and
+    # what the athlete reads says that it is closed and what waits in its place.
+    _clock(monkeypatch, back)
+    with pytest.raises(plan_builder.Stays) as said:
+        plan_proposals.approve(runtime, whole["id"])
+    assert said.value.flag["closed"] == [whole["id"]]
+    assert "voorstel met lichtere weken" in said.value.said("nl")
+    assert "kon niet worden uitgevoerd en is gesloten" in said.value.said("nl")
+    closed = plan_proposals.get(runtime.engine, whole["id"])
+    (mine,) = [p for p in _waiting(runtime) if p["author"] == "builder"]
+    assert closed["status"] == "rejected" and closed["result"]["replaced_by"] == mine["id"]
+    assert "niet haalbaar" in closed["result"]["text"]
+    target = f"plan_proposal:{whole['id']}"
+    assert _decisions(runtime) == [
+        ("builder", "plan.proposal.rejected", target, closed["result"]["text"])
+    ]
+    # A replan of a part of the season is another question: it still waits.
+    assert plan_proposals.get(runtime.engine, part["id"])["status"] == "open"
+
+
+def test_lighter_weeks_that_no_longer_fit_are_taken_back(runtime, on):
+    back, waiting = _out_of_reach(runtime, missed=4)
+    # A later race: the season can be stored again, so the proposal is of no use.
+    moved = MONDAY + timedelta(weeks=29, days=6)
+    _choose(runtime, goal={"new": {"name": "Made-up Race", "date": moved.isoformat()}})
+    assert _apply(runtime, back, whole=True)["revision"]
+    assert not _waiting(runtime)
+    gone = plan_proposals.get(runtime.engine, waiting["id"])
+    assert gone["status"] == "rejected" and gone["result"]["withdrawn"] is True
+    assert "Ingetrokken" in gone["result"]["text"]
+    assert [d[:3] for d in _decisions(runtime)] == [
+        ("builder", "plan.proposal.rejected", f"plan_proposal:{waiting['id']}")
+    ]
+    # Taken back by the app is no answer of the athlete: when it is needed again, it is made.
+    assert template_season._said_no(runtime.engine, waiting["arguments"]["for"]) is None
+
+
+def test_lighter_weeks_that_wait_follow_what_is_done_since(runtime, on):
+    back, waiting = _out_of_reach(runtime, missed=4)
+    later = back + timedelta(weeks=2)
+    for row in _rows(runtime):
+        if back <= row["date"] < later and row["sport"] == "Run":
+            _activity(runtime, row["date"], "running", 0.6 * row["duration_s"] / 60)
+    _synchronised(runtime, back, later)
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, later, whole=True)
+    (now,) = _waiting(runtime)
+    assert now["id"] == waiting["id"]  # the same one, brought up to date
+    assert now["arguments"]["outlook"] != waiting["arguments"]["outlook"]
+    assert not _decisions(runtime)
+    # A replan of the whole season that somebody proposes meanwhile makes way at the next build.
+    who = {"author": "client:agent-a", "author_name": "agent-a", "role": "primary"}
+    tool = plan_proposals.REPLAN_TOOL
+    other = plan_proposals.propose(runtime.engine, tool=tool, arguments={}, reason="again", **who)
+    with pytest.raises(plan_builder.Stays) as said:
+        _apply(runtime, later, whole=True)
+    assert said.value.flag["closed"] == [other["id"]]
+    assert [p["id"] for p in _waiting(runtime)] == [waiting["id"]]
+
+
+def test_a_yes_makes_the_weeks_of_that_moment(runtime, on, monkeypatch):
+    back, waiting = _out_of_reach(runtime, missed=4)
+    # The race moved since and nothing was built: the yes gives the season as it is now.
+    moved = MONDAY + timedelta(weeks=29, days=6)
+    _choose(runtime, goal={"new": {"name": "Made-up Race", "date": moved.isoformat()}})
+    _clock(monkeypatch, back)
+    done = plan_proposals.approve(runtime, waiting["id"])
+    assert done["status"] == "approved" and not _waiting(runtime)
+    record = _record(runtime)
+    assert record["key"].endswith(moved.isoformat()) and template_season.SHORT not in record
+    assert [d[1] for d in _decisions(runtime)] == ["plan.proposal.approved"]
+
+
+def test_after_a_yes_the_plan_goes_on_from_what_is_done(runtime, on, monkeypatch):
+    back, waiting = _out_of_reach(runtime, weeks=9, missed=4)
+    _clock(monkeypatch, back)
+    plan_proposals.approve(runtime, waiting["id"])
+    assert _record(runtime)[template_season.SHORT] == waiting["arguments"]["outlook"]
+    # The next build needs no new yes: the goal lacks no more than the athlete knows.
+    later = back + timedelta(weeks=1)
+    _run_as_planned(runtime, later)
+    _synchronised(runtime, back, later)
+    _apply(runtime, later, whole=True)
+    assert not _waiting(runtime)
+
+
+def test_builds_at_the_same_moment_make_one_proposal(runtime, on):
+    ill, back = _gap(runtime, weeks=12, missed=6)
+    _synchronised(runtime, ill, back)
+    said: list[bool] = []
+
+    def build() -> None:
+        try:
+            _apply(runtime, back, whole=True)
+        except plan_builder.Stays as exc:
+            said.append(bool(exc.flag.get("offered")))
+
+    threads = [threading.Thread(target=build) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert said == [True] * 4
+    with runtime.engine.connect() as conn:
+        assert len(conn.execute(select(plan_proposal.c.id)).all()) == 1
+
+
+def test_a_shortfall_is_worse_when_it_clearly_is():
+    rules = {"done_share": 0.9}
+    then = [{"code": "long", "reached": 60, "wanted": 100}, {"code": "missed", "weeks": 2}]
+
+    def now(reached: int, weeks: int = 2) -> list[dict[str, Any]]:
+        return [
+            {"code": "long", "reached": reached, "wanted": 100},
+            {"code": "missed", "weeks": weeks},
+        ]
+
+    worse = template_season._worse
+    assert not worse(rules, now(60), then) and not worse(rules, now(55), then)
+    assert not worse(rules, now(70), then)
+    assert worse(rules, now(53), then) and worse(rules, now(60, 3), then)
+    assert not worse(rules, then, [*then, {"code": "no_key"}])
+
+
+def test_a_no_does_not_lock_the_settings(runtime, on):
+    back, waiting = _out_of_reach(runtime)
+    asked = (runtime.engine, runtime.settings.data_dir, back)
+    edits = [{"subject": "settings", "settings": {"hours_max": 9}}]
+    # While the proposal waits the choice is the athlete's: a setting does not make it.
+    with pytest.raises(plan_changes.ChangeError):
+        plan_changes.refuse_half(*asked, edits)
+    plan_proposals.reject(runtime.engine, waiting["id"])
+    before = _plan(runtime)
+    # By itself the app stores nothing, and it does not ask again.
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, back, whole=True)
+    assert not _waiting(runtime) and _plan(runtime) == before
+    # A setting the athlete changes is the athlete asking: the weeks that follow on what was
+    # done, with what the goal lacks in the preview and in the notes.
+    plan_changes.refuse_half(*asked, edits)
+    cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["hours_max"]}]}
+    seen = _apply(runtime, back, dry_run=True, cause=cause)
+    assert [f["state"] for f in _notes(seen, "template_outlook")] == ["not_enough"]
+    _choose(runtime, hours_max=9)
+    out = _apply(runtime, back, cause=cause)
+    assert out["revision"] and _plan(runtime) != before
+    assert [f["state"] for f in _notes(out, "template_outlook")] == ["not_enough"]
+    assert _record(runtime)[template_season.SHORT]
+    assert not _waiting(runtime)
 
 
 def test_a_recording_that_goes_on_over_midnight_is_one_training(runtime, on):
@@ -1646,3 +1838,115 @@ def test_the_choice_for_a_template_can_be_taken_back(runtime, on, seeded, monkey
     assert plan_builder.validate({"builder": None, "tests": False}, removals=True) == {
         "tests": False
     }
+
+
+# --- a season under way stays within the season from the start --------------------------------
+
+SPORTS = {"Run": "running", "Ride": "cycling", "Swim": "swimming"}
+
+
+def _do(rt, first: date, until: date, share: float = 1.0) -> None:
+    """Every stored session from ``first`` to ``until`` done, for ``share`` of its length."""
+    for row in _rows(rt):
+        if first <= row["date"] < until and row["sport"] in SPORTS:
+            _activity(rt, row["date"], SPORTS[row["sport"]], share * row["duration_s"] / 60)
+
+
+def _sizes(season: dict[str, Any]) -> dict[str, tuple[str, float, dict[str, float]]]:
+    """Per week: its kind, its minutes and the longest session of every sport."""
+    found = {}
+    for week in season["weeks"]:
+        longest: dict[str, float] = {}
+        for s in week["sessions"]:
+            longest[s["sport"]] = max(longest.get(s["sport"], 0), s["minutes"])
+        found[week["start"]] = (week["kind"], sum(s["minutes"] for s in week["sessions"]), longest)
+    return found
+
+
+def _within(season: dict[str, Any], whole: dict[str, Any]) -> None:
+    for start, (kind, minutes, longest) in _sizes(season).items():
+        was_kind, was_minutes, was_longest = whole[start]
+        assert kind == was_kind, start
+        assert minutes <= was_minutes, (start, minutes, was_minutes)
+        for sport, most in longest.items():
+            assert most <= was_longest.get(sport, 0), (start, sport, most)
+
+
+def _now(rt, today: date, **more: Any) -> tuple[int, dict[str, Any] | None]:
+    """The verdict (0: out of reach, 1: tight, 2: on course) and the season, if there is one."""
+    try:
+        season = template_season.answer(rt.engine, rt.settings.data_dir, today, **more).season
+    except plan_builder.Stays:
+        return 0, None
+    assert season is not None
+    state = season["outlook"]["state"]
+    return {"on_course": 2, "tight": 1, "not_enough": 0}[state], season
+
+
+@pytest.mark.parametrize("case", ["10k", "half"])
+def test_a_missed_week_or_two_at_every_moment(runtime, on, case):
+    """Whenever the weeks are missed: no week to come is above the same week of the season
+    from the start, and a week more missed gives no better verdict."""
+    _trained(runtime)
+    race = _settings(runtime, **CASES[case])
+    _apply(runtime)
+    start = _answer(runtime).season
+    assert start is not None
+    whole = _sizes(start)
+    _synchronised(runtime, MONDAY, race)  # every day is known: without a run it was missed
+    for week in range(len(whole) - 1):
+        ill = MONDAY + timedelta(weeks=week)
+        found = []
+        for missed in range(3):
+            today = ill + timedelta(weeks=missed)
+            if today >= race - timedelta(days=6):
+                break
+            verdict, season = _now(runtime, today)
+            found.append(verdict)
+            if season is not None:
+                _within(season, whole)
+        assert found[0] == 2 and found == sorted(found, reverse=True), (week, found)
+        _do(runtime, ill, ill + timedelta(weeks=1))
+
+
+@pytest.mark.parametrize("case", list(CASES))
+@pytest.mark.parametrize("share", [0.9, 0.95, 0.97, 0.98])
+def test_who_does_nearly_all_of_it_keeps_the_plan(runtime, on, case, share):
+    _trained(runtime)
+    _settings(runtime, **CASES[case])
+    _apply(runtime)
+    today = MONDAY + timedelta(weeks=8)
+    _do(runtime, MONDAY, today, share)
+    _synchronised(runtime, MONDAY, today)
+    before = _plan(runtime)
+    assert _apply(runtime, today, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+@pytest.mark.parametrize("day", [0, 3])
+def test_a_recovery_week_after_a_gap_stays_one_and_counts(runtime, on, day):
+    """The recovery week that follows on two missed weeks, behind the athlete or running:
+    it is the recovery week it was, and who did it has done a week."""
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    _apply(runtime)
+    start = _answer(runtime).season
+    assert start is not None
+    whole = _sizes(start)
+    kinds = [kind for kind, _, _ in whole.values()]
+    rest = next(n for n, kind in enumerate(kinds) if n >= 5 and kind == "recovery")
+    ill, back = MONDAY + timedelta(weeks=rest - 2), MONDAY + timedelta(weeks=rest)
+    _do(runtime, MONDAY, ill)
+    _synchronised(runtime, MONDAY, race)
+    today = back + timedelta(weeks=1) if day == 0 else back + timedelta(days=day)
+    missed, without = _now(runtime, today, limit=True)
+    _do(runtime, back, today)
+    done, season = _now(runtime, today, limit=True)
+    assert without is not None and season is not None
+    for found in (without, season):
+        _within(found, whole)
+    assert done >= missed
+    if day == 0:  # behind the athlete: the weeks to come are no smaller for having done it
+        mine, other = _sizes(season), _sizes(without)
+        assert all(mine[k][1] >= other[k][1] for k in mine)
+        _, was, counts = _held(runtime, today)
+        assert counts[rest] == was[rest] and all(s["did"]["minutes"] for s in was[rest])

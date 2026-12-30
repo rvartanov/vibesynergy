@@ -6336,6 +6336,7 @@ def _season(
     limit: bool = False,
     partial: bool = False,
     lighter: bool = False,
+    own: bool = False,
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
@@ -6348,11 +6349,11 @@ def _season(
     the season, or the reasons why no template fits, and then the weeks are calculated here.
     ``limit``: a limit of the athlete asks for this build; ``partial``: only a part of it is
     stored; ``lighter``: the athlete chose the weeks that follow on what was done, also when
-    the goal is then out of reach."""
+    the goal is then out of reach; ``own``: the athlete asks for it by a setting."""
     from vibesynergy.query import template_season
 
     asked = template_season.answer(
-        engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter
+        engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter, own=own
     )
     if asked.season is not None:
         return asked.season
@@ -8399,7 +8400,9 @@ def apply(
     comes no further from the goal than the plan there is. A limit always applies.
     ``lighter``: the athlete's yes to weeks that follow on what was done although the goal is
     then out of reach (a plan from a template under way); without it such a plan stays, and
-    those weeks are offered as the one open proposal (``template_season.offer_lighter``).
+    those weeks are offered as the one open proposal (``template_season.offer_lighter``, which
+    also takes that proposal back once the season is stored again). A build the athlete asks
+    for by a setting stores those weeks after a no to the proposal.
     ``judge``: False only for the plan audit, which reads plans that fall short too.
     ``create``: without a plan yet, make it in the same transaction (the athlete chose the
     settings to build from); else that is an error."""
@@ -8416,14 +8419,27 @@ def apply(
 
     # Only a plan from a template knows these weeks: any other plan holds its goal or stays.
     lighter = lighter and not partial and template_season.in_use(engine)
+    kinds = (cause or {}).get("kinds") or [(cause or {}).get("kind")]
+    own = "settings" in kinds and not partial
+    offers = not dry_run and not partial and template_season.enabled()
     try:
         season = _season(
-            engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter
+            engine,
+            data_dir,
+            today,
+            from_day,
+            limit=limit,
+            partial=partial,
+            lighter=lighter,
+            own=own,
         )
     except Stays as exc:
-        if dry_run or partial or not template_season.offer_lighter(engine, data_dir, exc.flag):
+        if not offers:
             raise
-        raise Stays({**exc.flag, "offered": True}) from exc
+        waits, closed = template_season.offer_lighter(engine, data_dir, exc.flag)
+        if not waits:
+            raise
+        raise Stays({**exc.flag, "offered": True, "closed": closed}) from exc
     new_plan = None
     if plan_id is None:
         plan_id = f"season-{season['race_date'][:4]}"
@@ -8473,7 +8489,10 @@ def apply(
     tried = plan_revision.apply(engine, dry_run=True, **revision)
     if tried["faults"]:  # a preview says so too, before anything of the change is saved
         raise plan_guard.Broken(tried["faults"])
-    if judge and not limit and not lighter:
+    # A season from a template that is stored short of its goal is the athlete's own choice
+    # (``template_season``): its notes say what the goal lacks.
+    short = (season.get("outlook") or {}).get("state") == template_season.NOT_ENOUGH
+    if judge and not limit and not lighter and not short:
         plan_goal.refuse(
             engine,
             plan_id,
@@ -8502,8 +8521,12 @@ def apply(
         out["kept"] = found["kept"]
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
+        if offers:
+            template_season.offer_lighter(engine, data_dir, None)
         return out
     out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
+    if offers:  # the season is stored: a proposal of lighter weeks no longer fits
+        template_season.offer_lighter(engine, data_dir, None)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}

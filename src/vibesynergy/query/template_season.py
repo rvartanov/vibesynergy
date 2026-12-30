@@ -47,6 +47,8 @@ WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
 WHY = "outlook"  # in that proposal: what the goal lacked when it was made
+FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
+SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
 OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
 FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
@@ -407,72 +409,153 @@ def in_use(engine: Engine) -> bool:
     return (stored(engine, plan_model.current_plan_id(engine)) or {}).get("kind") == TEMPLATE
 
 
-def _stays(reasons: list[str], outlook: dict[str, Any] | None = None) -> Exception:
+def _stays(
+    reasons: list[str], outlook: dict[str, Any] | None = None, key: str | None = None
+) -> Exception:
     from vibesynergy.query import plan_builder
 
     log.info("the plan from a template stays: %s", ", ".join(reasons))
     lacks = (outlook or {}).get("reasons") if NOT_ENOUGH in reasons else None
-    return plan_builder.Stays({"kind": "template_stays", "reasons": reasons, "outlook": lacks})
+    flag = {"kind": "template_stays", "reasons": reasons, "outlook": lacks, FOR: key}
+    return plan_builder.Stays(flag)
 
 
-def offer_lighter(engine: Engine, data_dir: Any, flag: dict[str, Any]) -> bool:
-    """After a plan that stays because its goal is out of reach (``flag``, of ``_stays``): the
-    weeks to come made again from what was done, as the one proposal that waits for the
-    athlete. The plan there is can ask far more than follows safely on missed weeks, and it
-    is the athlete who decides about it. An open replan of the whole season makes way: it can
-    not be carried out. A no is not asked again while the goal lacks the same.
-    Returns whether such a proposal waits now."""
+def _worse(rules: dict[str, Any], now: list[dict[str, Any]], then: list[dict[str, Any]]) -> bool:
+    """Whether the goal clearly lacks more ``now`` than ``then`` (the reasons of an outlook):
+    more weeks missed, or the least that is reached of what the goal asks is under
+    ``done_share`` of what it was. A few minutes either way are the same shortfall."""
+
+    def depth(lacks: list[dict[str, Any]]) -> tuple[float, int]:
+        shares = [r["reached"] / r["wanted"] for r in lacks if r.get("wanted")]
+        return min(shares, default=1.0), max((r.get("weeks") or 0 for r in lacks), default=0)
+
+    (share, weeks), (was, missed) = depth(now), depth(then)
+    return weeks > missed or share < rules["done_share"] * was - 1e-9
+
+
+def _lighter_rows(conn: Any) -> list[Any]:
+    """The proposals of lighter weeks, the newest first."""
+    from vibesynergy.query import plan_proposals
+    from vibesynergy.store.schema import plan_proposal as p
+
+    rows = conn.execute(
+        select(p).where(p.c.tool == plan_proposals.REPLAN_TOOL).order_by(p.c.id.desc())
+    ).mappings()
+    return [r for r in rows if r["author"] == OFFERED_BY and (r["arguments"] or {}).get(LIGHTER)]
+
+
+def _said_no(engine: Engine, key: str) -> list[dict[str, Any]] | None:
+    """What the goal lacked when the athlete last said no to lighter weeks for this plan and
+    goal; None without such a no. A proposal the app took back itself is no answer."""
+    from vibesynergy.query import plan_proposals
+
+    with engine.connect() as conn:
+        rows = _lighter_rows(conn)
+    for r in rows:
+        mine = r["arguments"].get(FOR) == key and not (r["result"] or {}).get("withdrawn")
+        if mine and r["status"] == plan_proposals.REJECTED:
+            return list(r["arguments"].get(WHY) or [])
+    return None
+
+
+def offer_lighter(
+    engine: Engine, data_dir: Any, flag: dict[str, Any] | None
+) -> tuple[bool, list[int]]:
+    """Keep the one proposal of lighter weeks in step with the plan, after every build of the
+    whole season. ``flag``: of a plan that stays (``_stays``); None after a season was stored.
+
+    When the plan stays because its goal is out of reach, the weeks to come made again from
+    what was done are the one proposal that waits for the athlete: the plan there is can ask
+    far more than follows safely on missed weeks, and it is the athlete who decides. One that
+    waits already is brought up to date. An open replan of the whole season by somebody else
+    makes way, as a decision with its log and its reason: it can not be carried out. A no is
+    remembered for this plan and goal, and asked again only when the goal clearly lacks more
+    (``_worse``). In every other case a proposal that still waits no longer fits and is
+    taken back, with the reason; not the one the athlete is approving at this moment, which
+    that approval decides. Returns whether a proposal of lighter weeks waits now, and the
+    proposals of others that were closed for it, so the result of the build can say so.
+
+    Looking and writing are one transaction that starts with the write lock, so two builds
+    at the same moment make one proposal."""
     from sqlalchemy import update
 
     from vibesynergy.mcp import roles
     from vibesynergy.query import plan_changes, plan_proposals, plan_texts
     from vibesynergy.store.schema import plan_proposal as p
 
-    lacks = flag.get("outlook")
-    if not lacks:
-        return False
+    lacks, key = (flag or {}).get("outlook"), (flag or {}).get(FOR)
+    language = plan_changes.plan_language(data_dir)
+    tool, is_open = plan_proposals.REPLAN_TOOL, plan_proposals.OPEN
+    arguments = {LIGHTER: True, WHY: lacks, FOR: key}
+    text, summary = "", {}
+    if lacks:
+        text = plan_texts.build({"kind": "template_lighter", "outlook": lacks}, language) or ""
+        summary = plan_proposals.describe(engine, tool, arguments)
+    rules = pt.load(engine)["rules"]
+
+    def said(kind: str) -> str:
+        return plan_texts.build({"kind": kind}, language) or ""
+
     with engine.connect() as conn:
-        rows = conn.execute(
-            select(p.c.id, p.c.status, p.c.arguments, p.c.author)
-            .where(p.c.tool == plan_proposals.REPLAN_TOOL)
-            .order_by(p.c.id.desc())
-        ).all()
-    mine = [r for r in rows if r.author == OFFERED_BY and (r.arguments or {}).get(LIGHTER)]
-    if any(r.status == plan_proposals.OPEN for r in mine):
-        return True
-    if mine and mine[0].status == plan_proposals.REJECTED and mine[0].arguments.get(WHY) == lacks:
-        return False
-    text = plan_texts.build(
-        {"kind": "template_lighter", "outlook": lacks}, plan_changes.plan_language(data_dir)
-    )
-    made = plan_proposals.propose(
-        engine,
-        tool=plan_proposals.REPLAN_TOOL,
-        arguments={LIGHTER: True, WHY: lacks},
-        reason=text or "lighter weeks",
-        author=OFFERED_BY,
-        author_name=None,
-        role=roles.PRIMARY,
-    )
-    whole = [
-        r.id
-        for r in rows
-        if r.status == plan_proposals.OPEN
-        and r.id != made["id"]
-        and not (r.arguments or {}).get("to_date")
-    ]
-    if whole:
-        with engine.begin() as conn:
-            conn.execute(
-                update(p)
-                .where(p.c.id.in_(whole), p.c.status == plan_proposals.OPEN)
-                .values(
-                    status=plan_proposals.REJECTED,
-                    decided_at=utc_now(),
-                    result={"replaced_by": made["id"]},
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        mine = _lighter_rows(conn)
+        waiting = [r for r in mine if r["status"] == is_open]
+        if not lacks:
+            for r in waiting:
+                if r["decided_at"] is None:
+                    result = {"withdrawn": True, "text": said("template_lighter_gone")}
+                    plan_proposals.close(conn, r["id"], result, OFFERED_BY)
+            conn.commit()
+            return False, []
+        if waiting:
+            row, made = waiting[0], waiting[0]["id"]
+            if row["arguments"] != arguments and row["decided_at"] is None:
+                conn.execute(
+                    update(p)
+                    .where(p.c.id == made, p.c.status == is_open)
+                    .values(arguments=arguments, reason=text or row["reason"], summary=summary)
                 )
+        else:
+            no = next(
+                (
+                    r
+                    for r in mine
+                    if r["arguments"].get(FOR) == key and not (r["result"] or {}).get("withdrawn")
+                ),
+                None,
             )
-    return True
+            declined = no is not None and no["status"] == plan_proposals.REJECTED
+            if no and declined and not _worse(rules, lacks, no["arguments"].get(WHY) or []):
+                conn.commit()
+                return False, []
+            made = conn.execute(
+                p.insert()
+                .values(
+                    created_at=utc_now(),
+                    author=OFFERED_BY,
+                    author_name=None,
+                    role=roles.PRIMARY,
+                    tool=tool,
+                    arguments=arguments,
+                    reason=text or "lighter weeks",
+                    summary=summary,
+                    status=is_open,
+                )
+                .returning(p.c.id)
+            ).scalar_one()
+        others = conn.execute(
+            select(p.c.id, p.c.author, p.c.arguments).where(p.c.tool == tool, p.c.status == is_open)
+        ).all()
+        closed = [
+            r.id
+            for r in others
+            if r.author != OFFERED_BY and not (r.arguments or {}).get("to_date")
+        ]
+        for other in closed:
+            result = {"replaced_by": made, "text": said("template_replaced")}
+            plan_proposals.close(conn, other, result, OFFERED_BY)
+        conn.commit()
+    return True, closed
 
 
 def answer(
@@ -484,6 +567,7 @@ def answer(
     limit: bool = False,
     partial: bool = False,
     lighter: bool = False,
+    own: bool = False,
 ) -> Answer:
     """The season from next Monday from a plan template, or why no template fits. A plan
     from a template that is under way is made from its own start with the weeks behind the
@@ -492,7 +576,11 @@ def answer(
     What the weeks to come may hold follows from what was done, whether or not the goal is
     still within reach. When it is not, the season is not stored by itself: the plan stays
     and the lighter weeks are offered (``offer_lighter``). ``lighter``: the athlete's yes to
-    that offer, so the season is stored and its notes say what the goal lacks.
+    that offer, so the season is stored and its notes say what the goal lacks. A plan that
+    was stored short of its goal like that goes on following what was done, until the goal
+    clearly lacks more than it did then. ``own``: the athlete asks for this build by changing
+    a setting; after a no to the lighter weeks that stores them all the same, with what the
+    goal lacks in the notes, so a no does not lock the settings.
 
     ``limit``: a limit of the athlete holds at once, so the season is always made: without
     what a template cannot hold, and at worst by the week calculation; its notes say so.
@@ -544,6 +632,7 @@ def answer(
     if not isinstance(asked, str) and (not unfit or (limit and running is not None)):
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
         made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
+        made_now.own = own and running is not None and _said_no(engine, key) is not None
         reasons, outlook = made_now.make(), made_now.outlook
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
     if made_now is not None and not reasons:
@@ -552,7 +641,7 @@ def answer(
         return Answer(season=made_now.season)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if running is not None and (partial or not limit):
-        raise _stays(reasons, outlook)
+        raise _stays(reasons, outlook, key)
     said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
     record = {**kept, "reasons": note["reasons"]}
     return Answer(reasons=tuple(note["reasons"]), record=record, notes=said)
@@ -624,7 +713,7 @@ class _Maker:
         self.origin, self.plan_id = origin, plan_id
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
-        self.limit = self.partial = self.lighter = False
+        self.limit = self.partial = self.lighter = self.own = False
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.lang = plan_changes.plan_language(data_dir)
         # The method as the athlete can carry it out, as a later rebuild of a workout has it.
@@ -735,11 +824,15 @@ class _Maker:
 
     # --- the weeks ---
 
-    @property
-    def _safe_first(self) -> bool:
+    def _safe_first(self, outlook: dict[str, Any]) -> bool:
         """Whether the season is stored also when it does not reach its goal: after a limit,
-        which holds at once, and when the athlete chose the lighter weeks."""
-        return self.limit or self.lighter
+        which holds at once, when the athlete chose the lighter weeks or changes a setting
+        after a no to them, and when the plan there is was stored short of its goal already
+        and the goal lacks no more than it clearly did then."""
+        if self.limit or self.lighter or self.own:
+            return True
+        then = (self.origin or {}).get(SHORT)
+        return then is not None and not _worse(self.kb["rules"], outlook["reasons"], then)
 
     def make(self) -> list[str]:
         """Fill ``season``, or say why not. A plan under way keeps its size, unless its weeks
@@ -765,7 +858,9 @@ class _Maker:
             if faults:
                 log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
                 why.append(FAULTS)
-            elif lacking and (own is not None or self.origin is None or not self._safe_first):
+            elif lacking and (
+                own is not None or self.origin is None or not self._safe_first(outlook)
+            ):
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
             else:
@@ -917,6 +1012,10 @@ class _Maker:
                 },
             }
         )
+        # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
+        record = {k: v for k, v in record.items() if k != SHORT}
+        if outlook["state"] == NOT_ENOUGH:
+            record[SHORT] = outlook["reasons"]
         wanted = self._asks()
         pair = self._pair()
         race = asked.race.isoformat()

@@ -318,10 +318,28 @@ it did.
   what was done, whether or not the goal can still be reached. When it cannot, the app stores
   nothing by itself, and it does not leave the athlete with the old weeks in silence either: it
   says plainly that the goal is out of reach and what it lacks, and the weeks that follow on
-  what was done wait as one proposal. A yes stores them, with what the goal lacks in the notes
-  of the plan; a no is not asked again until the goal lacks something else. At most one such
-  proposal waits, and an open proposal to make the whole season again makes way for it, because
-  it could not be carried out. A look at what a rebuild would do proposes nothing.
+  what was done wait as one proposal. A look at what a rebuild would do proposes nothing.
+- **The proposal of lighter weeks follows the plan.** Every build of the whole season looks at
+  it. While the goal stays out of reach, the proposal that waits is brought up to date with what
+  the goal lacks now. When a season can be stored again, after training or with another goal or
+  date, it is taken back. At most one waits, also when two builds run at the same moment:
+  looking and writing are one transaction that starts with the write lock. An open proposal of
+  somebody else to make the whole season again makes way for it, because it could not be
+  carried out. Taking back and making way are decisions like the athlete's own, with an entry
+  in the log, and the proposal holds the reason in the athlete's language. When the athlete was
+  approving that other proposal at that moment, the answer says that it is closed and what
+  waits in its place. A proposal for a part of the season is another question and stays.
+- **A yes makes the weeks of that moment**, from what was done until then; when the goal is
+  within reach again that is simply the season. Stored short of its goal, the plan's record
+  holds what the goal lacked, and later builds go on from what is done without asking again,
+  until the goal clearly lacks more.
+- **A no is remembered for the plan and its goal**, not for the exact numbers: the question
+  comes back only when the goal clearly lacks more (more weeks missed, or the least that is
+  reached of what the goal asks under `done_share` of what it was), or when the goal or its
+  date changed. A no does not lock the settings: a setting the athlete changes after it stores
+  the weeks that follow on what was done, and the preview and the notes of the plan say what
+  the goal lacks. While the proposal still waits, such a setting is refused: the choice is the
+  athlete's to make first. By itself the app only ever proposes.
 - **A limit always holds.** It rebuilds the weeks after it step by step, whatever else is in the
   way: what a template cannot hold is left out and named, also when the goal is out of reach. Only
   when no template can be made at all does the week calculation make the weeks.
