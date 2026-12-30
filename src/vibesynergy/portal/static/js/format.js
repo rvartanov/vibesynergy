@@ -239,7 +239,7 @@ export function speed(metresPerSecond) {
   if (!isNum(metresPerSecond)) return "–";
   return loc.distance === "mi"
     ? `${number((metresPerSecond * 3600) / M_PER_MILE, 1)} mph`
-    : `${number(metresPerSecond * 3.6, 1)} km/h`;
+    : `${number(metresPerSecond * 3.6, 1)} ${t("km/h")}`;
 }
 
 // Climb and height above sea: "120 m" or "394 ft".

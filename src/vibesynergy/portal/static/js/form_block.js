@@ -12,7 +12,7 @@ export const FORM_ZONE = {
   fresh: [N("Fresh"), N("ready to race")],
   grey: [N("Grey zone"), N("keeping fitness, not building it")],
   optimal: [N("Optimal"), N("building fitness")],
-  high_risk: [N("High risk"), N("very tired; plan rest soon")],
+  high_risk: [N("High risk"), N("a lot of training in a short time; plan rest soon")],
 };
 
 // Fitness and the projection ------------------------------------------------------------

@@ -79,7 +79,7 @@ export const PART_CHOICES = {
   distance: [N("Distance, pace and speed"), [["km", N("km, min/km, km/h")], ["mi", N("mi, min/mi, mph")]]],
   elevation: [N("Elevation"), [["m", N("Metres (m)")], ["ft", N("Feet (ft)")]]],
   temperature: [N("Temperature"), [["c", N("Celsius (°C)")], ["f", N("Fahrenheit (°F)")]]],
-  wind: [N("Wind"), [["kmh", "km/h"], ["ms", "m/s"], ["kn", N("Knots (kn)")], ["bft", N("Beaufort (Bft)")], ["mph", "mph"]]],
+  wind: [N("Wind"), [["kmh", N("km/h")], ["ms", "m/s"], ["kn", N("Knots (kn)")], ["bft", N("Beaufort (Bft)")], ["mph", "mph"]]],
   weight: [N("Weight"), [["kg", N("Kilograms (kg)")], ["lb", N("Pounds (lb)")]]],
   height: [N("Height"), [["cm", N("Centimetres (cm)")], ["in", N("Inches (in)")]]],
 };

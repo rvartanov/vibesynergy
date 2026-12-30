@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import sys
+import zlib
 from contextlib import closing
 from pathlib import Path
 
@@ -16,6 +18,24 @@ from vibesynergy.runtime import Runtime
 from vibesynergy.store import db
 
 REAL_CLOCK = {name: getattr(timeutil, name) for name in ("utc_now", "today_in")}
+
+
+def in_part(nodeid: str, part: str) -> bool:
+    """Whether a test belongs to ``part`` ("2/3"): its name decides, the same on every machine,
+    so the parts together hold each test exactly once (CI runs them side by side)."""
+    number, parts = (int(value) for value in part.split("/"))
+    if not 1 <= number <= parts:
+        raise ValueError(f"VIBESYNERGY_TEST_PART: {part!r} is no part")
+    return zlib.crc32(nodeid.encode()) % parts == number - 1
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    part = os.environ.get("VIBESYNERGY_TEST_PART", "")
+    if not part:
+        return
+    keep = [item for item in items if in_part(item.nodeid, part)]
+    config.hook.pytest_deselected(items=[item for item in items if not in_part(item.nodeid, part)])
+    items[:] = keep
 
 
 def write_config(path: Path, *, demo: bool = True, extra: str = "") -> Path:

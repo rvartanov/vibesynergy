@@ -678,7 +678,7 @@ Details: [SOURCES.md](SOURCES.md).
   (strength, mobility) stays in time in distance mode, marked with a small clock and said so in
   its sentence; the Distance chip is greyed with its reason in a week that sets no distance.
   **The Day view** (`#/schedule?view=day&date=<date>`, #466) is a time line of 48 px per
-  hour: on top one sentence (what is planned, or what you did; today with a link to today's
+  hour: on top one sentence (what is planned, or what you did when nothing else is; today with a link to today's
   advice), then the all-day items and sessions without a time in a band, then every timed
   item at its time (calendar items at their start and length, done activities at their
   start), at least 44 px high; items that overlap stand side by side. Today has a line for

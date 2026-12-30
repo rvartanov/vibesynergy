@@ -32,8 +32,15 @@ function headText(head) {
 function stepHtml(text) {
   const free = /^(\d+[smh])\s+free$/i.exec(text.trim());
   if (free) return esc(t("{time} free", { time: duration(free[1]) }));
+  const kinds = { rest: t("rest"), recovery: t("recovery"), warmup: t("warm up"), cooldown: t("cool down") };
   return esc(text)
-    .replace(/\bintensity=rest\b/g, esc(t("rest")))
+    // "2m free intensity=recovery" is "2 min, recovery"; "20s intensity=rest" is "20 s rest".
+    .replace(/\b(\d+[smh])(?:\s+free)?(?=\s+intensity=(?:rest|recovery|warmup|cooldown)\b)/g, (_, time) => esc(duration(time)))
+    .replace(/\b(\d+[smh])\s+free\b/g, (_, time) => esc(t("{time} free", { time: duration(time) })))
+    // A length on its own: at the start of the step, or right after its effort.
+    .replace(/^(|.*\(RPE [^)]*\)\s+)(\d+[smh])(?=\s|$)/, (_, before, time) => `${before}${esc(duration(time))}`)
+    .replace(/\bintensity=rest\b/g, esc(kinds.rest))
+    .replace(/\s+intensity=(recovery|warmup|cooldown)\b/g, (_, kind) => `, ${esc(kinds[kind])}`)
     .replace(/\bZ([1-7])\b/g, (_, n) => zoneBadge(Number(n)));
 }
 
