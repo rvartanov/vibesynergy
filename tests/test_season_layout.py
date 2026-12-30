@@ -542,6 +542,7 @@ VISIBLE = {
     "race_rhythm": {"weeks": ["2027-01-04"]},
     "template_outlook": {"state": "tight", "reasons": [{"code": "missed", "weeks": 2}]},
     "template_unfit": {"reasons": ["events"]},
+    "template_threshold": {"sports": ["run"]},
     "template_hours": {"weeks": ["2027-01-04"], "max": 3.5, "covers": "all"},
     "goal_build": {
         "sport": "run",

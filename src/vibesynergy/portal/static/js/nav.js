@@ -7,7 +7,7 @@
 // hidden, are kept on the server (api/prefs), the same on the phone and the laptop. Routes
 // don't change: #/sleep still opens Sleep, wherever it sits in the menu; moved pages redirect.
 import { post, prefs as loadAllPrefs } from "./api.js";
-import { esc, isoDay } from "./format.js";
+import { esc, isoToday } from "./format.js";
 import { N, t } from "./i18n.js";
 
 // Share-link pages that open Planning & progress (older links name Training or Training plan).
@@ -149,7 +149,7 @@ export const REDIRECTS = {
   // date and sends a coming day there too.
   day: (query, args = []) => {
     if (!args[0]) return `dashboard${query}`;
-    return args[0] > isoDay(new Date()) ? `schedule?view=day&date=${args[0]}` : `dashboard/${args[0]}${query}`;
+    return args[0] > isoToday() ? `schedule?view=day&date=${args[0]}` : `dashboard/${args[0]}${query}`;
   },
   // The calendar is Plan → Calendar (#247). A share link that only has the start page's
   // calendar section keeps opening that section.

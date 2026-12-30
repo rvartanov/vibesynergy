@@ -1373,6 +1373,33 @@ def test_nobody_else_proposes_the_lighter_weeks(runtime, on, monkeypatch):
     assert _record(runtime).get(template_season.SHORT)
 
 
+@pytest.mark.parametrize("case", ["another goal", "not from a template"])
+def test_lighter_weeks_of_another_plan_are_refused_in_the_readers_language(
+    runtime, on, monkeypatch, case
+):
+    from vibesynergy.i18n import Refusal, translator
+
+    back, waiting = _out_of_reach(runtime, missed=4)
+    if case == "another goal":
+        other = {**waiting["arguments"], "for": "run:10k:road:pyramidal:2027-06-06"}
+        with runtime.engine.begin() as conn:
+            conn.execute(
+                update(plan_proposal)
+                .where(plan_proposal.c.id == waiting["id"])
+                .values(arguments=other)
+            )
+    else:
+        monkeypatch.delenv(template_season.ENV, raising=False)
+    before = _plan(runtime)
+    _clock(monkeypatch, back)
+    with pytest.raises(Refusal) as refused:
+        plan_proposals.approve(runtime, waiting["id"])
+    assert "another plan" in str(refused.value)
+    assert "een ander schema" in refused.value.say(translator("nl"))
+    assert _plan(runtime) == before
+    assert plan_proposals.get(runtime.engine, waiting["id"])["status"] == "open"
+
+
 def test_lighter_weeks_that_wait_follow_what_is_done_since(runtime, on):
     back, waiting = _out_of_reach(runtime, missed=4)
     later = back + timedelta(weeks=2)
@@ -1839,6 +1866,40 @@ def test_easy_key_sessions_lead_to_no_harder_ones(runtime, on):
     after = next(k for k in _keys(runtime) if k["date"] >= monday)
     planned = next(k for k in keys if k["date"] >= monday)
     assert work(after) <= work(keys[0]) < work(planned)
+
+
+def _warned(rt, value: float) -> list[dict[str, Any]]:
+    """The threshold note of the preview after three key sessions at this heart rate."""
+    keys = _keys(rt)
+    done = {k["date"] for k in keys[:3]}
+    today = keys[2]["date"] + timedelta(days=7 - keys[2]["date"].weekday())
+    for row in _rows(rt):
+        if row["date"] < today and row["sport"] == "Run":
+            hr = {"hr": [value] * int(row["duration_s"])} if row["date"] in done else {}
+            _activity(rt, row["date"], "running", row["duration_s"] / 60, **hr)
+    return _notes(_apply(rt, today, dry_run=True, whole=True), "template_threshold")
+
+
+@pytest.mark.parametrize(
+    ("known", "value", "warns"), [(True, EASY, True), (True, HARD, False), (False, EASY, False)]
+)
+def test_a_threshold_that_looks_too_high_is_said_and_blocks_nothing(
+    runtime, on, known, value, warns
+):
+    """Key sessions done in full that count as easy: the preview says to check the threshold."""
+    if known:
+        _thresholds(runtime)
+    _trained(runtime, (1, 50), (3, 50), (5, 40), (6, 80))
+    _settings(runtime, **HALF)
+    assert _notes(_apply(runtime), "template_threshold") == []
+    found = _warned(runtime, value)
+    assert bool(found) is warns
+    if warns:
+        (note,) = found
+        assert note["sports"] == ["run"]
+        assert "Check your threshold (running)" in str(plan_texts.text(note, "en"))
+        (shown,) = plan_changes._warnings([note], "nl")
+        assert "Controleer je drempel (hardlopen)" in shown["text"]
 
 
 def _week_of_key(rt) -> tuple[dict[str, Any], dict[date, dict[str, Any]]]:

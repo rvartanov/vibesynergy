@@ -323,6 +323,9 @@ plan template made; any other run keeps such a step without a target, as before.
   Hard minutes a recording shows above the work that counts, in an easy session or in training
   besides the plan, are no work of the plan: they make that day a hard one for the room the
   next hard session needs, and nothing else.
+- **A threshold that looks too high** is said, and never blocks. When every key session of a sport
+  that was done for its full time at the present threshold counts as easy by its recording, the
+  preview says that the next ones stay smaller and that the threshold needs a check.
 - **The running week** counts what was done of it, and for the days still to come at most what
   follows from the weeks before it. The stored week can be too much after missed weeks, and it is
   not done yet. For who does the plan that is the stored week itself.

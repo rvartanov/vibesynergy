@@ -12,7 +12,7 @@ import { phaseText } from "../plan_phase.js";
 import { RECOVERY_ROWS, recoveryMeaning, recoverySummaryText } from "../recovery_summary.js";
 import { dashboardCoachingHtml, dashboardCoachingPlan, dayCoachingHtml } from "../daily_review.js";
 import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "../daily_advice.js";
-import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, km, longDate, mondayOf, number, sourceName, sportName } from "../format.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { N, t } from "../i18n.js";
 import { weekRecords } from "../bests_block.js";
@@ -408,7 +408,7 @@ export async function render(view, { args, query, meta, stale }) {
   const drawUpcoming = () => {
     if (!upcoming) return;
     // What the week view does not show: the days after this week's Sunday.
-    mountUpcoming(upcoming, { load: loadUpcoming, today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard, after: addDays(today, 6 - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7)) })
+    mountUpcoming(upcoming, { load: loadUpcoming, today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard, after: addDays(mondayOf(today), 6) })
       .then((line) => {
         if (stale()) return;
         ahead.next = line;
@@ -452,7 +452,7 @@ function dayTileHtml({ isToday, showMeasured, journal, measured, line }) {
 
 // A new best of the last 12 months set this week, in the week tile (#247).
 async function mountWeekRecords(host, { today, stale, linkActivities }) {
-  const monday = addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const monday = mondayOf(today);
   try {
     const { data } = await get("bests", { sport: "all", period: "last_365d" });
     if (stale() || !host.isConnected) return;
