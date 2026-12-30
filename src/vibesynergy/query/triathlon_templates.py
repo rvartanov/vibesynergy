@@ -723,8 +723,8 @@ class _Season:
             asked = self.asks([*sessions, *off])
             if self.first_plan:  # read against the season from the start, whatever came before
                 asked = self.first_plan[len(out)]["asked"]
-            if became_load:
-                asked = plan_templates.as_load(asked)
+                if became_load:
+                    asked = plan_templates.as_load(self.first_plan, len(out))
             if past := len(out) < len(self.past):
                 sessions, off, dropped = list(self.past[len(out)]), [], []
             self.done([s for s in sessions if s["role"] != STRENGTH], kind, phase, asked)

@@ -177,7 +177,8 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   the season from the start, week for week.
 - **On the way back there is no recovery week**: as long as the coming week may not hold what
   the season stands at, the gap was the rest, and the week is a load week within what the rule
-  allows. It is read as a load week afterwards.
+  allows. Afterwards it is read as a load week: against the lighter of the two load weeks before
+  it in the season from the start, so a long session that was not its turn costs nothing.
 - **Most of a week done** (`held_share`) counts as that week: it may come again, without a step
   on top, so the plan does not shrink for who always skips one session.
 - **More done** is no reason for more: that is an offer. A recovery week, a peak week, a taper

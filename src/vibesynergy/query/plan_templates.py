@@ -307,12 +307,22 @@ def _asks(
     return {what: level.asks(laid[what]) for what, level in levels.items()}
 
 
-def as_load(asked: Any) -> Any:
-    """``asked`` (:meth:`_Level.asks`, per length) for a lighter week that became a load week:
-    what is done in it counts as it is, not as a share of a week that asked less."""
+def as_load(weeks: list[dict[str, Any]], n: int) -> Any:
+    """What week ``n`` of the season from the start (``weeks``) asks when it is a lighter week
+    there and became a load week: per length what the season stands at, and of that the least
+    the two load weeks before it laid. What is done in it counts as in such a load week, and
+    not as a share of a week that asked less."""
+    asked = weeks[n]["asked"]
+    if weeks[n]["kind"] == "load":
+        return asked
+    return _load_asks(asked, [w["asked"] for w in weeks[:n] if w["kind"] == "load"][-2:])
+
+
+def _load_asks(asked: Any, before: list[Any]) -> Any:
     if isinstance(asked, dict):
-        return {key: as_load(value) for key, value in asked.items()}  # pyright: ignore[reportUnknownVariableType]
-    return asked[0], asked[0]
+        return {key: _load_asks(value, [b[key] for b in before]) for key, value in asked.items()}  # pyright: ignore[reportUnknownVariableType]
+    laid = min((b[1] for b in before if b[1] > 0), default=asked[0])
+    return asked[0], min(asked[0], laid)
 
 
 def _most(level: _Level) -> float:
@@ -866,8 +876,8 @@ def season(
         asked: dict[str, Any] = _asks(any_measure, [*sessions, *lost], levels)
         if first_plan:  # read against the season from the start, whatever came before
             asked = first_plan["weeks"][len(out)]["asked"]
-        if became_load:
-            asked = as_load(asked)
+            if became_load:
+                asked = as_load(first_plan["weeks"], len(out))
         if past := len(out) < len(done):
             sessions, lost = list(done[len(out)]), []
         starts = phase == "base" and len(out) < m["strength_start_weeks"]
