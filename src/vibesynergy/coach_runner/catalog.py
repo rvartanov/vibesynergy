@@ -202,20 +202,32 @@ def without_level(model: str) -> str:
     return re.sub(_NAMED_LEVEL, "", model)
 
 
+def _level_of(model: str) -> str:
+    level = model.rsplit("/", 1)[-1]
+    return "off" if level == "none" else level
+
+
 def _named_levels(provider: str, models: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A gateway's list with what the names say now, whenever it was fetched. A row that is
     another row at a fixed thinking level carries that ``level``: it can stay chosen, but the
-    picker offers the model once, with its own choice of level."""
+    picker offers the model once, with its own choice of level. That model takes the levels it
+    is listed with, whoever made it; one listed without levels those known for its name."""
     if provider != "compatible":
         return models
-    ids = {str(m.get("id")) for m in models}
+    ids = {str(m.get("id") or "") for m in models}
+    levels: dict[str, set[str]] = {}
+    for model in ids:
+        if (plain := without_level(model)) != model and plain in ids:
+            levels.setdefault(plain, set()).add(_level_of(model))
     out = []
     for m in models:
         model = str(m.get("id") or "")
         plain = without_level(model)
-        row = {**m, "reasoning": hinted(provider, model)}
-        if plain != model and plain in ids:
-            row["level"] = model[len(plain) + 1 :]
+        listed_at = [v for v in LEVELS if v in levels.get(model, ())]
+        spec = {"kind": "effort", "values": listed_at} if listed_at else hinted(provider, model)
+        row = {**m, "reasoning": spec}
+        if plain in levels and plain != model:
+            row["level"] = _level_of(model)
         out.append(row)
     return out
 
@@ -723,10 +735,8 @@ def context_limit(rt, provider: str, model: str) -> int | None:
 
 def reasoning(rt, provider: str, model: str) -> dict[str, Any]:
     """The reasoning a model takes: from the provider's list where it says, else the hints."""
-    if provider == "compatible":  # its list never says; the name may (``_NAMED_LEVEL``)
-        return hinted(provider, model)
     entry = _saved(rt).get(provider) or {}
-    for found in entry.get("models") or []:
+    for found in _named_levels(provider, entry.get("models") or []):
         if found.get("id") == model and isinstance(found.get("reasoning"), dict):
             return found["reasoning"]
     return hinted(provider, model)

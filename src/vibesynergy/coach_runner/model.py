@@ -722,9 +722,14 @@ class OpenAICompatClient:
             text = getattr(response, "text", "")[:200]
             if status == 400 and "tool" in text.lower() and "support" in text.lower():
                 raise ModelError(NO_TOOLS, retry=False)
+            # A service may say that this call must not be made again: the work may be done.
+            # (503 is before any work, whatever it says.)
+            done = status >= 500 and status != 503 and _never_again(response)
             raise ModelError(
                 f"API error {status}: {text}",
-                retry=status >= 500,
+                retry=status >= 500 and not done,
+                usage=estimate(body, asked) if done else None,
+                cost_unknown=done,
                 context=status in (400, 413) and too_long(text),
                 refused=said,
             )
@@ -733,6 +738,10 @@ class OpenAICompatClient:
             if self._streaming and "event-stream" in kind:
                 return self._counted(self._read_stream(response, on_text, stop), body)
             answer = self._counted(self.from_openai(response.json()), body)
+        except ModelError as exc:
+            if exc.cost_unknown and exc.usage is None:
+                exc.usage = estimate(body, asked)
+            raise
         except self._requests.RequestException as exc:
             raise ModelError(
                 BROKE_OFF, retry=True, usage=estimate(body, asked), cost_unknown=True
@@ -764,6 +773,14 @@ class OpenAICompatClient:
         usage: dict[str, Any] = {}
         details: list[Any] = []  # OpenRouter's reasoning_details, sent back next turn
         for event in ResponsesClient._events(response):
+            if event.get("error"):
+                # The status was sent already, so a failure on the way comes as a part.
+                raise ModelError(
+                    BROKE_OFF,
+                    retry=not _never_again(response),
+                    cost_unknown=True,
+                    refused=refusal(0, event),
+                )
             if event.get("usage"):
                 usage = event["usage"]
             for choice in event.get("choices") or []:
@@ -806,6 +823,12 @@ class OpenAICompatClient:
         return OpenAICompatClient.from_openai(
             {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}
         )
+
+
+def _never_again(response: Any) -> bool:
+    """Whether the service says that this call must not be repeated by itself."""
+    headers = getattr(response, "headers", None) or {}
+    return str(headers.get("x-should-retry") or "").lower() == "false"
 
 
 def _slot(calls: dict[int, dict[str, Any]], call: dict[str, Any]) -> int:

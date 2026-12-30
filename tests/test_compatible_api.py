@@ -9,7 +9,7 @@ import pytest
 from vibesynergy import ai_view
 from vibesynergy.coach_runner import catalog, pricing, runner
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner.model import request_options
+from vibesynergy.coach_runner.model import ModelError, OpenAICompatClient, request_options
 
 KEY = "made-up-gateway-key"
 FETCH = catalog.fetch_models
@@ -107,15 +107,28 @@ def test_a_key_and_list_belong_to_their_server(runtime, service):
 def test_a_level_in_the_name_is_not_sent_as_well(runtime, monkeypatch):
     """A gateway lists a model once more per thinking level; a level beside it is refused."""
     base, fixed = "sub-x/claude-opus-9-test", "sub-x/claude-opus-9-test/medium"
+    unknown = "local-x/made-up-7b"
     rows = [
         {"id": x, "name": "", "created": "", "reasoning": {"kind": "effort", "values": ["high"]}}
-        for x in (base, fixed, f"{base}/max", "other/low")  # as a list fetched before had them
+        for x in (
+            base,
+            fixed,
+            f"{base}/max",
+            "other/low",
+            unknown,
+            f"{unknown}/none",
+            f"{unknown}/low",
+        )  # as a list fetched before had them
     ]
     monkeypatch.setattr(catalog, "fetch_models", lambda *a: rows)
     runner_settings.save(runtime, {"compatible_url": "https://gateway.example.test/v1"})
     catalog.refresh(runtime, "compatible")
 
-    assert catalog.reasoning(runtime, "compatible", base)["values"] == list(catalog.EFFORT_LEVELS)
+    # The plain name takes the levels it is listed with, also for a maker nobody knows here.
+    assert catalog.reasoning(runtime, "compatible", base)["values"] == ["medium", "max"]
+    spec = catalog.reasoning(runtime, "compatible", unknown)
+    assert spec == {"kind": "effort", "values": ["off", "low"]}
+    assert request_options("compatible", unknown, "off", spec) == {"reasoning_effort": "none"}
     for name in (fixed, f"{base}/max", "elsewhere/gpt-6-sol/low"):
         spec = catalog.reasoning(runtime, "compatible", name)
         assert spec["kind"] == "none"
@@ -130,14 +143,60 @@ def test_a_level_in_the_name_is_not_sent_as_well(runtime, monkeypatch):
         fixed: "medium",
         f"{base}/max": "max",
         "other/low": None,  # no such model without the level: an ordinary name
+        unknown: None,
+        f"{unknown}/none": "off",
+        f"{unknown}/low": "low",
     }
     assert seen["suggested"]["heavy"] == base
     # Another provider's names are its own.
     assert catalog.hinted("openai", "gpt-6-sol")["kind"] == "effort"
 
     # A name with its level can be chosen and stays; the level of the task does not come along.
-    tasks = {"chat": {"provider": "compatible", "model": base, "reasoning": "high"}}
+    tasks = {"chat": {"provider": "compatible", "model": base, "reasoning": "max"}}
     runner_settings.save(runtime, {"tasks": tasks})
-    tasks = {"chat": {"provider": "compatible", "model": fixed, "reasoning": "high"}}
+    tasks = {"chat": {"provider": "compatible", "model": fixed, "reasoning": "max"}}
     cfg = runner_settings.save(runtime, {"tasks": tasks})
     assert (cfg.tasks["chat"]["model"], cfg.tasks["chat"]["reasoning"]) == (fixed, "")
+
+
+class _Answer:
+    def __init__(self, status, headers, lines=(), body=None):
+        self.status_code, self.headers, self._lines, self._body = status, headers, lines, body
+        self.text = json.dumps(body or {})
+
+    def json(self):
+        return self._body
+
+    def close(self):
+        pass
+
+    def iter_content(self, chunk_size=None):
+        return iter(line + b"\n\n" for line in self._lines)
+
+
+@pytest.mark.parametrize("again", [True, False])
+def test_an_answer_that_breaks_off_is_an_error(again):
+    """After the first part an error comes as a part of the stream: no answer, and not asked
+    again where the service says so."""
+    headers = {} if again else {"x-should-retry": "false"}
+    parts = [
+        {"choices": [{"delta": {"content": "Half"}}]},
+        {"error": {"message": "It ended early.", "code": "incomplete"}},
+    ]
+    lines = [f"data: {json.dumps(part)}".encode() for part in parts]
+    stream = _Answer(200, {**headers, "content-type": "text/event-stream"}, lines)
+    refused = _Answer(502, headers, body={"error": {"code": "outcome_unknown"}})
+    for answer in (stream, refused):
+        client = OpenAICompatClient(
+            "https://gateway.example.test/v1",
+            KEY,
+            provider="compatible",
+            streaming=True,
+            http=lambda *a, _answer=answer, **k: _answer,
+        )
+        with pytest.raises(ModelError) as failed:
+            client.create({"model": "m", "messages": [{"role": "user", "content": "Hi"}]})
+        assert failed.value.retry is again
+        assert failed.value.refused["code"] in ("incomplete", "outcome_unknown")
+        if answer is stream or not again:
+            assert failed.value.cost_unknown and failed.value.usage

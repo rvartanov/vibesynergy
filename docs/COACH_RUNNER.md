@@ -1104,7 +1104,9 @@ has no setting and the page hides it. Sent as:
 (pasted with it, that end is dropped). Its models show the thinking levels known for their name,
 also as `maker/model`, sent as `reasoning_effort`; an unknown name has none. A gateway may list a
 model once more per level, as `maker/model/medium`: such a name fixes the level, so none is sent
-with it, and the picker offers only the plain name (a chosen name with a level stays). A saved key belongs to
+with it. The picker offers only the plain name, with the levels it is listed at (a chosen name with
+a level stays). An error inside a stream ends the answer as failed, and a call is not repeated when
+the service says `x-should-retry: false`, except after a 503. A saved key belongs to
 its server: another host removes it, and a changed address drops the kept model list.
 
 **Google (Gemini)** runs through its OpenAI-compatible endpoint
