@@ -135,7 +135,7 @@ const SECTION_NAME = { methods: N("method"), workouts: N("exercise or workout"),
 function newArticleHtml(tab, meta) {
   const key = `kb-new-${tab}`;
   const draft = meta?.coach_chat
-    ? `<form class="kb-draft" data-draft>
+    ? `<form data-dirty-key="kb-draft" class="kb-draft" data-draft>
         <div class="settings-field settings-wide"><label for="kb-draft-about">${esc(t("Or ask your AI coach to draft it: what is it about?"))}</label>
           <textarea class="btn" id="kb-draft-about" name="about" rows="3" maxlength="2000"></textarea></div>
         <button class="btn" type="submit">${esc(t("Ask your AI coach to draft it"))}</button>

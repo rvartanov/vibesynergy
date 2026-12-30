@@ -91,7 +91,7 @@ function cardHtml(change, id, data) {
   const names = (change.items || []).map(equipmentName).join(", ");
   const line = (label, value) => `<p>${esc(label)}: <strong>${esc(value)}</strong></p>`;
   return `<h4 id="${id}">${esc(t("What you can use"))}</h4>
-    <form novalidate aria-labelledby="${id}">
+    <form data-dirty-key="${id}-form" novalidate aria-labelledby="${id}">
       ${names ? line(change.available ? t("Available again") : t("Not available"), names) : ""}
       ${change.pool_m ? line(t("Pool length"), t("{n} metres", { n: change.pool_m })) : ""}
       ${change.from ? `<div class="equipment-period">

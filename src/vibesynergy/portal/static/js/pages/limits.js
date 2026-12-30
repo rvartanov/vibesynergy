@@ -66,7 +66,7 @@ export function limitItemHtml(item, { canWrite, open = false }) {
   if (item.end_reason) facts.push(item.end_reason);
   const suggested = item.reading?.suggested_sports || [];
   const confirm = canWrite && active && suggested.length
-    ? `<form class="limit-confirm" data-limit-confirm>
+    ? `<form data-dirty-key="${esc(id)}-confirm" class="limit-confirm" data-limit-confirm>
         <p class="notice info">${esc(t("Do you want to skip these sports for now: {sports}? Confirm it; until then those sessions stay in your plan.", { sports: suggested.map((s) => sportLabel(s).toLowerCase()).join(", ") }))}</p>
         <p class="actions"><button class="btn" type="submit">${esc(t("Confirm the pause"))}</button></p>
       </form>`

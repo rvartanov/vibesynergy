@@ -73,7 +73,7 @@ function noteExtraHtml(choices, id, more) {
 }
 
 function cardHtml(choices, pattern, sports, id, calendar, more, kinds) {
-  return `<form class="card say-card" data-say-card aria-labelledby="${id}-card-title">
+  return `<form data-dirty-key="${id}-card" class="card say-card" data-say-card aria-labelledby="${id}-card-title">
       <h3 id="${id}-card-title" tabindex="-1">${esc(t("Check and save"))}</h3>
       <p class="actions" role="group" aria-label="${esc(t("What is this?"))}">${KINDS.filter(([kind]) => (kinds ? kinds.includes(kind) : calendar || !CALENDAR_KINDS.includes(kind))).map(
         ([kind, name]) => `<button class="btn" type="button" data-say-kind="${kind}" aria-pressed="false">${esc(t(name))}</button>`,

@@ -378,7 +378,7 @@ export function drawMore(list) {
 // The search above the Knowledge base's tab row: one field over the whole wiki (#331).
 function searchForm(query) {
   const text = new URLSearchParams(String(query).replace(/^\?/, "")).get("q") || "";
-  return `<form class="kb-search" role="search" aria-label="${esc(t("Search the knowledge base"))}">
+  return `<form data-dirty-key="kb-search" class="kb-search" role="search" aria-label="${esc(t("Search the knowledge base"))}">
     <label class="visually-hidden" for="kb-search-input">${esc(t("Search the knowledge base"))}</label>
     <input class="btn" id="kb-search-input" name="q" type="search" value="${esc(text)}" placeholder="${esc(t("Search the knowledge base"))}" autocomplete="off">
     <button class="btn" type="submit">${esc(t("Search"))}</button>

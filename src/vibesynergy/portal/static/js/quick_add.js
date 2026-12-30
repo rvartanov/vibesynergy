@@ -156,7 +156,7 @@ export async function mountQuickAdd(body, ctx) {
   // A form with an explicit Save; after it the entry is said back with Undo.
   function form(title, fields, save, { sayOf }) {
     show(
-      `${back}<form class="quick-form" novalidate><h3 class="quick-sub">${esc(t(title))}</h3>${fields}
+      `${back}<form data-dirty-key="quick-add" class="quick-form" novalidate><h3 class="quick-sub">${esc(t(title))}</h3>${fields}
         <p class="notice warning" data-quick-error role="alert" hidden></p>
         <div class="settings-save"><button class="btn primary" type="submit">${esc(t("Save"))}</button></div>
         <p class="sub" data-quick-said role="status" aria-live="polite"></p></form>`,

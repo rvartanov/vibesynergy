@@ -68,7 +68,7 @@ const view = document.getElementById("view");
 document.querySelector(".skip-main").addEventListener("click", () => view.focus());
 window.addEventListener("resize", watchTables(view));
 const header = document.querySelector("header.top");
-watchLogin(header);
+watchLogin(header, view);
 const nav = header.querySelector("nav.homes");
 // On a phone the homes are a bar fixed to the bottom edge. A fixed element inside the sticky
 // header scrolls along with it in some mobile browsers (the header is its own layer there), so

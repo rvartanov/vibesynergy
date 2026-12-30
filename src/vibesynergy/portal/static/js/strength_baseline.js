@@ -111,7 +111,7 @@ function historyHtml(row) {
 function sheetHtml(row, test) {
   const hard = HOW_HARD.map((h) => `<label class="item-pick"><input type="radio" name="hard" value="${h.id}"><span>${esc(t(h.label))}</span></label>`).join("");
   const max = row.max?.source === "max" ? inputText("weight", row.max.kg) : "";
-  return `<form class="item-sheet-form sw-form" novalidate data-hold-refresh aria-labelledby="sw-title">
+  return `<form data-dirty-key="strength-baseline" class="item-sheet-form sw-form" novalidate data-hold-refresh aria-labelledby="sw-title">
     <div class="item-head">
       <button class="item-round" type="button" data-sw-close aria-label="${esc(t("Close"))}">✕</button>
       <h2 id="sw-title">${esc(row.name)}</h2><span class="item-round-gap" aria-hidden="true"></span>

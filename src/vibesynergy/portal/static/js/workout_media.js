@@ -62,7 +62,7 @@ function editHtml(p, n, draft) {
   const visibility = draft?.visibility ?? p.visibility;
   const choices = ["private", "share", ...(p.visibility === "public_candidate" ? ["public_candidate"] : [])];
   const options = choices.map((v) => `<option value="${esc(v)}"${v === visibility ? " selected" : ""}>${esc(t(VISIBILITY[v]))}</option>`).join("");
-  return `<form class="wm-edit" data-wm-form="${esc(p.id)}">
+  return `<form data-dirty-key="media-${esc(p.id)}" class="wm-edit" data-wm-form="${esc(p.id)}">
     <div class="field"><label for="wm-caption-${n}">${esc(t("Caption"))}</label>
       <input class="btn" id="wm-caption-${n}" name="caption" type="text" maxlength="500" value="${esc(caption)}" data-wm-caption></div>
     <div class="field"><label for="wm-visibility-${n}">${esc(t("Who can see this"))}</label>

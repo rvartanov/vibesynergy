@@ -23,7 +23,7 @@ export async function render(view, { query, stale }) {
   const q = (query?.get("q") || "").trim();
   document.title = `${t("Search")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1>${esc(t("Search"))}</h1></div>
-    <form class="search-form" role="search">
+    <form data-dirty-key="search" class="search-form" role="search">
       <label for="search-q">${esc(t("Search in activities, diary, coach messages, knowledge and gear"))}</label>
       <div class="search-row"><input class="btn" type="search" id="search-q" name="q" value="${esc(q)}" minlength="2" maxlength="200" autocomplete="off">
       <button class="btn primary" type="submit">${esc(t("Search"))}</button></div>

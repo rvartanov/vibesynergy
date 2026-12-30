@@ -124,7 +124,7 @@ export async function caldavSettings(el, { stale, query }) {
     const described = message ? ' aria-invalid="true" aria-describedby="caldav-error"' : "";
     return `<h3 tabindex="-1" data-step-heading>${t("Step 1 of 2: sign in")}</h3>
       ${errorBox(message)}
-      <form data-signin novalidate>
+      <form data-dirty-key="calendar-signin" data-signin novalidate>
         <div class="settings-grid">
           <div class="field">${providerSelect(current)}</div>
           <div class="field" data-url-field hidden>
@@ -185,7 +185,7 @@ export async function caldavSettings(el, { stale, query }) {
     return `<h3 tabindex="-1" data-step-heading>${t("Step 2 of 2: choose calendars")}</h3>
       ${errorBox(message)}
       <p class="sub">${t("Signed in as {name} ({provider}).", { name: status.username || providerName(), provider: providerName() })}</p>
-      <form data-choose novalidate>
+      <form data-dirty-key="calendar-choose" data-choose novalidate>
         <fieldset class="cal-list"${message ? ' aria-describedby="caldav-error"' : ""}><legend>${t("Calendars to read")}</legend>
           <ul>${rows}</ul></fieldset>
         <div class="settings-save"><button class="btn primary" type="submit"${status.discovered.length ? "" : " disabled"}>${t("Save selection")}</button>

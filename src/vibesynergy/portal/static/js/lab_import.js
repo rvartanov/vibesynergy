@@ -178,7 +178,7 @@ export function labImport(host, { state, onSaved, onClose, onManual }) {
         ? ""
         : `<p class="actions"><button class="btn small" type="button" data-import-edit aria-label="${esc(`${action}: ${name}`)}">${esc(action)}</button></p>`;
     const form = item.draft
-      ? `<form class="lab-form" novalidate>${fieldsHtml(`lab-import-${i}`, state.tests, state.today, { date: !work.shared })}
+      ? `<form data-dirty-key="lab-import" class="lab-form" novalidate>${fieldsHtml(`lab-import-${i}`, state.tests, state.today, { date: !work.shared })}
         <p class="notice error wide" role="alert" data-import-row-error hidden></p>
         <div class="actions wide"><button class="btn primary" type="submit">${esc(t("Use this result"))}</button><button class="btn" type="button" data-import-row-cancel>${esc(t("Cancel"))}</button></div></form>`
       : "";

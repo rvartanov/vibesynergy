@@ -46,7 +46,7 @@ export async function mountReadyPlans(host, { today = new Date().toISOString().s
   const dates = { start: nextMonday, race: ahead?.date || nextMonday };
   const around = ahead ? "race" : "start";
   const chosenMode = (mode) => (mode === around ? " selected" : "");
-  host.innerHTML = `<form class="ready-form" data-ready-form novalidate>
+  host.innerHTML = `<form data-dirty-key="ready-plans" class="ready-form" data-ready-form novalidate>
       <div class="ready-fields">
         <div class="field"><label for="ready-mode">${esc(t("Plan around"))}</label>
           <select class="btn" id="ready-mode" name="mode"><option value="start"${chosenMode("start")}>${esc(t("Start date"))}</option><option value="race"${chosenMode("race")}>${esc(ahead ? `${t("Race date")}: ${ahead.name}` : t("Race date"))}</option></select></div>

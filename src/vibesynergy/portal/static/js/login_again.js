@@ -19,29 +19,48 @@ function typed(form) {
   return snapshotOf(form).filter(([name]) => !secret.has(name));
 }
 
-/** Keep the input of the open forms that do not do so themselves, for this page. */
-export function keepTyped(root = document, hash = location.hash) {
-  const forms = [...root.querySelectorAll("form:not([data-keep])")].filter((form) => isDirty(formKey(form)));
-  if (forms.length) keepUnsaved(KEPT, { hash, forms: Object.fromEntries(forms.map((form) => [formKey(form), typed(form)])) });
+/** The page's forms that do not keep their input themselves, as [id, form]. Forms without a key
+ * of their own share one (formKey), so the id adds the field names and the place among equals. */
+export function identified(root) {
+  const seen = new Map();
+  return [...root.querySelectorAll("form:not([data-keep])")].map((form) => {
+    const names = [...form.elements].map((el) => el.name).filter(Boolean).join(",");
+    const id = `${formKey(form)}|${names}`;
+    const n = seen.get(id) || 0;
+    seen.set(id, n + 1);
+    return [`${id}|${n}`, form];
+  });
 }
 
-/** Back after logging in: fill the forms of this page again. */
+/** Keep the input of the page's forms that do not do so themselves. */
+export function keepTyped(root, hash = location.hash) {
+  const forms = identified(root).filter(([, form]) => isDirty(formKey(form)));
+  keepUnsaved(KEPT, { hash, forms: Object.fromEntries(forms.map(([id, form]) => [id, typed(form)])) });
+}
+
+// Open the closed rows around `el`, so it is seen.
+function reveal(el) {
+  for (let part = el.closest("details"); part; part = part.parentElement?.closest("details")) part.open = true;
+}
+
+/** Back after logging in: fill the forms of this page again, and show what the forms that keep
+ * their own input offer back. */
 export function restoreTyped(root, hash = location.hash) {
   const kept = storedUnsaved(KEPT);
   if (!kept) return;
   dropUnsaved(KEPT);
   if (kept.hash !== hash) return;
-  for (const form of root.querySelectorAll("form:not([data-keep])")) {
-    const key = formKey(form);
-    if (!Object.hasOwn(kept.forms, key)) continue;
-    for (let part = form.closest("details"); part; part = part.parentElement?.closest("details")) part.open = true;
-    fillForm(form, kept.forms[key]);
-    markDirty(key);
+  for (const offer of root.querySelectorAll("[data-unsaved-restore]")) reveal(offer);
+  for (const [id, form] of identified(root)) {
+    if (!Object.hasOwn(kept.forms, id)) continue;
+    reveal(form);
+    fillForm(form, kept.forms[id]);
+    markDirty(formKey(form));
   }
 }
 
 /** Show the notice as soon as a call says the login ran out (api.js). */
-export function watchLogin(header) {
+export function watchLogin(header, view) {
   let notice = null;
   let revoked = false;
   const place = () => {
@@ -64,7 +83,7 @@ export function watchLogin(header) {
       link.addEventListener("click", () => {
         link.href = loginAddress();
         // A session that was ended elsewhere leaves nothing behind (session_state.js).
-        if (!revoked) keepTyped();
+        if (!revoked) keepTyped(view);
       });
     }
     place();

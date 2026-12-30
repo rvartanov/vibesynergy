@@ -19,7 +19,7 @@ function html(a) {
     <h2 id="account-title">${esc(t("Account"))}</h2>
     <p>${esc(a.email)}</p>
     <h3 class="settings-subhead">${esc(t("Password"))}</h3>
-    <form data-account-password novalidate class="settings-grid">
+    <form data-dirty-key="account-password" data-account-password novalidate class="settings-grid">
       ${a.password_set ? `<label for="account-current">${esc(t("Current password"))}</label><input class="btn" id="account-current" type="password" autocomplete="current-password" required>` : ""}
       <label for="account-new">${esc(t("New password"))}</label>
       <input class="btn" id="account-new" type="password" autocomplete="new-password" minlength="12" required aria-describedby="account-new-hint">
@@ -54,7 +54,7 @@ function totpSetupHtml(setup) {
   return `<p>${esc(t("Add this key to your authenticator app, then enter the code it shows."))}</p>
     <p><code data-totp-secret>${esc(setup.secret.match(/.{1,4}/g).join(" "))}</code></p>
     <p class="sub"><a href="${esc(setup.uri)}">${esc(t("Open in the app on this device"))}</a></p>
-    <form data-totp-confirm novalidate class="settings-grid">
+    <form data-dirty-key="account-totp" data-totp-confirm novalidate class="settings-grid">
       <label for="totp-code">${esc(t("Code"))}</label>
       <input class="btn" id="totp-code" inputmode="numeric" autocomplete="one-time-code" required>
       <div class="settings-save">
@@ -79,7 +79,7 @@ function passkeysHtml(a) {
   return `<h3 class="settings-subhead">${esc(t("Passkeys"))}</h3>
     <p class="sub">${esc(t("Log in with Face ID, a fingerprint or your device's PIN. A passkey replaces the second step; your password keeps working."))}</p>
     ${items ? `<ul class="plain">${items}</ul>` : `<p>${esc(t("No passkeys yet."))}</p>`}
-    <form data-passkey-add novalidate class="settings-grid">
+    <form data-dirty-key="account-passkey" data-passkey-add novalidate class="settings-grid">
       <label for="passkey-name">${esc(t("Name of the passkey"))}</label>
       <input class="btn" id="passkey-name" maxlength="60" autocomplete="off" value="${esc(deviceName(navigator.userAgent))}">
       ${a.password_set ? `<label for="passkey-current">${esc(t("Your password, to confirm the change"))}</label><input class="btn" id="passkey-current" type="password" autocomplete="current-password" required>` : ""}
@@ -107,7 +107,7 @@ function serviceHtml(a) {
     ? `<p>${esc(s.connected.name ? t("Connected as {name} since {when}.", { name: s.connected.name, when: userDate(s.connected.at) }) : t("Connected since {when}.", { when: userDate(s.connected.at) }))}</p>`
     : `<p class="sub">${esc(t("An extra way to log in. Your password and passkeys keep working."))}</p>`;
   return `${head}${now}
-    <form data-service-form="${s.connected ? "disconnect" : "connect"}" novalidate class="settings-grid">
+    <form data-dirty-key="account-service" data-service-form="${s.connected ? "disconnect" : "connect"}" novalidate class="settings-grid">
       ${a.password_set ? `<label for="service-current">${esc(t("Your password, to confirm the change"))}</label><input class="btn" id="service-current" type="password" autocomplete="current-password" required>` : ""}
       <div class="settings-save"><button class="btn" type="submit"${blocker ? ' disabled aria-describedby="service-hint"' : ""}>${esc(t(s.connected ? "Disconnect" : "Connect"))}</button></div>
       ${blocker ? `<p class="sub" id="service-hint">${esc(t(blocker))}</p>` : ""}

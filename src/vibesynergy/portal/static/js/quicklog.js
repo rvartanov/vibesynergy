@@ -245,7 +245,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page", undo = null
       <button class="btn" type="button" data-open="niggle">+ ${t("Pain or niggle")}</button>
     </div>
     ${noteFormHtml(choices, { activities: diary.events.filter((event) => event.local_date === today), key: variant })}`}
-    ${only || dashboard ? "" : `<form class="ql-form" data-form="niggle" hidden>
+    ${only || dashboard ? "" : `<form data-dirty-key="quicklog-niggle" class="ql-form" data-form="niggle" hidden>
       <div class="settings-grid">
         <label>${t("Where")} <select class="btn" name="body_part" required><option value="">${t("Choose…")}</option>${choices.body_parts.map((p) => `<option value="${esc(p)}">${esc(PART_NAMES(p))}</option>`).join("")}</select></label>
         <label>${t("Side")} <select class="btn" name="side">${choices.sides.map((s) => `<option value="${esc(s)}"${s === "left" ? " selected" : ""}>${esc(t(s))}</option>`).join("")}</select></label>
@@ -434,7 +434,7 @@ export function noteFormHtml(choices, { activities = [], activityId = null, key 
         .map((event) => `<option value="${esc(event.sources?.[0] ?? event.group_id)}">${esc(activityName(event))}</option>`)
         .join("")}</select>`
     : "";
-  return `<form class="ql-form" data-form="note"${hidden ? " hidden" : ""}${activityId ? ` data-activity-id="${esc(activityId)}"` : ""}>
+  return `<form data-dirty-key="quicklog-note${activityId ? `-${esc(activityId)}` : ""}" class="ql-form" data-form="note"${hidden ? " hidden" : ""}${activityId ? ` data-activity-id="${esc(activityId)}"` : ""}>
       <label for="${id("text")}">${t("Note")}</label>
       <textarea class="btn wide" id="${id("text")}" name="text" rows="3" maxlength="2000" required placeholder="${esc(t("e.g. Late dinner, slept badly; legs heavy on the run"))}"></textarea>
       ${about}

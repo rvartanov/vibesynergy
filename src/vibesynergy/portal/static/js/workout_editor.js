@@ -218,7 +218,7 @@ export function mountEditor(body, found, { profiles, stepsHtml, sources = [], on
   let list = draft ? fresh(draft.list) : found.steps.map((s) => stateOf(s, found.sport));
   const sports = [...new Set([...Object.keys(profiles), found.sport])];
   const uid = `wke-${++counter}`;
-  body.innerHTML = `<form class="wk-edit" novalidate aria-label="${esc(t("Edit workout"))}">
+  body.innerHTML = `<form data-dirty-key="workout-editor" class="wk-edit" novalidate aria-label="${esc(t("Edit workout"))}">
     <div class="field"><label for="${uid}-name">${esc(t("Name"))}</label><input id="${uid}-name" name="name" maxlength="200" autocomplete="off" required value="${esc(draft?.name ?? found.name)}"></div>
     <div class="field"><label for="${uid}-purpose">${esc(t("What it is for"))}</label><input id="${uid}-purpose" name="purpose" maxlength="300" autocomplete="off" value="${esc(draft?.purpose ?? found.purpose)}"></div>
     <div class="field"><label for="${uid}-sport">${esc(t("Sport"))}</label><select id="${uid}-sport" name="sport">${sports.map((s) => option(s, sportLabel(s), draft?.sport ?? found.sport)).join("")}</select></div>
