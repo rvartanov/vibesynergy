@@ -463,6 +463,12 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
 
 def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """Why a plan from a template is not made again, and what the athlete can do."""
+    if flag.get("again"):
+        return tr(
+            "Your plan stays as it is. A plan template cannot make the rest of this season: "
+            "{what}.",
+            what=_template_unfit(flag["reasons"], tr),
+        )
     if flag.get("outlook") and flag.get("offered"):
         said = tr(
             "Your goal is out of reach: {lacks}. Your plan stays as it is until you choose: "

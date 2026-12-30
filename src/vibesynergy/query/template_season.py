@@ -185,28 +185,40 @@ def method_for(stamp: Any, base: Any, engine: Engine | None = None) -> Any:
 
 def stored(engine: Engine, plan_id: str | None) -> dict[str, Any] | None:
     """What the newest revision that says so holds about the plan's builder."""
+    return next(iter(_records(engine, plan_id)), None)
+
+
+def _records(engine: Engine, plan_id: str | None) -> list[dict[str, Any]]:
+    """What the plan's revisions hold about its builder, the newest first."""
     from vibesynergy.query import plan_revision
     from vibesynergy.store.schema import plan_revision as table
 
     if not plan_id:
-        return None
+        return []
     with engine.connect() as conn:
         rows = conn.execute(
             select(table.c.cause)
             .where(table.c.plan_id == plan_id, table.c.status == plan_revision.APPLIED)
             .order_by(table.c.id.desc())
         )
-        for (cause,) in rows:
-            found = (cause or {}).get(RECORD)
-            if isinstance(found, dict):
-                return found
-    return None
+        found = [(cause or {}).get(RECORD) for (cause,) in rows]
+    return [record for record in found if isinstance(record, dict)]
+
+
+def _taken_back(engine: Engine, plan_id: str | None, key: str) -> dict[str, Any] | None:
+    """The record of the plan from a template that the athlete took back for the same goal:
+    choosing the template again goes on from it."""
+    last, *before = _records(engine, plan_id) or [{}]
+    if last.get("reasons") != [NOT_CHOSEN]:
+        return None
+    return next((r for r in before if r.get("kind") == TEMPLATE and _same_goal(r, key)), None)
 
 
 def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
     """After the undo of a revision (``plan_revision.revert``): when it took back the choice
     for a template and the plan is one from a template again, the choice comes back too, or
-    the next rebuild would undo the undo. A newer choice stays."""
+    the next rebuild would undo the undo; and when it was the choosing again, that choice
+    goes. A newer choice stays."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
     from vibesynergy.store.schema import plan_revision
@@ -220,12 +232,20 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
             )
         ).first()
     made = (row.cause or {}).get(RECORD) if row else None
-    if row is None or not isinstance(made, dict) or made.get("reasons") != [NOT_CHOSEN]:
+    if row is None or not isinstance(made, dict):
         return False
-    if (stored(engine, row.plan_id) or {}).get("kind") != TEMPLATE:
+    left = stored(engine, row.plan_id) or {}
+    again = made.get("kind") == TEMPLATE and left.get("reasons") == [NOT_CHOSEN]
+    if not again and (made.get("reasons") != [NOT_CHOSEN] or left.get("kind") != TEMPLATE):
         return False
     with prefs.LOCK:
         now = plan_builder.chosen_settings(data_dir)
+        if again:
+            if now.get(SETTING) != TEMPLATE:
+                return False
+            kept = {k: v for k, v in now.items() if k != SETTING}
+            prefs.save(data_dir, {"plan_builder": kept})
+            return True
         if SETTING in now:
             return False
         prefs.save(data_dir, {"plan_builder": {**now, SETTING: TEMPLATE}})
@@ -415,9 +435,17 @@ def in_use(engine: Engine) -> bool:
 
 
 def _stays(
-    reasons: list[str], outlook: dict[str, Any] | None = None, key: str | None = None
+    reasons: list[str],
+    outlook: dict[str, Any] | None = None,
+    key: str | None = None,
+    again: bool = False,
 ) -> Exception:
+    """``again``: the template was chosen again, so there is no plan from one that stays."""
     from vibesynergy.query import plan_builder
+
+    if again:
+        log.info("no template again: %s", ", ".join(reasons))
+        return plan_builder.Stays({"kind": "template_stays", "reasons": reasons, "again": True})
 
     log.info("the plan from a template stays: %s", ", ".join(reasons))
     lacks = (outlook or {}).get("reasons") if NOT_ENOUGH in reasons else None
@@ -604,7 +632,8 @@ def answer(
     clearly lacks more than it did then. ``own``: the athlete asks for this build by changing
     a setting; while the lighter weeks wait as a proposal, and after a no to them, that
     stores them all the same, with what the goal lacks in the notes: the settings are never
-    locked, and the choice is then made by the athlete's own change.
+    locked, and the choice is then made by the athlete's own change. A template that is
+    chosen again after it was taken back goes on from the start it had.
 
     ``limit``: a limit of the athlete holds at once, so the season is always made: without
     what a template cannot hold, and at worst by the week calculation; its notes say so.
@@ -641,6 +670,9 @@ def answer(
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
         return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
+    again = own and last is not None and running is last and last.get("kind") != TEMPLATE
+    if again and (was := _taken_back(engine, plan_id, key)):
+        running = was  # chosen again: the season goes on from its own start
     if running is not None and running.get("kind") != TEMPLATE:  # it keeps what made it
         known = running is last and running["key"] == key
         return Answer(reasons=(RUNNING_PLAN,), record=None if known else {**running, "key": key})
@@ -665,7 +697,7 @@ def answer(
         return Answer(season=made_now.season)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if running is not None and (partial or not limit):
-        raise _stays(reasons, outlook, key)
+        raise _stays(reasons, outlook, key, again)
     said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
     record = {**kept, "reasons": note["reasons"]}
     return Answer(reasons=tuple(note["reasons"]), record=record, notes=said)
@@ -1181,24 +1213,17 @@ class _Maker:
                 out[n] += [s for sessions in self.anew.values() for s in sessions]
                 out[n].sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
             for sport in self.asked.sports:
-                mine = [s for s in fits if s.get("sport", sport) == sport]
-                held = [
-                    pt._session(self.plain[sport], s, self.css)  # pyright: ignore[reportPrivateUsage]
-                    for s in mine
-                    if s["role"] != pt.STRENGTH
-                ]
-                lengths = sorted(x["minutes"] for x in held)
-                work = sum(x["work"] for x in held)
+                pool = self._pool(sport, fits)
+                work = sum(s["did"]["work"] for s in pool)
                 still = []
                 for s in (s for s in out[n] if s["sport"] == sport):
                     if pt.DAYS.index(s["day"]) >= from_day:
                         still.append(s)
                         continue
                     # What is behind takes the place of the session most like it.
-                    was = s["planned"]
-                    if lengths and was["minutes"]:
-                        lengths.remove(min(lengths, key=lambda m: abs(m - was["minutes"])))
-                    work -= min(s["did"]["work"], was["work"])
+                    self._take(pool, s)
+                    work -= min(s["did"]["work"], s["planned"]["work"])
+                lengths = sorted(s["did"]["minutes"] for s in pool)
                 for s in sorted(still, key=lambda s: -s["did"]["minutes"]):
                     most = lengths.pop() if lengths else 0.0
                     s["did"] = _share(s["did"], min(s["did"]["minutes"], most))
@@ -1246,16 +1271,11 @@ class _Maker:
         for sport in self.asked.sports:
             mine = [s for s in week if s["sport"] == sport]
             open_, held = [s for s in mine if self._open(s)], [s for s in mine if not self._open(s)]
-            pool = [
-                self._as_planned(sport, s)
-                for s in fits
-                if s["role"] != pt.STRENGTH and s.get("sport", sport) == sport
-            ]
+            pool = self._pool(sport, fits)
             work = sum(s["did"]["work"] for s in pool) - sum(s["did"]["work"] for s in held)
             work = max(min(work, sum(s["did"]["work"] for s in open_)), 0.0)
             for s in held:
-                if pool and s["planned"]["minutes"]:
-                    pool.remove(min(pool, key=lambda x, s=s: self._unlike(x, s)))
+                self._take(pool, s)
             hard = [
                 pt.DAYS.index(s["day"])
                 for s in held
@@ -1283,11 +1303,27 @@ class _Maker:
         held = pt._session(self.plain[sport], s, self.css)  # pyright: ignore[reportPrivateUsage]
         return {**s, "sport": sport, "did": held, "planned": held}
 
+    def _pool(self, sport: str, fits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The sessions of ``sport`` in a week of the template, with what each holds."""
+        mine = [s for s in fits if s["role"] != pt.STRENGTH and s.get("sport", sport) == sport]
+        return [self._as_planned(sport, s) for s in mine]
+
     @staticmethod
-    def _unlike(x: dict[str, Any], s: dict[str, Any]) -> tuple[Any, ...]:
-        """How far a session of the template is from the stored one ``s``."""
-        apart = abs(x["did"]["minutes"] - s["planned"]["minutes"])
-        return (x["rank"], x["role"]) != (s["rank"], s["role"]), x["day"] != s["day"], apart
+    def _take(pool: list[dict[str, Any]], s: dict[str, Any]) -> None:
+        """Takes the session out of ``pool`` whose place the stored one ``s`` has: of the same
+        kind, else on the same day, else about as long. One that was not done takes only its
+        own place: a week with fewer sessions than the stored one keeps its long one."""
+        was = s["planned"]["minutes"]
+
+        def unlike(x: dict[str, Any]) -> tuple[Any, ...]:
+            other = (x["rank"], x["role"]) != (s["rank"], s["role"])
+            return other, x["day"] != s["day"], abs(x["did"]["minutes"] - was)
+
+        if not pool or not was:
+            return
+        like = min(pool, key=unlike)
+        if s["did"]["minutes"] or not all(unlike(like)[:2]):
+            pool.remove(like)
 
     def _no_longer(
         self, new: list[dict[str, Any]], was: list[dict[str, Any]]

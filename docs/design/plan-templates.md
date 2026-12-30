@@ -332,9 +332,11 @@ plan template made; any other run keeps such a step without a target, as before.
   (more than ten) is matched by the most promising ways only, so it never takes long.
 - **A part is no new plan.** A replan of some days, or of one kind of session, is made by the
   builder of the whole plan and records nothing. When the choice for a template is taken back,
-  the next whole rebuild goes to the week calculation and says so in the record; choosing it
-  again starts no template in the middle of that season. Undoing that revision gives both back,
-  the plan and the choice. Taking it back is the builder setting
+  the next whole rebuild goes to the week calculation and says so in the record. Choosing it
+  again goes on with the template from the start it had, with the weeks behind as they were
+  done; when a template cannot make the rest of the season, the choice is refused with the
+  reason. A plan the week calculation made from its first week keeps that builder. Undoing
+  either revision gives both back, the plan and the choice. Taking it back is the builder setting
   set to nothing (`null`), and like any other setting it is refused when the plan it leads to
   would not hold the goal.
 - **Another date for the race** keeps the season: its first week, the athlete's start and what was
