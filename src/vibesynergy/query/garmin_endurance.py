@@ -125,8 +125,10 @@ def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[
     if sport in ("run", "ride") and kind == "pct_lthr" and lthr:
         bpm = (round(lthr * target["low"] / 100.0), round(lthr * target["high"] / 100.0))
         return {"targetType": dict(_HR), "range": (float(bpm[0]), float(bpm[1]))}
-    if sport == "ride" and kind == "pct_ftp" and values.get("ftp"):
-        ftp = values["ftp"]
+    # % of the power threshold: a run has its own, measured with its own meter.
+    power = values.get({"ride": "ftp", "run": "threshold_power"}.get(sport, ""))
+    if kind == "pct_ftp" and power:
+        ftp = power
         low, high = round(ftp * target["low"] / 100.0), round(ftp * target["high"] / 100.0)
         if low == high:  # one percentage: a band of ±5% around it, as intervals.icu sends
             low, high = round(low * 0.95), round(high * 1.05)

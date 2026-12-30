@@ -1,0 +1,26 @@
+# Templates: from method and goal to a whole plan
+
+## What this is
+A template is a whole season for one method, one goal and one size (hours a week). The app puts it together from these values and checks it before anyone uses it (`docs/design/plan-templates.md`). The code only knows the structure; every coaching value is here.
+
+Templates are not used for plans in the app yet.
+
+## Effort and measure
+A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or fast. Only when the workout is made does it become a target in **pace, heart rate or power**. So the plan does not change when someone changes the measure.
+
+- All values are percentages of the athlete's own threshold in that measure.
+- Heart rate lags. Short fast parts therefore go by feel when heart rate is the measure.
+- The load follows from the effort, not from the measure. So the same workout always counts the same.
+- Running power only compares with a threshold from the same meter.
+- Without a threshold in a measure the workout goes by feel (RPE).
+
+## Where it comes from
+- Half marathon pace (95 to 98% of the pace you can hold for an hour): calculated with the formulas of Daniels and Gilbert, for runners of about 1:18 to 2:20 hours.
+- Threshold by heart rate: Friel. Power: an interpretation of the five zones in `workout-method`. Other bounds: interpretation.
+- Intensity distribution: `evidence-intensity-distribution`. Taper: `evidence-tapering`. The layout of the week, the minutes and the limit for a hard day are practice and judgement, not proven numbers.
+
+## Shape
+- `[efforts]`: what each effort counts for. `[measures.<sport>.<effort>]`: the target per measure.
+- `[steps.<workout>]`: the effort per step. `[workouts]`: extra workouts for templates.
+- `[rules]`: limits for every template. `[goals]`: what a goal asks, per size. `[methods]`: how a method trains.
+- Key sessions are written as workout, repetitions, minutes. Weeks count back from the race.
