@@ -8402,7 +8402,7 @@ def apply(
     then out of reach (a plan from a template under way); without it such a plan stays, and
     those weeks are offered as the one open proposal (``template_season.offer_lighter``, which
     also takes that proposal back once the season is stored again). A build the athlete asks
-    for by a setting stores those weeks after a no to the proposal.
+    for by a setting stores those weeks while the proposal waits and after a no to it.
     ``judge``: False only for the plan audit, which reads plans that fall short too.
     ``create``: without a plan yet, make it in the same transaction (the athlete chose the
     settings to build from); else that is an error."""
@@ -8522,11 +8522,11 @@ def apply(
         out["released"] = found["released"]
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         if offers:
-            template_season.offer_lighter(engine, data_dir, None)
+            template_season.offer_lighter(engine, data_dir, None, own and short)
         return out
     out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
     if offers:  # the season is stored: a proposal of lighter weeks no longer fits
-        template_season.offer_lighter(engine, data_dir, None)
+        template_season.offer_lighter(engine, data_dir, None, own and short)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}

@@ -350,10 +350,13 @@ it did.
 - **A no is remembered for the plan and its goal**, not for the exact numbers: the question
   comes back only when the goal clearly lacks more (more weeks missed, or the least that is
   reached of what the goal asks under `done_share` of what it was), or when the goal or its
-  date changed. A no does not lock the settings: a setting the athlete changes after it stores
-  the weeks that follow on what was done, and the preview and the notes of the plan say what
-  the goal lacks. While the proposal still waits, such a setting is refused: the choice is the
-  athlete's to make first. By itself the app only ever proposes.
+  date changed. The settings are never locked: a setting the athlete changes, while the
+  proposal waits or after a no, stores the weeks that follow on what was done, and the preview
+  and the notes of the plan say what the goal lacks. A proposal that waited is then closed as
+  overtaken by that choice, with its log entry. By itself the app only ever proposes.
+- **Open: the running week of return.** When a plan is stored after missed weeks, the days
+  still to come of the week that is running stay as they were stored. Making those lighter
+  too is for later. The lighter weeks are not offered through MCP either.
 - **A limit always holds.** It rebuilds the weeks after it step by step, whatever else is in the
   way: what a template cannot hold is left out and named, also when the goal is out of reach. Only
   when no template can be made at all does the week calculation make the weeks.

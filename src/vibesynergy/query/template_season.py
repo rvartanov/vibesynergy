@@ -444,6 +444,17 @@ def _lighter_rows(conn: Any) -> list[Any]:
     return [r for r in rows if r["author"] == OFFERED_BY and (r["arguments"] or {}).get(LIGHTER)]
 
 
+def _asked(engine: Engine, key: str) -> bool:
+    """Whether the athlete has the question of lighter weeks: a proposal of them waits, or
+    the athlete said no to them for this plan and goal."""
+    from vibesynergy.query import plan_proposals
+
+    with engine.connect() as conn:
+        rows = _lighter_rows(conn)
+    waits = any(r["status"] == plan_proposals.OPEN for r in rows)
+    return waits or _said_no(engine, key) is not None
+
+
 def _said_no(engine: Engine, key: str) -> list[dict[str, Any]] | None:
     """What the goal lacked when the athlete last said no to lighter weeks for this plan and
     goal; None without such a no. A proposal the app took back itself is no answer."""
@@ -459,10 +470,12 @@ def _said_no(engine: Engine, key: str) -> list[dict[str, Any]] | None:
 
 
 def offer_lighter(
-    engine: Engine, data_dir: Any, flag: dict[str, Any] | None
+    engine: Engine, data_dir: Any, flag: dict[str, Any] | None, chosen: bool = False
 ) -> tuple[bool, list[int]]:
     """Keep the one proposal of lighter weeks in step with the plan, after every build of the
     whole season. ``flag``: of a plan that stays (``_stays``); None after a season was stored.
+    ``chosen``: that season was stored because the athlete changed a setting, so a proposal
+    that waited is closed as overtaken by that choice.
 
     When the plan stays because its goal is out of reach, the weeks to come made again from
     what was done are the one proposal that waits for the athlete: the plan there is can ask
@@ -503,7 +516,8 @@ def offer_lighter(
         if not lacks:
             for r in waiting:
                 if r["decided_at"] is None:
-                    result = {"withdrawn": True, "text": said("template_lighter_gone")}
+                    why = "template_lighter_chosen" if chosen else "template_lighter_gone"
+                    result = {"withdrawn": True, "text": said(why)}
                     plan_proposals.close(conn, r["id"], result, OFFERED_BY)
             conn.commit()
             return False, []
@@ -579,8 +593,9 @@ def answer(
     that offer, so the season is stored and its notes say what the goal lacks. A plan that
     was stored short of its goal like that goes on following what was done, until the goal
     clearly lacks more than it did then. ``own``: the athlete asks for this build by changing
-    a setting; after a no to the lighter weeks that stores them all the same, with what the
-    goal lacks in the notes, so a no does not lock the settings.
+    a setting; while the lighter weeks wait as a proposal, and after a no to them, that
+    stores them all the same, with what the goal lacks in the notes: the settings are never
+    locked, and the choice is then made by the athlete's own change.
 
     ``limit``: a limit of the athlete holds at once, so the season is always made: without
     what a template cannot hold, and at worst by the week calculation; its notes say so.
@@ -632,7 +647,7 @@ def answer(
     if not isinstance(asked, str) and (not unfit or (limit and running is not None)):
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
         made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
-        made_now.own = own and running is not None and _said_no(engine, key) is not None
+        made_now.own = own and running is not None and _asked(engine, key)
         reasons, outlook = made_now.make(), made_now.outlook
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
     if made_now is not None and not reasons:
@@ -1228,8 +1243,9 @@ class _Maker:
         """The sessions of one sport in one week with what each held, and what it held as
         ``planned``. What was done is matched with all of them at once (``template_match``);
         one that was done stands on the day and the time (``at``) it was done. ``known``: the
-        last day of which anything is known; a session after it counts as planned."""
-        out, past = [], []
+        last day of which anything is known; a session after it counts as planned. One that
+        is behind and was not done at all is handed over as missed: its week asked it."""
+        out, past, found = [], [], set()
         for row in rows:
             session, planned = self._planned(sport, row)
             if known is None or row["date"] > known or row["date"] >= self.today:
@@ -1257,10 +1273,15 @@ class _Maker:
                 out.append({**extra, **when, "did": did, "planned": planned})
                 continue
             session, planned, _ = past[n]
+            found.add(n)
             hard = sum((seen[n][i] for i in parts), tm.Hard())
             did = self._really(_share(planned, minutes), planned["work"], hard)
             did = self._besides(session, mine, did)
             out.append({**session, **when, "did": did, "planned": planned})
+        for n, (session, planned, _) in enumerate(past):
+            if n not in found:
+                nothing = dict.fromkeys(planned, 0.0)
+                out.append({**session, "did": nothing, "planned": planned, pt.MISSED: True})
         return out
 
     def _besides(

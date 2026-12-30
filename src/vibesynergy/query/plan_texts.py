@@ -497,6 +497,14 @@ def _template_lighter_gone(flag: dict[str, Any], tr: i18n.Translator) -> str:
     return tr("Taken back: your plan was made again, so these lighter weeks no longer fit it.")
 
 
+def _template_lighter_chosen(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """Why the proposal of lighter weeks was closed after a setting of the athlete."""
+    return tr(
+        "Closed: you changed a setting yourself, and your plan was made again from what "
+        "you did. That was this choice."
+    )
+
+
 def _template_replaced(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """Why another proposal for the whole season was closed."""
     return tr(
@@ -1049,6 +1057,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_stays": _template_stays,
     "template_lighter": _template_lighter,
     "template_lighter_gone": _template_lighter_gone,
+    "template_lighter_chosen": _template_lighter_chosen,
     "template_replaced": _template_replaced,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,

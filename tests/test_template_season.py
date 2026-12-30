@@ -1295,9 +1295,6 @@ def test_a_no_does_not_lock_the_settings(runtime, on):
     back, waiting = _out_of_reach(runtime)
     asked = (runtime.engine, runtime.settings.data_dir, back)
     edits = [{"subject": "settings", "settings": {"hours_max": 9}}]
-    # While the proposal waits the choice is the athlete's: a setting does not make it.
-    with pytest.raises(plan_changes.ChangeError):
-        plan_changes.refuse_half(*asked, edits)
     plan_proposals.reject(runtime.engine, waiting["id"])
     before = _plan(runtime)
     # By itself the app stores nothing, and it does not ask again.
@@ -1316,6 +1313,42 @@ def test_a_no_does_not_lock_the_settings(runtime, on):
     assert [f["state"] for f in _notes(out, "template_outlook")] == ["not_enough"]
     assert _record(runtime)[template_season.SHORT]
     assert not _waiting(runtime)
+
+
+def test_a_setting_of_the_athlete_decides_while_the_proposal_waits(runtime, on):
+    back, waiting = _out_of_reach(runtime)
+    before = _plan(runtime)
+    asked = (runtime.engine, runtime.settings.data_dir, back)
+    plan_changes.refuse_half(*asked, [{"subject": "settings", "settings": {"hours_max": 9}}])
+    cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["hours_max"]}]}
+    seen = _apply(runtime, back, dry_run=True, cause=cause)
+    assert [f["state"] for f in _notes(seen, "template_outlook")] == ["not_enough"]
+    assert [p["id"] for p in _waiting(runtime)] == [waiting["id"]]  # a look closes nothing
+    _choose(runtime, hours_max=9)
+    out = _apply(runtime, back, cause=cause)
+    assert out["revision"] and _plan(runtime) != before
+    assert [f["state"] for f in _notes(out, "template_outlook")] == ["not_enough"]
+    # The proposal is closed as overtaken by that choice, with its log; it was no "no".
+    closed = plan_proposals.get(runtime.engine, waiting["id"])
+    assert closed["status"] == "rejected" and "zelf een instelling" in closed["result"]["text"]
+    target = f"plan_proposal:{waiting['id']}"
+    assert _decisions(runtime) == [
+        ("builder", "plan.proposal.rejected", target, closed["result"]["text"])
+    ]
+    assert template_season._said_no(runtime.engine, waiting["arguments"]["for"]) is None
+    # By itself the app goes on from there without asking again.
+    _apply(runtime, back, whole=True)
+    assert not _waiting(runtime)
+
+
+def test_without_the_question_a_setting_stores_nothing_short_of_the_goal(runtime, on):
+    """The first time the goal turns out to be out of reach, the athlete is asked."""
+    ill, back = _gap(runtime, weeks=12, missed=6)
+    _synchronised(runtime, ill, back)
+    cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["hours_max"]}]}
+    with pytest.raises(plan_builder.Stays):
+        _apply(runtime, back, cause=cause)
+    assert len(_waiting(runtime)) == 1
 
 
 def test_a_recording_that_goes_on_over_midnight_is_one_training(runtime, on):
@@ -1436,7 +1469,8 @@ def test_the_running_week_counts_for_what_follows_on_the_weeks_before(runtime, o
     today = ill + timedelta(weeks=3)
     _synchronised(runtime, ill, today)
     _, was, counts = _held(runtime, today)
-    assert was[7] == was[8] == was[9] == []
+    gone = [s for week in was[7:10] for s in week]
+    assert gone and all(s[plan_templates.MISSED] and not s["did"]["minutes"] for s in gone)
     for key in ("minutes", "work"):
         whole, held = (sum(s["did"][key] for s in w[10]) for w in (was, counts))
         assert held < 0.8 * whole
