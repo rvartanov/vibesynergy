@@ -72,6 +72,11 @@ test("a closed group sums up its answers, or says it is left open", () => {
   assert.equal(groupSummary(DATA, "time", answers, (f) => f.id !== "days"), "6–8 h");
   assert.match(formSummary(DATA, answers), /Example lake tri .* 3 days a week · 6–8 h$/);
   assert.equal(formSummary(DATA, {}), "Nothing chosen: your AI coach works it out");
+  // Without an AI coach nobody works it out; at the monthly limit there still is one.
+  const off = { ...DATA, state: "off" };
+  assert.equal(groupSummary(off, "method", answers), "Nothing chosen yet");
+  assert.equal(formSummary(off, {}), "Nothing chosen yet");
+  assert.equal(formSummary({ ...DATA, state: "budget" }, {}), "Nothing chosen: your AI coach works it out");
 });
 
 test("a choice moved by his own change is said in one plain line by its field", () => {

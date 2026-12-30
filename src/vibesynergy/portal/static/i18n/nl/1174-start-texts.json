@@ -1,0 +1,14 @@
+{
+ "Nothing chosen yet": "Nog niets gekozen",
+ "No AI coach is on. You get a draft plan based on your choices; to talk it over you need an AI coach.": "Er staat geen AI-coach aan. Je krijgt een conceptschema op basis van je keuzes; overleggen kan alleen met een AI-coach.",
+ "Your plan starts on {date}. After that you see here how each week went.": "Je schema begint op {date}. Daarna zie je hier hoe elke week ging.",
+ "Do you want to skip these sports for now: {sports}? Confirm it; until then those sessions stay in your plan.": "Wil je deze sporten voorlopig overslaan: {sports}? Bevestig het; tot dan blijven die trainingen in je schema.",
+ "Why does this limit end? (optional)": "Waarom stopt deze beperking? (mag leeg)",
+ "A complaint goes away; a limit stays longer, such as a sensitive knee. Write down what you cannot or do not want to do. Your plan leaves it out.": "Een klacht gaat over; een beperking blijft langer, zoals een gevoelige knie. Schrijf op wat je niet kunt of wilt doen. Je schema laat dat weg.",
+ "How important is this race? A: your whole plan works towards it. B: important. C: as training.": "Hoe belangrijk is deze wedstrijd? A: je hele schema werkt ernaartoe. B: belangrijk. C: als training.",
+ "Running is filled in. Tap another sport to switch.": "Hardlopen staat alvast aan. Tik een andere sport om te wisselen.",
+ "You cannot add strength competitions here.": "Krachtwedstrijden kun je hier niet toevoegen.",
+ "This counts once your plan has {sport}.": "Dit telt mee zodra er {sport} in je schema staat.",
+ "Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.": "Kies eerst een wedstrijd in de toekomst. Wil je een schema zonder wedstrijd? Vraag het je AI-coach of neem een kant-en-klaar schema.",
+ "Add the race you train for. No race? Skip this step; you can make a plan without one too.": "Voeg de wedstrijd toe waar je voor traint. Geen wedstrijd? Sla deze stap over; een schema zonder wedstrijd kan ook."
+}

@@ -10,7 +10,7 @@ const STEPS = [
   ["source", N("Connect a source"), N("Garmin, Strava or Withings bring in your training, sleep and weight."), "#/settings/data/sources"],
   ["zones", N("Set your zones and thresholds"), N("Your heart rate, power and pace zones: what an easy or a hard session means for you."), "#/zones"],
   ["coach", N("Set up your AI coach"), N("An AI coach reads your data and gives advice every day."), "#/coach/settings"],
-  ["goal", N("Set your goal"), N("A race or something else you train for: your plan builds up to it."), "#/planning/events"],
+  ["goal", N("Set your goal"), N("Add the race you train for. No race? Skip this step; you can make a plan without one too."), "#/planning/events"],
 ];
 // On the coach screen these are done in the conversation: the app shows your zones itself.
 const ASK = {
