@@ -397,7 +397,8 @@ def test_only_methods_with_key_sessions_for_the_goal_are_offered(runtime):
     _race(runtime, "Made-up Full", 30, sport="triathlon", distance_m=226 * 1000)
     goals = _goals(runtime)
     fits = {name: [m["id"] for m in g["methods"] if not m["reason"]] for name, g in goals.items()}
-    running = ["friel", "8020", "polarised", "pyramidal"]
+    # Friel has a template for a triathlon and none for a run, whatever its sizes are called.
+    running = ["8020", "polarised", "pyramidal"]
     assert fits == {"Made-up Half": running, "Made-up Full": ["friel"]}
     assert any(m["reason"] == "method" for m in goals["Made-up Half"]["methods"])
     kb = plan_templates.load(None)
