@@ -291,7 +291,7 @@ class _Level:
         # Doing a little after a month away is never worse than doing nothing: what the weeks
         # before that month leave.
         before = reversed(self.real[:-window])
-        return max(near, *(_after_gap(r, n) * x for n, x in enumerate(before, window)))
+        return max([near, *(_after_gap(r, n) * x for n, x in enumerate(before, window))])
 
     def _most(self) -> float | None:
         if not self.levels:
