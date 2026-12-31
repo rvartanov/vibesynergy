@@ -220,7 +220,7 @@ def _templates():
         for method, m in kb["methods"].items():
             for size in g["sizes"]:
                 three = g["sport"] == "triathlon"
-                keys = m["keys"] if three else m["keys"].get(g["sport"], {})
+                keys = m["keys"] if three else m["keys"].get(goal, m["keys"].get(g["sport"], {}))
                 if size in keys and three == isinstance(m["basis"], dict):
                     yield method, goal, size
 

@@ -1,7 +1,7 @@
 # Plan templates
 
 Status: steps 0 to 4 of the building order are approved. `query/plan_templates.py` makes the
-running templates (5 km, 10 km, half marathon and marathon, pyramidal) and
+running templates (5 km, 10 km, half marathon and marathon; pyramidal, polarised and 80/20) and
 `query/triathlon_templates.py` the sprint, Olympic, half and full triathlon (Friel), each in three
 sizes and fitted to an athlete; `query/goal_time.py` judges a goal time. Nothing here changes a plan
 until the maintainer has seen it.
@@ -96,9 +96,21 @@ another method's triathlon season, – shown grey with the reason.
 | Method | 5 km | 10 km | Half | Marathon | Full tri |
 |---|---|---|---|---|---|
 | Pyramidal | yes | yes | yes | yes | |
+| Polarised | yes | yes | yes | yes | |
+| 80/20 | yes | yes | yes | yes | |
 | Friel | | | | | yes |
 
-Every other pair is served by the week calculation. `tests/test_run_goals.py` holds the running
+Every other pair is served by the week calculation. These running methods have no template yet:
+
+| Method | Why not |
+|---|---|
+| Daniels | Its own limits do not fit these goals: a long run of at most 25 to 30% of the week leaves less than the marathon asks in every week under about 500 minutes, and less than the half asks under about 330. Its repetitions (R) have no heart rate and no workout in the app's library, and the limits per session are known from summaries only |
+| Lydiard | The lengths of its phases differ per source, there is hardly any research on it, and the hill phase (bounding and springing uphill) has no target in pace, heart rate or power |
+| Norwegian | Its core is two threshold sessions on one day, steered by lactate. A template holds one run a day, and the research is on elite runners |
+| MAF | Its heart rate ceiling comes from age (180 minus age) and not from a threshold. That formula is not tested in research, and the method leaves no race pace |
+
+A method can have its own race pace in the long run of a goal (`long_race`) and its own test
+weeks (`goal_tests`). Else it takes the goal's. `tests/test_run_goals.py` holds the running
 pairs to the same rules: from somebody who never ran to an experienced runner, 3 to 7 days and
 6 to 40 weeks.
 

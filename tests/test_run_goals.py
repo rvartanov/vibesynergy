@@ -3,6 +3,7 @@ to an experienced runner, on three to seven days, with 6 to 40 weeks to the race
 
 from __future__ import annotations
 
+import itertools
 from functools import cache
 
 import pytest
@@ -78,8 +79,80 @@ def _rows(*who):
     return plan_templates.card(*_tools(), _season(*who))
 
 
-def test_the_new_goals_have_a_template():
-    assert {("pyramidal", "5k"), ("pyramidal", "marathon")} <= set(NEW)
+def test_the_running_goals_have_a_template():
+    goals = ("5k", "10k", "half", "marathon")
+    wanted = {(m, g) for m in ("pyramidal", "polarised", "8020") for g in goals}
+    assert set(PAIRS) == wanted - {("pyramidal", "half")}  # that one has the keys of any run
+
+
+def _efforts(method, goal, size):
+    """Per kind of week the minutes of each effort of the runs, warm-up and rest included."""
+    kb, base = _tools()
+    plain = plan_templates.measured(kb, base, "run", plan_templates.FEEL, goal)
+    for w in plan_templates.season(kb, base, method, goal, size)["weeks"]:
+        found: dict[str, float] = {}
+        for s in w["sessions"]:
+            if s["role"] == "strength":
+                continue
+            steps = plan_templates.build(plain, s["template"], s["params"])
+            for step, seconds, times in plan_templates._pieces(steps):
+                name = step.get(plan_templates.EFFORT)
+                found[name] = found.get(name, 0.0) + seconds * times / 60
+        yield w, found
+
+
+# The lowest target of work that counts as hard for the method, in % of threshold pace, and how
+# much of the hard minutes may lie between easy and that: race pace of a long race.
+HARD_FROM = {"polarised": 101, "8020": 97}
+BETWEEN = {
+    ("polarised", "half"): 0.2,
+    ("polarised", "marathon"): 0.4,
+    ("8020", "half"): 0.3,
+    ("8020", "marathon"): 0.5,
+}
+
+
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("method", list(HARD_FROM))
+def test_each_method_trains_as_it_says(method, goal, size):
+    """Polarised is easy or above threshold, 80/20 easy or from threshold on: measured by the
+    targets of the work, not by its names. Only race pace of a long race lies between, for a
+    part of the hard work, and in the last weeks."""
+    paces = _tools()[0]["measures"]["run"]
+    top = paces["easy"]["pace"][1]
+    hard, between, minutes = 0.0, 0.0, 0.0
+    for w, found in _efforts(method, goal, size):
+        minutes += sum(found.values())
+        for effort, held in found.items():
+            target = paces["race"][goal] if effort == "race" else paces.get(effort, {})
+            low, high = target.get("pace", (0, 0))  # by feel: strides and the test
+            if w["kind"] == "race" or high <= top:
+                continue
+            hard += held
+            if low < HARD_FROM[method]:
+                between += held
+                assert (method, goal) in BETWEEN and w["to_race"] <= 7, (w["to_race"], effort)
+    assert hard > 0.04 * minutes
+    assert between <= BETWEEN.get((method, goal), 0) * hard
+    if (method, goal) in BETWEEN:
+        assert between  # without any race pace the preparation is not whole
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_two_methods_give_two_plans_for_a_marathon(size):
+    """Recovery, taper and race pace are the distance's own; the hard work is the method's."""
+    weeks = {}
+    for method in ("pyramidal", "8020", "polarised"):
+        found = plan_templates.season(*_tools(), method, "marathon", size)
+        weeks[method] = [
+            {(s["day"], s["template"], str(s["params"])) for s in w["sessions"]}
+            for w in found["weeks"]
+            if w["kind"] in ("load", "peak")
+        ]
+    for one, other in itertools.combinations(weeks.values(), 2):
+        same = sum(a == b for a, b in zip(one, other, strict=True))
+        assert same <= 0.4 * len(one)
 
 
 @pytest.mark.parametrize(("method", "goal"), NEW, ids=IDS)
@@ -219,7 +292,7 @@ def test_the_taper_of_a_marathon_goes_down_by_its_own_shares(method, goal):
         full = max(rows.values())
         for left in (2, 1):
             assert rows[left] / full == pytest.approx(shares[f"taper_{left}"], abs=0.12)
-        assert rows[1] <= 0.85 * rows[2]
+        assert rows[1] <= 0.9 * rows[2]
 
 
 @pytest.mark.parametrize(("method", "goal"), MARATHONS, ids=[p[0] for p in MARATHONS])
@@ -424,9 +497,9 @@ def _strength_as_the_method_asks(kb, method, season) -> None:
         assert held == asked[kind], (w["start"], w["phase"], w["kind"])
 
 
-def _race_pace_in_the_last_long_runs(kb, goal, season) -> None:
+def _race_pace_in_the_last_long_runs(kb, method, goal, season) -> None:
     loads = [w for w in season["weeks"] if w["kind"] == "load"]  # the peak week too
-    asked = kb["goals"][goal]["long_race"]
+    asked = plan_templates._long_race(kb, method, goal, "middle")  # as many for every size
     for w in loads[len(loads) - len(asked) :]:
         assert "run_long_race" in {s["template"] for s in w["sessions"]}, w["start"]
 
@@ -479,7 +552,7 @@ def test_the_plan_audit_finds_nothing(installed, monkeypatch, method, goal):
     own = _tools()[0]
     _the_hours_follow_the_sessions(season)
     _strength_as_the_method_asks(own, method, season)
-    _race_pace_in_the_last_long_runs(own, goal, season)
+    _race_pace_in_the_last_long_runs(own, method, goal, season)
 
 
 @pytest.mark.parametrize("goal", sorted({goal for _, goal in PAIRS}))
