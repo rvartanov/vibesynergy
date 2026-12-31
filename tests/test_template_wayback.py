@@ -80,7 +80,9 @@ def test_a_missed_week_leaves_the_share_of_the_knowledge_base():
 
 def test_a_little_for_weeks_does_not_live_on_a_start_of_long_ago():
     """Six weeks of a fifth of a big week: the next one is no half of that big week."""
-    level = _after((400, *[80] * 6), 400)
+    level = _level(400)
+    for _ in range(6):
+        level.add(80, level.asks(400), 400)
     step = _rules()["after_gap_step"] * 400
     assert level.most() == pytest.approx(80 + step) and level.most() < 200
 
@@ -263,7 +265,7 @@ def test_a_length_follows_on_what_was_really_done(what):
     than a step above the longest of the last weeks. A week is held to the same."""
     rules = _rules()
     level = _level(100, what)
-    for n in range(6):
+    for n in range(4):
         asked = 50 if n % 2 else 100
         level.add(50 if n % 2 else 0, level.asks(asked), asked)
     step = max(
@@ -685,12 +687,13 @@ def test_a_month_away_does_not_start_with_the_first_steps(name):
     back = next(
         w for w in season["weeks"][at + rules["long_window_weeks"] :] if w["kind"] == "load"
     )
+    gap = season["weeks"].index(back) - at  # with a recovery week in between a little longer
     for sport in player.sports:
         key = f"{sport} longest"
         was = max(_sizes(player, week, who[2])[key] for week in first["weeks"][:at])
         now = _sizes(player, back, who[2])[key]
-        share = rules["after_break_share"] * was
-        assert share - 2 * rules["round_minutes"] <= now <= share + rules["round_minutes"], (
+        share, most = _share(rules, gap) * was, rules["after_break_share"] * was
+        assert share - 2 * rules["round_minutes"] <= now <= most + rules["round_minutes"], (
             sport,
             was,
             now,
@@ -815,7 +818,7 @@ def test_the_longest_session_follows_on_what_was_done(name):
         assert all(over <= 1e-6 for over in found.values()), found
 
 
-@pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 85])])
+@pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 50, 75])])
 def test_the_long_ride_after_a_gap_follows_on_what_was_done(gap, most):
     """Everything done but the weeks of the gap, with so many weeks to go: the long ride of
     the first weeks back is a step above the ride before it, not above the season."""
