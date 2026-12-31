@@ -70,7 +70,7 @@ def week_progress(
         for item in plan.get("items") or []
         if item["kind"] in plan_q.TRAINING_KINDS and lo <= item["date"] <= hi
     ]
-    activities = _activities(engine, monday, min(sunday, today))
+    activities = activities_between(engine, monday, min(sunday, today))
     own = (
         training.own_loads(
             engine, Window(monday, min(sunday, today)), [a["group_id"] for a in activities]
@@ -95,12 +95,12 @@ def week_progress(
         if session["activity_id"]:
             used.add(session["activity_id"])
         sessions.append(session)
-    containers = _containers(activities)
+    containers = multisport_wholes(activities)
     for act in activities:
         gid = act["group_id"]
         if gid in used or gid in containers:
             continue
-        if act["family"] is None and _seconds(act) < MIN_EXTRA_S:
+        if act["family"] is None and seconds_of(act) < MIN_EXTRA_S:
             continue
         sessions.append(_extra_session(act, effort.get(gid)))
 
@@ -189,7 +189,7 @@ def _planned_loads(engine: Engine, sessions: list[dict], today: date) -> dict[st
 # Activities ----------------------------------------------------------------------------
 
 
-def _activities(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
+def activities_between(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
     if end < start:
         return []
     with engine.connect() as conn:
@@ -217,7 +217,7 @@ def _activities(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
     return out
 
 
-def _seconds(act: dict[str, Any]) -> float:
+def seconds_of(act: dict[str, Any]) -> float:
     return float(act.get("moving_s") or act.get("elapsed_s") or 0)
 
 
@@ -233,7 +233,7 @@ def _start(act: dict[str, Any]) -> datetime | None:
     return None
 
 
-def _containers(activities: list[dict[str, Any]]) -> set[str]:
+def multisport_wholes(activities: list[dict[str, Any]]) -> set[str]:
     """Multisport activities whose parts are also there (the parts count, not the whole)."""
     out = set()
     for act in activities:
@@ -242,7 +242,7 @@ def _containers(activities: list[dict[str, Any]]) -> set[str]:
         begin = _start(act)
         if begin is None:
             continue
-        end = begin + timedelta(seconds=float(act.get("elapsed_s") or _seconds(act)))
+        end = begin + timedelta(seconds=float(act.get("elapsed_s") or seconds_of(act)))
         for other in activities:
             when = _start(other)
             if (
@@ -275,7 +275,7 @@ def _actual(act: dict[str, Any]) -> dict[str, Any]:
         "id": act["group_id"],
         "name": act.get("name"),
         "sport": act.get("sport"),
-        "duration_s": round(_seconds(act), 1) or None,
+        "duration_s": round(seconds_of(act), 1) or None,
         "distance_m": act.get("distance_m") or None,
         "load": act.get("own_load"),
         "coaching": act.get("kind") == "coaching",
@@ -306,7 +306,7 @@ def _planned_session(item, today, by_id, paired, icu, effort) -> dict[str, Any]:
         # intervals.icu paired another activity: the check was on the day's first match.
         comparison = {"check": None, "planned": comparison.get("planned"), "done": None}
     compliance, compliance_source = compliance_of(
-        plan_q.planned_duration_s(item), _seconds(act) if act else None
+        plan_q.planned_duration_s(item), seconds_of(act) if act else None
     )
     session = {
         "date": item["date"],
@@ -374,6 +374,17 @@ def goal_s_of(target_s, required_s, optional_s) -> float:
     return max(0.0, target_s - optional_s) if target_s else required_s
 
 
+def counts_as_done(act: dict[str, Any], used: set[str], containers: set[str]) -> bool:
+    """Whether an activity counts as done training of its week: everything, except a training
+    you gave that matched no plan workout, a multisport whole whose parts are counted, and a
+    short record without a sport. The one rule of the week bar and the season chart (#1191)."""
+    return (
+        act["group_id"] not in containers
+        and (act["kind"] != "coaching" or act["group_id"] in used)
+        and (act["family"] is not None or seconds_of(act) >= MIN_EXTRA_S)
+    )
+
+
 def _sports(
     sessions, activities, used, containers, targets, week_over: bool = False
 ) -> list[dict[str, Any]]:
@@ -382,16 +393,7 @@ def _sports(
     for fam in sorted(families, key=lambda f: SPORT_ORDER.index(f) if f in SPORT_ORDER else 9):
         mine = [s for s in sessions if s["family"] == fam]
         planned = [s for s in mine if s["in_plan"]]
-        # Done: everything of this sport, except a training you gave that matched no plan
-        # workout, and a multisport whole whose parts are counted.
-        done = [
-            a
-            for a in activities
-            if a["family"] == fam
-            and a["group_id"] not in containers
-            and (a["kind"] != "coaching" or a["group_id"] in used)
-            and (a["family"] is not None or _seconds(a) >= MIN_EXTRA_S)
-        ]
+        done = [a for a in activities if a["family"] == fam and counts_as_done(a, used, containers)]
         target = targets.get(fam) or {}
         remaining = [s for s in planned if s["remaining"] and not s.get("optional")]
         target_s = target.get("time_s")
@@ -444,7 +446,7 @@ def _sports(
                 "goal_distance_m": goal_m or None,
                 "expected_distance_m": expected_m,
                 "basis": "target" if target_s else "planned" if planned_s else None,
-                "done_s": _sum(_seconds(a) for a in done),
+                "done_s": _sum(seconds_of(a) for a in done),
                 "done_distance_m": _sum(a.get("distance_m") for a in done) or None,
                 "done_load": _sum(_load(a) for a in done) or None,
                 "done_count": len(done),

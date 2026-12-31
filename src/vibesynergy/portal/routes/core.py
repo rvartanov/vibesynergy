@@ -548,17 +548,23 @@ def register(kit: PortalKit) -> None:
         """What the edits (and drafts) would change in the season plan: a dry run of the
         season engine, nothing written. Also says whether the edit reshapes the plan at all
         (``reshapes``: a name or note change saves without a preview)."""
-        from vibesynergy.query import plan_changes
+        from vibesynergy.query import plan_changes, season_chart
 
+        drawn: dict[str, Any] = {}
         try:
             edits = _edits(request)
             checked = plan_changes.check_all(engine, edits)
             if not any(plan_changes.reshapes(engine, e) for e in checked):
                 return envelope({"reshapes": False})
-            found = plan_changes.preview_with_token(engine, rt.settings.data_dir, today(), edits)
+            found = plan_changes.preview_with_token(
+                engine, rt.settings.data_dir, today(), edits, drawn
+            )
         except (LookupError, ValueError) as exc:
             return _change_error(exc)
-        return envelope({"reshapes": True, **found})
+        # The season chart of the plan before and after (#1191): beside the token, so what the
+        # athlete confirms stays the change itself.
+        chart = season_chart.of_preview(rt, today(), drawn)
+        return envelope({"reshapes": True, **found, "chart": chart})
 
     @router.post("/plan/changes")
     def plan_changes_route(request: PlanChangeRequest):

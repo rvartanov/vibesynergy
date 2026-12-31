@@ -341,17 +341,24 @@ def activity_loads(
     parquet: ParquetStore | None = None,
     sport: str | None = None,
     include_coaching: bool = True,
+    keep_twins: bool = False,
 ) -> list[dict[str, Any]]:
-    """VibeSynergy's own load per activity in ``window``: day, id, method and load. Kept in
-    ``activity_load`` and computed again only when what it came from changed (the activity,
-    its stream or the thresholds). Without ``parquet`` the heart-rate average stands in for
-    the stream, and nothing is stored, so the stored value always comes from the stream."""
+    """VibeSynergy's own load per activity in ``window``: day, id, method and load. A session
+    stored twice counts once; with ``keep_twins`` its other record is in the list too, marked
+    ``twin``. Kept in ``activity_load`` and computed again only when what it came from changed
+    (the activity, its stream or the thresholds). Without ``parquet`` the heart-rate average
+    stands in for the stream, and nothing is stored, so the stored value always comes from the
+    stream."""
     from vibesynergy.query import own_load
 
     found = _loads_with_kind(
         engine, window, athlete, parquet=parquet, sport=sport, include_coaching=include_coaching
     )
-    return own_load.without_duplicates([item for item, _coaching in found])
+    kept = own_load.without_duplicates([item for item, _coaching in found])
+    if not keep_twins:
+        return kept
+    once = {item["id"] for item in kept}
+    return kept + [{**item, "twin": True} for item, _c in found if item["id"] not in once]
 
 
 def _computed_load(

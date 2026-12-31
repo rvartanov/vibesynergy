@@ -1143,6 +1143,94 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
   .chat-dialog { width: min(460px, 100vw); height: 100vh; margin: 0 0 0 auto; border-left: 1px solid var(--line); }
 }
 
+/* The season chart (#1191, season_chart.js): bars per week that share one set of columns with
+   the marks, the phases and the months below. Filled is done, light with an edge is planned,
+   an open outline is the plan of a week so far (or the plan as it is, in a preview). */
+.sc { display: grid; gap: var(--space-2); min-width: 0; container-type: inline-size; }
+.sc p, .sc ul.plain { margin: 0; }
+.sc ul.plain { list-style: none; padding: 0; }
+.sc h4, .sc h5 { margin: 0; }
+.sc-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; }
+.sc-tools [role="group"] { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.sc-metric[aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; box-shadow: inset 0 -3px 0 var(--action); }
+.sc-scroll { overflow-x: auto; min-width: 0; }
+.sc-grid { position: relative; display: grid; gap: 2px; min-width: calc(2.5rem + var(--weeks) * 6px); padding-right: 6px; }
+.sc-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); min-width: 0; }
+.sc-side { position: relative; font-size: 0.75rem; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.sc-side > span { position: absolute; right: 6px; line-height: 1; transform: translateY(50%); }
+.sc-top { height: 1.25rem; }
+.sc-top .sc-side { text-align: right; padding-right: 6px; }
+.sc-over { position: relative; }
+.sc-today { position: absolute; top: 0; bottom: 0; width: 0; }
+.sc-today > span { position: absolute; top: 0; left: 0; transform: translateX(-50%); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.sc-plot, .sc-cells { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); min-width: 0; }
+.sc-plot { position: relative; height: 180px; margin-top: 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.sc.is-near .sc-plot { height: 120px; }
+.sc-plot:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.sc-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--subtle); pointer-events: none; }
+.sc-w { position: relative; min-width: 0; grid-row: 1; height: 100%; }
+.sc-w.is-now { background: linear-gradient(var(--subtle), var(--subtle)); border-inline: 1px dashed var(--secondary); }
+@media (hover: hover) { .sc-w:hover { background: var(--subtle); } }
+.sc-w.is-picked { outline: 2px solid var(--focus); outline-offset: -1px; background: var(--subtle); z-index: 1; }
+.sc-stack { position: absolute; inset: 0 12%; display: flex; flex-direction: column-reverse; justify-content: flex-start; }
+.sc-stack > i { display: block; flex: none; box-sizing: border-box; min-height: 1px; }
+.sc-stack.is-done > i { background: var(--sport-ink); border-top: 1px solid var(--surface); }
+.sc-stack.is-plan > i { background: var(--sport-tint); border: 1px solid var(--sport-ink); }
+.sc [data-sport="coaching"] { --sport-ink: var(--secondary); --sport-tint: var(--subtle); }
+.sc-outline { position: absolute; left: 4%; right: 4%; bottom: 0; box-sizing: border-box; border: 1px solid var(--ink); border-bottom: 0; border-top-width: 2px; pointer-events: none; }
+.sc-unknown { position: absolute; left: 4%; right: 4%; height: 5px; border-top: 3px dotted var(--ink); transform: translateY(-3px); pointer-events: none; }
+.sc-marks { min-height: 14px; }
+.sc-mark { display: flex; flex-direction: column; align-items: center; justify-self: center; width: 12px; line-height: 1; font-size: 0.6875rem; }
+.sc-mark.is-race { color: var(--ink); }
+.sc-mark .ds-i { width: 12px; height: 12px; }
+.sc-phases > span { min-width: 0; }
+.sc-phase { container-type: inline-size; height: 1.25rem; border-left: 2px solid var(--secondary); background: var(--subtle); overflow: hidden; }
+.sc-phase > span { display: block; padding: 0 4px; font-size: 0.75rem; line-height: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 44px) { .sc-phase > span { visibility: hidden; } }
+.sc-months { min-height: 1rem; }
+.sc-months > span { grid-row: 1; width: 0; white-space: nowrap; font-size: 0.75rem; color: var(--secondary); }
+.sc-months > .is-end { width: auto; justify-self: end; }
+@container (max-width: 560px) {
+  .sc-months > .is-minor, .sc-mark.is-again { display: none; }
+  .sc-marks:has(.is-recovery, .is-taper) > .is-race { margin-top: 13px; } /* below its neighbours' marks */
+}
+.sc-fitness { margin-top: var(--space-1); }
+.sc-fitness svg { display: block; width: 100%; height: 56px; border-bottom: 1px solid var(--line); }
+.sc-fitness polyline { fill: none; stroke: var(--ink); stroke-width: 2; }
+.sc-fitness .is-ahead { stroke-dasharray: 5 4; }
+.sc-fitness .sc-side > span { transform: none; top: 0; }
+.sc-fitness .sc-side > span:last-child { top: auto; bottom: 0; }
+.sc-steps { display: flex; align-items: center; gap: var(--space-2); }
+.sc-steps [data-sc-hint] { flex: 1; min-width: 0; text-align: center; }
+.sc-steps [aria-disabled="true"] { opacity: 0.4; }
+.sc-week { display: grid; gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); min-width: 0; }
+.sc-week[hidden] { display: none; }
+.sc-facts { width: auto; justify-self: start; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sc-facts th, .sc-facts td { padding: 2px var(--space-3) 2px 0; text-align: left; vertical-align: top; }
+.sc-days { margin: 0; display: grid; gap: var(--space-2); }
+.sc-days > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-2); border-top: 1px solid var(--subtle); padding-top: var(--space-1); }
+.sc-days dt { color: var(--secondary); }
+.sc-days dd { margin: 0; min-width: 0; }
+.sc-days li { overflow-wrap: anywhere; }
+.sc-days li > .sub { display: block; }
+@container (max-width: 480px) { .sc-days > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.sc-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: 0.875rem; }
+.sc-legend li { display: inline-flex; align-items: center; gap: 4px; }
+.sc-legend .sport-icon { color: var(--sport-ink); }
+.sc-key { display: inline-block; box-sizing: border-box; width: 12px; height: 12px; border: 1px solid var(--ink); }
+.sc-key.is-sport { background: var(--sport-ink); border-color: var(--sport-ink); }
+.sc-key.is-done { background: var(--ink); }
+.sc-key.is-plan { background: var(--subtle); border-color: var(--secondary); }
+.sc-key.is-outline { border-top-width: 2px; border-bottom: 0; }
+.sc-key.is-unknown { height: 3px; border: 0; border-top: 3px dotted var(--ink); }
+.sc-table { font-variant-numeric: tabular-nums; }
+.sc-table caption { text-align: left; }
+.sc-status:empty { display: none; }
+@media (forced-colors: active) {
+  .sc-stack.is-done > i { background: CanvasText; }
+  .sc-w.is-picked { outline-color: Highlight; }
+}
+
 /* The preview before your own plan change (#245): what changes, then Carry out, Save as draft
    or Cancel. The same dialog frame as Quick add, wider for the week table. */
 .plan-preview-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: var(--space-3); }

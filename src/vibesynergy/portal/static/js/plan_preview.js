@@ -408,6 +408,7 @@ function firstPlanHtml(data) {
   return `<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
     ${toKnowHtml(data)}
     ${newSportsHtml(data)}
+    ${chartHtml(data)}
     <details class="collapsible plan-preview-details"><summary>${esc(t("Details"))}</summary>
       ${startPointHtml(data)}
       ${warningsHtml({ ...data, warnings: rest })}
@@ -419,6 +420,11 @@ function firstPlanHtml(data) {
     </details>`;
 }
 
+// The plan as weeks, the plan as it is next to the new one (#1191). The chart comes with the
+// first preview (fetchPreview): many pages load this module and never show one.
+let seasonChart = null;
+const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare" }) : "");
+
 export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
@@ -429,6 +435,7 @@ export function bodyHtml(data) {
     ${warningsHtml(data)}
     ${newSportsHtml(data)}
     ${blocksHtml(data)}
+    ${chartHtml(data)}
     ${weeksHtml(data)}
     ${listsHtml(data)}
     ${racesHtml(data)}
@@ -472,6 +479,7 @@ export function changeProblem(error) {
  */
 export async function fetchPreview({ edits = [], drafts = [] }) {
   const reply = await post("plan/preview", { edits, drafts });
+  if (reply.data.chart) seasonChart ??= (await import("./season_chart.js").catch(() => ({}))).seasonChartHtml || null;
   return reply.data;
 }
 

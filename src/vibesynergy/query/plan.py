@@ -427,7 +427,7 @@ def plan(
         [r for r in own_races if window.start <= r["date"] <= window.end],
         races.event_rows(engine, window.start, window.end),
     )
-    items, _other_workouts = _merge_plan(items, layer, _model_item, _sent_to_garmin(engine))
+    items, _other_workouts = _merge_plan(items, layer, session_item, _sent_to_garmin(engine))
     # A training you give (coaching rules) is no hard session for you, whatever its title
     # says ("Ext. interval kort"): you run along easy.
     for item in items:
@@ -624,7 +624,7 @@ def _positive(value: Any) -> float | None:
     return None
 
 
-def _model_item(row: dict[str, Any]) -> dict[str, Any]:
+def session_item(row: dict[str, Any]) -> dict[str, Any]:
     """A session of VibeSynergy's own plan as a calendar row."""
     sport_family = (
         "core"

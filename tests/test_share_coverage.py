@@ -83,6 +83,8 @@ OWNER_ONLY = {
     # link that does not share the calendar; the chart under them is the planning page's.
     ("GET", "/schedule"),
     ("GET", "/schedule/progress"),
+    # The season chart (#1191) shows the whole plan with what was done: not drawn behind a link.
+    ("GET", "/season-chart"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
     ("POST", "/prefs"),
     # Which sections are open on each screen (#960): a shared view starts from the defaults.

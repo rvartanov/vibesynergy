@@ -4,7 +4,7 @@
 // Shapes after Lucide (ISC licence), inline SVG.
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
-import { kindLabel } from "./calendar_item.js";
+import { kindLabel } from "./calendar_kinds.js";
 import { ICONS } from "./ds_icons.js";
 
 const NOTE = '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>';

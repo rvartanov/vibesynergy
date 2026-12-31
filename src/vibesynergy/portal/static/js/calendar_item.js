@@ -36,32 +36,15 @@ import { addDays, clockOfMinutes, distance, esc, fromInput, inputQuestion, isNum
 import { hasSport, legGoalsHtml, templateFits, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 import { ORIGIN_LABELS } from "./calendar_icons.js";
+import { ITEM_KINDS, KIND_LABELS, kindLabel } from "./calendar_kinds.js";
 import { openPlanSheet } from "./plan_item.js";
 import { raceChatRequest, raceTalkButtonHtml } from "./race_chat.js";
+
+export { ITEM_KINDS, KIND_LABELS, kindLabel };
 
 /** The id of a plan workout as a calendar item (#424 phase d2): `plan:<session id>`. */
 export const PLAN_PREFIX = "plan:";
 
-/** The kinds of a calendar item in the order the picker shows them, and their names. The
- * stored kind of a note stays ``other``. */
-export const ITEM_KINDS = ["workout", "coaching_session", "group_training", "camp", "tocht", "unavailable", "other"];
-export const KIND_LABELS = {
-  race: N("Race"),
-  workout: N("Workout"),
-  coaching_session: N("Coaching a session"),
-  group_training: N("Group training"),
-  camp: N("Training camp"),
-  tocht: N("Challenge"),
-  unavailable: N("Not available"),
-  other: N("Note"),
-};
-/** A kind's name as shown. Kind names have their own keys ("kind: Workout"): "Workout" alone
- * is the workout row below the kind, which reads differently in Dutch. */
-export function kindLabel(kind) {
-  const name = KIND_LABELS[kind] || KIND_LABELS.other;
-  const translated = t(`kind: ${name}`);
-  return translated === `kind: ${name}` ? t(name) : translated;
-}
 // What each kind does to the plan, in one line under the kind (the numbers behind it are in
 // the KB article event-kinds).
 const KIND_HINTS = {

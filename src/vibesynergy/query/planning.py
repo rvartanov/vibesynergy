@@ -18,6 +18,7 @@ plan leads.
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
@@ -26,6 +27,7 @@ from sqlalchemy import Engine, func, select
 from vibesynergy.core.timeutil import Window
 from vibesynergy.query import (
     fitness_model,
+    own_load,
     plan_model,
     planned_load,
     training,
@@ -231,6 +233,76 @@ def family_rates(
     return {fam: round(load[fam] / hours[fam], 1) for fam in load if hours[fam] >= 1}
 
 
+@dataclass(frozen=True)
+class SessionLoads:
+    """What a planned session or a week target counts as load: the one source of the
+    projection to the races and the season chart (#1191), so the two never disagree."""
+
+    inputs: own_load.Inputs
+    rates: dict[str, float]  # the athlete's own load per hour, per kind of session
+    recent: float | None  # over all training; None: too little training to tell
+
+    @property
+    def per_hour(self) -> float:
+        return self.recent or DEFAULT_LOAD_PER_HOUR
+
+    def of_item(self, item: dict[str, Any], steps: list | None) -> tuple[float, str] | None:
+        """(load, how) of a planned session, a row of ``plan.plan``; None when nothing is known
+        to count it with. ``steps`` None: it is no session of VibeSynergy's plan (a Garmin-only
+        workout, before the plan starts), which has them in its text at most."""
+        fam = plan_q.family(item.get("sport")) or "other"
+        if steps is None:
+            text = (item.get("extra") or {}).get("description") or ""
+            steps = workout_model.parse_intervals(text).steps
+        return planned_load.planned_load(
+            steps,
+            fam,
+            self.inputs,
+            seconds=plan_q.planned_duration_s(item),
+            rate_per_hour=self.rates.get(fam) or self.per_hour,
+        )
+
+    def of_targets(self, targets: list[dict[str, Any]]) -> dict[str | None, float]:
+        """The load per sport of a week that has targets and no sessions: the targets' own
+        load, else their time at the athlete's load per hour."""
+        out: dict[str | None, float] = defaultdict(float)
+        for t in targets:
+            if t.get("load"):
+                out[t.get("family")] += t["load"]
+        if not out:
+            for t in targets:
+                if t.get("time_s"):
+                    out[t.get("family")] += t["time_s"] / 3600 * self.per_hour
+        return dict(out)
+
+
+def session_loads(
+    engine: Engine,
+    today: date,
+    *,
+    athlete: dict[str, Any] | None = None,
+    parquet=None,
+    rows: list[list[Any]] | None = None,
+) -> SessionLoads:
+    """``rows``: the fitness rows that were read already. Rows that begin later than the days
+    the load per hour is measured over (a page with a short period) are read again, so the
+    planned load does not depend on the period a page shows."""
+    since = str(today - timedelta(days=RATE_DAYS - 1))
+    if not rows or rows[0][0] > since:
+        rows = training.training_load(
+            engine,
+            Window(today - timedelta(days=RATE_DAYS - 1), today),
+            load="vibesynergy",
+            athlete=athlete,
+            parquet=parquet,
+        )["rows"]
+    return SessionLoads(
+        inputs=training.threshold_timeline(engine, athlete).on(today),
+        rates=family_rates(engine, today, athlete, parquet=parquet),
+        recent=load_per_hour(engine, rows, today),
+    )
+
+
 def projection(
     engine: Engine,
     raw,
@@ -270,10 +342,7 @@ def projection(
     if not rows or horizon <= today:
         return {**base, "rows": [], "races": [], "basis": None}
 
-    rate = load_per_hour(engine, rows, today)
-    used_rate = rate or DEFAULT_LOAD_PER_HOUR
-    inputs = training.threshold_timeline(engine, athlete).on(today)
-    rates = family_rates(engine, today, athlete, parquet=parquet)
+    counts = session_loads(engine, today, athlete=athlete, parquet=parquet, rows=rows)
     plan = plan_q.plan(engine, Window(today, horizon), today, include_sync_status=False)
     # VibeSynergy's plan holds each session's steps; a Garmin-only workout (before the plan
     # starts) has them in its text at most.
@@ -282,24 +351,17 @@ def projection(
     daily: dict[date, float] = defaultdict(float)
     detail_days = from_time = 0
     detailed_weeks: set[date] = set()
+    this_monday = monday_of(today)
+    first = plan_model.first_planned_day(engine, own, this_monday) if own else None
+    if first is not None and first < this_monday + timedelta(days=7):
+        detailed_weeks.add(this_monday)  # its sessions say it all, also once they are done
     for item in plan.get("items") or []:
         if item["kind"] not in plan_q.TRAINING_KINDS:
             continue
         day = date.fromisoformat(item["date"])
         if day < today or item.get("status") in ("done", "changed", "missed"):
             continue
-        extra = item.get("extra") or {}
-        fam = plan_q.family(item.get("sport")) or "other"
-        steps = own_steps.get(item.get("session_id"))
-        if steps is None:
-            steps = workout_model.parse_intervals(extra.get("description") or "").steps
-        found = planned_load.planned_load(
-            steps,
-            fam,
-            inputs,
-            seconds=plan_q.planned_duration_s(item),
-            rate_per_hour=rates.get(fam) or used_rate,
-        )
+        found = counts.of_item(item, own_steps.get(item.get("session_id")))
         if found is None:
             continue
         load, how = found
@@ -314,11 +376,7 @@ def projection(
         monday = date.fromisoformat(week["start"])
         if monday in detailed_weeks or monday + timedelta(days=6) <= today:
             continue
-        targets = week.get("targets") or []
-        load = sum(t["load"] for t in targets if t.get("load"))
-        if not load:
-            seconds = sum(t["time_s"] for t in targets if t.get("time_s"))
-            load = seconds / 3600 * used_rate if seconds else 0
+        load = sum(counts.of_targets(week.get("targets") or []).values())
         if not load:
             continue
         days = [
@@ -370,8 +428,8 @@ def projection(
             "workouts_with_load": detail_days,
             "workouts_from_time": from_time,
             "weeks_from_targets": target_weeks,
-            "load_per_hour": used_rate,
-            "load_per_hour_from": "recent" if rate else "default",
+            "load_per_hour": counts.per_hour,
+            "load_per_hour_from": "recent" if counts.recent else "default",
             "start_ctl": series[0]["ctl"] if series else None,
         },
     }
