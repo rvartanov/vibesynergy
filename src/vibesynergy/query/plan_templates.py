@@ -998,11 +998,11 @@ def season(
         choices = list(_lighter(entry, blocks, second))
 
         def settle(
-            off: Any, laid: Any = None, of: Any = (week, choices, cap, room, hard_work, limit)
+            off: Any, laid: Any = None, of: Any = (choices, cap, room, hard_work, limit)
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
             """The heaviest choice that fits, without the days in ``off``. ``laid``: the week
             on all its days with its choice; nothing gets heavier than it was in that."""
-            week, choices, cap, room, hard_work, limit = of
+            choices, cap, room, hard_work, limit = of
             sessions, lost, at = [], [], 0
             for at in range(laid[2] if laid else 0, len(choices)):
                 try:
