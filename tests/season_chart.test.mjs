@@ -65,8 +65,10 @@ test("one sentence says what the chart shows, for every kind of season", () => {
 test("a preview says how many weeks change and what becomes of the heaviest", () => {
   const data = season();
   data.weeks[2].was = { ...data.weeks[2], planned: { run: row(7000, null, 170) } };
-  assert.equal(D.sentence(data, "load", { view: "compare" }), "1 of 4 weeks change; the heaviest week goes from load 170 to load 160.");
-  assert.equal(D.sentence(season(), "load", { view: "compare" }), "The weeks of your plan stay the same.");
+  assert.equal(D.sentence({ ...data, has_plan: true }, "load", { view: "compare" }), "1 of 4 weeks change; the heaviest week goes from load 170 to load 160.");
+  assert.equal(D.sentence({ ...season(), has_plan: true }, "load", { view: "compare" }), "The weeks of your plan stay the same.");
+  // A first plan has nothing to compare with: it says what the new season holds.
+  assert.equal(D.sentence({ ...season(), has_plan: false }, "load", { view: "compare" }), D.sentence(season(), "load"));
 });
 
 test("what is not known is named with its sports", () => {

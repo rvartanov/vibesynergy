@@ -120,7 +120,8 @@ export function sentence(data, metric, { view = "season", index = -1 } = {}) {
   const done = weeks.filter((w) => Object.keys(w.done).length);
   if (!planned.length && !done.length && !weeks.some((w) => w.was)) return t("Nothing planned or done in these weeks.");
   if (!anyKnown(data, metric)) return unknownText(metric);
-  if (view === "compare") {
+  // Without a plan to compare with, a preview is a new season and says what it holds.
+  if (view === "compare" && data.has_plan) {
     const changed = weeks.filter((w) => w.was);
     if (!changed.length) return t("The weeks of your plan stay the same.");
     const top = (side) => amount(metric, total(side(heaviest(weeks, metric, side)), metric));
