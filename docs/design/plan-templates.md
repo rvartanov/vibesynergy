@@ -378,8 +378,8 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   sessions done between `held_share` and `done_share` could ask up to an hour more of a long
   ride than follows on the longest one done. What was done is what counts of it (`done_share`
   of a session is the session). After two missed weeks at seven and six to go and everything done since, the long
-  ride goes 135, 95 (recovery), 175; after three missed weeks at 23 to 21 to go it goes 50
-  (recovery), 50, 75, since the recovery week is then the most that was done in a month. The
+  ride goes 175 (what two missed weeks leave of 270), 95 (recovery), 210; after three missed weeks at 23 to 21 to go it goes 50
+  (recovery), 50, 80, since the recovery week is then the most that was done in a month. The
   limit of the rule itself is never under what the time without the sport leaves (after a month
   `after_break_share` of what it was), so a month away does not send a
   long run back to the first steps, and a little in that month is never worse than nothing.
@@ -445,8 +445,10 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   `[methods.<method>.by_goal.<goal>]` of the article. A race pace well above easy (`hard_race`)
   counts for how fast hard work may grow. When a week must be lighter the brick with race pace
   stays and the key session gets shorter first (`before_key`), as the order of importance says,
-  and becomes an easy one before it goes;
-  the full distance does not do that yet. A distance can have its own `rules`: the half has a
+  and becomes an easy one before it goes. A long ride or run that is still shorter than the
+  distance asks goes before the key session too, so that more training never reads worse than
+  less. For the same reason a long ride or run shortens the other one no
+  further than what it still needs to reach the distance by safe steps. A distance can have its own `rules`: the half has a
   shorter long day. The super sprint has no template yet.
 - **A recovery week is a share of the season.** Its long ride and run are a share of what the
   season reached by then, never of what an athlete who is further once did, and the check

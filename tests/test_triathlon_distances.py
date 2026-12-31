@@ -230,6 +230,35 @@ def test_more_riding_never_reads_worse_than_less(kb, base, weeks, rides):
     assert found == sorted(found)
 
 
+@pytest.mark.parametrize(
+    ("goal", "weeks", "days", "own", "sport", "less", "more"),
+    [
+        ("full", 16, 4, ((45, 80), (90, 180), None), "run", (50, 110), (60, 160)),
+        ("full", 16, 5, ((25, 50), (45, 90), None), "run", (50, 110), (60, 160)),
+        ("full", 24, 5, ((45, 80), None, (50, 110)), "ride", (20, 20), (150, 300)),
+        ("half_tri", 16, 5, (None, (45, 90), (20, 60)), "swim", (0, 0), (25, 50)),
+        ("half_tri", 8, 4, ((60, 150), None, (75, 160)), "ride", (90, 90), (150, 300)),
+        ("olympic_tri", 8, 5, ((25, 50), None, (20, 60)), "ride", (0, 0), (90, 180)),
+    ],
+)
+def test_more_of_one_sport_never_reads_worse(kb, base, goal, weeks, days, own, sport, less, more):
+    """More training left less room in the week: the last brick of the full went, or the long
+    run waited for the key session or for a long ride."""
+
+    def state(start):
+        sports = {
+            name: Start(longest=x[0], week=x[1], quality=round(0.08 * x[1]))
+            for name, x in zip(("swim", "ride", "run"), own, strict=True)
+            if x
+        }
+        sports[sport] = Start(longest=start[0], week=start[1], quality=10 if start[0] else 0)
+        found = _own(kb, base, goal, weeks, Athlete(sports=sports, days=WEEK[days], css=130))
+        assert triathlon_templates.faults(kb, base, found) == []
+        return RANK.index(triathlon_templates.outlook(kb, base, found)["state"])
+
+    assert state(less) <= state(more)
+
+
 @pytest.mark.parametrize("goal", GOALS)
 def test_a_masters_athlete_keeps_the_room_and_the_strength(kb, base, goal):
     """Over 40: two days between hard days, and strength twice a week in the base
