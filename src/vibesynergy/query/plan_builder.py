@@ -551,9 +551,9 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             from vibesynergy.query import template_season
 
             # The goal the athlete wants a plan for that stays short of it; None takes it back.
-            goal = None if item is None else template_season.short_of_goal(item)
-            if goal is not None or removals:
-                out[key] = goal
+            short = None if item is None else template_season.short_of_goal(item)
+            if short is not None or removals:
+                out[key] = short
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):

@@ -799,7 +799,7 @@ def season(
     weekly = _Growth(first, high, loads - template, _recent(rules, "week", start.week))
     weekly.done = -int(template)  # the template's first week is its own start
     intro = 0 if start.quality else m["intro_weeks"]
-    calm = rules["easy_weeks_from_nothing"] if nothing else 0
+    calm = _calm_weeks(rules) if nothing else 0
     hard_work = _hard_work(rules, None if template else start.quality or 0)
     tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
     ladder = {
@@ -818,7 +818,7 @@ def season(
         if back:
             intro = max(intro, m["intro_weeks"])
         if kind == "load":
-            wanted = float(weekly.load(1))
+            wanted: float = float(weekly.load(1))
             long = longs.load(to)
         else:
             own = f"{kind}_{left}"  # a taper of more weeks can have a share for each
@@ -844,7 +844,10 @@ def season(
             limit = _week_limit(any_measure, first_plan["weeks"][len(out)])
             long = min(long, int(limit["long"]))
             room = limit["minutes"] if room is None else min(room, limit["minutes"])
-        now = {**_this_week(day, left, before, start.race_day, rules), "runs": every[kind]}
+        now: dict[str, Any] = {
+            **_this_week(day, left, before, start.race_day, rules),
+            "runs": every[kind],
+        }
         if calm:  # not one fast step before easy running holds
             now = {**now, "easy": [d for d in (now["key"], *now["easy"]) if d], "key": None}
         blocks = long_race[work.index(left)] if left in work and not intro else None
@@ -1302,7 +1305,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     rows, out = card(kb, base, template), []
     usual = kb["goals"][template["goal"]].get("weeks", m["weeks"])
     intro = 0 if (start.quality if start else size.get("quality", 1)) else m["intro_weeks"]
-    calm = rules["easy_weeks_from_nothing"] if template.get("from_nothing") else 0
+    calm = _calm_weeks(rules) if template.get("from_nothing") else 0
     idle = 0
     for week, row in zip(template["weeks"], rows, strict=True):
         name = f"{row['to_race']} weeks to go"
@@ -1404,11 +1407,24 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     return out
 
 
+<<<<<<< HEAD
 def _long_race(kb: dict[str, Any], method: str, goal: str, size: str) -> list[list[int]]:
     """The race pace a template asks in its last long runs, the last one before the taper last:
     the method's own for the goal, else that of the size or the goal."""
     g, own = kb["goals"][goal], kb["methods"][method].get("long_race", {})
     return own.get(goal, g["sizes"][size].get("long_race", g["long_race"]))
+=======
+def _calm_weeks(rules: dict[str, Any]) -> int:
+    """The first weeks from nothing without anything fast. An article of the athlete's own from
+    before this rule has none, and its plans stay as they are."""
+    return int(rules.get("easy_weeks_from_nothing", 0))
+
+
+def _long_race(kb: dict[str, Any], template: dict[str, Any]) -> list[list[int]]:
+    """The race pace a template asks in its last long runs, the last one before the taper last."""
+    g = kb["goals"][template["goal"]]
+    return g["sizes"][template["size"]].get("long_race", g["long_race"])
+>>>>>>> claude/run-goals
 
 
 def _lacking(kb: dict[str, Any], template: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
