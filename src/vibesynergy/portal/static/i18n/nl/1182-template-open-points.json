@@ -1,0 +1,7 @@
+{
+ "no pool to swim in": "geen zwembad om in te trainen",
+ "Your goal time of {goal} is easy for you: you can do about {fast} to {slow} now. You can choose a faster one.": "Je doeltijd van {goal} is makkelijk voor je: je kunt nu ongeveer {fast} tot {slow}. Je kunt een snellere kiezen.",
+ "Your goal time of {goal} is not realistic by the race: with good training about {likely} is. Race pace in your plan is not set faster than that.": "Je doeltijd van {goal} is niet haalbaar voor de race: met goed trainen is ongeveer {likely} dat wel. Het racetempo in je schema wordt niet sneller gezet dan dat.",
+ "Your goal time of {goal} is ambitious: with good training about {likely} is likely. Race pace in your plan is not set faster than that.": "Je doeltijd van {goal} is ambitieus: met goed trainen is ongeveer {likely} waarschijnlijk. Het racetempo in je schema wordt niet sneller gezet dan dat.",
+ "Race pace in your plan is not that of your goal time of {goal}: that lies too far from the race pace this method trains.": "Het racetempo in je schema is niet dat van je doeltijd van {goal}: dat ligt te ver van het racetempo dat deze methode traint."
+}

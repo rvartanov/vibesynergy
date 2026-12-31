@@ -122,6 +122,17 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   answered comes from what was recorded; "I don't know" starts with care. An answer counts for a
   plan that starts within 30 days of it. A plan that is under way keeps the start it had and
   follows what was done.
+- **A little is never less than none.** Who does less than the first steps of a beginner
+  (`first_long_minutes` and `first_week_minutes` of the sport) starts with those steps, as who
+  does nothing does. So a start of ten minutes a week never gives a plan that reads worse than
+  a start from zero.
+- **From nothing** (`from_nothing` in a season and in its outlook) means that the athlete said,
+  or the recordings show, that they do **not do this sport at all**: a zero for the week or for
+  the longest session. It is not the same as a start that is not known, which begins with the
+  same first steps and says nothing. The plan from nothing is complete and may be followed, but
+  its outlook is at best tight, with the sport named: a first season in a sport holds more
+  that can go wrong than a sum of minutes shows. It is no reason to refuse. It lapses, per sport,
+  when the first session of that sport in the season is done.
 - **Hard work** starts at the rung that follows on what they did. Who did nothing faster starts
   with three weeks of strides. That is asked, not guessed from the data.
 - **The long run fits the goal**, not the longest run ever: at most the longest of the size, and at
@@ -148,7 +159,11 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   Race pace in the sessions follows the goal, never faster than the normal scenario. A goal time
   never adds hours. With too little known there is no judgement; an old result never takes the
   place of a recent one. A goal too far from the method's race pace does not set the pace of the
-  sessions, and that is said.
+  sessions, and that is said. For a running plan the goal time of the race is read when the plan
+  is made; a plan under way keeps the race pace it started with until the athlete changes the
+  goal time. One sentence with the plan says when the goal time is easy (slower than the slow
+  end of what the athlete can do now), ambitious or not realistic (faster than the normal
+  scenario).
 
 A season shorter than the template's own keeps to the same rules: race pace that does not fit in its
 long run gets fewer repeats. The check then only names what the length cannot reach.
@@ -279,7 +294,9 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   the bike and early in running. The week as a whole has its own limit on top.
 - **Weekends take turns.** When either is a long day, the long ride or the long run goes first and
   the other is about a quarter shorter, so a weekend never holds two long days. A session that is
-  still short is not shortened: it has to catch up.
+  still short, or behind what the season has for that week, is not shortened: it has to catch up.
+- **A long session leaves room for a second one.** Who once ran or rode for long but does little of
+  that sport gets a long session that leaves place for the shortest easy one beside it.
 - **The key session goes to the other sport**: running in a week with the long ride, riding in a
   week with the long run. From the build on the long ride has a run right after it.
 - **A brick is whole.** Its ride has no cool-down and its run follows at once. If one of the two
@@ -289,6 +306,9 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   one day are one hard day.
 - **Two sessions a day at most**, strength included, never the same sport twice, and one day a week
   without training. Without room for strength the least important easy session makes way.
+- **One swim grows until there is room for two.** For a slow swimmer two of the shortest swims
+  can be more than the week may hold. Then the one that stays takes the room there is, before
+  hard work, so the week grows to two swims.
 - **The 48 hours hold across the week boundary**, for hard and for long days.
 - **A sport keeps its place.** When a week must shrink, easy sessions get shorter first, then the
   long ride and the long run wait with growing, and only then a session goes.
@@ -328,10 +348,16 @@ plan template made; any other run keeps such a step without a target, as before.
   biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
   goes the one route of check and store.
 - **When in doubt no template.** Another goal, method or road type than there is a template for,
-  another race of the athlete, an event or a fixed moment in the season, race blocks, own
-  agreements about exercises, mobility or core, equipment that is not there, another rhythm or
-  taper than the template's, a calm start, too few hours for the smallest size, a template with
-  faults or one that does not reach the goal: each has a code and none is half supported.
+  another race of the athlete, an event or a fixed moment in the season, race blocks, mobility
+  or core, a triathlon without any pool, another rhythm or taper than the template's, a calm
+  start, too few hours for the smallest size, a template with faults or one that does not reach
+  the goal: each has a code and none is half supported.
+- **Agreements and equipment are held.** Agreements about exercises, exercises without the
+  equipment for them, swim drills and the length of the pool work as in any plan: the workout is
+  written with what the athlete wants and has. Without a power meter the ride takes the next
+  measure, and a test of power becomes an easy ride of the same length. The swims of a period
+  without a pool are left out and come back with it; what is left gets no heavier, and the
+  outlook counts them as missed.
 - **A workout remembers how it was made.** Its stamp holds the sport, the measure, the race and
   the shift of race pace. `method_for` gives the workout method for a stamp, and everything that
   builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or

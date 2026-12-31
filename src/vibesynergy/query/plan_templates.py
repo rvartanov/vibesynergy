@@ -449,12 +449,11 @@ def _most(level: _Level) -> float:
 
 
 def known(rules: dict[str, Any], start: Start) -> Start:
-    """``start`` with what is not known, or was nothing, filled in: the first steps of someone
-    who starts, never the first week of a template that asks more."""
-    first = rules["first_long_minutes"]
-    longest = start.longest or min(first, start.week or first)
-    longest = max(longest, rules["long_step_minutes"])
-    week = start.week or (longest if start.longest else rules["first_week_minutes"])
+    """``start`` with what is not known, was nothing or was less than the first steps of
+    someone who starts, filled in; never the first week of a template that asks more."""
+    # A little training gives no less than none: the first steps are there for everybody.
+    longest = max(start.longest or 0, rules["first_long_minutes"])
+    week = max(start.week or 0, start.longest or 0, rules["first_week_minutes"])
     return replace(start, longest=longest, week=week)
 
 

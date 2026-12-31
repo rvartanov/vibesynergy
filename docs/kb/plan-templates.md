@@ -12,7 +12,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Hartslag loopt achter. Korte snelle stukken gaan daarom op gevoel als hartslag de maat is.
 - De belasting volgt uit de inspanning, niet uit de maat. Dezelfde workout telt dus altijd even zwaar.
 - Loopvermogen is alleen vergelijkbaar met een drempel uit dezelfde meter.
-- Met een doeltijd komt het racetempo uit die tijd, maar nooit sneller dan wat haalbaar is.
+- Met een doeltijd komt het racetempo uit die tijd, maar nooit sneller dan wat haalbaar is. Een doeltijd die makkelijk, ambitieus of niet haalbaar is, wordt gezegd. Voor een triatlon wordt een doeltijd nog niet beoordeeld.
 - Zonder drempel in een maat gaat de workout op gevoel (RPE).
 
 ## Herkomst
@@ -35,8 +35,9 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 
 ## Voor wie
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
-- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`).
-- De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan.
+- Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`). Wie minder doet dan die eerste stappen, begint daar ook: een beetje trainen levert niet minder op dan niets.
+- De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan. Zolang de week geen plek heeft voor twee keer zwemmen, wordt die ene keer langer, voor hard werk uit, tot er twee passen. Eigen keuze.
+- Wie ooit lang fietste of liep maar weinig traint, houdt naast de lange sessie plek voor de kortste rustige van die sport: alleen een lange sessie per week is geen opbouw. Eigen keuze.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
 - Per lengte (de week, de langste sessie, het harde werk; bij triatlon per sport en samen) houdt het schema bij wat je nu aankunt. Trainen houdt dat vast en laat het met de gewone stap groeien. Een gemiste of grotendeels gemiste week laat er een deel van over, minder naarmate het langer geleden is (`after_gap_shares`, na een maand `after_break_share`); daarna mag er elke week een stap bij (`after_gap_step`), geteld vanaf wat je echt deed, tot je terug bent bij wat het schema vraagt.

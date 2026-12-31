@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a slow swimmer's plan grows to two swims a week, a little training never reads worse than none, your agreements about exercises and your equipment are held in a plan from a template, and a goal time for a running race is judged (#1182).

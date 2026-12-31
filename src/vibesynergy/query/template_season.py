@@ -55,6 +55,7 @@ BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
 WHY = "outlook"  # in that proposal: what the goal lacked when it was made
 FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
+GOAL_TIME = "goal_time"  # in the record: the goal time race pace follows, in seconds
 SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
 OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
@@ -76,7 +77,6 @@ RACE_AFTER = "race_after"
 FIXED_MOMENTS = "fixed_moments"
 EVENTS = "events"
 RACE_BLOCKS = "race_blocks"
-AGREEMENTS = "agreements"
 MOBILITY = "mobility"
 CORE = "core"
 EQUIPMENT = "equipment"
@@ -102,7 +102,6 @@ REASONS = (
     FIXED_MOMENTS,
     EVENTS,
     RACE_BLOCKS,
-    AGREEMENTS,
     MOBILITY,
     CORE,
     EQUIPMENT,
@@ -375,15 +374,16 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
         out.append(FIXED_MOMENTS)
     if own_races.event_rows(engine, asked.start, end):
         out.append(EVENTS)
-    agreed = current.get("agreements") or {}
-    if agreed.get("swaps") or agreed.get("vary"):
-        out.append(AGREEMENTS)
     for name, code in (("mobility", MOBILITY), ("core", CORE)):
         if (current.get(name) or {}).get("on"):
             out.append(code)
     kit = current.get("equipment") or {}
-    if any(kit.get(k) for k in ("off", "away", "pool_m")):
-        out.append(EQUIPMENT)
+    # Everything else has a stand-in; without any pool one of the three sports has no training.
+    if asked.three and kit.get("off"):
+        from vibesynergy.query import equipment, workout_method
+
+        if equipment.lacks_pool(replace(workout_method.load(engine), equipment=kit)):
+            out.append(EQUIPMENT)
     g = kb["goals"][asked.goal]
     if "rhythm" in asked.chosen and current.get("rhythm") != _rhythm(kb, asked.method):
         out.append(RHYTHM)
@@ -781,6 +781,18 @@ def _never(asked: _Asked, kb: dict[str, Any]) -> frozenset[str]:
     return frozenset({"run_test", *named})
 
 
+def _goal_seconds(asked: _Asked) -> float | None:
+    """The athlete's goal time for the race of the plan."""
+    from vibesynergy.query import plan_builder
+
+    for r in asked.upcoming:
+        said = str((r.get("extra") or {}).get("goal_time") or "")
+        if r["date"] == asked.race and said:
+            minutes = plan_builder.race_minutes({"goal_time": said}, {})
+            return 60 * minutes if minutes else None
+    return None
+
+
 def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]) -> str:
     """The day the athlete wishes for a long session: the method's own when it is one of
     them, else the last of them in the week."""
@@ -836,11 +848,17 @@ class _Maker:
         self.first = date.fromisoformat(str(origin["first"])) if origin else asked.start
         self.total = (asked.last - self.first).days // 7 + 1
         known_now = _thresholds(engine)
+        if set(workout_method.ride_kit(own)) & set((own.equipment or {}).get("off") or []):
+            known_now["ride"].pop("ftp", None)  # no power to steer on: the next measure
         m = kb["methods"][asked.method]
         self.measures = dict((origin or {}).get("measures") or {}) or {
             sport: pt.choose(kb, asked.method, sport, known_now[sport]) for sport in asked.sports
         }
+        self.goal_s = _goal_seconds(asked)
+        self.goal_time = self._goal_time(known_now["run"].get("threshold_pace"))
         self.shift = float((origin or {}).get("shift") or 0.0)
+        if self.goal_s != (origin or {}).get(GOAL_TIME):  # new, or changed by the athlete
+            self.shift = float((self.goal_time or {}).get("shift") or 0.0)
         self.css = known_now["swim"].get("css") if asked.three else None
         race = kb["goals"][asked.goal]["race"]
         self.methods = {
@@ -866,6 +884,49 @@ class _Maker:
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
 
+    def _goal_time(self, threshold_pace: float | None) -> dict[str, Any] | None:
+        """The judgement on the athlete's goal time (``goal_time.assess``); None without one,
+        and for a triathlon, for which there is no prediction."""
+        from vibesynergy.query import goal_time, race_predictions
+
+        asked = self.asked
+        if self.goal_s is None or asked.sports != ("run",):
+            return None
+        return goal_time.assess(
+            self.kb,
+            race_predictions.evidence(self.engine, self.parquet, self.today),
+            self.kb["goals"][asked.goal]["race"],
+            self.today,
+            asked.race,
+            self.goal_s,
+            threshold_pace,
+        )
+
+    def _goal_time_note(self) -> dict[str, Any] | None:
+        """What is said about the goal time: when it is easier than what the athlete can do
+        now, when it is more than training is likely to bring, and when race pace in the
+        sessions is not that of the goal for another reason."""
+        found = self.goal_time
+        if found is None or not found["now"]:
+            return None
+        if self.goal_s > found["now"]["slow"]:
+            said = "easy"
+        elif found["state"] in ("ambitious", "too_far"):
+            said = found["state"]
+        elif found["pace_from"] == "method":
+            said = "pace"
+        else:
+            return None
+        return {
+            "kind": "template_outlook",
+            "state": GOAL_TIME,
+            "reasons": [],
+            "said": said,
+            "goal_s": round(self.goal_s),
+            "now_s": [round(found["now"][k]) for k in ("fast", "slow")],
+            "likely_s": round(found["feasible"]["normal"]),
+        }
+
     def _prefs(self) -> dict[str, Any]:
         from vibesynergy.query import plan_preferences
 
@@ -877,8 +938,9 @@ class _Maker:
         """Where the athlete is in ``sport``: as the plan's own start said, else from what
         they did; their days and limits as they are now."""
         was = ((self.origin or {}).get("sports") or {}).get(sport)
+        off = pt.days_off(self.limits, self.asked.race, self.total, sport)
         chosen: dict[str, Any] = {
-            "off": pt.days_off(self.limits, self.asked.race, self.total, sport),
+            "off": off | self._no_pool() if sport == "swim" else off,
             "long_day": self.long_days.get(sport, ""),
         }
         if sport == "swim" and self.swim_days:
@@ -901,6 +963,22 @@ class _Maker:
         # Hard work is a part of a session: without any there is none, whatever was answered.
         longest = found.longest or found.week or 0.0
         return replace(found, quality=min(found.quality, longest)) if found.quality else found
+
+    def _pool_gone(self, day: date) -> bool:
+        from vibesynergy.query import equipment, workout_method
+
+        return equipment.missing(workout_method.pool_kit(self.base), self.base.equipment, day)
+
+    def _no_pool(self) -> frozenset[tuple[int, str]]:
+        """The days on which the athlete has no pool, as ``Start.off``: no swim then, and what
+        is left gets no heavier for it. The race itself needs none."""
+        return frozenset(
+            (left, on)
+            for left in range(self.total)
+            for n, on in enumerate(pt.DAYS)
+            if (day := self.asked.last + timedelta(days=n - 7 * left)) != self.asked.race
+            and self._pool_gone(day)
+        )
 
     def _said(self, sport: str) -> dict[str, float | None]:
         """What the athlete says about where they are in ``sport`` (:func:`said`)."""
@@ -1033,6 +1111,15 @@ class _Maker:
                 for key, value in numbers.items():
                     mine[key] = mine.get(key, 0) + value
             sessions.sort(key=lambda s: (s["date"], s["sport"] == "strength", s["role"] == "brick"))
+            # The swims of the days without a pool: stored, so they can come back with it.
+            no_pool = [
+                self._session(monday, s)
+                for s in week.get("off") or []
+                if s["sport"] == "swim"
+                and (day := monday + timedelta(days=pt.DAYS.index(s["day"]))) < self.asked.race
+                and self._pool_gone(day)
+                and "swim" not in limits.paused_sports(self.limits, day)
+            ]
             sports = {
                 sport: round(sum(s["minutes"] for s in sessions if s["sport"] == sport) / 60, 2)
                 for sport in self.asked.sports
@@ -1053,7 +1140,7 @@ class _Maker:
                     "line_hours": hours,
                     "sports": sports,
                     "sessions": sessions,
-                    "left_out": [],
+                    "left_out": no_pool,
                     "checks": [],
                     "races": [
                         {
@@ -1074,16 +1161,22 @@ class _Maker:
 
     def _session(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
         """One session of the template as the builder writes it."""
-        from vibesynergy.query import plan_builder
+        from vibesynergy.query import plan_builder, workout_library
 
         strength = s["role"] == pt.STRENGTH
         sport = "strength" if strength else s.get("sport") or self.asked.sports[0]
         method = self.base if strength else self.methods[sport]
+        n, ident, params = pt.DAYS.index(s["day"]), s["template"], s["params"]
+        # A test of power on a day without a power meter: an easy ride of the same length.
+        stand_in = workout_library.without_power(ident, params, method, monday + timedelta(days=n))
+        ident, params = stand_in or (ident, params)
         done = plan_builder._render(  # pyright: ignore[reportPrivateUsage]
-            monday, pt.DAYS.index(s["day"]), sport, s["template"], s["params"], method
+            monday, n, sport, ident, params, method
         )
         role = "key2" if s["role"] == "key" and s["rank"] == 4 else ROLES.get(s["role"], s["role"])
-        out = {**done, "role": role}
+        out = {**done, "role": "easy" if stand_in else role}
+        if stand_in:
+            out["instead_of"] = {"id": s["template"], "params": s["params"]}
         if not strength:
             out[MEASURED] = {
                 "sport": sport,
@@ -1116,7 +1209,13 @@ class _Maker:
         asked, current = self.asked, self.asked.current
         starts = {s: athlete.start(s) if asked.three else athlete for s in asked.sports}
         record = (
-            {**self.origin, "key": asked.key, "size": size, "weeks": self.total}
+            {
+                **self.origin,
+                "key": asked.key,
+                "size": size,
+                "weeks": self.total,
+                "shift": self.shift,
+            }
             if self.origin is not None
             else {
                 "kind": TEMPLATE,
@@ -1141,7 +1240,9 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        record = {k: v for k, v in record.items() if k != SHORT}
+        record = {k: v for k, v in record.items() if k not in (SHORT, GOAL_TIME)}
+        if self.goal_s is not None:
+            record[GOAL_TIME] = self.goal_s
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
         wanted = self._asks()
@@ -1149,6 +1250,8 @@ class _Maker:
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":
             notes.append(plan_texts.with_text({"kind": "template_outlook", **outlook}))
+        if note := self._goal_time_note():
+            notes.append(plan_texts.with_text(note))
         if self.easy_keys:
             flag = {"kind": "template_threshold", "sports": self.easy_keys}
             notes.append(plan_texts.with_text(flag))

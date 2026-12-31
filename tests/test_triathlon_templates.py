@@ -300,6 +300,64 @@ def test_a_slow_swimmer_who_swims_little_still_swims(kb, base, css, swim):
     assert (("from_nothing", "swim") in said) == (longest == 0)
 
 
+@pytest.mark.parametrize("css", [210, 240])
+@pytest.mark.parametrize("swim", [(20, 40), (51, 51), (0, 0)])
+def test_a_slow_swimmer_grows_to_two_swims(kb, base, css, swim):
+    """While two swims do not fit the week, the one there is gets longer: the shortest swim
+    every week would keep the plan at one swim for the whole season."""
+    sports = {
+        "swim": Start(longest=swim[0], week=swim[1]),
+        "ride": Start(longest=150, week=300, quality=30),
+        "run": Start(longest=75, week=160, quality=20),
+    }
+    found = _own(kb, base, 30, Athlete(sports=sports, css=css))
+    assert triathlon_templates.faults(kb, base, found) == []
+    rows = [r["sports"]["swim"] for r in triathlon_templates.card(kb, base, found)]
+    assert all(r["sessions"] == 2 for r in rows[14:25:2])
+    assert max(r["minutes"] for r in rows) > 2 * rows[0]["minutes"]
+    lacks = {r["code"] for r in triathlon_templates.outlook(kb, base, found)["reasons"]}
+    assert lacks <= {"from_nothing"}
+
+
+@pytest.mark.parametrize("sport", SPORTS)
+def test_a_little_training_never_reads_worse_than_none(kb, base, sport):
+    fit = {
+        "swim": Start(longest=60, week=150, quality=10),
+        "ride": Start(longest=150, week=300, quality=30),
+        "run": Start(longest=75, week=160, quality=20),
+    }
+    rank = ["not_enough", "tight", "on_course"]
+
+    def state(minutes, weeks, css):
+        own = Start(longest=minutes, week=minutes, quality=0)
+        found = _own(kb, base, weeks, Athlete(sports={**fit, sport: own}, css=css))
+        return rank.index(triathlon_templates.outlook(kb, base, found)["state"])
+
+    for weeks, css in ((16, 100), (20, 180), (30, 240)):
+        found = [state(minutes, weeks, css) for minutes in (0, 10, 25)]
+        assert found == sorted(found), (weeks, css)
+
+
+@pytest.mark.parametrize(
+    ("weeks", "sport", "less", "more"),
+    [(20, "run", (60, 10), (90, 10)), (12, "ride", (90, 180), (240, 360))],
+)
+def test_more_training_never_reads_worse_than_less(kb, base, weeks, sport, less, more):
+    """Once a long run and little else gave one run a week; a longer ride kept the run short."""
+    fit = {
+        "swim": Start(longest=60, week=150, quality=10),
+        "ride": Start(longest=150, week=300, quality=30),
+        "run": Start(longest=75, week=160, quality=20),
+    }
+    rank = ["not_enough", "tight", "on_course"]
+
+    def state(own):
+        found = _own(kb, base, weeks, Athlete(sports={**fit, sport: Start(*own, 0)}, css=100))
+        return rank.index(triathlon_templates.outlook(kb, base, found)["state"])
+
+    assert state(less) <= state(more)
+
+
 SPARSE = {
     "run": [(lo, w) for lo in (0, 20, 45, 70, 120) for w in (0, 15, 30, 60, 120, 300)],
     "ride": [(lo, w) for lo in (0, 30, 90, 150, 240) for w in (0, 30, 60, 120, 300)],
