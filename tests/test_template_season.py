@@ -817,11 +817,13 @@ def test_a_plan_of_before_the_goal_time_keeps_its_pace(runtime, on, tenth, goal)
     assert "goal_time" not in _record(runtime) and _record(runtime)["shift"] == 0
     before = _plan(runtime)
     assert _apply(runtime, LATER, whole=True)["revision"] is None and _plan(runtime) == before
+    other = "0:58:00" if goal == "0:52:00" else "0:52:00"
     race_events.change(
-        runtime.engine, race, {"goal_time": "0:49:30"}, reason="made up", author="portal"
+        runtime.engine, race, {"goal_time": other}, reason="made up", author="portal"
     )
     _apply(runtime, LATER, whole=True)
-    assert _record(runtime)["shift"] != 0 and _record(runtime)["goal_time"] == 2970
+    record = _record(runtime)
+    assert record["shift"] != 0 and record["goal_time"] == _seconds(other)
 
 
 def test_a_race_of_the_athlete_in_between_or_after(runtime, on):
