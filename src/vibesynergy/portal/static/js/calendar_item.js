@@ -493,9 +493,19 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       await done();
       return;
     }
-    if (found.owner) return openItemSheet({ id: found.owner, opener, done });
+    if (found.owner) {
+      if (restore) dropUnsaved(UNSAVED); // it opens another sheet now, with other fields
+      return openItemSheet({ id: found.owner, opener, done });
+    }
     if (document.querySelector("dialog.item-sheet[open]")) return;
-    openPlanSheet(found, { opener, done, say: (html) => { notice = { html }; } });
+    openPlanSheet(found, {
+      opener,
+      done,
+      say: (html) => { notice = { html }; },
+      restore: restore?.plan,
+      keep: (plan) => keepUnsaved(UNSAVED, { opened: { id, from: location.hash }, plan }),
+      forget: () => dropUnsaved(UNSAVED),
+    });
     return;
   }
   const listsNow = await loadLists();
@@ -593,7 +603,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   };
   drawSport();
   // What you type stays in this tab until you save or close, and comes back after a reload.
-  const opened = { id: item.id || null, date: item.date, race: isRace, kind: isNew ? item.kind : null, fixedType: Boolean(fixedType), draft };
+  const opened = { id: item.id || null, date: item.date, race: isRace, kind: isNew ? item.kind : null, fixedType: Boolean(fixedType), draft, from: location.hash };
   const remember = () => {
     dirty = true;
     markDirty(UNSAVED);
@@ -1205,9 +1215,11 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
 
 /** After a reload: offer the sheet's unsaved input back at the top of `host` (Restore opens
  * the sheet again with it, Discard drops it), the way every portal form does (#266).
- * `done` as for openItemSheet. */
-export function offerKeptItem(host, { done = () => {}, before = host?.firstChild } = {}) {
+ * `done` as for openItemSheet. `here`: only what was typed on this same page (Today offers
+ * nothing that was left in the calendar). */
+export function offerKeptItem(host, { here = false, done = () => {}, before = host?.firstChild } = {}) {
   const kept = storedUnsaved(UNSAVED);
+  if (here && kept?.opened?.from !== location.hash) return null;
   if (!host || !kept?.opened || document.querySelector("dialog.item-sheet[open]")) return null;
   return offerRestore(host, UNSAVED, {
     before,

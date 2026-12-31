@@ -22,7 +22,7 @@ import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
 import { keyIcon } from "../calendar_icons.js";
 import { sportKey, withSportIcon } from "../symbols.js";
 import { bindWeekView, conclusionText, dayViewHref, loadWeek } from "../week_view.js";
-import { openItemSheet } from "../calendar_item.js";
+import { offerKeptItem, openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails, settleDayDetails } from "./day.js";
 import { mountArrange, mountNextWorkout, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
@@ -288,6 +288,7 @@ export async function render(view, { args, query, meta, stale }) {
   bindAdviceRefresh(view, { stale, done: () => (stale() ? null : render(view, { args, query, meta, stale })) });
   bindSleepCheck(view, date, { args, query, meta, stale });
   bindDayPicker(view, today);
+  if (!share) offerKeptItem(view, { here: true, done: () => !stale() && render(view, { args, query, meta, stale }), before: view.querySelector("[data-dash-blocks]") });
   for (const button of view.querySelectorAll("[data-block-retry]")) {
     button.addEventListener("click", () => {
       if (!stale()) render(view, { args, query, meta, stale });
