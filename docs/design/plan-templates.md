@@ -222,6 +222,35 @@ the answers it starts with and the functions that keep the outcome or a threshol
 - A threshold is saved at its own button. One worked out from a result is stored as an estimate.
   A ride or a swim has that only where the knowledge base has a test for it.
 
+### The form
+
+`js/plan_form.js` (Plan → Build a plan, only with the switch on) puts the wizard between the goal
+and the way the plan is made. `GET /api/plan/form` has the goals and methods, each with a code
+when there is no template for it (`query/plan_start.py`).
+
+- Both ways send the same settings: `builder`, `starting_point` with `again` (the Monday the
+  season starts), the days, the hours and strength. "Directly" goes through the preview and one
+  commit; the AI coach reads the answers in words, with the request not to ask them again.
+- Only what the athlete changed goes along: `long_days` per sport (put over the day preferences as
+  they are when it is saved) and `cleared`, the settings they took back.
+- On a plan under way nothing is chosen beforehand between starting again and going on.
+- **`again`** makes a plan that began before that Monday start anew from the answers. It counts
+  once: the build that follows takes it out of the settings, and so does applying the AI coach's
+  plan. That plan leaves a record too (`by: coach`), so a later change of a setting goes on with it
+  by the week calculation and no new season takes its place.
+- **Only answers** (a `starting_point` without `again` on a plan that is under way) are kept and
+  build nothing, so lighter weeks that wait are not stored with them. The preview and the reply
+  have `answers_only`.
+- **Undo** puts the settings back as well, unless they were changed since, also after going on with
+  a plan and for the plan of the AI coach. The revision keeps them for that; no page, feed or tool
+  shows them.
+- The preview has `template`: the start, what the goal asks, the outlook, whether the season is
+  new, and in words why no template fits. `first_weeks` has the sessions of the first weeks of a new
+  season, and `unchanged` says that carrying it out would store nothing: then only "Go back" is
+  there. When only settings change, the button keeps those and says nothing of the calendar. The season chart has one place in it
+  (`data-season-chart`), and one at the end of the form, where it is read after the page; the
+  form goes on when the chart does not load.
+
 ## A season that is under way
 
 The season is looked at again from what was really done: the weeks behind the athlete hold their

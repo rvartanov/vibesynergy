@@ -47,6 +47,11 @@ OWNER_ONLY = {
     ("GET", "/routes"),
     ("GET", "/plan/session/x"),
     ("POST", "/plan/session/x"),
+    # The one plan form (#1189): meta.plan_form is only there for the owner.
+    ("GET", "/plan/form"),
+    ("GET", "/plan/start-answers"),
+    ("GET", "/plan/threshold-from-result"),
+    ("GET", "/plan/threshold-from-test"),
     # The item sheet (#424 phase b): edits and its lists, never on a shared view.
     ("GET", "/races"),
     ("GET", "/workout-library"),

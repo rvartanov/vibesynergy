@@ -23,9 +23,14 @@ import { get, post } from "./api.js";
 import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { phaseText } from "./plan_phase.js";
+import { itemHtml } from "./week_view.js";
 import { lengthText } from "./workout_read.js";
 import { noRaceHtml, openReady } from "./ready_link.js";
+import { sportKey, sportLabel } from "./symbols.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
+
+// The one place for the season chart (#1191), in the preview and at the end of the plan form.
+export const SEASON_CHART = "<div data-season-chart hidden></div>";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 let opened = null;
@@ -331,11 +336,13 @@ export const cannotApply = (data) => Boolean(data.blocked || data.stays || (data
 const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
 
 function summaryText(data) {
+  if (data.answers_only) return t("Your answers are kept. They change nothing in the plan you have now.");
   if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   // No goal yet is a step to take, not a fault: its sentence says what to choose.
   if (data.error === NO_GOAL) return t(NO_GOAL);
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: plainError(data.error) });
   const n = data.counts;
+  if (nothing(data) && !data.unchanged) return t("Your calendar stays as it is. Your choices count from the next change of your plan on.");
   if (!n.weeks && !n.targets && !n.sessions) return t("This changes nothing in your season plan.");
   if (data.new_plan) {
     return t("This makes your first plan: {weeks} weeks from {date}, with {sessions} sessions.", {
@@ -370,14 +377,17 @@ function lastsText(g) {
  * you do now, and the longest sessions. */
 export function glanceText(data) {
   const g = data.glance;
-  const from = hoursText(g.first_hours);
-  const to = hoursText(g.peak_hours);
+  // A template counts in minutes: "1.95 hours" says no more than 2.
+  const about = (hours) => (data.template ? Math.round(hours * 10) / 10 : hours);
+  const from = hoursText(about(g.first_hours));
+  const to = hoursText(about(g.peak_hours));
   const now = data.start_point?.used ? data.start_point.average : null;
   const grows = g.peak_hours - g.first_hours >= 0.5;
   const near = isNum(now) && Math.abs(now - g.first_hours) <= 0.1 * now;
-  const start = near ? t("You start with {hours} hours a week, which is about what you do now", { hours: from })
-    : isNum(now) ? t("You start with {hours} hours a week; lately you did {now}", { hours: from, now: hoursText(now) })
-      : t("You start with {hours} hours a week", { hours: from });
+  const one = from === "1";
+  const start = near ? (one ? t("You start with 1 hour a week, which is about what you do now") : t("You start with {hours} hours a week, which is about what you do now", { hours: from }))
+    : isNum(now) ? (one ? t("You start with 1 hour a week; lately you did {now}", { now: hoursText(now) }) : t("You start with {hours} hours a week; lately you did {now}", { hours: from, now: hoursText(now) }))
+      : one ? t("You start with 1 hour a week") : t("You start with {hours} hours a week", { hours: from });
   return [
     lastsText(g),
     grows ? t("{start}, and grow to {hours}.", { start, hours: to }) : `${start}.`,
@@ -403,18 +413,67 @@ function toKnowHtml(data) {
   return `<div class="notice plan-preview-know"><h3>${esc(t("Good to know"))}</h3><ul>${lines.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
 }
 
+const SPORT = { run: N("Running"), ride: N("Cycling"), swim: N("Swimming") };
+const inMinutes = (minutes) => hoursMinutes(minutes * 60);
+
+function startLine(sport, start, several) {
+  const known = [
+    start.week ? t("{time} in a usual week", { time: inMinutes(start.week) }) : "",
+    start.longest ? t("longest session {time}", { time: inMinutes(start.longest) }) : "",
+    // Hard work is never read as a fact: it is the athlete's own answer, or an estimate.
+    !start.quality ? "" : start.said?.includes("quality") ? t("{time} of hard work in one session", { time: inMinutes(start.quality) }) : t("an estimated {time} of hard work in one session", { time: inMinutes(start.quality) }),
+  ].filter(Boolean);
+  const words = known.join(", ") || t("you begin with care");
+  return several ? `${t(SPORT[sport])}: ${words}` : words;
+}
+
+/** A season from a plan template (#1189): where you start, what your goal asks and whether you
+ * get there; or why there is no template for it. "" for every other plan. */
+export function templateHtml(data) {
+  const found = data.template;
+  if (!found) return "";
+  const lines = [];
+  if (found.fresh && !data.new_plan) lines.push(`<p class="notice">${esc(t("This takes the place of your plan from {date} on. You can undo it.", { date: longDate(found.first) }))}</p>`);
+  if (found.kind !== "template") {
+    const why = found.why ? t("The plan template cannot hold this: {what}.", { what: found.why }) : t("The plan template does not get you to your goal from here.");
+    lines.push(`<p class="notice warning">${esc(`${why} ${t("Your weeks are worked out without it, and do not follow your answers about where you start.")}`)}</p>`);
+  } else if (found.fresh) {
+    const starts = Object.entries(found.starts);
+    lines.push(`<h3>${esc(t("Where you start"))}</h3><ul>${starts.map(([sport, start]) => `<li>${esc(startLine(sport, start, starts.length > 1))}</li>`).join("")}</ul>`);
+  } else {
+    lines.push(`<p>${esc(t("You go on with the plan that began on {date}. New answers about where you start do not change it.", { date: longDate(found.first) }))}</p>`);
+  }
+  const asks = Object.entries(found.asks || {});
+  if (found.outlook) {
+    const state = found.outlook.text || t("You are on course for your goal.");
+    lines.push(`<h3>${esc(t("Your goal"))}</h3><p data-outlook="${esc(found.outlook.state)}">${esc(state)}</p>`);
+    // Short of the goal the sentence above has the numbers.
+    if (asks.length && found.outlook.state === "on_course") lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => (sport === "ride" ? t("Your goal asks a longest ride of at least {time}.", { time: inMinutes(minutes) }) : t("Your goal asks a longest run of at least {time}.", { time: inMinutes(minutes) }))).join(" "))}</p>`);
+  }
+  return `<div class="plan-preview-template">${lines.join("")}</div>${chartHtml(data) || SEASON_CHART}`;
+}
+
+/** The sessions of the first weeks of a new plan, in the rows of the calendar's week. */
+function firstWeeksHtml(data) {
+  const weeks = data.first_weeks || [];
+  if (!weeks.length) return "";
+  const row = (s) => itemHtml({ kind: "workout", plan: true, sport: sportKey(s.sport), title: s.name || sportLabel(s.sport), when: shortDay(s.date), seconds: s.seconds }, { canEdit: false });
+  const name = (week) => weekName(data.weeks.find((w) => w.monday === week.monday) || week);
+  return `<h3>${esc(t("The first weeks"))}</h3>${weeks.map((w) => `<h4>${esc(name(w))}</h4><ul class="plain wv-items">${w.sessions.map(row).join("")}</ul>`).join("")}`;
+}
+
 function firstPlanHtml(data) {
   const rest = data.warnings.filter((w) => !toKnow(w) && w.kind !== "hours_cap");
-  return `<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
+  return `${templateHtml(data)}<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
     ${toKnowHtml(data)}
-    ${newSportsHtml(data)}
-    ${chartHtml(data)}
+    ${newSportsHtml(data)}${data.template ? firstWeeksHtml(data) : ""}
+    ${data.template ? "" : chartHtml(data)}
     <details class="collapsible plan-preview-details"><summary>${esc(t("Details"))}</summary>
       ${startPointHtml(data)}
       ${warningsHtml({ ...data, warnings: rest })}
       ${blocksHtml(data)}
       ${weeksHtml(data)}
-      ${listsHtml(data)}
+      ${data.template ? "" : listsHtml(data)}
       ${racesHtml(data)}
       <p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>
     </details>`;
@@ -430,20 +489,23 @@ export function bodyHtml(data) {
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   if (data.no_race) return `<p class="notice" data-no-race>${noRaceHtml()}</p>`;
   if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
-  return `<p>${esc(summaryText(data))}</p>
+  return `<p>${esc(summaryText(data))}</p>${templateHtml(data)}
     ${startPointHtml(data)}
     ${warningsHtml(data)}
     ${newSportsHtml(data)}
     ${blocksHtml(data)}
-    ${chartHtml(data)}
+    ${data.template ? "" : chartHtml(data)}
     ${weeksHtml(data)}
     ${listsHtml(data)}
     ${racesHtml(data)}
-    ${data.error ? "" : `<p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`}`;
+    ${data.error || nothing(data) ? "" : `<p class="sub">${esc(t("Your AI coach can fine-tune this afterwards."))}</p>`}`;
 }
 
+// A plan from a template that stays as it is: there is nothing to put in the calendar.
+const nothing = (data) => Boolean(data.template && !data.error && !Object.values(data.counts).some(Boolean));
+
 // The dialog's own words: a first plan is made, a change is carried out.
-const words = (data) => (data.new_plan
+const words = (data) => (nothing(data) ? { title: t("What changes in your plan"), apply: t("Keep my choices"), cancel: t("Go back") } : data.template ? { title: data.new_plan ? t("Your new plan") : t("What changes in your plan"), apply: t("Put in calendar"), cancel: t("Go back") } : data.new_plan
   ? { title: t("Your new plan"), apply: t("Make this plan"), cancel: t("Go back") }
   : { title: t("What changes in your plan"), apply: t("Carry out"), cancel: t("Cancel") });
 
@@ -499,7 +561,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
     <p class="actions" data-preview-actions>
-      <button class="btn primary" type="button" data-preview-apply${cannotApply(data) ? " disabled" : ""}>${esc(words(data).apply)}</button>
+      <button class="btn primary" type="button" data-preview-apply${cannotApply(data) ? " disabled" : ""}${nothing(data) && data.unchanged ? " hidden" : ""}>${esc(words(data).apply)}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
       <button class="btn" type="button" data-preview-cancel>${esc(words(data).cancel)}</button>
     </p>`;
@@ -526,6 +588,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       const go = el.querySelector("[data-preview-apply]");
       go.textContent = apply;
       go.disabled = cannotApply(shown);
+      go.hidden = Boolean(nothing(shown) && shown.unchanged);
       el.querySelector("[data-preview-actions] [data-preview-cancel]").textContent = cancel;
     };
     const status = (text) => { el.querySelector("[data-preview-status]").textContent = text; };
@@ -679,6 +742,7 @@ export function outcomeText(result) {
     const r = result.reply || {};
     if (r.revision && r.new_plan) return t("Your plan is ready. You find it in the calendar; your AI coach fine-tunes it next.");
     if (r.revision) return t("Carried out: your plan was revised (revision {n}). Your AI coach fine-tunes it next.", { n: r.revision });
+    if (r.answers_only) return t("Your answers are kept. They change nothing in the plan you have now.");
     if (r.error) return t("Saved, but the plan builder could not build your plan: {error}", { error: t(r.error) });
     return t("Carried out. Your plan did not need to change.");
   }
