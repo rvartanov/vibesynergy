@@ -13,6 +13,7 @@ of a session, that pairing names the activity; what the copy says is never read.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -52,12 +53,13 @@ def week_progress(
     plan: dict[str, Any] | None = None,
     raw=None,
     include_calendar: bool = True,
-    load_of: SessionLoads | None = None,
+    load_of: SessionLoads | Callable[[], SessionLoads] | None = None,
 ) -> dict[str, Any]:
     """The week starting ``monday`` against the plan. ``plan`` is a ``plan.plan`` result
     that covers this week (and, for the next-week line, the week after). ``load_of``
     (``planning.session_loads``): the planned load is what the projection and the season
-    chart count, also of a workout without steps; without it such a load stays unknown."""
+    chart count, also of a workout without steps; without it such a load stays unknown. A
+    function that makes it is only called for a workout whose steps have no load."""
     from vibesynergy.query import plan_model
 
     monday = monday - timedelta(days=monday.weekday())
@@ -162,7 +164,10 @@ def _season(found: dict[str, Any] | None, day: date) -> dict[str, Any] | None:
 
 
 def _planned_loads(
-    engine: Engine, sessions: list[dict], today: date, load_of: SessionLoads | None
+    engine: Engine,
+    sessions: list[dict],
+    today: date,
+    load_of: SessionLoads | Callable[[], SessionLoads] | None,
 ) -> dict[str, float]:
     """Planned load per session id, from the session's own steps (``planned_load``), in the
     units of the own load. Not intervals.icu's estimate: that is its copy's figure."""
@@ -181,12 +186,15 @@ def _planned_loads(
     out: dict[str, float] = {}
     for item in wanted:
         steps = steps_of.get(item["session_id"]) or []
-        if load_of is not None:
-            found = load_of.of_item(item, steps)
-        else:
+        found = None
+        if load_of is None or callable(load_of):
             found = planned_load.planned_load(
                 steps, plan_q.family(item.get("sport")) or "other", inputs
             )
+        if found is None and load_of is not None:
+            # Its steps have no load of their own (strength): the athlete's load per hour.
+            load_of = load_of() if callable(load_of) else load_of
+            found = load_of.of_item(item, steps)
         if found is not None:
             out[item["session_id"]] = round(float(found[0]), 1)
     return out

@@ -16,7 +16,6 @@ from __future__ import annotations
 import math
 import threading
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -584,7 +583,7 @@ def _own_methods(
 
 
 def second_records(
-    engine: Engine, start: date, end: date, *where: ColumnElement[bool]
+    engine: Any, start: date, end: date, *where: ColumnElement[bool]
 ) -> frozenset[str]:
     """The activities from ``start`` to ``end`` that are a second record of another one there:
     the ones to leave out of every total, so hours and distance count a session once, as its
@@ -596,56 +595,53 @@ def second_records(
     if kept is not None and key in kept:
         return kept[key]
     t = activity_unified
+    seconds = func.coalesce(func.nullif(t.c.moving_s, 0), t.c.elapsed_s)
     with engine.connect() as conn:
         rows = conn.execute(
-            select(
-                t.c.group_id,
-                t.c.sport,
-                t.c.start_utc,
-                t.c.local_date,
-                t.c.moving_s,
-                t.c.elapsed_s,
-                t.c.kind,
-            ).where(
-                t.c.local_date.between(start - timedelta(days=1), end + timedelta(days=1)), *where
+            select(t.c.group_id, t.c.sport, t.c.start_utc, seconds, t.c.local_date, t.c.kind)
+            .where(
+                t.c.local_date.between(start - timedelta(days=1), end + timedelta(days=1)),
+                t.c.start_utc.is_not(None),
+                seconds > 0,
+                *where,
             )
+            .order_by(t.c.start_utc)
         ).all()
-    found = second_of(engine, [row._mapping for row in rows])
+    # Only records that overlap another one can be a double: mostly there are none.
+    near: list[Any] = []
+    last, until = None, None
+    for row in rows:
+        ends = row[2] + timedelta(seconds=row[3])
+        if until is not None and row[2] < until:
+            near += [row] if near and near[-1] is last else [last, row]
+        last, until = row, ends if until is None else max(until, ends)
+    found = _second_of(engine, near) if near else frozenset()
     if kept is not None:
         kept[key] = found
     return found
 
 
-def second_of(engine: Engine, rows: Sequence[Mapping[Any, Any]]) -> frozenset[str]:
-    """``second_records`` among activities that were read already. How they were measured is
-    only looked up when two of them overlap, so without a double record this costs nothing."""
+def _second_of(engine: Engine, rows: list[Any]) -> frozenset[str]:
+    """``second_records`` among the rows it read that overlap another one."""
     from vibesynergy.query import own_load
     from vibesynergy.query import plan as plan_q
 
-    items: list[dict[str, Any]] = [
+    window = Window(min(r.local_date for r in rows), max(r.local_date for r in rows))
+    methods = _own_methods(engine, window, [r.group_id for r in rows])
+    items = [
         {
-            "id": a["group_id"],
-            "family": plan_q.family(a["sport"]) or "other",
-            "start": a["start_utc"],
-            "seconds": float(a["moving_s"] or a["elapsed_s"] or 0),
-            "method": None,
-            "given": a["kind"] == "coaching",
-            "day": a["local_date"],
+            "id": gid,
+            "family": plan_q.family(sport) or "other",
+            "start": start,
+            "seconds": float(seconds),
+            "method": methods.get(gid, (0.0, None))[1],
+            "given": kind == "coaching",
         }
-        for a in rows
-        if str(a["sport"] or "").lower() not in own_load.PARENT_SPORTS
+        for gid, sport, start, seconds, _day, kind in rows
+        if str(sport or "").lower() not in own_load.PARENT_SPORTS
     ]
-    items = [i for i in items if i["seconds"] > 0]
     once = {i["id"] for i in own_load.without_duplicates(items)}
-    days = {i["day"] + timedelta(days=n) for i in items if i["id"] not in once for n in (-1, 0, 1)}
-    if not days:
-        return frozenset()
-    near = [i for i in items if i["day"] in days]
-    methods = _own_methods(engine, Window(min(days), max(days)), [i["id"] for i in near])
-    for item in near:
-        item["method"] = methods.get(item["id"], (0.0, None))[1]
-    once = {i["id"] for i in own_load.without_duplicates(near)}
-    return frozenset(i["id"] for i in near) - once
+    return frozenset(i["id"] for i in items) - once
 
 
 def load_of_activity(rt, group_id: str) -> dict[str, Any] | None:

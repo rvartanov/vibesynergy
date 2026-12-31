@@ -43,7 +43,7 @@ GYM = '[garmin]\nDEAD_BUG sets=2 reps=10 rest=45s "Dead bug"\n'
 # id, start, sport, seconds, metres, heart rate, kind
 RUN = ("run", datetime(2026, 11, 3, 7), "running", 2400, 7000.0, 145, None)
 RIDE = ("ride", datetime(2026, 11, 5, 9), "cycling", 3600, 30000.0, 140, None)
-COPY = ("copy", datetime(2026, 11, 5, 9, 1), "indoor_cycling", 3500, 29000.0, None, None)
+COPY = ("copy", datetime(2026, 11, 5, 9, 1), "indoor_cycling", 3500, 29000.0, 139, None)
 
 
 def _record(runtime, *rows: tuple) -> None:
@@ -283,7 +283,7 @@ def test_more_than_half_is_one_session(runtime, other) -> None:
 
 
 def test_a_record_gives_way_only_inside_its_total(runtime) -> None:
-    """A total of one sport name holds the record it has, though the other one is better."""
+    """A total of one sport name holds the record it has, though the other one counts elsewhere."""
     _record(runtime, RIDE, COPY)
     only = views.activities(runtime.engine, WEEK, sport="indoor_cycling")
     assert only["totals"]["moving_s"] == 3500 and only["totals"]["count"] == 1
