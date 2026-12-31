@@ -42,6 +42,7 @@ UNGROUPED = {
     "quicklog.js": 1,
     "race_predictions.js": 1,
     "release_news.js": 1,  # the list of changes on its card
+    "season_chart.js": 2,  # the weeks as a table; in a preview, the open week as it is now
     "settings_access.js": 3,  # the token form; "Other apps and tokens"; each connection's
     # photo and video details (compared side by side, so several may be open)
     "settings_sources.js": 2,  # the plan-copy and indoor-rides details of the intervals.icu card

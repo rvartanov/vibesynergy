@@ -362,3 +362,31 @@ def test_a_revision_row_shows_the_same_line_without_the_choices(runtime):
             _clean(page, width)
             assert not errors, errors
             browser.close()
+
+
+def test_the_season_below_follows_another_target(runtime):
+    """The season chart under the week (#1191) is read again after the target moved and after
+    its undo, and stands there once."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, 375)
+        _serve(page, LITTLE_ROOM)
+        season = "**/api/season-chart*"
+        with page.expect_response(season):
+            page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
+        chart = page.locator("[data-season-host] [data-season-chart]")
+        chart.wait_for(timeout=20000)
+        first = chart.get_attribute("data-season-chart")
+        with page.expect_response(season):
+            page.locator(f"{LINE} [data-hours-choice=target]").click()
+        page.locator(
+            f"[data-season-host] [data-season-chart]:not([data-season-chart='{first}'])"
+        ).wait_for()
+        with page.expect_response(season):
+            page.locator(f"{LINE} [data-hours-undo]").click()
+        chart.wait_for()
+        assert chart.count() == 1 and not errors
+        browser.close()

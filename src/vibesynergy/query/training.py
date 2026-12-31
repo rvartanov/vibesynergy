@@ -341,17 +341,24 @@ def activity_loads(
     parquet: ParquetStore | None = None,
     sport: str | None = None,
     include_coaching: bool = True,
+    keep_twins: bool = False,
 ) -> list[dict[str, Any]]:
-    """VibeSynergy's own load per activity in ``window``: day, id, method and load. Kept in
-    ``activity_load`` and computed again only when what it came from changed (the activity,
-    its stream or the thresholds). Without ``parquet`` the heart-rate average stands in for
-    the stream, and nothing is stored, so the stored value always comes from the stream."""
+    """VibeSynergy's own load per activity in ``window``: day, id, method and load. A session
+    stored twice counts once; with ``keep_twins`` its other record is in the list too, marked
+    ``twin``. Kept in ``activity_load`` and computed again only when what it came from changed
+    (the activity, its stream or the thresholds). Without ``parquet`` the heart-rate average
+    stands in for the stream, and nothing is stored, so the stored value always comes from the
+    stream."""
     from vibesynergy.query import own_load
 
     found = _loads_with_kind(
         engine, window, athlete, parquet=parquet, sport=sport, include_coaching=include_coaching
     )
-    return own_load.without_duplicates([item for item, _coaching in found])
+    kept = own_load.without_duplicates([item for item, _coaching in found])
+    if not keep_twins:
+        return kept
+    once = {item["id"] for item in kept}
+    return kept + [{**item, "twin": True} for item, _c in found if item["id"] not in once]
 
 
 def _computed_load(
@@ -543,16 +550,24 @@ def own_loads(engine: Engine, window: Window, ids: list[str]) -> dict[str, float
     """VibeSynergy's load per activity id: the stored one (from the stream), else computed
     from the heart-rate average for now (the next fitness computation stores the stream's).
     An activity there is nothing to count with is left out: unknown is never a zero."""
+    return {gid: load for gid, (load, _method) in _own_methods(engine, window, ids).items()}
+
+
+def _own_methods(
+    engine: Engine, window: Window, ids: list[str]
+) -> dict[str, tuple[float, str | None]]:
+    """``own_loads`` with how each was counted."""
     from vibesynergy.store.schema import activity_load
 
     if not ids:
         return {}
+    table = activity_load
     with engine.connect() as conn:
         found = {
-            r.group_id: float(r.load)
+            r.group_id: (float(r.load), r.method)
             for r in conn.execute(
-                select(activity_load.c.group_id, activity_load.c.load).where(
-                    activity_load.c.group_id.in_(ids)
+                select(table.c.group_id, table.c.load, table.c.method).where(
+                    table.c.group_id.in_(ids)
                 )
             )
         }
@@ -561,8 +576,34 @@ def own_loads(engine: Engine, window: Window, ids: list[str]) -> dict[str, float
         athlete, parquet = ai_view.load_from(engine)
         for item in activity_loads(engine, window, athlete, parquet=parquet):
             if item["id"] in missing and item["method"]:
-                found[item["id"]] = item["load"]
+                found[item["id"]] = (item["load"], item["method"])
     return found
+
+
+def loads_and_twins(
+    engine: Engine, window: Window, activities: list[dict[str, Any]]
+) -> tuple[dict[str, float], set[str]]:
+    """``own_loads`` of these activities (rows with ``group_id``, ``sport``, ``start_utc`` and
+    their time), and the ids of those that are a second record of another: their load is in
+    the fitness once, on the other one."""
+    from vibesynergy.query import own_load
+    from vibesynergy.query import plan as plan_q
+
+    found = _own_methods(engine, window, [a["group_id"] for a in activities])
+    items = [
+        {
+            "id": a["group_id"],
+            "family": plan_q.family(a["sport"]) or "other",
+            "start": a["start_utc"],
+            "seconds": float(a["moving_s"] or a["elapsed_s"] or 0),
+            "method": found.get(a["group_id"], (0.0, None))[1],
+        }
+        for a in activities
+        if str(a["sport"] or "").lower() not in own_load.PARENT_SPORTS
+    ]
+    items = [i for i in items if i["seconds"] > 0]
+    once = {i["id"] for i in own_load.without_duplicates(items)}
+    return {gid: load for gid, (load, _m) in found.items()}, {i["id"] for i in items} - once
 
 
 def load_of_activity(rt, group_id: str) -> dict[str, Any] | None:

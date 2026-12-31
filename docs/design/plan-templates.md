@@ -265,7 +265,8 @@ when there is no template for it (`query/plan_start.py`).
   new, and in words why no template fits. `first_weeks` has the sessions of the first weeks of a new
   season, and `unchanged` says that carrying it out would store nothing: then only "Go back" is
   there. When only settings change, the button keeps those and says nothing of the calendar. The season chart has one place in it
-  (`data-season-chart`), and one at the end of the form.
+  (`data-season-chart`), and one at the end of the form, where it is read after the page; the
+  form goes on when the chart does not load.
 
 ## A season that is under way
 

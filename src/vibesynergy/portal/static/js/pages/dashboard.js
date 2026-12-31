@@ -5,6 +5,7 @@
 // a time, today's advice when the page opens.
 // #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
 import { mountReadyWeek } from "../ready_week.js";
+import { mountSeasonChart } from "../season_chart_load.js";
 import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
@@ -245,7 +246,8 @@ export async function render(view, { args, query, meta, stale }) {
       body: `${can("schedule") ? `<p class="wv-cal-link"><a href="#/schedule?view=week">${esc(t("Calendar"))} <span aria-hidden="true">›</span></a></p>` : ""}
         <div data-week-host><p class="sub" role="status">${esc(t("Loading…"))}</p></div>
         <div class="dash-week-records" data-week-records hidden></div>
-        <div class="dash-after" data-upcoming hidden></div>`,
+        <div class="dash-after" data-upcoming hidden></div>
+        ${share ? "" : `<div data-season-host></div>`}`,
     });
   }
   // Today's numbers are under Health → Recovery & sleep (the day in numbers); the tile stays
@@ -299,6 +301,8 @@ export async function render(view, { args, query, meta, stale }) {
   // The form chart is drawn when its tile is open: it loads six weeks and needs its size.
   const onOpen = (id) => {
     if (id === "form") mountFormTileChart(view.querySelector("[data-form-chart-host]"), stale);
+    // The weeks around now (#1191), read when the tile opens: Today itself waits for nothing.
+    if (id === "ahead" && !share) mountSeasonChart(view.querySelector("[data-season-host]"), { view: "near", around: mondayOf(today), before: 2, after: 5, calendar: can("schedule"), tools: false }, stale);
   };
   bindTiles(view.querySelector("[data-dash-blocks]"), { onOpen });
   const noData = { share, sourceConnected: setup ? setup.steps.source : true };

@@ -77,6 +77,9 @@ export function watchBack() {
     if (stack.length && !at(DIALOG)) {
       place = location.hash;
       history.replaceState({ ...history.state, [PAGE]: true }, "");
+      // The page below was never left: coming back to it must not scroll it to where it was
+      // when the dialog opened, past what closing the dialog has put on it since.
+      history.scrollRestoration = "manual";
       history.pushState({ [DIALOG]: true }, "");
     } else if (!stack.length && at(DIALOG)) {
       settling = setTimeout(() => {
@@ -87,6 +90,8 @@ export function watchBack() {
 
   window.addEventListener("popstate", (event) => {
     const own = step;
+    // Back on the page itself: from here on the browser keeps its place again.
+    if (!event.state?.[DIALOG]) setTimeout(() => { if (!at(DIALOG)) history.scrollRestoration = "auto"; });
     clearTimeout(step);
     step = null;
     const before = place;
