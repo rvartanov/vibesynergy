@@ -29,7 +29,9 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   it up again (or cancels it). Every method turned on or off is mailed to the account's address
   with the source address and device; turning one off asks the password.
 - **Login ran out**: every page and every failed save shows **Log in again**; it brings you
-  back to the same page, with what you typed.
+  back to the same page, with what you typed. The "Check and save" card, the sheet of a
+  starting weight and the sheet of a calendar item or a planned session open again with
+  **Restore**. What you typed stays in that browser tab, only for you, until you save or cancel.
   With a second step on, a reset stores the new password only after that step passed. A new
   password and "log out everywhere" also end every unused login link, reset link and mailed
   code sent before (#310).
