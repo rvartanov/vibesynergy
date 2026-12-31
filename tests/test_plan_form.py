@@ -379,15 +379,17 @@ def _goals(rt, today: date = TODAY) -> dict[str, dict[str, Any]]:
 
 def test_a_goal_without_a_template_says_why(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _race(runtime, "Made-up Ten", 0, sport="run", distance_m=10 * 1000)
+    _race(runtime, "Made-up Ten", 0, sport="run", distance_m=10 * 1000, priority="A")
+    _race(runtime, "Made-up Half", 20, sport="run", distance_m=21.1 * 1000)
     _race(runtime, "Made-up Ultra", 30, sport="run", distance_m=80 * 1000)
     _race(runtime, "Made-up Trail", 31, sport="trail", distance_m=21.1 * 1000)
     goals = _goals(runtime)
     assert goals["Made-up Ultra"]["reason"] == "goal"
     assert goals["Made-up Trail"]["reason"] == "road_type"
-    # Another race is no reason to grey a goal, but the form says it beforehand.
-    assert goals["Made-up Ten"]["reason"] is None
-    assert "another race after your main race" in goals["Made-up Ten"]["lacks"]
+    # A main race before it is no reason to grey a goal, but the form says it beforehand.
+    assert goals["Made-up Half"]["reason"] is None
+    assert "another race before your main race" in goals["Made-up Half"]["lacks"]
+    assert goals["Made-up Ten"]["reason"] is goals["Made-up Ten"]["lacks"] is None
     assert _goals(runtime, MONDAY)["Made-up Ten"]["reason"] == "too_close"
 
 

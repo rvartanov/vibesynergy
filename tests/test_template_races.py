@@ -321,7 +321,7 @@ def test_a_race_added_and_taken_out_under_way_changes_only_what_is_around_it(run
     with runtime.engine.begin() as conn:
         conn.execute(delete(calendar_item).where(calendar_item.c.id == ident))
     _apply(runtime, NOW, whole=True)
-    keys = ("date", "slot", "title", "duration_s")
+    keys = ("date", "slot", "name", "duration_s")
     then, again = ([[r[k] for k in keys] for r in x] for x in (before.values(), _rows(runtime)))
     assert sorted(again) == sorted(then)
 
