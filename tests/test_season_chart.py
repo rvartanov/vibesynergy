@@ -290,10 +290,16 @@ def test_planned_load_does_not_follow_the_pages_period(runtime) -> None:
     )
     short = Window(TODAY - timedelta(days=5), TODAY)
     both = [
-        planning.form(runtime.engine, runtime.raw, TODAY, window=window)["projection"]["basis"]
+        planning.form(
+            runtime.engine,
+            runtime.raw,
+            TODAY,
+            window=window,
+            athlete={"max_hr": 190, "resting_hr": 50},
+        )["projection"]["basis"]
         for window in (None, short)
     ]
-    assert both[0]["load_per_hour"] == both[1]["load_per_hour"]
+    assert both[0]["load_per_hour"] == both[1]["load_per_hour"] != planning.DEFAULT_LOAD_PER_HOUR
 
 
 # --- the plan before and after a change -----------------------------------------------------------
