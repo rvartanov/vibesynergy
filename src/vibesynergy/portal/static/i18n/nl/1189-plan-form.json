@@ -45,8 +45,8 @@
  "You go on with the plan that began on {date}. New answers about where you start do not change it.": "Je gaat verder met het schema dat op {date} begon. Nieuwe antwoorden over je beginpunt veranderen het niet.",
  "You are on course for your goal.": "Je ligt op koers voor je doel.",
  "Your goal": "Je doel",
- "Your goal asks a longest ride of about {time}.": "Je doel vraagt een langste rit van ongeveer {time}.",
- "Your goal asks a longest run of about {time}.": "Je doel vraagt een langste loop van ongeveer {time}.",
+ "Your goal asks a longest ride of at least {time}.": "Je doel vraagt een langste rit van minstens {time}.",
+ "Your goal asks a longest run of at least {time}.": "Je doel vraagt een langste loop van minstens {time}.",
  "The first weeks": "De eerste weken",
  "Another goal, or all plan settings": "Een ander doel, of alle schema-instellingen"
 }

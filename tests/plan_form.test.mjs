@@ -74,7 +74,11 @@ test("the preview says where you start, the outlook and the first weeks, with on
   assert.match(html, /on course/);
   assert.match(html, /The first weeks.*Easy run/s);
   assert.equal(html.split(SEASON_CHART).length, 2);
-  assert.match(templateHtml({ ...PREVIEW, template: template({ outlook: { state: "tight", text: "Made-up tight." } }) }), /Made-up tight\./);
+  assert.match(html, /longest run of at least 1 h 36 min/);
+  assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.95 }, template: template() }), /start with 2 hours/);
+  const tight = templateHtml({ ...PREVIEW, template: template({ outlook: { state: "tight", text: "Made-up tight." } }) });
+  assert.match(tight, /Made-up tight\./);
+  assert.ok(!tight.includes("at least"));
 });
 
 test("without a template it says why, and that the answers are not followed", () => {

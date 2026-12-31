@@ -157,7 +157,7 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert page.evaluate("document.activeElement.tagName") == "H2"
     assert "direct gemaakt" in make.inner_text()  # no AI coach is on
     _clean(page, "form-3-make")
-    before = prefs.load(runtime.settings.data_dir).get("plan_builder")
+    before = prefs.load(runtime.settings.data_dir).get("plan_builder") or {}
     make.locator("[data-make]").click()
     preview = page.locator("dialog.plan-preview-dialog[open]")
     preview.wait_for()
@@ -167,7 +167,7 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert preview.locator("[data-season-chart]").count() == 1
     _clean(page, "form-4-preview")
     # A look stores nothing.
-    assert prefs.load(runtime.settings.data_dir).get("plan_builder") == before
+    assert (prefs.load(runtime.settings.data_dir).get("plan_builder") or {}) == before
     preview.get_by_role("button", name="Zet in kalender").click()
     done = _stage(page, "done")
     assert _made_by(runtime) == "template"
@@ -176,7 +176,7 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     done.locator("[data-undo]").dblclick()
     make = _stage(page, "make")
     page.get_by_text("Ongedaan gemaakt. Je kalender is zoals hij was.").wait_for()
-    assert prefs.load(runtime.settings.data_dir).get("plan_builder") == before
+    assert (prefs.load(runtime.settings.data_dir).get("plan_builder") or {}) == before
 
 
 def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(runtime, portal):

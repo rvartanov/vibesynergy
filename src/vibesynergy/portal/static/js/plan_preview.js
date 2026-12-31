@@ -374,8 +374,10 @@ function lastsText(g) {
  * you do now, and the longest sessions. */
 export function glanceText(data) {
   const g = data.glance;
-  const from = hoursText(g.first_hours);
-  const to = hoursText(g.peak_hours);
+  // A template counts in minutes: "1.95 hours" says no more than 2.
+  const about = (hours) => (data.template ? Math.round(hours * 10) / 10 : hours);
+  const from = hoursText(about(g.first_hours));
+  const to = hoursText(about(g.peak_hours));
   const now = data.start_point?.used ? data.start_point.average : null;
   const grows = g.peak_hours - g.first_hours >= 0.5;
   const near = isNum(now) && Math.abs(now - g.first_hours) <= 0.1 * now;
@@ -440,7 +442,8 @@ export function templateHtml(data) {
   if (found.outlook) {
     const state = found.outlook.text || t("You are on course for your goal.");
     lines.push(`<h3>${esc(t("Your goal"))}</h3><p data-outlook="${esc(found.outlook.state)}">${esc(state)}</p>`);
-    if (asks.length) lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => (sport === "ride" ? t("Your goal asks a longest ride of about {time}.", { time: inMinutes(minutes) }) : t("Your goal asks a longest run of about {time}.", { time: inMinutes(minutes) }))).join(" "))}</p>`);
+    // Short of the goal the sentence above has the numbers.
+    if (asks.length && found.outlook.state === "on_course") lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => (sport === "ride" ? t("Your goal asks a longest ride of at least {time}.", { time: inMinutes(minutes) }) : t("Your goal asks a longest run of at least {time}.", { time: inMinutes(minutes) }))).join(" "))}</p>`);
   }
   return `<div class="plan-preview-template">${lines.join("")}</div>${SEASON_CHART}`;
 }
