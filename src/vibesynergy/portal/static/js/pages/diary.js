@@ -5,6 +5,7 @@
 // Health → Complaints, and the search is More → Search. Saving or deleting a note redraws
 // only the days, and what you type survives a reload (dirty_forms.js). A long period shows its
 // newest month first; "Load more" adds the month before it, until the period is complete.
+import { TWICE_LABEL } from "../calendar_icons.js";
 import { get, post } from "../api.js";
 import { mountSay } from "../today_say.js";
 import { patternFieldsHtml, patternValues } from "../quicklog.js";
@@ -256,7 +257,7 @@ function historyHtml(data, write, talk) {
   function entryHtml({ date, kind, item, notes }) {
       const day = `<span class="when">${esc(shortDate(date))}</span>`;
       if (kind === "event") {
-        const bits = [item.distance_m ? km(item.distance_m) : null, item.moving_s ? hoursMinutes(item.moving_s) : null].filter(Boolean);
+        const bits = [item.distance_m ? km(item.distance_m) : null, item.moving_s ? hoursMinutes(item.moving_s) : null, item.recorded_twice ? t(TWICE_LABEL) : null].filter(Boolean);
         const own = (notes || []).map((n) => `<li>${noteBody(n, write, talk)}</li>`).join("");
         return `<li data-day="${date}">${day}<div><span class="chip">${t("workout")}</span> <a href="#/activity/${encodeURIComponent(item.group_id)}">${esc(item.name || sportName(item.sport))}</a>${bits.length ? ` · ${esc(bits.join(" · "))}` : ""}${own ? `<ul class="diary-event-notes">${own}</ul>` : ""}</div></li>`;
       }

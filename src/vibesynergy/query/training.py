@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 import threading
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -23,7 +24,7 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as pads
-from sqlalchemy import Engine, and_, func, select
+from sqlalchemy import ColumnElement, Engine, and_, func, select
 
 from vibesynergy import ai_view
 from vibesynergy.core.timeutil import Window
@@ -149,6 +150,7 @@ def daily_trimp(
     out: dict[date, float] = defaultdict(float)
     if not profile["max_hr"]:
         return out
+    where.append(t.c.group_id.not_in(second_records(engine, window.start, window.end, *where)))
     with engine.connect() as conn:
         for day, seconds, avg_hr in conn.execute(
             select(t.c.local_date, qs.activity_column("moving_s"), t.c.avg_hr).where(and_(*where))
@@ -198,6 +200,7 @@ def daily_tss(
         where.append(t.c.sport.ilike(f"%{sport}%"))
     if not include_coaching:
         where.append(t.c.kind.is_distinct_from("coaching"))
+    where.append(t.c.group_id.not_in(second_records(engine, window.start, window.end, *where)))
     out: dict[date, float] = defaultdict(float)
     with engine.connect() as conn:
         for day, kind, seconds, norm, avg in conn.execute(
@@ -580,30 +583,69 @@ def _own_methods(
     return found
 
 
-def loads_and_twins(
-    engine: Engine, window: Window, activities: list[dict[str, Any]]
-) -> tuple[dict[str, float], set[str]]:
-    """``own_loads`` of these activities (rows with ``group_id``, ``sport``, ``start_utc`` and
-    their time), and the ids of those that are a second record of another: their load is in
-    the fitness once, on the other one."""
+def second_records(
+    engine: Engine, start: date, end: date, *where: ColumnElement[bool]
+) -> frozenset[str]:
+    """The activities from ``start`` to ``end`` that are a second record of another one there:
+    the ones to leave out of every total, so hours and distance count a session once, as its
+    load does (``own_load.without_duplicates``, the one rule). ``where``: what else the total
+    asks of an activity; a record only gives way to one that is in the same total. A day on
+    either side is read along, for two records on either side of midnight."""
+    kept = snapshot.read_cache(engine) if not where else None
+    key = ("second_records", start, end)
+    if kept is not None and key in kept:
+        return kept[key]
+    t = activity_unified
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                t.c.group_id,
+                t.c.sport,
+                t.c.start_utc,
+                t.c.local_date,
+                t.c.moving_s,
+                t.c.elapsed_s,
+                t.c.kind,
+            ).where(
+                t.c.local_date.between(start - timedelta(days=1), end + timedelta(days=1)), *where
+            )
+        ).all()
+    found = second_of(engine, [row._mapping for row in rows])
+    if kept is not None:
+        kept[key] = found
+    return found
+
+
+def second_of(engine: Engine, rows: Sequence[Mapping[Any, Any]]) -> frozenset[str]:
+    """``second_records`` among activities that were read already. How they were measured is
+    only looked up when two of them overlap, so without a double record this costs nothing."""
     from vibesynergy.query import own_load
     from vibesynergy.query import plan as plan_q
 
-    found = _own_methods(engine, window, [a["group_id"] for a in activities])
-    items = [
+    items: list[dict[str, Any]] = [
         {
             "id": a["group_id"],
             "family": plan_q.family(a["sport"]) or "other",
             "start": a["start_utc"],
             "seconds": float(a["moving_s"] or a["elapsed_s"] or 0),
-            "method": found.get(a["group_id"], (0.0, None))[1],
+            "method": None,
+            "given": a["kind"] == "coaching",
+            "day": a["local_date"],
         }
-        for a in activities
+        for a in rows
         if str(a["sport"] or "").lower() not in own_load.PARENT_SPORTS
     ]
     items = [i for i in items if i["seconds"] > 0]
     once = {i["id"] for i in own_load.without_duplicates(items)}
-    return {gid: load for gid, (load, _m) in found.items()}, {i["id"] for i in items} - once
+    days = {i["day"] + timedelta(days=n) for i in items if i["id"] not in once for n in (-1, 0, 1)}
+    if not days:
+        return frozenset()
+    near = [i for i in items if i["day"] in days]
+    methods = _own_methods(engine, Window(min(days), max(days)), [i["id"] for i in near])
+    for item in near:
+        item["method"] = methods.get(item["id"], (0.0, None))[1]
+    once = {i["id"] for i in own_load.without_duplicates(near)}
+    return frozenset(i["id"] for i in near) - once
 
 
 def load_of_activity(rt, group_id: str) -> dict[str, Any] | None:
@@ -680,6 +722,7 @@ def training_load(
             where.append(t.c.sport.ilike(f"%{sport}%"))
         if not include_coaching:
             where.append(t.c.kind.is_distinct_from("coaching"))
+        where.append(t.c.group_id.not_in(second_records(engine, warmup.start, warmup.end, *where)))
         daily = defaultdict(float)
         with engine.connect() as conn:
             for day, value in conn.execute(
@@ -909,8 +952,11 @@ def volume(
     by: str = "sport",
     include_coaching: bool = True,
 ) -> dict[str, Any]:
+    """Count, time, distance, ascent and load per period and sport. A session that was
+    recorded twice counts once (``second_records``)."""
     t = activity_unified
     rows = []
+    second = second_records(engine, window.start, window.end)
     with engine.connect() as conn:
         for r in conn.execute(
             select(
@@ -921,7 +967,7 @@ def volume(
                 t.c.ascent_m,
                 t.c.training_load,
                 t.c.kind,
-            ).where(t.c.local_date.between(window.start, window.end))
+            ).where(t.c.local_date.between(window.start, window.end), t.c.group_id.not_in(second))
         ):
             rows.append(r)
     buckets: dict[tuple[str, str], dict[str, float]] = defaultdict(

@@ -187,9 +187,7 @@ def dashboard(
         _block(lambda: key_sessions.mark(engine, rt.settings.data_dir, plan["items"]))
     plan_view = _block(lambda: _plan_view(plan, today))
     week = _block(lambda: _week(engine, today, None if _failed(plan) else plan))
-    progress = _block(
-        lambda: _week_progress(engine, today, plan, getattr(rt, "raw", None), include_calendar)
-    )
+    progress = _block(lambda: _week_progress(engine, today, plan, load_rt, rt, include_calendar))
     trends = _block(lambda: _trends(engine, today, tr))
     group_trainings = _block(lambda: _group_trainings(engine, today, timezone))
     open_injuries = _block(lambda: _open_injuries(injuries))
@@ -601,16 +599,22 @@ def _plan_view(plan: dict, today: date) -> dict:
     }
 
 
-def _week_progress(engine, today: date, plan, raw, include_calendar: bool) -> dict:
+def _week_progress(engine, today: date, plan, load_rt, rt, include_calendar: bool) -> dict:
     if _failed(plan):
         raise RuntimeError("plan failed")
+    from vibesynergy.query import planning  # imports this module
+
+    counts = planning.session_loads(
+        engine, today, athlete=load_rt.settings.athlete, parquet=getattr(load_rt, "parquet", None)
+    )
     return week_progress.week_progress(
         engine,
         today - timedelta(days=today.weekday()),
         today,
         plan=plan,
-        raw=raw,
+        raw=getattr(rt, "raw", None),
         include_calendar=include_calendar,
+        load_of=counts,
     )
 
 
