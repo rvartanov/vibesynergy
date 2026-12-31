@@ -33,6 +33,7 @@ class Light:
         self, monday: date, sessions: list[dict[str, Any]], blocked: set[date]
     ) -> list[dict[str, Any]]:
         """The week with its light sessions; ``blocked``: the days without any training."""
+        from vibesynergy.query import equipment
         from vibesynergy.query import plan_builder as pb
 
         out = list(sessions)
@@ -41,7 +42,7 @@ class Light:
                 monday, out, self.current, self.mobility, blocked, self.method, 0
             )
             self._count("mobility", len(added), self.mobility["per_week"])
-            out += added
+            out += equipment.refit(added, self.method)  # as agreed, for their own day
         if self.core:
             wanted = self.core["per_week"]
             if self.core["strength_counts"]:  # their core work is in the strength already
@@ -56,7 +57,7 @@ class Light:
                 0,
             )
             self._count("core", len(added), wanted)
-            out += added
+            out += equipment.refit(added, self.method)  # as agreed, for their own day
         return out
 
     def _count(self, kind: str, placed: int, wanted: int) -> None:

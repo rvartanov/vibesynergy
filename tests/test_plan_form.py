@@ -327,8 +327,8 @@ def test_the_preview_says_why_no_template_fits(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     _settings(runtime, plan=False, **HALF)
     said = _said(TODAY, MONDAY, longest=60)
-    seen = _look(runtime, TODAY, core={"on": True}, starting_point=said)
-    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "coretrainingen"
+    seen = _look(runtime, TODAY, calm_start=True, starting_point=said)
+    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "een rustige start"
 
 
 def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):
