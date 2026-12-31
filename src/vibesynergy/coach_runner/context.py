@@ -1326,6 +1326,7 @@ def _plan_settings(rt, day, cache):
         "agreements",
         "tests",
         "calm_start",
+        "starting_point",
         "preferences",
         "block_sports",
         "sport_methods",

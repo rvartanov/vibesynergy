@@ -117,6 +117,11 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   four. Each load week holds at most 10% (or a few minutes) more than the last four weeks held.
   That holds for every session, not only the long one, and for every kind of week. After a month
   without the sport it starts again at half, with strides first, also when the race is near.
+- **The athlete's own answers go first** (`plan_builder.starting_point`): per sport the longest
+  session of the last month, a usual week and the most hard work in one session (at most as long as that session, and none without any training). What is not
+  answered comes from what was recorded; "I don't know" starts with care. An answer counts for a
+  plan that starts within 30 days of it. A plan that is under way keeps the start it had and
+  follows what was done.
 - **Hard work** starts at the rung that follows on what they did. Who did nothing faster starts
   with three weeks of strides. That is asked, not guessed from the data.
 - **The long run fits the goal**, not the longest run ever: at most the longest of the size, and at
