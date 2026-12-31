@@ -405,6 +405,22 @@ def test_each_sport_has_its_own_answers(runtime, on):
     assert "said" not in _start_of(runtime, "run")
 
 
+@pytest.mark.parametrize("done", [{"longest": 0, "week": 0}, {}, {"longest": None, "week": None}])
+def test_hard_work_without_any_training_is_not_a_start(runtime, on, done):
+    """Who does nothing in a sport starts it without hard work, whatever else was answered."""
+    _settings(runtime, **FULL)
+    said = {sport: {**done, "quality": 20} for sport in ("run", "ride", "swim")}
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), **said})
+    assert not any(_start_of(runtime, sport)["quality"] for sport in said)
+
+
+def test_hard_work_is_at_most_the_longest_session(runtime, on):
+    _settings(runtime, **RUN_10K)
+    said = {"longest": 30, "week": 90, "quality": 200}
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": said})
+    assert _start_of(runtime)["quality"] == 30
+
+
 def test_a_plan_under_way_keeps_the_start_it_had(runtime, on):
     _settings(runtime, **RUN_10K)
     _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": {"longest": 60, "week": 150}})
@@ -433,8 +449,9 @@ def test_a_plan_under_way_keeps_the_start_it_had(runtime, on):
     ],
 )
 def test_the_answers_are_checked(on, value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as refused:
         plan_builder.validate({"starting_point": value})
+    assert "unknown setting" not in str(refused.value)
 
 
 def test_the_answers_are_stored_in_minutes_and_can_be_taken_back(on):

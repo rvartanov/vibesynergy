@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from functools import cached_property, lru_cache
 from itertools import pairwise
@@ -806,8 +806,6 @@ class _Maker:
         origin: dict[str, Any] | None,
         plan_id: str | None,
     ) -> None:
-        from dataclasses import replace
-
         from vibesynergy.query import limits, plan_changes, standing_agreements, workout_method
 
         self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
@@ -889,7 +887,10 @@ class _Maker:
                 quality=was.get("quality"),
                 **chosen,
             )
-        return pt.start_of(self.engine, self.today, sport, **chosen | self._said(sport))
+        found = pt.start_of(self.engine, self.today, sport, **chosen | self._said(sport))
+        # Hard work is a part of a session: without any there is none, whatever was answered.
+        longest = found.longest or found.week or 0.0
+        return replace(found, quality=min(found.quality, longest)) if found.quality else found
 
     def _said(self, sport: str) -> dict[str, float | None]:
         """What the athlete says about where they are in ``sport``. It goes before what was
