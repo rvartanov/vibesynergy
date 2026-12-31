@@ -191,7 +191,10 @@ def test_each_sport_starts_where_the_athlete_is(kb, base):
     assert rows[0]["sports"]["ride"]["longest"] >= 200
     assert rows[0]["sports"]["run"]["longest"] <= 35
     assert not any(r["sports"]["run"]["work"] for r in rows[:3])
-    said = triathlon_templates.outlook(kb, base, found)
+    assert triathlon_templates.outlook(kb, base, found)["state"] == "on_course"
+    # With four weeks less it is the running that comes short.
+    less = _own(kb, base, 24, Athlete(sports=CYCLIST))
+    said = triathlon_templates.outlook(kb, base, less)
     assert [r["code"] for r in said["reasons"]] == ["run"]
 
 
