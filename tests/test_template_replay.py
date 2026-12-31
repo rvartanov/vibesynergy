@@ -23,8 +23,9 @@ SPORTS = {
 TRIATHLETE = (("friel", "full", "middle"), 28, Athlete(sports=SPORTS))
 MARATHONER = (("pyramidal", "marathon", "middle"), 20, Start(longest=90, week=290, quality=20))
 OLYMPIC = (("friel", "olympic_tri", "middle"), 16, Athlete(sports=SPORTS))
-EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC, MARATHONER]
-WHO = ["starter", "runner", "triathlete", "olympic", "marathoner"]
+RIDER = (("coggan", "gran_fondo", "middle"), 20, Start(longest=150, week=400, quality=30))
+EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC, MARATHONER, RIDER]
+WHO = ["starter", "runner", "triathlete", "olympic", "marathoner", "rider"]
 ORDER = ["not_enough", "tight", "on_course"]
 
 
@@ -217,7 +218,8 @@ def test_strength_in_the_weeks_behind_stays_as_it_is(who):
 def _templates():
     kb = _tools()[0]
     for goal, g in kb["goals"].items():
-        for method, m in kb["methods"].items():
+        for method in kb["methods"]:
+            m = plan_templates.method_of(kb, method, g["sport"])
             for size in g["sizes"]:
                 three = g["sport"] == "triathlon"
                 keys = m["keys"] if three else m["keys"].get(goal, m["keys"].get(g["sport"], {}))
