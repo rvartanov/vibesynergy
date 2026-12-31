@@ -5,6 +5,8 @@ only when the tile opens. A throwaway portal with synthetic data."""
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -23,10 +25,15 @@ pytestmark = pytest.mark.integration
 
 CHART = "[data-season-chart]"
 SIDEWAYS = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
-# The page has the asked colours: right after the switch axe still finds the old background.
-PAINTED = """(dark) => {
-  const [red] = getComputedStyle(document.body).backgroundColor.match(/[0-9]+/g);
-  return Number(red) < 128 === dark;
+# The asked colours are on the page: two frames, and every colour transition at its end
+# (evaluate waits for a promise, wait_for_function does not).
+PAINTED = """async () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  await frame();
+  await frame();
+  const running = document.getAnimations().filter((a) => a instanceof CSSTransition);
+  await Promise.allSettled(running.map((a) => a.finished));
+  await frame();
 }"""
 VALUE = "() => document.querySelector('[data-sc-plot]').getAttribute('aria-valuetext')"
 PREVIEW = """async () => {
@@ -90,15 +97,21 @@ def portal(season):
         browser.close()
 
 
-def _checked(page, where: str) -> None:
-    """Axe clean and nothing sideways: wide, on a phone and at 200 % zoom, light and dark."""
+def _checked(page, where: str, again: Callable[[], None] | None = None) -> None:
+    """Axe clean and nothing sideways: wide, on a phone and at 200 % zoom, light and dark.
+    ``again`` brings the page back after it is loaded anew in those colours: Chromium keeps
+    the old ones in the closed days of the calendar after a switch."""
     for width, scheme in ((1280, "light"), (640, "dark"), (375, "light"), (375, "dark")):
         page.set_viewport_size({"width": width, "height": 900})
         page.emulate_media(color_scheme=scheme)
-        page.wait_for_function(PAINTED, arg=scheme == "dark")
+        if again:
+            page.reload()
+            again()
         layout_settled(page, width)
+        page.evaluate(PAINTED)
         assert page.evaluate(SIDEWAYS) <= 0, f"{where} runs sideways at {width}"
-        assert run_axe(page) == [], f"{where} {width} {scheme}"
+        found = run_axe(page)
+        assert not found, f"{where} {width} {scheme}: {json.dumps(found, indent=1)}"
     page.set_viewport_size({"width": 1280, "height": 900})
     layout_settled(page, 1280)
 
@@ -113,20 +126,26 @@ def test_form_by_keyboard(portal) -> None:
     first = page.evaluate(VALUE)
     page.keyboard.press("ArrowRight")
     assert page.evaluate(VALUE) != first
-    assert page.locator("[data-sc-overview] h4").is_visible()
+    assert page.locator("[data-sc-overview] h3").is_visible()
     assert page.locator("[data-sc-overview] .sc-days li").count() > 0
     assert page.evaluate("() => document.activeElement.hasAttribute('data-sc-plot')")
     page.locator("[data-sc-metric=hours]").focus()
     page.keyboard.press("Enter")
     assert page.evaluate("() => document.activeElement.dataset.scMetric") == "hours"
     assert " h " in page.locator(".sc-say").inner_text()
-    page.locator("[data-sc-fitness]").click()
-    page.locator(".sc-fitness polyline.is-ahead").wait_for(state="attached", timeout=20000)
-    page.locator("[data-sc-table] > summary").click()
-    page.locator(".sc-table").wait_for()
+
+    def opened() -> None:
+        page.locator("[data-sc-fitness]").click()
+        page.locator(".sc-fitness polyline.is-ahead").wait_for(state="attached", timeout=20000)
+        # The page remembers an open part (#960), so after a reload the table can be open.
+        if not page.evaluate("() => document.querySelector('[data-sc-table]').open"):
+            page.locator("[data-sc-table] > summary").click()
+        page.locator(".sc-table").wait_for()
+
+    opened()
     weeks = page.locator("[data-sc-week]").count()
     assert page.locator(".sc-table tbody tr").count() == weeks >= 15
-    _checked(page, "Form")
+    _checked(page, "Form", opened)
 
 
 def test_calendar_week_shows_the_week_in_its_season(portal) -> None:
@@ -146,7 +165,7 @@ def test_calendar_week_shows_the_week_in_its_season(portal) -> None:
     page.locator("[data-sc-plot]").focus()
     page.keyboard.press("ArrowLeft")
     assert page.evaluate("() => location.hash") == before  # the page's own arrows stay out
-    _checked(page, "Calendar")
+    _checked(page, "Calendar", lambda: page.locator(CHART).wait_for(timeout=20000))
 
 
 def test_today_reads_it_when_the_tile_opens(portal) -> None:

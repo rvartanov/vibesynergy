@@ -95,6 +95,16 @@ test("done is filled, a week to come is planned, and a plan so far is an outline
   assert.doesNotMatch(cols[3].split("</div>")[0], /sc-stack|sc-outline|sc-unknown/, "a week without a plan is empty");
 });
 
+test("this week is the plan until something is done in it", () => {
+  const plan = { run: row(3600, 10000, 50) };
+  const fresh = seasonChartHtml({ today: monday(0), weeks: [week(0, { planned: plan })] });
+  assert.match(columns(fresh)[0], /is-plan/);
+  assert.doesNotMatch(columns(fresh)[0], /sc-outline/);
+  assert.ok(!fresh.includes("Plan of a week so far"));
+  const missed = columns(seasonChartHtml({ today: monday(1), weeks: [week(0, { planned: plan }), week(1, { planned: plan })] }));
+  assert.match(missed[0], /sc-outline/, "a week that passed without training is no plan any more");
+});
+
 test("recovery, taper, race, phases and today are marked", () => {
   const html = seasonChartHtml(season());
   for (const cls of ["is-recovery", "is-taper", "is-race"]) assert.match(html, new RegExp(`sc-mark ${cls}`));

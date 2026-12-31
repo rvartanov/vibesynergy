@@ -288,8 +288,9 @@ def session_loads(
     the load per hour is measured over (a page with a short period) are read again, so the
     planned load does not depend on the period a page shows."""
     since = str(today - timedelta(days=RATE_DAYS - 1))
-    if not rows or rows[0][0] > since:
-        rows = training.training_load(
+    counted: list[list[Any]] = rows or []
+    if not counted or counted[0][0] > since:
+        counted = training.training_load(
             engine,
             Window(today - timedelta(days=RATE_DAYS - 1), today),
             load="vibesynergy",
@@ -299,7 +300,7 @@ def session_loads(
     return SessionLoads(
         inputs=training.threshold_timeline(engine, athlete).on(today),
         rates=family_rates(engine, today, athlete, parquet=parquet),
-        recent=load_per_hour(engine, rows, today),
+        recent=load_per_hour(engine, counted, today),
     )
 
 

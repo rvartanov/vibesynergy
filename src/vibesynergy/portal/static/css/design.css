@@ -1149,12 +1149,12 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc { display: grid; gap: var(--space-2); min-width: 0; container-type: inline-size; }
 .sc p, .sc ul.plain { margin: 0; }
 .sc ul.plain { list-style: none; padding: 0; }
-.sc h4, .sc h5 { margin: 0; }
+.sc h3, .sc h4 { margin: 0; font-size: 1rem; }
 .sc-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; }
 .sc-tools [role="group"] { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .sc-metric[aria-pressed="true"] { background: var(--subtle); border-color: var(--action); font-weight: 600; box-shadow: inset 0 -3px 0 var(--action); }
 .sc-scroll { overflow-x: auto; min-width: 0; }
-.sc-grid { position: relative; display: grid; gap: 2px; min-width: calc(2.5rem + var(--weeks) * 6px); padding-right: 6px; }
+.sc-grid { position: relative; display: grid; gap: 2px; min-width: calc(2.5rem + var(--weeks) * 6px); padding-right: 6px; max-width: calc(2.5rem + var(--weeks) * 160px); }
 .sc-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); min-width: 0; }
 .sc-side { position: relative; font-size: 0.75rem; color: var(--secondary); font-variant-numeric: tabular-nums; }
 .sc-side > span { position: absolute; right: 6px; line-height: 1; transform: translateY(50%); }
@@ -1163,6 +1163,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-over { position: relative; }
 .sc-today { position: absolute; top: 0; bottom: 0; width: 0; }
 .sc-today > span { position: absolute; top: 0; left: 0; transform: translateX(-50%); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.sc-today.is-end > span { left: auto; right: -6px; transform: none; }
 .sc-plot, .sc-cells { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); min-width: 0; }
 .sc-plot { position: relative; height: 180px; margin-top: 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .sc.is-near .sc-plot { height: 120px; }
@@ -1178,7 +1179,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-stack.is-plan > i { background: var(--sport-tint); border: 1px solid var(--sport-ink); }
 .sc [data-sport="coaching"] { --sport-ink: var(--secondary); --sport-tint: var(--subtle); }
 .sc-outline { position: absolute; left: 4%; right: 4%; bottom: 0; box-sizing: border-box; border: 1px solid var(--ink); border-bottom: 0; border-top-width: 2px; pointer-events: none; }
-.sc-unknown { position: absolute; left: 4%; right: 4%; height: 5px; border-top: 3px dotted var(--ink); transform: translateY(-3px); pointer-events: none; }
+.sc-unknown { position: absolute; left: 20%; right: 20%; height: 5px; border-top: 3px dotted var(--ink); transform: translateY(-3px); pointer-events: none; }
 .sc-marks { min-height: 14px; }
 .sc-mark { display: flex; flex-direction: column; align-items: center; justify-self: center; width: 12px; line-height: 1; font-size: 0.6875rem; }
 .sc-mark.is-race { color: var(--ink); }

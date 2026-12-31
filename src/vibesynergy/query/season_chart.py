@@ -201,7 +201,7 @@ def _put_done(
             if session["status"] not in ("done", "changed"):
                 departs = plan_q.departs_from_plan(item, by_id[gid])
                 session["status"] = "changed" if departs else "done"
-        if gid in by_id:
+        if gid is not None and gid in by_id:
             used.add(gid)
             session["done"] = numbers(by_id[gid])
             session["activity"] = gid

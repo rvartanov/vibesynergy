@@ -59,10 +59,14 @@ function stackHtml(side, families, metric, max, cls) {
   return `<span class="sc-stack ${cls}">${parts.map(([f, v]) => `<i data-sport="${colour(f)}" style="height:${pct(v, max)}"></i>`).join("")}</span>`;
 }
 
+// A week that began shows what was done with the plan as an outline; until something is done,
+// this week stands there as the plan it still is.
+const began = (s, w) => w.start < s.data.weeks[s.now]?.start || (w.start <= s.data.today && Object.keys(w.done).length > 0) || (s.now < 0 && w.start <= s.data.today);
+
 function columnHtml(s, w, i, families, max) {
   const compare = s.opts.view === "compare";
   const now = i === s.now;
-  const over = w.start <= s.data.today && !compare;
+  const over = began(s, w) && !compare;
   const outline = compare ? (w.was || !s.fresh ? total(wasOf(w).planned, s.metric) : null) : over ? total(w.planned, s.metric) : null;
   const unknown = missing(w.planned, s.metric) + missing(w.done, s.metric);
   const bars = over ? stackHtml(w.done, families, s.metric, max, "is-done") : stackHtml(w.planned, families, s.metric, max, "is-plan");
@@ -123,7 +127,7 @@ function plotHtml(s) {
   const { max, ticks } = scale(s.data, s.metric);
   const here = s.pick >= 0 ? s.pick : Math.max(s.now, 0);
   const phases = phaseRuns(weeks);
-  const today = s.now >= 0 ? `<span class="sc-today" style="left:${pct(s.now + 0.5, weeks.length)}"><span>${esc(t("Today"))}</span></span>` : "";
+  const today = s.now >= 0 ? `<span class="sc-today${s.now + 1 > weeks.length * 0.9 ? " is-end" : ""}" style="left:${pct(s.now + 0.5, weeks.length)}"><span>${esc(t("Today"))}</span></span>` : "";
   return `<div class="sc-scroll"><div class="sc-grid" style="--weeks:${weeks.length}">
     <div class="sc-row sc-top" aria-hidden="true"><span class="sc-side">${esc(s.metric === "load" ? "" : s.metric === "hours" ? t("h") : unitOf())}</span><span class="sc-over">${today}</span></div>
     <div class="sc-row"><span class="sc-side" aria-hidden="true">${ticks.map((v) => `<span style="bottom:${pct(v, max)}">${esc(tick(s.metric, v))}</span>`).join("")}</span>
@@ -147,7 +151,7 @@ function legendHtml(s) {
   const kinds = new Set(weeks.flatMap((w) => (w.races.length || w.kind === "race" ? ["race"] : [w.kind])));
   const forms = compare
     ? [s.fresh ? "" : key("is-plan", t("New plan")), s.fresh ? "" : key("is-outline", t("Plan as it is now"))]
-    : [weeks.some((w) => Object.keys(w.done).length) ? key("is-done", t("Done")) : "", weeks.some((w) => w.start > s.data.today && Object.keys(w.planned).length) ? key("is-plan", t("Planned")) : "", weeks.some((w) => w.start <= s.data.today && Object.keys(w.planned).length) ? key("is-outline", t("Plan of a week so far")) : ""];
+    : [weeks.some((w) => Object.keys(w.done).length) ? key("is-done", t("Done")) : "", weeks.some((w) => !began(s, w) && Object.keys(w.planned).length) ? key("is-plan", t("Planned")) : "", weeks.some((w) => began(s, w) && Object.keys(w.planned).length) ? key("is-outline", t("Plan of a week so far")) : ""];
   const marks = [
     kinds.has("race") ? `<li>${messageIcon("race", 14)}${esc(t("Race"))}</li>` : "",
     kinds.has("recovery") ? `<li>${messageIcon("recovery", 14)}${esc(t(WEEK_KINDS.recovery))}</li>` : "",
@@ -213,12 +217,12 @@ function overviewHtml(s) {
     coached.length ? t("Coaching, not in the totals: {amounts}", { amounts: coached.map(([m, v]) => amount(m, v)).join(", ") }) : "",
   ].filter(Boolean);
   const empty = Object.keys(w.planned).length ? t("Only a target for this week, no workouts yet.") : t("No workouts in this week.");
-  return `<h4>${esc(weekName(w))} <span class="sub">${esc(shortDate(w.start))} – ${esc(shortDate(addDays(w.start, 6)))}</span></h4>
+  return `<h3>${esc(weekName(w))} <span class="sub">${esc(shortDate(w.start))} – ${esc(shortDate(addDays(w.start, 6)))}</span></h3>
     ${about(w).length ? `<p>${esc(about(w).join(" · "))}</p>` : ""}
     <table class="sc-facts"><thead><tr><td></td>${sides.map(([name]) => `<th scope="col">${esc(name)}</th>`).join("")}</tr></thead>
       <tbody>${METRICS.map((m) => `<tr><th scope="row">${esc(m === "distance" ? t("Distance") : metricLabel(m))}</th>${sides.map(([, side]) => cell(side, m)).join("")}</tr>`).join("")}</tbody></table>
     ${facts.map((x) => `<p class="sub">${esc(x)}</p>`).join("")}
-    ${beside && w.was ? `<h5>${esc(t("New plan"))}</h5>` : ""}${shown ? "" : daysHtml(w.sessions, empty)}
+    ${beside && w.was ? `<h4>${esc(t("New plan"))}</h4>` : ""}${shown ? "" : daysHtml(w.sessions, empty)}
     ${beside && w.was ? `<details class="sc-was"><summary>${esc(t("Workouts of this week as it is now"))}</summary>${daysHtml(w.was.sessions, t("No workouts in this week."))}</details>` : ""}
     ${s.opts.calendar && !shown ? `<p><a href="#/schedule?view=week&date=${esc(w.start)}">${esc(t("This week in the calendar"))}</a></p>` : ""}`;
 }
