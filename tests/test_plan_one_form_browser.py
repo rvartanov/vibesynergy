@@ -227,7 +227,7 @@ def test_the_form_works_without_the_season_chart(runtime, portal):
 
 def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(runtime, portal):
     day = today_in(runtime.settings.timezone) + timedelta(weeks=34)
-    late = add_race(runtime.engine, "Made-up Marathon", day, sport="run", distance_m=42195)
+    late = add_race(runtime.engine, "Made-up Ultra", day, sport="run", distance_m=80000)
     page = portal()
     goal = _stage(page, "goal")
     assert goal.locator(f"input[value='{late}']").is_disabled()

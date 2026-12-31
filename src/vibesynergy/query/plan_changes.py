@@ -884,6 +884,8 @@ def preview(
                 out["stays"] = {
                     "text": exc.said(plan_language(data_dir)),
                     "reasons": exc.flag["reasons"],
+                    # Not enough time for the goal: what the athlete stores to go on all the same.
+                    **{k: exc.flag[k] for k in ("short_of_goal",) if k in exc.flag},
                 }
             out["broken"] = isinstance(exc, plan_guard.Broken)
             return out

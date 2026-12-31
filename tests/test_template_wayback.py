@@ -937,18 +937,20 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 # The seasons of these athletes as the rule before this one built them: growth in ordinary
 # weeks is not this rule's business. Eight of them changed on purpose since (#1182): who does less
 # than the first steps starts with those, and a long session leaves room for a second one.
+# For running with the recovery weeks as they are for who runs much or on few days (#1189), and
+# with four days as the usual week of a small half marathon plan.
 # Two more (#1189): the first recovery week of who once rode far longer than the season goes is
 # a share of the season.
 BEFORE = {
     "run": (
-        "9dd1df967c b56d35c415 21ae1f5f89 9b1d8f23f5 fe19aed0c2 a5a56e3566 a9c7fea34e 64ea9c7133 "
-        "240863647b bd05b716da 51a1867a3f 762010cae3 228220c76f dbac667f3f 52a0ce2ff6 3497cf58d1 "
-        "4d7c8901c9 381fc8a12a 7d11a4b49d f716621646 64a8e4da30 c8f6f28661 64b57d4a76 63693d5ba9 "
-        "ca96d7436c bc6c387c18 a33e122047 58c26afc26 3c29d1496e 780c01a670 97464536a1 25ddb6ae66 "
-        "270b59abac cc8347c426 35a89b6bdf 5e96e51c09 9787b6a652 5faaed0a5d 52d0adea21 9c3186817e "
-        "208a2b00fe 0d8ede99f1 8677403a24 2718da5475 f51ca77c8d dda50092da 26a965bdc1 0454917fd3 "
-        "fc6766a241 5f64c04ca8 6514bd2be8 a1876b8367 cf65b642e2 72997384ef d7b5d72a0e 9b93909f67 "
-        "0c00bdcaa5 25eb244ca2 f526543997 f656fd4f8f"
+        "41ba20af5d 0032409621 5b0109035c debf85b48b 9e0fa92908 d27c4114d8 a9c7fea34e 64ea9c7133 "
+        "5764702fe8 bd05b716da 51a1867a3f 762010cae3 228220c76f d4e26d29be e6c2939f1b 014fd6f44b "
+        "39b2c907be 381fc8a12a 7d11a4b49d a10045bd44 64a8e4da30 9eb862199e a6f7c4ac5b 63693d5ba9 "
+        "ca96d7436c 5bab465372 a33e122047 baea4a28ba 3c29d1496e 780c01a670 06b11502ef c2975b1696 "
+        "270b59abac f85ed3e4d2 3636a515d1 5e96e51c09 897bb5943a 41463302cc 7f0a1e8191 2ff99ec931 "
+        "3419865e3c c1531836ef 8677403a24 2718da5475 8d6371b200 dda50092da fafde0ae7f 2e6f1b013d "
+        "fc6766a241 e428646272 6514bd2be8 a1876b8367 cf65b642e2 72997384ef 013dfe1805 77f4ffa771 "
+        "b114be9fe2 25eb244ca2 c2bd13c237 de2fe5386f"
     ),
     "full": (
         "b194a0bf89 587c1a23e6 d8f45c38d2 a9436cf582 86ca3c9b45 b80e045d8c 55a81fdb8e 00a380cc75 "

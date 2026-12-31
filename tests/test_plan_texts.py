@@ -550,7 +550,10 @@ def test_every_reason_of_a_plan_template_has_words_in_both_languages():
         assert f": {code}." not in english
     both = {"reached": 1.5, "wanted": 2}
     reasons = [
-        *({"code": c, **both} for c in ("long", "run", "ride", "minutes", "bricks", "continuous")),
+        *(
+            {"code": c, **both}
+            for c in ("long", "run", "ride", "minutes", "weeks", "bricks", "continuous")
+        ),
         {"code": "swim_sessions", **both},
         {"code": "missed", "sport": "run", "weeks": 2},
         {"code": "race_day"},
