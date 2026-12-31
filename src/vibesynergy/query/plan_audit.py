@@ -138,7 +138,10 @@ class Case:
         return self.start + timedelta(days=7 * (self.weeks - 1) + 6)
 
     def settings(self) -> dict[str, Any]:
-        """The builder settings (``plan_builder.validate``'s shape)."""
+        """The builder settings (``plan_builder.validate``'s shape). While plan templates are
+        switched on every case asks for one first (``template_season``)."""
+        from vibesynergy.query import template_season
+
         sport_type = {"run": "road", "triathlon": "road", "ride": "road", "swim": "pool"}
         out: dict[str, Any] = {
             "goal": {"new": {"name": GOAL, "date": self.race_date.isoformat()}},
@@ -167,6 +170,8 @@ class Case:
             out["taper_weeks"] = self.taper
         if self.preferences:
             out["preferences"] = dict(self.preferences)
+        if template_season.enabled():
+            out[template_season.SETTING] = template_season.TEMPLATE
         return out
 
     def described(self) -> dict[str, Any]:
@@ -199,7 +204,10 @@ class Case:
     @property
     def id(self) -> str:
         """A stable id: the method, sport and distance, and a hash of the whole input."""
+        from vibesynergy.query import template_season
+
         settings = self.settings()
+        settings.pop(template_season.SETTING, None)  # the same case, whichever builder makes it
         if "custom" in settings:
             # The kilometres of a custom distance are fixed per sport (#802); the id stays what
             # it was before them, so the known failures keep their ids.
