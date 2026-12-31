@@ -1115,7 +1115,7 @@ class _Maker:
             no_pool = [
                 self._session(monday, s)
                 for s in week.get("off") or []
-                if s["sport"] == "swim"
+                if s.get("sport") == "swim"
                 and (day := monday + timedelta(days=pt.DAYS.index(s["day"]))) < self.asked.race
                 and self._pool_gone(day)
                 and "swim" not in limits.paused_sports(self.limits, day)
