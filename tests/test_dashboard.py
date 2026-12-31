@@ -159,7 +159,12 @@ def test_dashboard_receives_new_and_corrected_activities(runtime) -> None:
         # An old activity must not appear in today's completed list.
         conn.execute(
             activity_unified.insert(),
-            {**row, "group_id": "test:old", "local_date": today - timedelta(days=1)},
+            {
+                **row,
+                "group_id": "test:old",
+                "start_utc": now - timedelta(days=1),
+                "local_date": today - timedelta(days=1),
+            },
         )
     second = client.get("/api/dashboard").json()["data"]
     assert second["completed"]["totals"]["count"] == 1

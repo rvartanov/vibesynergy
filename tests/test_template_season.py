@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, update
-from tests_helpers import add_race
+from tests_helpers import add_race, free_start
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.model import Stream
@@ -157,7 +157,7 @@ def _activity(
             {
                 "group_id": ident,
                 "subject_id": 1,
-                "start_utc": at or now,
+                "start_utc": at or free_start(rt.engine, day, sport),
                 "stream_key": key,
                 "local_date": day,
                 "sport": sport,
