@@ -900,6 +900,8 @@ def build(rt: Any, case: Case) -> tuple[dict[str, Any] | None, str | None, str |
             return plan_builder.draft(rt.engine, rt.settings.data_dir, TODAY), None, None
         except plan_builder.InputError as exc:
             return None, str(exc), None  # a clear refusal of this input, as ``validate``'s
+        except plan_builder.Stays:
+            return None, None, None  # a template says there is not enough time: an answer
         except Exception as exc:
             return None, None, f"{type(exc).__name__}: {exc}"
 

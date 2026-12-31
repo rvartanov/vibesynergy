@@ -14,17 +14,21 @@ from typing import Any
 
 import pytest
 from season_life import IDS, Life
+from sqlalchemy import func, select
 from test_template_season import MONDAY, TODAY
 
 from vibesynergy.core.config import load_settings
 from vibesynergy.query import (
     garmin_strength,
+    ical_feed,
+    plan_model,
     plan_proposals,
     plan_replan,
     template_season,
     workout_model,
 )
 from vibesynergy.runtime import Runtime
+from vibesynergy.store.schema import activity_unified
 
 FULL = os.environ.get("VIBESYNERGY_SEASONS_FULL") == "1"
 OUT = os.environ.get("VIBESYNERGY_SEASONS_OUT")
@@ -163,6 +167,22 @@ MOMENTS = {"begun": 1, "half": 7, "taper": 13, "race week": 14, "after": 15}
 SOME = [("run", "begun"), ("run", "half")]
 
 
+def test_made_up_training_outlives_the_night(life, monkeypatch):
+    """Else every way of training below is the same: that of somebody who does nothing."""
+    who = life("me")
+    who.trained(**RUNNER)
+    before = _trained_minutes(who)
+    assert before > 0
+    who.night()
+    assert _trained_minutes(who) == before
+
+
+def _trained_minutes(who: Life) -> float:
+    with who.rt.engine.connect() as conn:
+        total = conn.scalar(select(func.sum(activity_unified.c.moving_s)))
+    return float(total or 0) / 60
+
+
 @pytest.mark.parametrize("moment", MOMENTS)
 @pytest.mark.parametrize("sport", ["run", "triathlon"])
 def test_a_plan_under_way_does_what_it_did(life, monkeypatch, sport, moment):
@@ -279,14 +299,15 @@ def _look(who: Life, faults: list[str], measures: tuple[str, ...]) -> None:
     feed = who.feed("nl")
     for row in rows:
         where, kind = f"{row['date']} {row['name']}", row["sport"]
-        if ODD.search(f"{row['name']} {row['description']}"):
-            faults.append(f"text: {where}: {ODD.search(str(row['description']))}")
+        text = plan_model.session_text(row)
+        if said := ODD.search(f"{row['name']} {text}"):
+            faults.append(f"text: {where}: {said}")
         if not row["name"] or not row["duration_s"]:
             faults.append(f"no name or length: {where}")
-        if f"session-{row['id']}" not in feed and str(row["name"]).split()[-1] not in feed:
+        if ical_feed.uid("session", row["id"]) not in feed:
             faults.append(f"not in the feed: {where}")
         if kind in ("Run", "Ride", "VirtualRide", "Swim"):
-            parsed = workout_model.parse_intervals(row["description"])
+            parsed = workout_model.parse_intervals(text)
             if parsed.unparsed or not parsed.steps:
                 faults.append(f"steps: {where}")
                 continue
@@ -300,7 +321,7 @@ def _look(who: Life, faults: list[str], measures: tuple[str, ...]) -> None:
             aimed = re.search(r"(power|heart\.rate|pace|speed)\.zone", body)
             if row["id"] in wire and kind == "Run" and measures and not aimed:
                 faults.append(f"no target on the watch: {where}")
-        elif garmin_strength.parse_block(row["description"]) is None:
+        elif garmin_strength.parse_block(text) is None:
             faults.append(f"no exercises: {where}")
     for lang, wrong in (("en", DUTCH), ("nl", ENGLISH)):
         for item in who.get("inbox", lang=lang)["notices"]:
@@ -335,6 +356,7 @@ def _lives(who: Life, goal: str, method: str, way: str, measures: tuple[str, ...
         line["hours"] = round(sum(r["duration_s"] or 0 for r in rows) / 3600, 1)
         log.append(line)
         _look(who, faults, measures)
+        line["done_h"] = round(_trained_minutes(who) / 60, 1)
         n = iter(range(1000))
         who.live(_monday(week + 1), lambda r, w=week, n=n: _doing(way, w, weeks, r, next(n)))
     return {"faults": faults, "log": log}
@@ -404,3 +426,31 @@ def test_a_plan_from_a_template_lives_on_when_the_switch_goes_off(life, monkeypa
     who.night()
     assert who.plan() == now
     assert template_season.in_use(who.rt.engine)
+
+
+def test_with_the_switch_off_a_plan_says_that_the_weeks_are_calculated_from_now_on(
+    life, monkeypatch
+):
+    """A changed setting makes the plan again without a template, which nobody asked for: the
+    revision says so, once, and undoing it gives the plan back."""
+    _switch(monkeypatch, True)
+    who = life("me")
+    who.trained(**RUNNER)
+    who.thresholds("pace", "heart_rate")
+    _form(who, "10k", "pyramidal")
+    who.live(_monday(2), lambda row: 1.0)
+    plan = who.plan()
+    _switch(monkeypatch, False)
+    done = who.settings(hours_max=5)
+    assert [f["kind"] for f in done["flags"]].count("template_off") == 1, done["flags"]
+    assert who.plan() != plan
+    for lang, word in (("en", "week calculation"), ("nl", "weekberekening")):
+        (newest, *_older) = who.get("plan/revisions", lang=lang)["revisions"]
+        (said,) = [f["text"] for f in newest["flags"] if f["kind"] == "template_off"]
+        assert word in said
+    again = who.settings(strength=False)
+    assert "template_off" not in [f["kind"] for f in again["flags"]]
+    for revision in (again["revision"], done["revision"]):
+        who.ask(f"plan/revisions/{revision}/revert", {})
+    now = {r["id"]: r for r in who.plan() if r["status"] == "planned"}
+    assert now == {r["id"]: r for r in plan if r["status"] == "planned"}

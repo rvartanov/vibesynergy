@@ -979,7 +979,9 @@ def answer(
             running = _waiting(engine, plan_id, last, race, key, start, own, picked)
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
-        return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
+        # The athlete did not ask for another builder when the switch went off: the plan says so.
+        off = () if enabled() else (plan_texts.with_text({"kind": "template_off"}),)
+        return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]}, notes=off)
     again = own and last is not None and running is last and last.get("kind") != TEMPLATE
     if again and (was := _taken_back(engine, plan_id, key)):
         running = was  # chosen again: the season goes on from its own start

@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
-from test_template_season import MONDAY, TODAY, _activity, _synchronised
+from test_template_season import MONDAY, TODAY
 
 from vibesynergy import alerts
 from vibesynergy.coach_runner import replan
@@ -21,6 +21,7 @@ from vibesynergy.core import timeutil
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import (
+    best_source,
     garmin_endurance,
     garmin_strength,
     ical_feed,
@@ -28,14 +29,21 @@ from vibesynergy.query import (
     plan_model,
     thresholds,
 )
-from vibesynergy.store.schema import plan_session
+from vibesynergy.store.schema import activity, daily_metric, plan_session, raw_item
 
 SPORTS = {"Run": "running", "Ride": "cycling", "VirtualRide": "cycling", "Swim": "swimming"}
 # What decides whether the plan is the same: what the athlete sees of a session.
 FIELDS = ("id", "date", "sport", "name", "description", "duration_s", "status")
-TABLES = ("plan_session", "plan_week", "plan_revision", "plan_proposal", "athlete_limit")
+TABLES = (
+    "plan_session",
+    "plan_week",
+    "plan_revision",
+    "plan_proposal",
+    "athlete_limit",
+    "audit_log",
+)
 WATCH = ("run", "ride", "swim")
-
+SPEED = {"running": 3.0, "cycling": 8.0, "swimming": 0.8}  # m/s, for a made-up distance
 
 # Ids that differ per install.
 IDS = re.compile(r"\b(?:[a-z]+_)?(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{12,64})\b")
@@ -57,6 +65,7 @@ class Life:
         self.rt, self.patch = rt, monkeypatch
         self.day = TODAY
         self.done: set[str] = set()
+        self.acts = 0
         self.said: list[tuple[str, str, int, Any]] = []  # day, what was asked, status, answer
         kb_seeds.sync(rt.engine, create_only=True)
         self.at(TODAY)
@@ -112,9 +121,74 @@ class Life:
                     when = MONDAY - timedelta(weeks=week, days=-day)
                     if when < TODAY:
                         self.act(when, sport, length)
+        self._read(MONDAY - timedelta(weeks=weeks), TODAY)
 
     def act(self, day: date, sport: str, minutes: float, hour: int = 8) -> None:
-        _activity(self.rt, day, sport, minutes, datetime.combine(day, time(hour), UTC))
+        """A recording as the watch's service gives it. The nightly work makes the days and
+        workouts of the app from such rows; a row in the result itself would not outlive it."""
+        self.acts += 1
+        began = datetime.combine(day, time(hour), UTC)
+        with self.rt.engine.begin() as conn:
+            conn.execute(
+                activity.insert().values(
+                    source="garmin",
+                    source_id=str(self.acts),
+                    subject_id=1,
+                    start_utc=began,
+                    tz_offset_s=0,
+                    local_date=day,
+                    sport=sport,
+                    name="Training",
+                    elapsed_s=minutes * 60,
+                    moving_s=minutes * 60,
+                    distance_m=minutes * 60 * SPEED[sport],
+                    extra={},
+                    raw_item_id=self._raw(conn),
+                    updated_at=timeutil.utc_now(),
+                )
+            )
+
+    def _raw(self, conn: Any) -> str:
+        """The one made-up download that every row says it came from."""
+        found = conn.scalar(select(raw_item.c.id).where(raw_item.c.id == "raw-made-up"))
+        if found is None:
+            now = timeutil.utc_now()
+            conn.execute(
+                raw_item.insert().values(
+                    id="raw-made-up",
+                    source="garmin",
+                    dataset="made-up",
+                    item_key="made-up",
+                    sha256="0" * 64,
+                    content_type="application/json",
+                    size=0,
+                    request={},
+                    fetched_at=now,
+                    last_seen_at=now,
+                    is_current=True,
+                )
+            )
+        return "raw-made-up"
+
+    def _read(self, first: date, until: date) -> None:
+        """The watch was read every day, so a day without training is known; then the app
+        makes its own days and workouts of it."""
+        with self.rt.engine.begin() as conn:
+            raw = self._raw(conn)
+            for n in range((until - first).days):
+                conn.execute(
+                    daily_metric.insert().values(
+                        subject_id=1,
+                        date=first + timedelta(days=n),
+                        metric="steps",
+                        source="garmin",
+                        value=4000.0,
+                        unit="count",
+                        raw_item_id=raw,
+                        updated_at=timeutil.utc_now(),
+                    )
+                )
+        best_source.rebuild(self.rt.engine, self.rt.settings)
 
     def live(self, until: date, share: Callable[[dict[str, Any]], float]) -> None:
         """From today to the day before ``until``: the training as far as the athlete does it,
@@ -125,8 +199,8 @@ class Life:
             if sport and part and row["id"] not in self.done:
                 self.done.add(row["id"])
                 self.act(row["date"], sport, part * row["duration_s"] / 60, 7 + n % 10)
-        _synchronised(self.rt, first, until)
         self.at(until)
+        self._read(first, until)
 
     # --- the app by itself ---
 

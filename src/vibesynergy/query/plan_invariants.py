@@ -468,7 +468,10 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         out.append(_fail("season.deterministic", case, "", "two builds differ"))
     plan = ctx.plan(case)
     kb = ctx.season_kb(plan)
-    for fn in SEASON_CHECKS:
+    # A template's season keeps the rules of its own article (``plan_templates.faults``, before
+    # it is given); the others here measure by the pattern of the week calculation.
+    of_template = (season.get("builder") or {}).get("kind") == "template"
+    for fn in ANY_BUILDER if of_template else SEASON_CHECKS:
         out += fn(ctx, case, season, plan, kb)
     out += _workouts(ctx, case, season)
     return out
@@ -3023,6 +3026,8 @@ SEASON_CHECKS = (
     _progression,
     _variety,
 )
+# What holds whichever builder made the season.
+ANY_BUILDER = (_endurance_once, _rest_days, _race_days, _event_exists)
 
 
 # --- workouts -----------------------------------------------------------------------------------
