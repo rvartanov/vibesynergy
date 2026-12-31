@@ -10,15 +10,17 @@ import { N, t } from "./i18n.js";
 import { speedUnit } from "./sport_units.js";
 import { zoneBadge, zoneLabel, zoneRows, zoneTable, zoneTitle, zoneToken } from "./zone_presentation.js";
 
-// Volume is grouped into families, so the chart stays readable with a dozen sport names.
+// Volume is grouped into families, so the chart stays readable with a dozen sport names; each
+// has the colour its sport has everywhere (css/semantic.css).
 const FAMILIES = [
-  [N("Running"), /run/i],
-  [N("Cycling"), /cycl|ride/i],
-  [N("Walking & hiking"), /walk|hik/i],
-  [N("Swimming"), /swim/i],
-  [N("Gym & strength"), /strength|training|fitness|yoga|pilates|mobility|elliptical|row/i],
+  [N("Running"), /run/i, "sport-run"],
+  [N("Cycling"), /cycl|ride/i, "sport-bike"],
+  [N("Walking & hiking"), /walk|hik/i, "sport-walk"],
+  [N("Swimming"), /swim/i, "sport-swim"],
+  [N("Gym & strength"), /strength|training|fitness|yoga|pilates|mobility|elliptical|row/i, "sport-strength"],
 ];
 const OTHER = N("Other");
+const COLOURS = { ...Object.fromEntries(FAMILIES.map(([name, , colour]) => [name, colour])), Coaching: "secondary", [OTHER]: "sport-other" };
 const VOLUME_PER = { day: N("Volume per day"), week: N("Volume per week"), month: N("Volume per month"), year: N("Volume per year") };
 
 // Axis labels: the day for periods up to a year, month and year beyond.
@@ -95,7 +97,7 @@ function volumeChart(el, buckets) {
       stack: "time",
       barMaxWidth: 28,
       data: periods.map((p) => Math.round(hours[name][p] * 100) / 100),
-      itemStyle: { color: series(names.indexOf(name) + 1) },
+      itemStyle: { color: token(COLOURS[name]) },
     })),
   });
 }

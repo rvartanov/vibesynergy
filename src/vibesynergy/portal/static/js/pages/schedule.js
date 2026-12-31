@@ -17,6 +17,7 @@
 // (bottom right), "+ Add" in a day, or a tap on the chosen day again opens a new item sheet
 // on that day (calendar_item.js); a tap on an item opens its sheet, a workout of the plan too.
 import { summarySpan, workoutLine } from "../accordion.js";
+import { mountSeasonChart } from "../season_chart_load.js";
 import { get } from "../api.js";
 import { addDays, clockOfText, distanceUnit, esc, hoursMinutes, isNum, isoDay, isoToday, longDate, metresPerUnit, mondayOf, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
 import { N, t } from "../i18n.js";
@@ -531,7 +532,7 @@ export async function render(view, { query, meta, stale }) {
   const body = isDay
     ? dayViewHtml(dayData, { today, list, canEdit: !share, now })
     : week
-    ? `<div data-week-host></div>`
+    ? `<div data-week-host></div>${share ? "" : `<section class="card" aria-labelledby="sched-season"><h2 id="sched-season">${esc(t("This week in your season"))}</h2><div data-season-host></div></section>`}`
     : list
       ? listHtml(monthData, { ...span, today, anchor, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [] })
       : gridHtml(monthData, { month, today, selected: anchor, title });
@@ -575,13 +576,18 @@ export async function render(view, { query, meta, stale }) {
     const wide = window.matchMedia("(min-width: 900px)").matches;
     const host = view.querySelector("[data-week-host]");
     const phone = window.matchMedia("(max-width: 599px)").matches;
+    const season = (again = false) => {
+      if (!share) mountSeasonChart(view.querySelector("[data-season-host]"), { view: "near", around: mondayOf(anchor), calendar: true, open: true, again }, stale);
+    };
     bindWeekView(host, weekData, { today, anchor, list, wide, phone, canEdit: !share, talk: meta?.data }, {
       onDraw: () => {
         bindAskSteps(host);
         bindWatchRetry(host);
       },
+      onChange: () => season(true), // another target in the hours line
     });
     bindWeekToday(view, { today, href, anchor });
+    season();
     return;
   }
   if (!list) {

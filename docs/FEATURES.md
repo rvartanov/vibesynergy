@@ -521,6 +521,27 @@ Details: [SOURCES.md](SOURCES.md).
   prediction of the day before it.
 - **Projection to the races**: fitness and form per day if the plan is done as written, from
   each planned session's steps and intensity; the projected form on each race day.
+- **Season chart** (#1191, `season_chart.js`, `query/season_chart.py`): the plan in weeks, one
+  component wherever a season is shown. Per week a bar with a part per sport: filled is done,
+  light with an edge is planned, an open outline is the plan of a week so far. A choice of
+  load, hours or kilometres (miles); races, recovery and taper weeks with their icon, the
+  phases as a band, today marked, and on Form a fitness line that can be switched on. One
+  sentence above it says what it shows, the numbers are also a table, and a week opens its
+  overview: planned and done in load, hours and distance, the longest workout, the days with a
+  key or hard workout, and its workouts per day. By keyboard it is one slider (arrow keys a
+  week, Page Up and Down four, Home, End). Every number has the source the page around it has:
+  planned load is what the projection counts for that session, done load is the load behind
+  fitness, and hours and distance are those of the calendar's bars. A week without a workout
+  whose load is known has the load of its target, dashed and named as an estimate. An optional
+  workout is listed, but is in no total. What is not known is marked and counted in words, never
+  drawn as zero; a training you give is named beside the totals.
+  It stands in the preview of a plan (the plan as it is as an outline over the new one), at the
+  end of the plan form, on
+  Training → Form, in the calendar's week view (four weeks on either side) and in the Ahead
+  tile on Today (two weeks back, five ahead). It is read after the page is drawn, on Today when
+  the tile opens, and again when the week's target changes in the calendar; when it does not
+  load, its place says so with a way to try again. It is not part of a share link. The component draws any weeks it is given,
+  without an account. API: `GET /api/season-chart` (`around`, `before`, `after`; `fitness` gives only the fitness per week).
 - **Training → Form** (#247, took in the former Training analysis; its old address
   redirects): one row of choices for the page (the period, sport, and folded away how load is
   counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),
@@ -957,6 +978,7 @@ Details: [SOURCES.md](SOURCES.md).
   comment on a revision) is carried out at once with a notice quoting his request
   (`requested_by_athlete` with `request_ref`); `vibesynergy_plan_settings_set` writes the
   builder settings, `vibesynergy_plan_preview` shows the same before and after to AI apps.
+  The season chart shows the plan as it is over the new one, week by week (#1191).
   The preview of a first plan says in a few sentences how many weeks it takes, the hours a
   week it starts and peaks at and the longest ride and run, and under **Good to know** where
   it could not follow a choice; the weeks, sessions and other notes wait under Details.

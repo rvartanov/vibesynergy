@@ -21,9 +21,10 @@ SPORTS = {
     "run": Start(longest=75, week=160, quality=20),
 }
 TRIATHLETE = (("friel", "full", "middle"), 28, Athlete(sports=SPORTS))
+MARATHONER = (("pyramidal", "marathon", "middle"), 20, Start(longest=90, week=290, quality=20))
 OLYMPIC = (("friel", "olympic_tri", "middle"), 16, Athlete(sports=SPORTS))
-EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC]
-WHO = ["starter", "runner", "triathlete", "olympic"]
+EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC, MARATHONER]
+WHO = ["starter", "runner", "triathlete", "olympic", "marathoner"]
 ORDER = ["not_enough", "tight", "on_course"]
 
 
@@ -72,7 +73,9 @@ def test_after_an_illness_it_builds_up_again(who, gone):
     after = [found[left] for left in range(min(gone) - 1, 1, -1)]
     kinds = [w["kind"] for w in _replay(who, replay.everything)[0].season["weeks"]]
     assert all([w["kind"] for w in x.season["weeks"]] == kinds for x in after)
-    assert max(w.planned for w in after) > back.planned
+    to_come = {w["to_race"]: w["kind"] for w in back.season["weeks"] if w["to_race"] < back.left}
+    if "load" in to_come.values():  # else only the taper follows: nothing is left to build
+        assert max(w.planned for w in after) > back.planned
     # What was missed is said, and the state never gets better by missing.
     assert ORDER.index(found[min(gone) - 1].state) <= ORDER.index(found[max(gone)].state)
 
@@ -217,7 +220,7 @@ def _templates():
         for method, m in kb["methods"].items():
             for size in g["sizes"]:
                 three = g["sport"] == "triathlon"
-                keys = m["keys"] if three else m["keys"].get(g["sport"], {})
+                keys = m["keys"] if three else m["keys"].get(goal, m["keys"].get(g["sport"], {}))
                 if size in keys and three == isinstance(m["basis"], dict):
                     yield method, goal, size
 

@@ -179,7 +179,9 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     text = preview.inner_text()
     for said in ("Waar je begint", "Je doel", "De eerste weken"):
         assert said in text
+    chart = "[data-season-chart]:has([data-sc-plot])"  # the season chart, once (#1191)
     assert preview.locator("[data-season-chart]").count() == 1
+    assert preview.locator(chart).is_visible()
     rows = preview.locator(".wv-items > .wv-item[data-sport='run']")
     assert rows.count() > 4 and rows.first.locator("svg").count() == 1
     assert preview.locator("#plan-preview-summary > ul li ul").count() == 0
@@ -191,6 +193,8 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     preview.get_by_role("button", name="Zet in kalender").click()
     done = _stage(page, "done")
     assert _made_by(runtime) == "template"
+    done.locator(chart).wait_for()
+    assert page.locator("[data-stage=done] [data-season-chart]").count() == 1
     assert page.evaluate("document.activeElement.tagName") == "H2"
     _clean(page, "form-5-done")
     done.locator("[data-undo]").dblclick()
@@ -199,9 +203,31 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert (prefs.load(runtime.settings.data_dir).get("plan_builder") or {}) == before
 
 
+def test_the_form_works_without_the_season_chart(runtime, portal):
+    """The chart does not load: the plan is made all the same, and its place says so."""
+    page = portal(before=lambda p: p.route("**/season_chart.js*", lambda route: route.abort()))
+    goal = _stage(page, "goal")
+    goal.locator("input[value='pyramidal']").check()
+    goal.locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    _stage(page, "make").locator("[data-make]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.wait_for()
+    assert not preview.locator("[data-season-chart]").is_visible()
+    preview.get_by_role("button", name="Zet in kalender").click()
+    done = _stage(page, "done")
+    done.locator("[data-season-retry]").wait_for()
+    assert _made_by(runtime) == "template"
+    page.unroute("**/season_chart.js*")
+    done.locator("[data-season-retry]").click()
+    done.locator("[data-sc-plot]").wait_for()
+    done.locator("[data-undo]").click()
+    _stage(page, "make")
+
+
 def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(runtime, portal):
     day = today_in(runtime.settings.timezone) + timedelta(weeks=34)
-    late = add_race(runtime.engine, "Made-up Marathon", day, sport="run", distance_m=42195)
+    late = add_race(runtime.engine, "Made-up Ultra", day, sport="run", distance_m=80000)
     page = portal()
     goal = _stage(page, "goal")
     assert goal.locator(f"input[value='{late}']").is_disabled()
@@ -277,6 +303,11 @@ def test_going_on_with_a_plan_says_so_and_its_undo_takes_the_settings_back(runti
     preview.get_by_role("button", name="Zet in kalender").click()
     done = _stage(page, "done")
     assert "hetzelfde schema" in done.inner_text() and "Het begint op" not in done.inner_text()
+    done.locator("[data-sc-plot]").wait_for()
+    # The dialog's entry leaves the history a moment later; the page stays at its heading.
+    page.wait_for_function("() => !history.state?.vibesynergyDialog")
+    page.wait_for_timeout(300)
+    assert page.evaluate("[scrollY, history.scrollRestoration]") == [0, "auto"]
     _clean(page, "form-7-gone-on")
     assert plan_builder.chosen_settings(runtime.settings.data_dir)["hours_max"] == 5
     done.locator("[data-undo]").click()

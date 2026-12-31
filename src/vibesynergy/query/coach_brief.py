@@ -21,6 +21,7 @@ from vibesynergy.query import (
     dashboard,
     journal,
     plan_match,
+    planning,
     week_progress,
     workouts,
 )
@@ -246,7 +247,12 @@ def week_brief(rt: Runtime, start: date, end: date, today: date) -> dict[str, An
     ]
     weeks = calendar.get("weeks") or []
     this_week = next((w for w in weeks if w["start"] == str(start)), None)
-    progress = week_progress.week_progress(rt.engine, start, today, plan=calendar, raw=rt.raw)
+    counts = planning.session_loads(
+        rt.engine, today, athlete=rt.settings.athlete, parquet=rt.parquet
+    )
+    progress = week_progress.week_progress(
+        rt.engine, start, today, plan=calendar, raw=rt.raw, load_of=counts
+    )
     # The targets' time done is the dashboard's (8-11): a training you gave that is in the
     # plan counts. The plan layer left all coaching out, so the coach said "running an hour
     # short" while the dashboard said on target.

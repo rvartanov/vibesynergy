@@ -94,7 +94,9 @@ def test_the_preview_by_keyboard(runtime):
             "() => document.activeElement?.id === 'plan-preview-title'", timeout=20000
         )
         assert not dialog.locator("[data-preview-draft]").count()  # already a draft
-        page.keyboard.press("Tab")
+        assert tab_until(page, "() => document.activeElement?.matches('[data-preview-apply]')"), (
+            "Doorvoeren is not reached by Tab, past the season chart (#1191)"
+        )
         page.keyboard.press("Enter")
         page.wait_for_function(
             "() => !document.querySelector('dialog.plan-preview-dialog')?.open", timeout=20000

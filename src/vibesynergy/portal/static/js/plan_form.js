@@ -12,6 +12,7 @@ import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from
 import { esc, longDate, sportName, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
 import { mountWizard } from "./plan_wizard.js";
+import { mountSeasonChart } from "./season_chart_load.js";
 import { returning } from "./view_memory.js";
 
 const KEPT = "plan-form";
@@ -265,6 +266,11 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
       <p class="actions"><a class="btn primary" href="#/schedule?view=week&date=${esc(data.start)}">${esc(t("Open the calendar"))}</a>
         <button class="btn" type="button" data-undo>${esc(t("Undo"))}</button></p></div>`;
     host.querySelector("h2").focus();
+    // The season as it is now, read after the page: its own failure stays in its place.
+    const place = host.querySelector("[data-season-chart]");
+    place.removeAttribute("data-season-chart"); // the chart brings that itself
+    place.hidden = false;
+    mountSeasonChart(place, { calendar: true });
     host.querySelector("[data-undo]").addEventListener("click", (event) => work(event.currentTarget, async () => {
       await post(`plan/revisions/${revision}/revert`, {});
       newReads();
