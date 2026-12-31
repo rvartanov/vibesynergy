@@ -1116,7 +1116,7 @@ ride = { base = [["ride_tempo", 2, 12], ["ride_sweetspot", 3, 8], ["ride_sweetsp
 css = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 4, 300], ["swim_continuous", 10], ["swim_long", 5, 300], ["swim_continuous", 12], ["swim_long", 4, 400], ["swim_continuous", 15], ["swim_continuous", 16]]
 [methods.friel.by_goal.olympic_tri.keys.large]
-run = { base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 7], ["run_threshold", 4, 6]], build = [["run_threshold", 4, 7], ["run_threshold", 5, 6]] }
+run = { base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 7], ["run_threshold", 4, 6]], build = [["run_threshold", 4, 6], ["run_threshold", 5, 6]] }
 ride = { base = [["ride_sweetspot", 3, 10], ["ride_sweetspot", 3, 12], ["ride_threshold", 3, 8]], build = [["ride_threshold", 4, 8], ["ride_threshold", 5, 8]] }
 css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 4, 400], ["swim_continuous", 13], ["swim_long", 5, 400], ["swim_continuous", 15], ["swim_long", 6, 400], ["swim_continuous", 18]]

@@ -245,7 +245,7 @@ class _Season:
     def long(self, sport: str, left: int, kind: str) -> int:
         """The long ride or run of a week, before the two are weighed against each other."""
         if kind in ("load", "peak"):
-            wanted = self.wanted(sport, left)
+            wanted = float(self.wanted(sport, left))
         else:
             shares = self.g["long_shares"].get(
                 "recovery" if kind == "recovery" else f"taper_{left}"
@@ -255,13 +255,11 @@ class _Season:
             # A share of what this season reached, not of what the athlete once did: else the
             # lighter week of who is far ahead is the heaviest of them all.
             weeks = [x for x in self.work if x > left] or self.work[:1]
-            reached = max(self.wanted(sport, weeks[-1]), self._needed(sport, weeks[-1]))
-            wanted = min(self.longs[sport].holds, reached)
+            wanted = self.longs[sport].holds
+            wanted = min(wanted, self.wanted(sport, weeks[-1])) if weeks else wanted
             wanted *= shares[0 if sport == "ride" else 1]
             wanted = max(wanted, self.z["easy_minutes"][sport][0])
         wanted = plan_templates._round(wanted, self.rules["round_minutes"])
-        if kind in ("load", "peak"):
-            wanted = max(wanted, self._needed(sport, left))
         if left == 1 and plan_templates.early_race(self.athlete.race_day):
             wanted = min(wanted, self.z["easy_minutes"][sport][0])
         most = min(self.cap(sport), self._room(sport)) if kind == "load" else self.cap(sport)
@@ -270,12 +268,15 @@ class _Season:
             self.behind.add(sport)
         return self.floor(min(wanted, most))
 
-    def wanted(self, sport: str, left: int) -> float:
+    def wanted(self, sport: str, left: int) -> int:
         """What the season has for the long ride or run of a load week."""
         top = float(self.z[sport][1])
         # Who is there already does not ride and run at the top for months.
         start = min(self.first[sport], top * self.g["start_share_max"])
-        return start * (top / start) ** self.share(sport, left)
+        found = start * (top / start) ** self.share(sport, left)
+        return max(
+            plan_templates._round(found, self.rules["round_minutes"]), self._needed(sport, left)
+        )
 
     def _room(self, sport: str) -> float:
         """The most a long ride or run may be to leave a place for the shortest easy one beside
@@ -423,7 +424,7 @@ class _Season:
         at = self.work.index(left) if left in self.work else 0
         behind = sum(self._swim(r) < self.first["swim"] for r in rungs[:-1])
         path = [behind + n * (len(rungs) - behind) // len(self.work) for n in range(len(self.work))]
-        wanted = path[at]
+        wanted = path[at] if path else behind
         # A short season steps over rungs. When that leaves too few swims without a stop, the
         # last weeks hold them.
         times, metres = self.g["enough"]["continuous"]
