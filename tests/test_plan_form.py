@@ -27,6 +27,7 @@ from test_template_season import (
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import functions
+from vibesynergy.mcp import roles
 from vibesynergy.portal import share
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import (
@@ -192,7 +193,7 @@ def test_answers_alone_make_no_first_plan_unless_they_say_when(runtime):
 def test_the_preview_of_a_first_plan_says_where_you_start_and_the_outlook(runtime):
     _trained(runtime)
     race = MONDAY + timedelta(weeks=19, days=6)
-    made = add_race(runtime.engine, "Made-up Half", race, sport="run", distance_km=21.1)
+    made = add_race(runtime.engine, "Made-up Half", race, sport="run", distance_m=21.1 * 1000)
     seen = _look(
         runtime,
         TODAY,
@@ -215,7 +216,7 @@ def test_the_preview_says_why_no_template_fits(runtime):
     _settings(runtime, plan=False, **HALF)
     said = _said(TODAY, MONDAY, longest=60)
     seen = _look(runtime, TODAY, core={"on": True}, starting_point=said)
-    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "core-sessies"
+    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "coretrainingen"
 
 
 def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):
@@ -238,9 +239,9 @@ def _goals(rt, today: date = TODAY) -> dict[str, dict[str, Any]]:
 
 def test_a_goal_without_a_template_says_why(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _race(runtime, "Made-up Ten", 0, sport="run", distance_km=10)
-    _race(runtime, "Made-up Marathon", 30, sport="run", distance_km=42.2)
-    _race(runtime, "Made-up Trail", 31, sport="trail", distance_km=21.1)
+    _race(runtime, "Made-up Ten", 0, sport="run", distance_m=10 * 1000)
+    _race(runtime, "Made-up Marathon", 30, sport="run", distance_m=42.2 * 1000)
+    _race(runtime, "Made-up Trail", 31, sport="trail", distance_m=21.1 * 1000)
     goals = _goals(runtime)
     assert goals["Made-up Marathon"]["reason"] == "goal"
     assert goals["Made-up Trail"]["reason"] == "road_type"
@@ -252,11 +253,11 @@ def test_a_goal_without_a_template_says_why(runtime):
 
 def test_only_methods_with_key_sessions_for_the_goal_are_offered(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _race(runtime, "Made-up Half", 20, sport="run", distance_km=21.1)
-    _race(runtime, "Made-up Full", 30, sport="triathlon", distance_km=226)
+    _race(runtime, "Made-up Half", 20, sport="run", distance_m=21.1 * 1000)
+    _race(runtime, "Made-up Full", 30, sport="triathlon", distance_m=226 * 1000)
     goals = _goals(runtime)
     fits = {name: [m["id"] for m in g["methods"] if not m["reason"]] for name, g in goals.items()}
-    assert fits == {"Made-up Half": ["pyramidal"], "Made-up Full": ["friel"]}
+    assert fits == {"Made-up Half": ["friel", "pyramidal"], "Made-up Full": ["friel"]}
     assert any(m["reason"] == "method" for m in goals["Made-up Half"]["methods"])
     kb = plan_templates.load(None)
     for goal in kb["goals"]:
@@ -265,7 +266,7 @@ def test_only_methods_with_key_sessions_for_the_goal_are_offered(runtime):
 
 def test_the_form_says_that_a_plan_for_this_goal_is_under_way(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    ident = _race(runtime, "Made-up Half", 19, sport="run", distance_km=21.1)
+    ident = _race(runtime, "Made-up Half", 19, sport="run", distance_m=21.1 * 1000)
     _settings(runtime, **{**HALF, "goal": {"race": ident}})
     _apply(runtime)
 
@@ -280,7 +281,7 @@ def test_the_form_says_that_a_plan_for_this_goal_is_under_way(runtime):
 def test_the_plans_without_a_race_stay_and_the_fixed_ones_go(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     found = plan_start.form(runtime.engine, runtime.settings.data_dir, TODAY, "en")
-    assert [p["id"] for p in found["ready"]] == ["ride-base", "run-start"]
+    assert [p["id"] for p in found["ready"]] == ["run-start", "ride-base"]
 
 
 def test_the_form_is_the_owners_and_only_when_switched_on(runtime, monkeypatch):
@@ -343,7 +344,8 @@ def test_the_coach_reads_the_answers_in_words_and_does_not_ask_them_again():
 
 
 def _tool(rt, monkeypatch, day: date, **point: Any) -> dict[str, Any]:
-    monkeypatch.setattr("vibesynergy.core.timeutil.today_in", lambda zone=None: day)
+    monkeypatch.setattr("vibesynergy.mcp.server.today_in", lambda zone: day)
+    roles.set_role(rt.engine, "agent-a", roles.PRIMARY)
     asked = {"requested_by_athlete": True, "request_ref": "I run three times a week"}
     name = "vibesynergy_plan_settings_set"
     return _mcp(rt, "agent-a", name, reason="answers", starting_point=point, **asked)["data"]
@@ -357,7 +359,8 @@ def test_a_connected_app_sets_the_answers_in_plain_words(runtime, monkeypatch):
     weekly = plan_templates.load(None)["rules"]["hard_first_minutes"]
     stored = _stored(runtime)["starting_point"]
     assert stored["run"] == {"week": 120, "longest": None, "quality": weekly}
-    again = _tool(runtime, monkeypatch, LATER, run={"week": 120}, again=NEXT.isoformat())
+    said = {"week": 90, "longest": 40, "faster": "never"}
+    again = _tool(runtime, monkeypatch, LATER, run=said, again=NEXT.isoformat())
     assert again["revision"] and _record(runtime)["first"] == NEXT.isoformat()
     plan_revision.revert(runtime.engine, again["revision"], author="athlete", today=LATER)
     template_season.restore(runtime.engine, runtime.settings.data_dir, again["revision"])

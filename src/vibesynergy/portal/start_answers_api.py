@@ -26,7 +26,7 @@ def build_start_answers_router(rt: Runtime) -> APIRouter:
         return {"data": start_answers.answers(rt.engine, rt.settings.data_dir, today, sport)}
 
     @router.get("/plan/form")
-    def form(lang: str = "nl") -> dict[str, Any]:
+    def form(lang: str = "en") -> dict[str, Any]:
         """The goals and methods of the plan form, with what a plan template lacks for each,
         and whether an AI coach can take the answers."""
         from vibesynergy.coach_runner import chat
@@ -34,7 +34,7 @@ def build_start_answers_router(rt: Runtime) -> APIRouter:
         if not template_season.enabled():
             raise HTTPException(404)
         today = today_in(rt.settings.timezone)
-        lang = "en" if lang == "en" else "nl"
+        lang = "nl" if lang == "nl" else "en"
         found = plan_start.form(rt.engine, rt.settings.data_dir, today, lang)
         return {"data": {**found, "coach": chat.unavailable(rt)}}
 

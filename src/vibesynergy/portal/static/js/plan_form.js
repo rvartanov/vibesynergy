@@ -10,7 +10,7 @@
 import { ApiError, get, newReads, post } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, longDate, sportName, userDate } from "./format.js";
-import { language, N, t } from "./i18n.js";
+import { N, t } from "./i18n.js";
 import { mountWizard } from "./plan_wizard.js";
 import { returning } from "./view_memory.js";
 
@@ -22,7 +22,7 @@ const THRESHOLD_SPORT = { run: "run", ride: "bike", swim: "swim" };
 const REASONS = {
   goal: N("There is no plan template for this distance yet."),
   road_type: N("There is no plan template for this type of course yet."),
-  method: N("There is no plan template for this method and goal yet."),
+  method: N("These methods have no plan template for this goal yet."),
   too_close: N("This race is too close: there is no full week left before it."),
   too_far: N("This race is more than two years away."),
 };
@@ -78,13 +78,16 @@ function readyHtml(plan, picked) {
     <p class="sub" id="plan-goal-${esc(plan.id)}">${esc(plan.summary)}</p></li>`;
 }
 
-/** The training methods for the chosen race; those without a template are grey. */
+/** The training methods for the chosen race: first those with a template, then the others,
+ * grey, with their reason said once above them. */
 export function methodsHtml(data, picked) {
   const goal = raceOf(data, picked);
   if (!goal) return "";
-  const row = (m) => `<li><label class="check"><input type="radio" name="plan-method" value="${esc(m.id)}"${m.reason ? " disabled" : ""}${m.id === picked.method ? " checked" : ""}${m.reason ? ` aria-describedby="plan-method-${esc(m.id)}"` : ""}> <b>${esc(m.name)}</b></label>
-    ${m.reason ? `<p class="sub" id="plan-method-${esc(m.id)}">${esc(reasonText(m.reason))}</p>` : ""}</li>`;
-  return `<fieldset class="wizard-ask"><legend>${esc(t("Training method"))}</legend><ul class="plain">${goal.methods.map(row).join("")}</ul></fieldset>
+  const row = (m) => `<li><label class="check"><input type="radio" name="plan-method" value="${esc(m.id)}"${m.reason ? ` disabled aria-describedby="plan-method-${esc(m.reason)}"` : ""}${m.id === picked.method ? " checked" : ""}> ${m.reason ? `<span class="sub">${esc(m.name)}</span>` : `<b>${esc(m.name)}</b>`}</label></li>`;
+  const list = (methods) => (methods.length ? `<ul class="plain">${methods.map(row).join("")}</ul>` : "");
+  const reasons = [...new Set(goal.methods.map((m) => m.reason).filter(Boolean))];
+  return `<fieldset class="wizard-ask"><legend>${esc(t("Training method"))}</legend>${list(goal.methods.filter((m) => !m.reason))}
+    ${reasons.map((reason) => `<p class="sub" id="plan-method-${esc(reason)}">${esc(reasonText(reason))}</p>${list(goal.methods.filter((m) => m.reason === reason))}`).join("")}</fieldset>
     ${goal.lacks ? `<p class="notice">${esc(t("Your settings hold something a plan template cannot: {what}. Your plan is then worked out without it, and does not follow your answers about where you start.", { what: goal.lacks }))}</p>` : ""}`;
 }
 
@@ -152,15 +155,16 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
   };
   const done = () => { touched = false; dropUnsaved(KEPT); };
 
-  async function load() {
+  // `then`: what follows once it is there, also after "Try again".
+  async function load(then) {
     try {
-      data = (await get("plan/form", { lang: language() === "nl" ? "nl" : "en" })).data;
-      return true;
+      data = (await get("plan/form")).data;
     } catch (error) {
       host.innerHTML = `<p role="alert">${esc(problemText(error))}</p><p class="actions"><button class="btn" type="button" data-again>${esc(t("Try again"))}</button></p>`;
-      host.querySelector("[data-again]").addEventListener("click", async () => { if (await load()) show("goal", true); });
-      return false;
+      host.querySelector("[data-again]").addEventListener("click", () => load(then));
+      return;
     }
+    await then();
   }
 
   const show = (stage, focus = true) => {
@@ -254,9 +258,10 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
       newReads();
       changed();
       start = null; // the settings are as they were
-      if (!await load()) return;
-      show("make");
-      line("status", t("Undone. Your calendar is as it was."));
+      await load(() => {
+        show("make");
+        line("status", t("Undone. Your calendar is as it was."));
+      });
     }));
   }
 
@@ -321,31 +326,35 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
       done: async () => {
         newReads();
         const before = new Set(data.goals.map((g) => g.id));
-        if (!await load()) return;
-        const added = data.goals.find((g) => !before.has(g.id) && !g.reason);
-        if (added) picked = { goal: added.id, method: (added.methods.find((m) => !m.reason)).id };
-        show("goal", false);
-        host.querySelector("[data-race-new]")?.focus();
+        await load(() => {
+          const added = data.goals.find((g) => !before.has(g.id) && !g.reason);
+          if (added) picked = { goal: added.id, method: (added.methods.find((m) => !m.reason)).id };
+          show("goal", false);
+          host.querySelector("[data-race-new]")?.focus();
+        });
       },
     }));
   });
 
-  if (!await load()) return;
-  picked = firstPick(data);
-  show("goal", false);
-  const kept = storedUnsaved(KEPT);
-  if (!kept) return;
-  const restore = async (focus) => {
-    const known = kept.picked?.goal?.startsWith(READY) || methodOf(data, kept.picked || {})?.reason === null;
-    if (!known) return dropUnsaved(KEPT); // that race is gone
-    picked = kept.picked;
-    ({ state, wizard, outcome } = { ...kept, state: { ...state, ...kept.state } });
-    touched = true;
-    const stage = state.stage === "make" && !outcome ? "wizard" : state.stage;
-    if (stage !== "goal") start = await get("plan/start-answers", { sport: raceOf(data, picked).sport }).then((reply) => reply.data, () => null);
-    await show(stage === "goal" || start ? stage : "goal", focus);
-  };
-  // Back from another app after the browser threw the page away: as you left it; else it asks.
-  if (returning()) await restore(false);
-  else offerRestore(host, KEPT, { onRestore: () => restore(true), onDiscard: () => host.querySelector("h2")?.focus() });
+  await load(begin);
+
+  async function begin() {
+    picked = firstPick(data);
+    show("goal", false);
+    const kept = storedUnsaved(KEPT);
+    if (!kept) return;
+    const restore = async (focus) => {
+      const known = kept.picked?.goal?.startsWith(READY) || methodOf(data, kept.picked || {})?.reason === null;
+      if (!known) return dropUnsaved(KEPT); // that race is gone
+      picked = kept.picked;
+      ({ state, wizard, outcome } = { ...kept, state: { ...state, ...kept.state } });
+      touched = true;
+      const stage = state.stage === "make" && !outcome ? "wizard" : state.stage;
+      if (stage !== "goal") start = await get("plan/start-answers", { sport: raceOf(data, picked).sport }).then((reply) => reply.data, () => null);
+      await show(stage === "goal" || start ? stage : "goal", focus);
+    };
+    // Back from another app after the browser threw the page away: as you left it; else it asks.
+    if (returning()) await restore(false);
+    else offerRestore(host, KEPT, { onRestore: () => restore(true), onDiscard: () => host.querySelector("h2")?.focus() });
+  }
 }

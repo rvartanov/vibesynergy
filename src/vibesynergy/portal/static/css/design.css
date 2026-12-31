@@ -2001,11 +2001,13 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .wizard-line ul { margin: 0; padding: 0; list-style: none; }
 .wizard-what { color: var(--muted); }
 .wizard .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wizard [hidden] { display: none; }
 /* The one plan form (#1189): goal, wizard, how to make it, and what the season asks. */
 .plan-form { display: grid; gap: var(--space-3); }
 .plan-form h2 { margin: 0; }
 .plan-form h2:focus { outline: none; }
 .plan-form ul.plain { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.plan-form [data-methods] ul.plain { gap: 0; }
 .plan-form .check + .sub { margin: 0; padding-inline-start: 2rem; }
 .plan-form .field textarea { width: 100%; max-width: 100%; }
 .plan-preview-template .notice { margin: 0 0 var(--space-2); }

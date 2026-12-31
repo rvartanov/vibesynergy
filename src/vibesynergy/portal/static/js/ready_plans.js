@@ -46,7 +46,7 @@ export async function mountReadyPlans(host, { today = isoToday(), changed, only 
   const ahead = await get("plan/ready", {}).then(({ data }) => data.race, () => null);
   if (host.firstChild) return;
   const dates = { start: nextMonday, race: ahead?.date || nextMonday };
-  const around = ahead ? "race" : "start";
+  const around = ahead && !only ? "race" : "start"; // one chosen as a goal has no race
   const chosenMode = (mode) => (mode === around ? " selected" : "");
   host.innerHTML = `<form data-dirty-key="ready-plans" class="ready-form" data-ready-form novalidate>
       <div class="ready-fields">

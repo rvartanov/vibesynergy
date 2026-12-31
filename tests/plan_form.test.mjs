@@ -25,7 +25,8 @@ test("a goal or method without a template is grey, with the reason; plans withou
   assert.match(html, /value="m" disabled/);
   assert.match(html, /no plan template for this distance yet/);
   assert.match(html, /value="ready:ride-base"/);
-  assert.match(methodsHtml(DATA, PICKED), /value="friel" disabled/);
+  const methods = methodsHtml(DATA, PICKED);
+  assert.match(methods, /value="pyramidal" checked.*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method"/s);
   assert.match(methodsHtml({ ...DATA, goals: [race("a", { lacks: "core sessions" })] }, PICKED), /cannot: core sessions/);
 });
 

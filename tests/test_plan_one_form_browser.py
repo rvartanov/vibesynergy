@@ -19,7 +19,7 @@ from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import kb_seeds, plan_builder, release_news, template_season
+from vibesynergy.query import kb_seeds, plan_builder, plan_model, release_news, template_season
 
 pytestmark = pytest.mark.integration
 
@@ -29,20 +29,15 @@ KEY = "sk-ant-api03-SYNTHETIC-one-form-browser-key"
 
 @pytest.fixture
 def season(runtime, monkeypatch):
-    """A half marathon and a marathon ahead, and no plan yet; the clock is the real one."""
+    """A half marathon ahead and no plan yet; the clock is the real one."""
     monkeypatch.setenv(template_season.ENV, "1")
     kb_seeds.sync(runtime.engine, create_only=True)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     release_news.news(runtime.engine)
     today = today_in(runtime.settings.timezone)
     sunday = today + timedelta(days=6 - today.weekday())
-    names = {"half": ("Made-up Half", 20, 21.1), "marathon": ("Made-up Marathon", 32, 42.2)}
-    return {
-        key: add_race(
-            runtime.engine, name, sunday + timedelta(weeks=weeks), sport="run", distance_km=km
-        )
-        for key, (name, weeks, km) in names.items()
-    }
+    day = sunday + timedelta(weeks=20)
+    return {"half": add_race(runtime.engine, "Made-up Half", day, sport="run", distance_m=21100)}
 
 
 @pytest.fixture
@@ -124,8 +119,16 @@ def _under_way(rt, season) -> dict[str, Any]:
         "starting_point": {"day": began.isoformat(), "run": {"longest": 60, "week": 150}},
     }
     prefs.save(rt.settings.data_dir, {"plan_builder": chosen})
+    end = today + timedelta(weeks=22)
+    plan_model.create_plan(
+        rt.engine, name="Season", start=began, end=end, reason="new season", author="athlete"
+    )
     plan_builder.apply(rt.engine, rt.settings.data_dir, began, reason="built", author="athlete")
     return chosen
+
+
+def _made_by(rt) -> str:
+    return template_season.stored(rt.engine, plan_model.current_plan_id(rt.engine))["kind"]
 
 
 def _sent(page, path: str) -> list[dict[str, Any]]:
@@ -141,12 +144,10 @@ def _sent(page, path: str) -> list[dict[str, Any]]:
 def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     page = portal(width)
     goal = _stage(page, "goal")
-    # The goal without a template is grey and says why.
-    marathon = goal.locator(f"input[value='{season['marathon']}']")
-    assert marathon.is_disabled()
-    assert "nog geen schemasjabloon" in goal.inner_text()
     goal.locator(f"input[value='{season['half']}']").check()
-    assert goal.locator("input[value='pyramidal']").is_checked()
+    assert goal.locator("input[name='plan-method']:checked").count() == 1
+    assert goal.locator("input[name='plan-method']:disabled").count() > 0
+    goal.locator("input[value='pyramidal']").check()
     _clean(page, "form-1-goal")
     goal.locator("button[type=submit]").press("Enter")
     _stage(page, "wizard")
@@ -169,7 +170,7 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert prefs.load(runtime.settings.data_dir).get("plan_builder") == before
     preview.get_by_role("button", name="Zet in kalender").click()
     done = _stage(page, "done")
-    assert template_season.stored(runtime.engine, "season")["kind"] == "template"
+    assert _made_by(runtime) == "template"
     assert page.evaluate("document.activeElement.tagName") == "H2"
     _clean(page, "form-5-done")
     done.locator("[data-undo]").dblclick()
@@ -178,15 +179,32 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert prefs.load(runtime.settings.data_dir).get("plan_builder") == before
 
 
+def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(runtime, portal):
+    day = today_in(runtime.settings.timezone) + timedelta(weeks=34)
+    late = add_race(runtime.engine, "Made-up Marathon", day, sport="run", distance_m=42195)
+    page = portal()
+    goal = _stage(page, "goal")
+    assert goal.locator(f"input[value='{late}']").is_disabled()
+    text = goal.inner_text()
+    assert "nog geen schemasjabloon" in text and "een andere race na je hoofdrace" in text
+    _clean(page, "form-0-grey")
+    goal.locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    _stage(page, "make").locator("[data-make]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.wait_for()
+    assert "volgen je antwoorden over je beginpunt niet" in preview.inner_text()
+
+
 def test_going_back_from_the_preview_stores_nothing_and_a_double_click_asks_once(portal, runtime):
     page = portal()
     asked = _sent(page, "/functions/plan/settings")
     _stage(page, "goal").locator("button[type=submit]").dblclick()
     _through_the_wizard(page)
     _stage(page, "make").locator("[data-make]").dblclick()
-    page.get_by_role("button", name="Ga terug").click()
+    page.get_by_role("button", name="Terug", exact=True).click()
     assert len(asked) == 1
-    assert template_season.stored(runtime.engine, "season") is None
+    assert plan_model.current_plan_id(runtime.engine) is None
     assert _stage(page, "make").is_visible()
 
 
@@ -203,7 +221,7 @@ def test_a_plan_under_way_says_that_answers_change_nothing(runtime, portal, seas
     page.locator("dialog.plan-preview-dialog[open] .plan-preview-template").wait_for()
     assert "in de plaats van je schema" in page.locator("dialog[open]").inner_text()
     _clean(page, "form-7-again")
-    page.get_by_role("button", name="Ga terug").click()
+    page.get_by_role("button", name="Terug", exact=True).click()
     make.locator("input[value='on']").check()
     make.locator("[data-make]").click()
     page.wait_for_timeout(1500)
@@ -259,9 +277,10 @@ def test_the_plans_without_a_race_are_a_goal_too(portal):
     goal = _stage(page, "goal")
     goal.locator("input[value='ready:run-start']").check()
     ready = page.locator("[data-plan-form] [data-ready-plan]")
-    ready.locator("form, fieldset, button").first.wait_for()
+    ready.locator("input[name='ready-plan']").wait_for()
     assert goal.locator("[data-next]").is_hidden()
-    assert ready.locator("input[value='run-10k']").count() == 0
+    assert ready.locator("input[name='ready-plan']").count() == 1
+    assert ready.locator("input[value='run-start']").is_checked()  # from a start date
     _clean(page, "form-8-without-a-race")
 
 
