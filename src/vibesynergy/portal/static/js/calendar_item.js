@@ -476,9 +476,10 @@ function read(form, item) {
 /** Open the sheet. `id`: an existing race or item (one date of a repeating one as
  * `<series>@<date>`); else a new one on `date`, starting at `time` ("HH:MM") when given (`race` true: a race to start with, and the
  * type fixed when `fixedType`). `draft`: a plan draft of a race to open instead (its values;
- * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
+ * saving it removes the draft). `fill`: fields that open with other values than are stored, for
+ * the athlete to look at and save. `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
-export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, useWorkout = null, opener = null, done = () => {}, restore = null } = {}) {
+export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, useWorkout = null, fill = null, opener = null, done = () => {}, restore = null } = {}) {
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -519,6 +520,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       return;
     }
   } else item = { date: date || isoToday(), kind: race ? "race" : kind || "workout", fixedType, ...(useWorkout?.sport ? { sport: useWorkout.sport } : {}) };
+  if (fill) item = { ...item, ...fill }; // proposed, on the screen to look at; Save stores it
   if (draft) {
     const { distance_km: km, ...rest } = draft.values;
     item = { ...item, ...rest, id: draft.raceId || item.id };

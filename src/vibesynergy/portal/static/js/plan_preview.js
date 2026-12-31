@@ -445,8 +445,12 @@ export function templateHtml(data) {
   }
   const asks = Object.entries(found.asks || {});
   if (found.outlook) {
-    const state = found.outlook.text || t("You are on course for your goal.");
-    lines.push(`<h3>${esc(t("Your goal"))}</h3><p data-outlook="${esc(found.outlook.state)}">${esc(state)}</p>`);
+    const { state: code, text } = found.outlook;
+    const state = text || t("You are on course for your goal.");
+    const short = code === "not_enough" && found.kind === "template";
+    lines.push(`<h3>${esc(t("Your goal"))}</h3><p${short ? ' class="notice warning"' : ""} data-outlook="${esc(code)}">${short ? `<b>${esc(t("This plan stays short of your goal."))}</b> ` : ""}${esc(state)}</p>`);
+    // Only where the page can go there: the plan form.
+    if (found.first_steps && data.first_steps) lines.push(`<p><button class="btn" type="button" data-first-steps>${esc(t("Go to \"{plan}\"", { plan: found.first_steps.name }))}</button></p>`);
     // Short of the goal the sentence above has the numbers.
     if (asks.length && found.outlook.state === "on_course") lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => (sport === "ride" ? t("Your goal asks a longest ride of at least {time}.", { time: inMinutes(minutes) }) : t("Your goal asks a longest run of at least {time}.", { time: inMinutes(minutes) }))).join(" "))}</p>`);
   }
@@ -597,6 +601,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       box.textContent = text;
       box.hidden = !text;
     };
+    el.querySelector("[data-first-steps]")?.addEventListener("click", () => { if (!busy) finish({ action: "first-steps" }); });
     const onCancel = (event) => {
       event.preventDefault();
       if (!busy) finish({ action: "cancel" });

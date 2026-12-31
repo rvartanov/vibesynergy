@@ -41,6 +41,7 @@ from vibesynergy.query import (
     plan_revision,
     plan_start,
     plan_templates,
+    season_chart,
     template_season,
 )
 from vibesynergy.store.schema import coach_decision_log
@@ -260,6 +261,79 @@ def test_a_small_change_after_the_plan_of_the_coach_goes_on_with_that_plan(runti
     _undo(runtime, revision)
     assert _stored(runtime) == before
     assert _record(runtime)["kind"] == "template"
+
+
+# --- not enough time for the goal --------------------------------------------------------------
+
+
+NOTHING = {"longest": 0, "week": 0, "quality": 0}
+
+
+def _no_time(rt, **chosen: Any) -> dict[str, Any]:
+    """A 5 km in six weeks from nothing, or another goal there is not enough time for."""
+    wanted = {"weeks": 6, "distance": "5k", "starting_point": _said(TODAY, **NOTHING), **chosen}
+    _settings(rt, plan=False, **wanted)
+    return _look(rt, TODAY, tests=False)
+
+
+def test_a_plan_short_of_the_goal_counts_for_that_plan_only(runtime):
+    stays = _no_time(runtime)["stays"]
+    before = _stored(runtime)
+    done = _commit(runtime, TODAY, short_of_goal=stays["short_of_goal"])
+    assert done["revision"] and _record(runtime)["short"]
+    assert "short_of_goal" not in _stored(runtime)
+    # Before it begins, a change of a setting goes on with the plan as it was chosen.
+    kept = _look(runtime, TODAY, training_days=[0, 2, 4, 6])
+    assert not kept.get("stays") and kept["template"]["outlook"]["state"] == "not_enough"
+    # Starting again asks again.
+    again = _look(runtime, TODAY, starting_point=_said(TODAY, MONDAY, **NOTHING))
+    assert again["stays"]["short_of_goal"] == stays["short_of_goal"]
+    _undo(runtime, done["revision"], TODAY)
+    assert _stored(runtime) == before
+
+
+def test_a_plan_short_of_the_goal_keeps_saying_so(runtime):
+    def chart() -> str | None:
+        season = season_chart.season(runtime.engine, TODAY, data_dir=runtime.settings.data_dir)
+        return season.get("short")
+
+    stays = _no_time(runtime)["stays"]
+    seen = _look(runtime, TODAY, short_of_goal=stays["short_of_goal"])
+    assert seen["template"]["outlook"]["state"] == "not_enough" and seen["first_weeks"]
+    assert chart() is None
+    _commit(runtime, TODAY, short_of_goal=stays["short_of_goal"])
+    assert "haalt je doel niet: " in str(chart()) and "weken tot de race" in str(chart())
+    _settings(runtime, plan=False, **HALF)
+    _apply(runtime)
+    assert chart() is None
+
+
+def test_without_enough_time_the_page_gets_what_does_work(runtime):
+    kb_seeds.sync(runtime.engine, create_only=True)
+    found = _no_time(runtime)["stays"]["no_time"]
+    assert "weken tot de race" in found["lacks"] and "shorter" not in found
+    assert found["first_steps"]["plan"] == "run-start" and found["first_steps"]["minutes"] > 0
+    assert date.fromisoformat(found["from"]) > MONDAY + timedelta(weeks=6)
+    fit = _said(TODAY, longest=100, week=350, quality=25)
+    ten = _no_time(runtime, weeks=10, distance="marathon", hours_max=12, starting_point=fit)
+    found = ten["stays"]["no_time"]
+    assert found["shorter"] == {"name": "halve marathon", "race": {"distance_m": 21097.5}}
+    assert "first_steps" not in found
+
+
+def test_a_triathlon_without_enough_time_gets_a_shorter_one_too(runtime):
+    kb_seeds.sync(runtime.engine, create_only=True)
+    fit = {"longest": 60, "week": 150, "quality": 10}
+    said = {"day": TODAY.isoformat(), "run": fit, "ride": {**fit, "longest": 90}, "swim": fit}
+    tri = {"sport": "triathlon", "method": "friel", "hours_max": 12, "starting_point": said}
+    found = _no_time(runtime, weeks=14, distance="full", **tri)["stays"]["no_time"]
+    race = found["shorter"]["race"]
+    legs = [leg["distance_m"] for leg in race["legs"] if leg["sport"] != "transition"]
+    assert race["format"] == "triathlon" and "triatlon" in found["shorter"]["name"]
+    distances = {750: "sprint", 1500: "olympic", 1900: "middle"}
+    # It really works: a season is made for it.
+    _settings(runtime, plan=False, weeks=14, distance=distances[legs[0]], **tri)
+    assert not _look(runtime, TODAY, tests=False).get("stays")
 
 
 # --- only answers -------------------------------------------------------------------------------

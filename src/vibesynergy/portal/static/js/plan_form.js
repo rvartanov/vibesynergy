@@ -29,6 +29,14 @@ const REASONS = {
 };
 const reasonText = (code) => (code ? t(REASONS[code] || REASONS.goal) : "");
 
+// One line per method with a template: what sets it apart from the others.
+const METHODS = {
+  friel: N("In periods: first a broad base, then work that looks more and more like your race."),
+  pyramidal: N("Mostly easy, some work around your threshold, and little above it."),
+  polarised: N("Easy or really hard, almost nothing in between. Fits best with five or more training days."),
+  8020: N("80% of your time easy, the rest at your threshold or above it."),
+};
+
 const raceOf = (data, picked) => data.goals.find((g) => g.id === picked.goal) || null;
 const methodOf = (data, picked) => raceOf(data, picked)?.methods.find((m) => m.id === picked.method) || null;
 
@@ -86,7 +94,11 @@ function readyHtml(plan, picked) {
 export function methodsHtml(data, picked) {
   const goal = raceOf(data, picked);
   if (!goal) return "";
-  const row = (m) => `<li><label class="check"><input type="radio" name="plan-method" value="${esc(m.id)}"${m.reason ? ` disabled aria-describedby="plan-method-${esc(m.reason)}"` : ""}${m.id === picked.method ? " checked" : ""}> ${m.reason ? `<span class="sub">${esc(m.name)}</span>` : `<b>${esc(m.name)}</b>`}</label></li>`;
+  const row = (m) => {
+    const about = m.reason ? "" : METHODS[m.id];
+    const describes = m.reason || (about ? m.id : "");
+    return `<li><label class="check"><input type="radio" name="plan-method" value="${esc(m.id)}"${m.reason ? " disabled" : ""}${describes ? ` aria-describedby="plan-method-${esc(describes)}"` : ""}${m.id === picked.method ? " checked" : ""}> ${m.reason ? `<span class="sub">${esc(m.name)}</span>` : `<b>${esc(m.name)}</b>`}</label>${about ? `<p class="sub" id="plan-method-${esc(m.id)}">${esc(t(about))}</p>` : ""}</li>`;
+  };
   const list = (methods) => (methods.length ? `<ul class="plain">${methods.map(row).join("")}</ul>` : "");
   const others = goal.methods.filter((m) => m.reason);
   const reasons = [...new Set(others.map((m) => m.reason))];
@@ -110,6 +122,27 @@ export function goalsHtml(data, picked) {
     <p class="error" role="alert" data-error></p>
     <p class="actions" data-next><button class="btn primary" type="submit">${esc(t("Next"))}</button></p></form>
     <div data-ready-plan></div>`;
+}
+
+/** There is not enough time for the goal (`stays` of the preview), so nothing is made: why, what
+ * does work and, as the athlete's own choice, a plan that stays short of the goal. */
+export function shortHtml(data, picked, stays) {
+  const goal = raceOf(data, picked);
+  const { lacks, from, shorter, first_steps: steps } = stays.no_time;
+  const way = (title, text, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p>${button}</section>`;
+  const act = (name, text, primary = false) => `<p><button class="btn${primary ? " primary" : ""}" type="button" data-${name}>${esc(text)}</button></p>`;
+  const date = longDate(goal.date);
+  return `<div class="wizard" data-stage="short">
+    <h2 tabindex="-1">${esc(t("There is not enough time for this goal"))}</h2>
+    <p>${esc(t("{name} on {date}", { name: goal.name, date }))}: ${esc(lacks)}.</p>
+    <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
+    ${steps ? way(t("First learn to run"), t("Can you not run {n} minutes without stopping yet? Then begin with walking and running. Your answers are kept for later.", { n: steps.minutes }), data.ready.some((p) => p.id === steps.plan) ? act("first-steps", t("Go to \"{plan}\"", { plan: steps.name })) : "") : ""}
+    ${from ? way(t("A later race"), t("From {date} there is enough time for this distance.", { date: longDate(from) }), act("later", t("Change the date of my race"))) : ""}
+    ${shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })} ${t("If the distance is in the name of your race, change the name too.")}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
+    ${way(t("The same race, with a plan that falls short"), t("You get as far as is safe in this time, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it."), act("anyway", t("Make a plan anyway, short of the goal")))}
+    <p class="error" role="alert" data-error></p>
+    <p class="sub" role="status" data-status></p>
+    <p class="actions"><button class="btn" type="button" data-to-make>${esc(t("Previous"))}</button></p></div>`;
 }
 
 const COACHLESS = {
@@ -195,7 +228,7 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     const place = document.createElement("div");
     box.replaceChildren(place);
     const { mountReadyPlans } = await import("./ready_plans.js");
-    if (place.isConnected) await mountReadyPlans(place, { today: data.today, only: id, changed: () => { newReads(); changed(); } });
+    if (place.isConnected) await mountReadyPlans(place, { today: data.today, only: id, days: outcome?.training_days ?? start?.training_days?.value, long: outcome?.long_days?.run?.[0] ?? start?.sports?.run?.long_days?.value?.[0], changed: () => { newReads(); changed(); } });
   }
 
   async function drawWizard(focus) {
@@ -230,7 +263,8 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     host.querySelector("[data-to-goal]").addEventListener("click", () => show("goal"));
   }
 
-  async function make(button) {
+  // `short`: the goal the athlete takes a plan short of, for this plan only.
+  async function make(button, short = null) {
     const running = methodOf(data, picked).under_way;
     if (running && !["again", "on"].includes(state.run)) {
       line("error", t("Choose first: start again, or go on with your plan."));
@@ -246,15 +280,70 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     }
     line("status", t("Working out what it changes…"));
     const { data: found } = await post("chat/functions/plan/settings", { answers });
-    const { outcomeText, previewChange } = await import("./plan_preview.js");
-    const result = await previewChange({ edits: [{ subject: "settings", settings: found.settings }], opener: button, allowDraft: false });
-    if (result.action === "cancel") return line("status", "");
+    const { choose, fetchPreview, outcomeText } = await import("./plan_preview.js");
+    const edits = [{ subject: "settings", settings: { ...found.settings, ...(short ? { short_of_goal: short } : {}) } }];
+    const shown = await fetchPreview({ edits });
+    line("status", "");
+    if (shown.stays?.no_time) return drawShort(shown.stays);
+    const steps = shown.template?.first_steps?.plan;
+    const result = await choose({ ...shown, first_steps: data.ready.some((p) => p.id === steps) }, { edits, opener: button, allowDraft: false });
+    if (result.action === "first-steps") return firstSteps(steps);
+    if (result.action === "cancel") return;
     done();
     newReads();
     changed();
     const revision = result.reply?.revision;
     if (!revision) return line("status", outcomeText(result));
     return finished(revision, goOn);
+  }
+
+  // Not enough time for the goal. After a reload the form is back on the step before this one.
+  function drawShort(stays) {
+    host.innerHTML = shortHtml(data, picked, stays);
+    host.querySelector("h2").focus();
+    const on = (name, act) => host.querySelector(`[data-${name}]`)?.addEventListener("click", (event) => act(event.currentTarget));
+    on("to-make", () => { if (!busy) show("make"); });
+    on("first-steps", () => { if (!busy) firstSteps(stays.no_time.first_steps.plan); });
+    on("later", (button) => changeRace(button, { date: stays.no_time.from }));
+    on("shorter", (button) => changeRace(button, stays.no_time.shorter.race));
+    on("anyway", (button) => work(button, () => make(button, stays.short_of_goal)));
+  }
+
+  // The race in its own sheet, with the proposal filled in; once the athlete saved it, the plan
+  // for the race as it is then, with the same answers.
+  async function changeRace(opener, fill) {
+    const { openItemSheet } = await import("./calendar_item.js");
+    await openItemSheet({
+      id: picked.goal,
+      fill,
+      opener,
+      done: async () => {
+        newReads();
+        await load(() => {
+          if (methodOf(data, picked)?.reason !== null) {
+            picked = firstPick(data);
+            return show("goal");
+          }
+          show("make");
+          const button = host.querySelector("[data-make]");
+          return work(button, () => make(button));
+        });
+      },
+    });
+  }
+
+  // The plan of walking and running, below the goals; the answers stay for when you come back.
+  async function firstSteps(plan) {
+    picked = { ...picked, goal: `${READY}${plan}` };
+    touched = true;
+    state = { ...state, stage: "goal" };
+    host.innerHTML = goalsHtml(data, picked);
+    keep();
+    await ready();
+    const place = host.querySelector("[data-ready-plan]");
+    place.tabIndex = -1;
+    place.focus({ preventScroll: true });
+    place.scrollIntoView({ block: "start" });
   }
 
   // The end: the plan is in the calendar, and one button takes it back.

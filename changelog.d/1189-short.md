@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): when there is not enough time for your goal, the form shows why and lets you choose: a later race, a shorter distance (for a triathlon too), learning to run first, or a plan that stays short of the goal, which keeps saying so. Each method has one line that says what sets it apart (#1189).

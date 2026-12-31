@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstPick, goalsHtml, makeHtml, methodsHtml, planAnswers } from "../src/vibesynergy/portal/static/js/plan_form.js";
+import { firstPick, goalsHtml, makeHtml, methodsHtml, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
 import { bodyHtml, SEASON_CHART, templateHtml } from "../src/vibesynergy/portal/static/js/plan_preview.js";
 
 // Made-up races.
@@ -26,8 +26,30 @@ test("a goal or method without a template is grey, with the reason; plans withou
   assert.match(html, /no plan template for this distance yet/);
   assert.match(html, /value="ready:ride-base"/);
   const methods = methodsHtml(DATA, PICKED);
-  assert.match(methods, /value="pyramidal" checked.*<details name="plan-methods"><summary>Other methods \(1\).*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method".*<\/details>/s);
+  assert.match(methods, /value="pyramidal" aria-describedby="plan-method-pyramidal" checked>.*id="plan-method-pyramidal">Mostly easy, some work around your threshold.*<details name="plan-methods"><summary>Other methods \(1\).*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method".*<\/details>/s);
   assert.match(methodsHtml({ ...DATA, goals: [race("a", { lacks: "core sessions" })] }, PICKED), /cannot: core sessions/);
+});
+
+const NO_TIME = {
+  short_of_goal: "run:half:road:pyramidal:2027-06-06",
+  no_time: {
+    lacks: "longest run 70 of 100 minutes", from: "2027-08-01",
+    shorter: { name: "10 km", race: { distance_m: 10000 } },
+    first_steps: { plan: "ride-base", name: "Ride base", minutes: 15 },
+  },
+};
+
+test("without enough time the form says why and what does work, and makes nothing by itself", () => {
+  const html = shortHtml(DATA, PICKED, NO_TIME);
+  assert.match(html, /not enough time.*longest run 70 of 100 minutes.*nothing is made yet/s);
+  assert.match(html, /15 minutes without stopping.*data-first-steps>Go to &quot;Ride base&quot;/s);
+  assert.match(html, /From [^<]*2027 there is enough time.*data-later.*this: 10 km\..*data-shorter.*this plan only.*data-anyway/s);
+  assert.ok(!/btn primary/.test(html), "no way is put before the others");
+  // Only what the server found to work is offered; the athlete's own choice always is.
+  const bare = shortHtml({ ...DATA, ready: [] }, PICKED, { ...NO_TIME, no_time: { lacks: "x" } });
+  assert.ok(!/data-first-steps|data-later|data-shorter/.test(bare) && /data-anyway/.test(bare));
+  const running = { ...DATA, goals: [race("a", { methods: [{ ...METHODS[1], under_way: { since: "2026-12-07" } }] })] };
+  assert.match(shortHtml(running, PICKED, NO_TIME), /your plan stays as it is/);
 });
 
 test("both ways get the same answers, and a season that starts next Monday", () => {
@@ -104,4 +126,15 @@ test("a plan that is replaced says so, a plan that goes on too, and without a te
   assert.match(templateHtml({ ...PREVIEW, new_plan: false, template: template({ fresh: false }) }), /do not change it/);
   assert.equal(templateHtml(PREVIEW), "");
   assert.ok(!bodyHtml(PREVIEW).includes("data-season-chart"));
+});
+
+test("a plan that stays short of its goal says so first, and a start from nothing leads to the first steps", () => {
+  const outlook = { state: "not_enough", text: "There is not enough time left." };
+  const steps = { plan: "run-start", name: "Walk and run", minutes: 15 };
+  const html = templateHtml({ template: template({ outlook, first_steps: steps }), new_plan: true, first_steps: true });
+  assert.match(html, /<p class="notice warning" data-outlook="not_enough"><b>This plan stays short of your goal\.<\/b>/);
+  assert.match(html, /data-first-steps>Go to &quot;Walk and run&quot;/);
+  // Another page than the plan form cannot go there.
+  assert.ok(!/data-first-steps/.test(templateHtml({ template: template({ outlook, first_steps: steps }), new_plan: true })));
+  assert.ok(!/stays short/.test(templateHtml({ template: template(), new_plan: true })));
 });

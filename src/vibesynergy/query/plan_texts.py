@@ -565,25 +565,68 @@ def _template_replaced(flag: dict[str, Any], tr: i18n.Translator) -> str:
     )
 
 
+FIRST_STEPS = "run-start"  # the ready-made plan of walking and running
+
+
+def _first_minutes(reasons: list[dict[str, Any]]) -> int:
+    """The minutes of running without a stop the first week asks of who starts from nothing."""
+    found = (r["minutes"] for r in reasons if r["code"] == "from_nothing" and "minutes" in r)
+    return int(next(found, 0))
+
+
+def first_steps(reasons: list[dict[str, Any]], language: str) -> dict[str, Any] | None:
+    """For a page: the plan of walking and running, for who starts running from nothing."""
+    from vibesynergy.query import ready_plans
+
+    if not (minutes := _first_minutes(reasons)):
+        return None
+    name = ready_plans.load()[FIRST_STEPS]["name"][language]
+    return {"plan": FIRST_STEPS, "name": name, "minutes": minutes}
+
+
+def lacks(reasons: list[dict[str, Any]], language: str) -> str:
+    """What a season lacks of its goal, in words."""
+    return _template_lacks(reasons, i18n.translator(language))
+
+
+def short(reasons: list[dict[str, Any]], language: str) -> str:
+    """The line with a plan that stays short of its goal."""
+    tr = i18n.translator(language)
+    return tr("This plan stays short of your goal: {lacks}.", lacks=_template_lacks(reasons, tr))
+
+
+def shorter(distance: str, three: bool, language: str) -> str:
+    return _shorter(distance, three, i18n.translator(language))
+
+
+def _shorter(distance: str, three: bool, tr: i18n.Translator) -> str:
+    """The name of a shorter race, inside a sentence."""
+    if three and distance in TRIATHLON:
+        return tr(TRIATHLON[distance])
+    return KM.get(distance) or _in_sentence(DISTANCE, distance, tr)
+
+
 def _first_steps(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """For who starts running from nothing: what the first week asks, and the ready-made plan
     of walking and running for who cannot do that yet."""
     from vibesynergy.query import ready_plans
 
-    minutes = next(
-        (r["minutes"] for r in reasons if r["code"] == "from_nothing" and "minutes" in r), 0
-    )
-    if not minutes:
+    if not (minutes := _first_minutes(reasons)):
         return ""
     return " " + tr(
         "This plan is for you if you can run {n} minutes without stopping. Not yet? Take the "
         'ready-made plan "{plan}" first.',
         n=minutes,
-        plan=ready_plans.load()["run-start"]["name"][tr.lang],
+        plan=ready_plans.load()[FIRST_STEPS]["name"][tr.lang],
     )
 
 
 KM = {"5k": "5 km", "10k": "10 km"}  # the distances that have no name of their own
+TRIATHLON = {
+    "sprint": "sprint triathlon",
+    "olympic": "Olympic triathlon",
+    "middle": "half triathlon",
+}
 
 
 def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
@@ -601,7 +644,7 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
         works.append(
             tr(
                 "{distance} on this day",
-                distance=KM.get(helps["goal"]) or _in_sentence(DISTANCE, helps["goal"], tr),
+                distance=_shorter(helps["goal"], flag["short_of_goal"].startswith("tri"), tr),
             )
         )
     out = tr(

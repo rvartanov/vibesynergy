@@ -34,10 +34,12 @@ from vibesynergy.query import (
     coaching,
     horizon,
     key_sessions,
+    plan_changes,
     plan_model,
     plan_revision,
     planning,
     races,
+    template_season,
     training,
     week_progress,
 )
@@ -373,7 +375,14 @@ def season(
     _put_races(weeks, races.rows(engine, today, since=first, until=end))
     for week in weeks.values():
         week["sessions"].sort(key=lambda s: (s["date"], s["id"] or "~", s["family"]))
-    return {"today": today.isoformat(), "weeks": list(weeks.values())}
+    short = None
+    if own and data_dir is not None:
+        short = template_season.short_text(engine, today, plan_changes.plan_language(data_dir))
+    return {
+        "today": today.isoformat(),
+        "weeks": list(weeks.values()),
+        **({"short": short} if short else {}),
+    }
 
 
 def fitness_line(

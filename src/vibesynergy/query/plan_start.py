@@ -69,7 +69,11 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
                     "name": m["name"],
                     "reason": None if fits else ts.METHOD,
                     "under_way": running
-                    and {"since": running["first"], "template": running["kind"] == ts.TEMPLATE},
+                    and {
+                        "since": running["first"],
+                        "template": running["kind"] == ts.TEMPLATE,
+                        "short": bool(running.get(ts.SHORT)),
+                    },
                 }
             )
         first = next((m["id"] for m in row["methods"] if m["reason"] is None), None)

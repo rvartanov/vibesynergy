@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from browser_helpers import axe_at_top, axe_script, portal_server, require_browser, run_axe
+from sqlalchemy import select
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import settings as runner_settings
@@ -20,6 +21,7 @@ from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import kb_seeds, plan_builder, plan_model, release_news, template_season
+from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
 
@@ -187,6 +189,10 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert preview.locator("#plan-preview-summary > ul li ul").count() == 0
     dots = "e => getComputedStyle(e.closest('ul')).listStyleType"
     assert rows.first.evaluate(dots) == "none"
+    # Each sport its own colour on the edge.
+    edge = "e => getComputedStyle(e.querySelector('.wv-bar')).backgroundColor"
+    strength = preview.locator(".wv-items > .wv-item[data-sport='strength']")
+    assert strength.first.evaluate(edge) != rows.first.evaluate(edge)
     _clean(page, "form-4-preview")
     # A look stores nothing.
     assert (prefs.load(runtime.settings.data_dir).get("plan_builder") or {}) == before
@@ -240,6 +246,97 @@ def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(r
     preview = page.locator("dialog.plan-preview-dialog[open]")
     preview.wait_for()
     assert "volgen je antwoorden over je beginpunt niet" in preview.inner_text()
+
+
+def _too_soon(rt, season, weeks: int = 6) -> None:
+    """The half marathon is so many weeks away: not enough time for who starts with care."""
+    today = today_in(rt.settings.timezone)
+    day = today + timedelta(days=6 - today.weekday(), weeks=weeks)
+    with rt.engine.begin() as conn:
+        conn.execute(
+            calendar_item.update().where(calendar_item.c.id == season["half"]).values(date=day)
+        )
+
+
+def _to_the_plan(page) -> None:
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    _stage(page, "make").locator("[data-make]").click()
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_without_enough_time_the_athlete_chooses_what_happens(runtime, portal, season, width):
+    _too_soon(runtime, season)
+    page = portal(width)
+    _to_the_plan(page)
+    short = _stage(page, "short")
+    assert page.evaluate("document.activeElement.tagName") == "H2"
+    assert "te weinig tijd voor dit doel" in short.inner_text()
+    _clean(page, "form-10-short")
+    assert plan_model.current_plan_id(runtime.engine) is None
+    short.locator("[data-anyway]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.locator(".notice[data-outlook=not_enough]").wait_for()
+    assert "Dit schema haalt je doel niet." in preview.inner_text()
+    _clean(page, "form-11-anyway")
+    assert plan_model.current_plan_id(runtime.engine) is None
+    # Back is back at the choice.
+    preview.get_by_role("button", name="Terug").click()
+    short.locator("[data-anyway]").click()
+    preview.get_by_role("button", name="Zet in kalender").click()
+    done = _stage(page, "done")
+    done.locator(".sc-short").wait_for()
+    assert "haalt je doel niet" in done.locator(".sc-short").inner_text()
+    _clean(page, "form-12-short-done")
+    assert "short_of_goal" not in plan_builder.chosen_settings(runtime.settings.data_dir)
+
+
+def test_a_later_race_or_a_shorter_one_is_changed_by_the_athlete(runtime, portal, season):
+    _too_soon(runtime, season)
+    page = portal()
+    _to_the_plan(page)
+    _stage(page, "short").locator("[data-later]").click()
+    sheet = page.locator("dialog.item-sheet[open]")
+    sheet.wait_for()
+    filled = sheet.locator("input[name=date]").input_value()
+    with runtime.engine.connect() as conn:
+        dates = select(calendar_item.c.date).where(calendar_item.c.id == season["half"])
+        assert str(conn.execute(dates).scalar()) < filled  # shown, not stored
+    _clean(page, "form-10-later")
+    sheet.locator("button[type=submit]").click()
+    # Saved: the plan for the race on its new day, with the same answers.
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.locator(".plan-preview-template").wait_for()
+    assert not preview.locator("[data-outlook=not_enough]").count()
+    with runtime.engine.connect() as conn:
+        assert str(conn.execute(dates).scalar()) == filled
+    assert plan_model.current_plan_id(runtime.engine) is None
+
+
+def test_who_cannot_run_yet_goes_to_the_first_steps_with_the_answers_kept(runtime, portal, season):
+    _too_soon(runtime, season)
+    page = portal()
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _stage(page, "wizard")
+    for part in ("h", "m"):
+        page.locator(f"[data-part={part}]").first.fill("0")
+    page.locator("[data-wizard] button[type=submit]").click()
+    _through_the_wizard(page, days=(1, 3, 6))
+    _stage(page, "make").locator("[data-make]").click()
+    _stage(page, "short").locator("[data-first-steps]").click()
+    ready = page.locator("[data-ready-plan] form")
+    ready.locator("input[name='ready-plan'][value='run-start']:checked").wait_for()
+    days = ready.locator("input[name=days]:checked").evaluate_all(
+        "(all) => all.map((e) => e.value)"
+    )
+    assert days == ["1", "3", "6"]
+    assert page.locator("input[value='ready:run-start']").is_checked()
+    _clean(page, "form-10-first-steps")
+    # Back to the race: the answers are still there.
+    page.locator(f"input[name='plan-goal'][value='{season['half']}']").check()
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _stage(page, "wizard")
+    assert page.locator("[data-step]").get_attribute("data-step") == "summary"
 
 
 def test_going_back_from_the_preview_stores_nothing_and_a_double_click_asks_once(portal, runtime):

@@ -291,6 +291,15 @@ when there is no template for it (`query/plan_start.py`).
   there. When only settings change, the button keeps those and says nothing of the calendar. The season chart has one place in it
   (`data-season-chart`), and one at the end of the form, where it is read after the page; the
   form goes on when the chart does not load.
+- **Without enough time for the goal** the preview has `stays.no_time`: what is lacking, `from` (a
+  race on that day works), `shorter` (the distance that works on this day, with the fields of such
+  a race) and `first_steps` (the walk and run plan, for who starts running from nothing). The form
+  shows these as choices, none before the others, and makes nothing by itself. A later day or a
+  shorter distance opens the race sheet with that filled in: the athlete looks and saves, and the
+  form goes on with the same answers. "Make a plan anyway" sends `short_of_goal` along.
+- The walk and run plan opens below the goals with the training days that were answered. The
+  answers stay for when the athlete comes back to the race. The preview of a plan that starts from
+  nothing has the same button (`template.first_steps`).
 
 ## A season that is under way
 
@@ -468,9 +477,13 @@ plan template made; any other run keeps such a step without a target, as before.
   would fill the same weeks with harder work and not say so. The athlete reads what is lacking and
   what does work: from which day a race of this distance has a plan, and the longest shorter
   distance that has one on this day. Both were really made with the athlete's own days, hours and
-  start. The athlete can choose a plan that stays short of the goal: the setting `short_of_goal`
-  holds the goal it is about (the refusal has it), so another goal or date asks again. The notes
-  of that plan say what the goal lacks.
+  start; for a triathlon the shorter one is the distance with the longest ride that works. The
+  athlete can choose a plan that stays short of the goal: the setting `short_of_goal` holds the
+  goal it is about (the refusal has it), so another goal or date asks again. It counts for one
+  plan: the build takes it out of the settings, and starting again asks again. A plan that has not
+  begun is made anew at a change of a setting with the same choice, unless the goal now clearly
+  lacks more. The notes of that plan, its preview and the season chart (`short`) say what the goal
+  lacks.
 - **Agreements and equipment are held.** Agreements about exercises, exercises without the
   equipment for them, swim drills and the length of the pool work as in any plan: the workout is
   written with what the athlete wants and has. Without a power meter the ride takes the next

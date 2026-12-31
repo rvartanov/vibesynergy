@@ -334,16 +334,18 @@ def choice(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | No
 
 
 def _once(settings: dict[str, Any]) -> dict[str, Any]:
-    """The settings without ``again``: it counts for one plan."""
-    point = settings.get(START)
-    if not isinstance(point, dict) or AGAIN not in point:
-        return settings
-    return {**settings, START: {k: v for k, v in point.items() if k != AGAIN}}
+    """The settings without what counts for one plan: ``again``, and the choice of a plan that
+    stays short of its goal."""
+    out = {k: v for k, v in settings.items() if k != SHORT_OF_GOAL}
+    point = out.get(START)
+    if isinstance(point, dict) and AGAIN in point:
+        out[START] = {k: v for k, v in point.items() if k != AGAIN}
+    return out
 
 
 def use_up(data_dir: Any) -> None:
     """The plan was made: ``again`` in the settings has done its work, whichever way the plan
-    came. A later change goes on with that plan."""
+    came, and so has ``short_of_goal``. A later change goes on with that plan."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
 
@@ -351,7 +353,7 @@ def use_up(data_dir: Any) -> None:
         return
     with prefs.LOCK:
         now = plan_builder.chosen_settings(data_dir)
-        if (after := _once(now)) is not now:
+        if (after := _once(now)) != now:
             prefs.save(data_dir, {"plan_builder": after})
 
 
@@ -714,6 +716,19 @@ def in_use(engine: Engine) -> bool:
     return (stored(engine, plan_model.current_plan_id(engine)) or {}).get("kind") == TEMPLATE
 
 
+def short_text(engine: Engine, today: date, language: str) -> str | None:
+    """That the plan there is stays short of its goal, with what it lacks, as long as that is
+    so; else None."""
+    from vibesynergy.query import plan_model, plan_texts
+
+    if not enabled():
+        return None
+    last = stored(engine, plan_model.current_plan_id(engine))
+    if last is None or not last.get(SHORT) or _race_of(last) < today:
+        return None
+    return plan_texts.short(last[SHORT], language)
+
+
 def offered_for(engine: Engine, arguments: dict[str, Any]) -> bool:
     """Whether a proposal of lighter weeks (its ``arguments``) is for the plan there is now:
     one from a template, for the same goal, whatever the date of the race."""
@@ -752,6 +767,49 @@ def _no_time(asked: _Asked, outlook: dict[str, Any], helps: dict[str, Any]) -> E
     log.info("not enough time for %s", asked.key)
     flag = {"kind": "template_no_time", "reasons": [NOT_ENOUGH], "lacks": outlook["reasons"]}
     return plan_builder.Stays({**flag, "helps": helps, SHORT_OF_GOAL: asked.key})
+
+
+def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, Any] | None:
+    """What a page shows when there is not enough time for the goal, None for any other plan
+    that stays: what is lacking in words, from which day the distance does work, the distance
+    that works on this day with how a race of it is stored (``race``), and the plan of walking
+    and running for who cannot run the first session yet."""
+    from vibesynergy.query import plan_texts
+
+    if flag.get("kind") != "template_no_time":
+        return None
+    helps, out = flag["helps"], {"lacks": plan_texts.lacks(flag["lacks"], language)}
+    if helps.get("from"):
+        out["from"] = helps["from"]
+    if distance := helps.get("goal"):
+        three = flag[SHORT_OF_GOAL].startswith("triathlon:")
+        out["shorter"] = {
+            "name": plan_texts.shorter(distance, three, language),
+            "race": _race_as(engine, distance, three),
+        }
+    if steps := plan_texts.first_steps(flag["lacks"], language):
+        out["first_steps"] = steps
+    return out
+
+
+def _race_as(engine: Engine, distance: str, three: bool) -> dict[str, Any] | None:
+    """The fields of a race of this distance, as the race sheet holds them."""
+    from vibesynergy.query import plan_builder, race_formats
+
+    formats = race_formats.load(engine)
+    if not three:
+        presets = ((formats.get("sports") or {}).get("run") or {}).get("presets_m") or []
+        fits = (m for m in presets if plan_builder.race_distance("run", m / 1000) == distance)
+        return next(({"distance_m": m} for m in fits), None)
+    table = (formats.get("formats") or {}).get("triathlon") or {}
+    metres = (table.get("standards") or {}).get(distance)
+    if not metres:
+        return None
+    legs = [
+        {"sport": s, "distance_m": None if s == "transition" else m, "goal_time": None}
+        for s, m in zip(table["legs"], metres, strict=True)
+    ]
+    return {"sport": "multisport", "format": "triathlon", "legs": legs}
 
 
 def _worse(rules: dict[str, Any], now: list[dict[str, Any]], then: list[dict[str, Any]]) -> bool:
@@ -977,6 +1035,11 @@ def answer(
             # Starting again with new answers is a choice for the builder too.
             picked = picked or bool((current.get(START) or {}).get(AGAIN))
             running = _waiting(engine, plan_id, last, race, key, start, own, picked)
+    # A plan that has not begun is made anew at a change of a setting: the athlete chose already
+    # that this one stays short of its goal. Starting again asks again.
+    agreed = None
+    if made and last is not None and last["key"] == key:
+        agreed = None if (current.get(START) or {}).get(AGAIN) else last.get(SHORT)
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
         return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
@@ -999,6 +1062,7 @@ def answer(
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
         made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
         made_now.own = own and running is not None and _asked(engine, key)
+        made_now.agreed = agreed
         reasons, outlook = made_now.make(), made_now.outlook
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
     if made_now is not None and not reasons:
@@ -1036,6 +1100,8 @@ def shown(season: dict[str, Any], language: str) -> dict[str, Any] | None:
         "outlook": None,
         "why": None,
     }
+    if outlook and (steps := plan_texts.first_steps(outlook["reasons"], language)):
+        out["first_steps"] = steps
     if outlook:
         text = None
         if outlook["state"] != "on_course":
@@ -1160,6 +1226,7 @@ class _Maker:
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = False
+        self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
         self.rows: list[dict[str, Any]] = []  # the stored sessions of the weeks behind
@@ -1360,10 +1427,14 @@ class _Maker:
         after a no to them, and when the plan there is was stored short of its goal already
         and the goal lacks no more than it clearly did then."""
         if self.origin is None:
-            return self.limit or self.asked.current.get(SHORT_OF_GOAL) == self.asked.key
-        if self.limit or self.lighter or self.own:
-            return True
-        then = (self.origin or {}).get(SHORT)
+            chosen = self.asked.current.get(SHORT_OF_GOAL) == self.asked.key
+            if self.limit or chosen:
+                return True
+            then = self.agreed
+        else:
+            if self.limit or self.lighter or self.own:
+                return True
+            then = self.origin.get(SHORT)
         return then is not None and not _worse(self.kb["rules"], outlook["reasons"], then)
 
     def make(self) -> list[str]:
@@ -1442,19 +1513,26 @@ class _Maker:
                 else:
                     least = middle
             out["from"] = (race + timedelta(weeks=most)).isoformat()
-        goals, held = self.kb["goals"], self.kb["methods"][self.asked.method].get("keys") or {}
+        goals = self.kb["goals"]
         mine = goals[self.asked.goal]
-        if not self.asked.three:
-            shorter = [
-                g
-                for g, x in goals.items()
-                if x["sport"] == mine["sport"]
-                and (g in held or x["sport"] in held)
-                and x["enough"]["long"] < mine["enough"]["long"]
-            ]
-            shorter.sort(key=lambda g: -goals[g]["enough"]["long"])
-            out["goal"] = next((g for g in shorter if works(goal=g)), None)
-        return {k: v for k, v in out.items() if v}
+
+        def now(goal: str) -> dict[str, Any]:
+            return {**self.asked.current, "distance": goals[goal]["race"]}
+
+        def long(goal: dict[str, Any]) -> float:
+            return float(goal["enough"]["ride" if self.asked.three else "long"])
+
+        shorter = [
+            g
+            for g, x in goals.items()
+            if x["sport"] == mine["sport"]
+            and has_template(self.kb, g, self.asked.method)
+            and long(x) < long(mine)
+        ]
+        shorter.sort(key=lambda g: -long(goals[g]))
+        if found := next((g for g in shorter if works(goal=g, current=now(g))), None):
+            out["goal"] = goals[found]["race"]
+        return out
 
     def _far_note(self, weeks: list[dict[str, Any]]) -> dict[str, Any] | None:
         """What the longest run of the plan is in kilometres, when the goal says that a run
