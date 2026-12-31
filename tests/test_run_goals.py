@@ -325,6 +325,11 @@ def test_from_nothing_nothing_fast_comes_first(method, goal):
                 assert kinds == {"run_easy", "run_long"}
             fast = {s["template"] for w in found["weeks"][calm:] for s in w["sessions"]}
             assert "run_strides" in fast
+    # An article of the athlete's own from before this rule still gives a plan.
+    older = {k: v for k, v in kb["rules"].items() if k != "easy_weeks_from_nothing"}
+    start = Start(longest=0, week=0, quality=0, days=DAYS[3])
+    made = plan_templates.season({**kb, "rules": older}, base, method, goal, "small", start=start)
+    assert plan_templates.faults({**kb, "rules": older}, base, made) == []
     # A plan with strides in those weeks has a fault.
     rushed = {**kb, "rules": {**kb["rules"], "easy_weeks_from_nothing": 0}}
     start = Start(longest=0, week=0, quality=0, days=DAYS[3])

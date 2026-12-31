@@ -1951,7 +1951,8 @@ def test_the_running_week_of_a_return_is_stored_lighter(runtime, on, case, day):
     """The days still to come follow on what was done, as the weeks after them do; what is
     behind, today and an own edit stay, and building again changes nothing."""
     _trained(runtime)
-    _settings(runtime, **{**(THREE_DAYS if case == "half" else {}), **CASES[case]})
+    days = {"training_days": [1, 2, 5, 6]}  # with a run left after Thursday
+    _settings(runtime, **{**(days if case == "half" else {}), **CASES[case]})
     _apply(runtime)
     ill, monday = MONDAY + timedelta(weeks=7), MONDAY + timedelta(weeks=10)
     _do(runtime, MONDAY, ill)

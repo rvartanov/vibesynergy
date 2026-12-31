@@ -380,10 +380,10 @@ def _goals(rt, today: date = TODAY) -> dict[str, dict[str, Any]]:
 def test_a_goal_without_a_template_says_why(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     _race(runtime, "Made-up Ten", 0, sport="run", distance_m=10 * 1000)
-    _race(runtime, "Made-up Marathon", 30, sport="run", distance_m=42.2 * 1000)
+    _race(runtime, "Made-up Ultra", 30, sport="run", distance_m=80 * 1000)
     _race(runtime, "Made-up Trail", 31, sport="trail", distance_m=21.1 * 1000)
     goals = _goals(runtime)
-    assert goals["Made-up Marathon"]["reason"] == "goal"
+    assert goals["Made-up Ultra"]["reason"] == "goal"
     assert goals["Made-up Trail"]["reason"] == "road_type"
     # Another race is no reason to grey a goal, but the form says it beforehand.
     assert goals["Made-up Ten"]["reason"] is None
