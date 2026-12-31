@@ -9,7 +9,13 @@ from vibesynergy.cli.main import app
 from vibesynergy.coach_runner import report
 from vibesynergy.core import localisation, user_datetime
 from vibesynergy.portal import prefs
-from vibesynergy.query import coach_profiles, sleep_quality, training
+from vibesynergy.query import (
+    coach_profiles,
+    group_training,
+    race_mirror,
+    sleep_quality,
+    training,
+)
 
 
 def test_load_show_uses_the_users_day_not_the_servers(env, monkeypatch):
@@ -29,14 +35,53 @@ def test_load_show_uses_the_users_day_not_the_servers(env, monkeypatch):
     assert (seen["window"].start, seen["window"].end) == (date(2026, 3, 27), date(2026, 3, 29))
 
 
-@pytest.mark.parametrize(("clock", "bed"), [("24", "23:30"), ("12", "11:30 PM")])
-def test_usual_bed_time_follows_the_clock_choice(monkeypatch, clock, bed):
-    loc = localisation.Localisation(
-        region="us" if clock == "12" else "nl", clock=clock, date_order="dmy"
-    )
+CLOCK_24 = localisation.region_defaults("nl")
+CLOCK_12 = localisation.region_defaults("us")
+
+
+def _use(monkeypatch, loc) -> None:
     monkeypatch.setattr(user_datetime, "active", lambda: loc)
-    assert sleep_quality._clock_from_noon(11 * 60 + 30) == bed
-    assert sleep_quality._clock_from_noon(18 * 60 + 45) == ("6:45 AM" if clock == "12" else "06:45")
+
+
+def test_a_stored_sleep_check_follows_the_clock_choice_of_now(monkeypatch):
+    """A night is checked once and shown later: the clock chosen since then counts (#1178)."""
+
+    def reason():
+        bed, wake = sleep_quality._clock_from_noon(690), sleep_quality._clock_from_noon(1125)
+        values = {"start": bed, "end": wake, "bed": bed, "wake": wake}
+        return {"key": sleep_quality.TEXTS["window_off"], "values": values}
+
+    texts = []
+    for checked in (CLOCK_24, CLOCK_12):
+        _use(monkeypatch, checked)
+        stored = reason()
+        for shown in (CLOCK_24, CLOCK_12):
+            _use(monkeypatch, shown)
+            texts.append(sleep_quality.reason_text(stored))
+    assert texts[0] == texts[2] and "from 23:30 to 06:45" in texts[0]
+    assert texts[1] == texts[3] and "from 11:30 PM to 6:45 AM" in texts[1]
+
+
+def test_a_sleep_check_stored_in_12_hour_notation_is_read_too(monkeypatch):
+    """Checks stored before the notation became a matter of showing."""
+    old = {
+        "key": sleep_quality.TEXTS["hrv_partial"],
+        "values": {"from": "11:05 PM", "to": "12:10 AM"},
+    }
+    _use(monkeypatch, CLOCK_24)
+    assert sleep_quality.reason_text(old) == "HRV measured only from 23:05 to 00:10"
+    _use(monkeypatch, CLOCK_12)
+    assert sleep_quality.reason_text(old) == "HRV measured only from 11:05 PM to 12:10 AM"
+
+
+def test_a_race_copy_and_a_group_training_follow_the_clock_choice(monkeypatch):
+    proposal = {"date": "2026-11-17", "start": "19:00"}
+    _use(monkeypatch, CLOCK_24)
+    assert race_mirror.description({"start_time": "19:00"}) == "Start: 19:00"
+    assert group_training.when(proposal) == "Tue 17-11-2026 19:00"
+    _use(monkeypatch, CLOCK_12)
+    assert race_mirror.description({"start_time": "19:00"}) == "Start: 7:00 PM"
+    assert group_training.when(proposal) == "Tue 11/17/2026 7:00 PM"
 
 
 @pytest.mark.parametrize(

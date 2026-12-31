@@ -211,8 +211,10 @@ export function fillForm(form, snapshot, called = nameOf) {
  * this tab, and after a reload offer it back: Restore fills each form again, `reveal(form)`
  * opens what holds it (a closed row, a hidden form) and focus goes to the first one.
  * Call after every draw of the page; `offer: false` after redrawing one part of it.
+ * `parts`: { [name]: put back } for input kept with `keepForm` whose form is not on the page
+ * yet (the "Check and save" card): Restore gives each its own value.
  */
-export function keepForms(host, key, { reveal = () => {}, offer = true, storage = tabStorage() } = {}) {
+export function keepForms(host, key, { reveal = () => {}, offer = true, parts = {}, storage = tabStorage() } = {}) {
   const forms = [...host.querySelectorAll("form[data-keep]")];
   for (const form of forms) {
     const save = () => keepForm(key, formKey(form), snapshotOf(form), storage);
@@ -221,7 +223,8 @@ export function keepForms(host, key, { reveal = () => {}, offer = true, storage 
   }
   const kept = offer ? storedUnsaved(key, storage) : null;
   const waiting = forms.filter((form) => kept && Object.hasOwn(kept, formKey(form)));
-  if (!waiting.length) return null;
+  const later = Object.keys(parts).filter((name) => kept && Object.hasOwn(kept, name));
+  if (!waiting.length && !later.length) return null;
   return offerRestore(host, key, {
     onRestore: () => {
       for (const form of waiting) {
@@ -230,7 +233,8 @@ export function keepForms(host, key, { reveal = () => {}, offer = true, storage 
         markDirty(formKey(form));
       }
       keepUnsaved(key, kept, storage);
-      waiting[0].querySelector("input, select, textarea")?.focus();
+      waiting[0]?.querySelector("input, select, textarea")?.focus();
+      for (const name of later) parts[name](kept[name]);
     },
   });
 }

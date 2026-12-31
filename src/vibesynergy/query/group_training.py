@@ -46,7 +46,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 
 from vibesynergy import i18n
-from vibesynergy.core.user_datetime import format_user_short_day
+from vibesynergy.core.user_datetime import format_user_clock, format_user_short_day
 from vibesynergy.query import coaching, plan_lint, workout_model
 from vibesynergy.store.schema import plan_session, planned_item
 
@@ -659,9 +659,10 @@ def is_past(day: date, start: str | None, now: datetime | None) -> bool:
 
 
 def when(proposal: dict[str, Any], language: str = "en") -> str:
-    """The day it is for, with the start time when there is one: "do 20-11-2026 19:30"."""
+    """The day it is for, with the start time when there is one: "do 20-11-2026 19:30"
+    (in the user's clock notation)."""
     day = format_user_short_day(date.fromisoformat(proposal["date"]), language)
-    return f"{day} {proposal['start']}" if proposal.get("start") else day
+    return f"{day} {format_user_clock(proposal['start'])}" if proposal.get("start") else day
 
 
 def _current_text(session: dict[str, Any]) -> str:
