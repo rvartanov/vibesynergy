@@ -153,6 +153,7 @@ class _Season:
             ]
             for week in past
         ]
+        self.behind: set[str] = set()  # whose long session is not where the season has it
         self.before: int | None = None  # the last hard or long day of the week before
         self.kinds = plan_templates._kinds(self.m, self.g["taper_weeks"], weeks or self.m["weeks"])
         self.work = [left for left, kind, _ in self.kinds if kind in ("load", "peak")]
@@ -248,7 +249,20 @@ class _Season:
             wanted = max(wanted, self._needed(sport, left))
         if left == 1 and plan_templates.early_race(self.athlete.race_day):
             wanted = min(wanted, self.z["easy_minutes"][sport][0])
-        return self.floor(min(wanted, self.cap(sport)))
+        most = min(self.cap(sport), self._room(sport)) if kind == "load" else self.cap(sport)
+        # Behind what the season has for this week: the weekend of the other does not shorten it.
+        if most + self.rules["round_minutes"] <= wanted:
+            self.behind.add(sport)
+        return self.floor(min(wanted, most))
+
+    def _room(self, sport: str) -> float:
+        """The most a long ride or run may be to leave a place for the shortest easy one beside
+        it: once a long one, and little else, is no reason for one session a week."""
+        own, week = self.athlete.start(sport), self.weekly[sport].most()
+        low = self.z["easy_minutes"][sport][0]
+        if self.template or week is None or len(own.days or self.athlete.days or DAYS) < 2:
+            return 1e9
+        return max(week - low, low)
 
     def _needed(self, sport: str, left: int) -> int:
         """The least a long ride or run may hold to still reach the longest by safe steps,
@@ -267,6 +281,7 @@ class _Season:
 
     def both(self, left: int, kind: str) -> dict[str, int]:
         """The long ride and the long run of one weekend: at most one of them a long day."""
+        self.behind = set()
         found = {sport: self.long(sport, left, kind) for sport in ("ride", "run")}
         limit = {
             "ride": self.rules["long_day_ride_minutes"],
@@ -278,7 +293,8 @@ class _Season:
                 if sport != first or kind not in ("load", "peak"):
                     less = found[sport] * (self.g["other_share"] if sport != first else 1)
                     # What is still short needs no shortening: it is behind, and grows on.
-                    less = max(less, min(found[sport], self.z[sport][0]))
+                    short = found[sport] < self.z[sport][0] or sport in self.behind
+                    less = found[sport] if short else max(less, self.z[sport][0])
                     most = limit[sport] - self.rules["round_minutes"]
                     found[sport] = min(self.floor(less), most)
         return found
@@ -543,6 +559,31 @@ class _Season:
                 break
         return sessions
 
+    def one_swim(self, sessions: list[dict[str, Any]], laid: list[dict[str, Any]]) -> None:
+        """When the week holds one swim because two do not fit in it yet, that one takes the
+        room there is, before hard work: with the shortest swim every week the swims would
+        never grow to two."""
+        swims = [s for s in sessions if s["sport"] == "swim"]
+        if len(swims) != 1 or sum(s["sport"] == "swim" for s in laid) < 2:
+            return
+        s = swims[0]
+        if s["role"] == "test":
+            return
+        was, least = dict(s), self.size(s)["minutes"]
+        top = self.keys["swim"][0]
+        long = [[top[0], n, *top[2:]] for n in range(top[1], 0, -1)]
+        found = [("long", x[0], _params(x)) for x in long]
+        found += [("easy", EASY["swim"], {"drills": d, "sets": n}) for d, n in self.drills()]
+        for role, ident, params in sorted(
+            found, key=lambda x: self.minutes("swim", x[1], x[2]), reverse=True
+        ):
+            s.update(role=role, template=ident, params=params)
+            if self.size(s)["minutes"] <= least:
+                break
+            if not self._over(sessions)[0]:
+                return
+        s.update(was)
+
     def no_more(self, sessions: list[dict[str, Any]], first: list[dict[str, Any]]) -> list[dict]:
         """The week, no heavier in any sport than it was in the season from the start. What
         was done says what the athlete can take; more of it is no reason for a harder rest.
@@ -742,9 +783,12 @@ class _Season:
                 sessions = [s for s in sessions if DAYS.index(s["day"]) < last]
             self.strides(sessions)
             self.blocks(sessions, left)
+            laid = sessions
             # The whole week first: what a limit takes out makes the rest no heavier.
             sessions, off = self.available(self.lighten(sessions), left)
             sessions = self.lighten(sessions) if off else sessions
+            if not off:
+                self.one_swim(sessions, laid)
             if self.first_plan:  # a week under way holds no more than it did from the start
                 sessions = self.no_more(sessions, self.first_laid[len(out)])
             self.laid.append([dict(s) for s in sessions])
