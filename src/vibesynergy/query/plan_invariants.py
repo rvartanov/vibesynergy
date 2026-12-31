@@ -3556,16 +3556,19 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
     horizon = case.race_date + timedelta(days=7)
 
     def apply(reason: str, until: date | None = None) -> dict[str, Any]:
-        return plan_builder.apply(
-            engine,
-            data_dir,
-            TODAY,
-            reason=reason,
-            author="athlete",
-            horizon_end=horizon,
-            until=until,
-            judge=False,
-        )
+        try:
+            return plan_builder.apply(
+                engine,
+                data_dir,
+                TODAY,
+                reason=reason,
+                author="athlete",
+                horizon_end=horizon,
+                until=until,
+                judge=False,
+            )
+        except plan_builder.Stays:  # a plan from a template that cannot hold it: no change
+            return {}
 
     with with_races(engine, case), plan_builder.pending(case.settings()):
         apply("audit build")
@@ -3666,16 +3669,19 @@ def _local_setting(engine: Any, data_dir: Any, case: Any, horizon: date) -> list
     cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["mobility"]}]}
     before = _state(engine)
     with plan_builder.pending(toggled):
-        changed = plan_builder.apply(
-            engine,
-            data_dir,
-            TODAY,
-            reason="audit mobility",
-            author="athlete",
-            cause=cause,
-            horizon_end=horizon,
-            judge=False,
-        )
+        try:
+            changed = plan_builder.apply(
+                engine,
+                data_dir,
+                TODAY,
+                reason="audit mobility",
+                author="athlete",
+                cause=cause,
+                horizon_end=horizon,
+                judge=False,
+            )
+        except plan_builder.Stays:  # a plan from a template that cannot hold it: no change
+            changed = {}
     items = (changed.get("changes") or {}).get("sessions") or []
     other = [i["id"] for i in items if _slot_of(i["id"]) != "mobility"]
     counts = changed.get("counts") or {}

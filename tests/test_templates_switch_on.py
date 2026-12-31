@@ -1,0 +1,406 @@
+"""The day the switch of the plan templates goes on, and off again (#1182): a plan that is under
+way does and says what it did, and a plan from a template lives on. ``VIBESYNERGY_SEASONS_FULL=1``
+(the plan audit workflow, ``what: seasons``) lives through a season for every goal, method and
+way of training; without it a few do. All names, dates and data are synthetic."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from season_life import IDS, Life
+from test_template_season import MONDAY, TODAY
+
+from vibesynergy.core.config import load_settings
+from vibesynergy.query import (
+    garmin_strength,
+    plan_proposals,
+    plan_replan,
+    template_season,
+    workout_model,
+)
+from vibesynergy.runtime import Runtime
+
+FULL = os.environ.get("VIBESYNERGY_SEASONS_FULL") == "1"
+OUT = os.environ.get("VIBESYNERGY_SEASONS_OUT")
+WEEKS = 14
+RACE = MONDAY + timedelta(weeks=WEEKS - 1, days=6)
+RUNNER = {"running": ((1, 40), (3, 45), (6, 75))}
+THREE = {
+    "swimming": ((0, 50), (3, 50)),
+    "cycling": ((1, 80), (5, 150)),
+    "running": ((2, 50), (6, 75)),
+}
+
+
+@pytest.fixture
+def life(tmp_path, monkeypatch, env):
+    """Makes athletes, each with an install of their own."""
+    made: list[Runtime] = []
+
+    def make(name: str) -> Life:
+        monkeypatch.setenv("VIBESYNERGY_DATA_DIR", str(tmp_path / name))
+        rt = Runtime.open(load_settings())
+        rt.migrate()
+        made.append(rt)
+        return Life(rt, monkeypatch)
+
+    yield make
+    for rt in made:
+        rt.close()
+
+
+def _switch(monkeypatch: Any, on: bool) -> None:
+    if on:
+        monkeypatch.setenv(template_season.ENV, "1")
+    else:
+        monkeypatch.delenv(template_season.ENV, raising=False)
+
+
+def _monday(week: int) -> date:
+    return MONDAY + timedelta(weeks=week)
+
+
+def _keep(name: str, found: Any) -> None:
+    if OUT:
+        Path(OUT).mkdir(parents=True, exist_ok=True)
+        text = json.dumps(found, default=str, ensure_ascii=False, indent=1)
+        (Path(OUT) / f"{name}.json").write_text(text)
+
+
+def _begin(who: Life, sport: str) -> None:
+    """The plan of before: made by the week calculation from the builder's settings."""
+    who.trained(**(RUNNER if sport == "run" else THREE))
+    who.thresholds("pace", "heart_rate")
+    three = sport == "triathlon"
+    ident = who.race(RACE, sport, 51.5 if three else 10)
+    done = who.settings(
+        goal={"race": ident},
+        sport=sport,
+        distance="olympic" if three else "10k",
+        type="road",
+        method="friel" if three else "pyramidal",
+        hours_min=5 if three else 3,
+        hours_max=9 if three else 5,
+        strength=True,
+    )
+    assert done["revision"], done
+
+
+def _first(who: Life, *sports: str) -> dict[str, Any]:
+    """The first session still to come of a sport."""
+    rows = who.sessions(who.day + timedelta(days=1), RACE + timedelta(weeks=1))
+    return next(r for r in rows if r["sport"] in sports)
+
+
+def _busy_week(who: Life, week: int) -> None:
+    """On the Monday of ``week`` the athlete, or an AI coach, does one thing."""
+    engine, data_dir = who.rt.engine, who.rt.settings.data_dir
+    if week == 1:
+        row = _first(who, "Run")
+        there = {str(r["date"]) for r in who.sessions(who.day, who.day + timedelta(days=6))}
+        days = [str(who.day + timedelta(days=n)) for n in range(1, 7)]
+        free = next((d for d in days if d not in there), days[-1])
+        who.ask("plan/session/move", {"session_id": row["id"], "date": free})
+    elif week == 2:
+        who.ask("plan/session/skip", {"session_id": _first(who, "Run")["id"]})
+    elif week == 3:
+        who.settings(hours_max=7)
+    elif week == 4:
+        who.limit("no running for 1 week")
+    elif week == 5:
+        who.ask("plan/agreements", {"change": {"vary": {"strength": False}}})
+    elif week == 6:
+        plan_proposals.propose(
+            engine,
+            tool="vibesynergy_plan_session_skip",
+            arguments={"session_id": _first(who, "Run")["id"], "reason": "a calmer week"},
+            reason="a calmer week",
+            author="client:agent-a",
+            author_name="agent-a",
+            role="primary",
+        )
+    elif week == 8:
+        (waits,) = who.get("inbox")["decisions"]
+        who.ask(f"plan_proposals/{waits['id']}/approve", {})
+    elif week == 9:
+        try:
+            done = plan_replan.apply(engine, data_dir, who.day, reason="a look", author="athlete")
+            who.said.append((str(who.day), "replan", 200, done))
+        except ValueError as exc:
+            who.said.append((str(who.day), "replan", 400, str(exc)))
+    elif week == 10:
+        (race,) = who.races()
+        day = str(RACE + timedelta(weeks=1))
+        sport = who.get("plan/builder")["settings"]["sport"]
+        km = 51.5 if sport == "triathlon" else 10
+        body = {"name": "Made-up Race", "date": day, "priority": "A", "sport": sport}
+        who.ask(f"races/{race['id']}", body | {"distance_km": km})
+        who.settings(tests=False)
+    elif week == 11:
+        last = who.get("plan/revisions")["revisions"][0]["id"]
+        who.ask(f"plan/revisions/{last}/revert", {})
+    elif week == 12:
+        who.settings(strength=False)
+    elif week == 14:
+        who.ask("plan/session/skip", {"session_id": _first(who, "Run")["id"]})
+    elif week == 16:  # the race is over
+        ident = who.race(who.day + timedelta(weeks=12, days=6), "run", 10)
+        who.settings(goal={"race": ident}, sport="run", distance="10k", method="pyramidal")
+
+
+def _share(week: int) -> float:
+    return {7: 0.0, 5: 0.6}.get(week, 1.0)
+
+
+# At the start, half way, with a proposal that waits, in the taper, in the race week, after it.
+MOMENTS = {"begun": 1, "half": 7, "taper": 13, "race week": 14, "after": 15}
+SOME = [("run", "begun"), ("run", "half")]
+
+
+@pytest.mark.parametrize("moment", MOMENTS)
+@pytest.mark.parametrize("sport", ["run", "triathlon"])
+def test_a_plan_under_way_does_what_it_did(life, monkeypatch, sport, moment):
+    """The same season twice, once with the switch on from a moment on: what is stored, what
+    the app answers and what the athlete reads stay the same, and the night changes nothing."""
+    if not FULL and (sport, moment) not in SOME:
+        pytest.skip("every moment runs with VIBESYNERGY_SEASONS_FULL=1")
+    _switch(monkeypatch, False)
+    before, after = life("before"), life("after")
+    for who in (before, after):
+        who.at(TODAY)
+        _begin(who, sport)
+    for week in range(18):
+        states = []
+        for who, on in ((before, False), (after, week >= MOMENTS[moment])):
+            _switch(monkeypatch, on)
+            who.at(_monday(week))
+            plan = who.plan()
+            who.night()
+            if who is after and week == MOMENTS[moment]:
+                assert who.plan() == plan  # the switch itself changes nothing
+            _busy_week(who, week)
+            who.night()
+            who.live(_monday(week + 1), lambda row, n=week: _share(n))
+            who.night()
+            states.append(who.state())
+            who.pages()
+        assert states[0] == states[1], (week, _differ(*states))
+    _keep(f"switch-{sport}-{moment}", after.said)
+    was, now = (IDS.sub("", json.dumps(w.said, sort_keys=True)) for w in (before, after))
+    assert was == now, _differ(was, now)
+
+
+def _differ(one: str, two: str) -> str:
+    at = next((n for n, (a, b) in enumerate(zip(one, two, strict=False)) if a != b), 0)
+    return f"{one[max(0, at - 200) : at + 200]}\n---\n{two[max(0, at - 200) : at + 200]}"
+
+
+# --- a plan from a template -------------------------------------------------------------------
+
+GOALS: dict[str, dict[str, Any]] = {
+    "5k": {"sport": "run", "km": 5, "weeks": 12, "hours": 6},
+    "10k": {"sport": "run", "km": 10, "weeks": 12, "hours": 6},
+    "half": {"sport": "run", "km": 21.1, "weeks": 18, "hours": 8},
+    "marathon": {"sport": "run", "km": 42.2, "weeks": 24, "hours": 10},
+    "sprint": {"sport": "triathlon", "km": 25.75, "weeks": 14, "hours": 8},
+    "olympic": {"sport": "triathlon", "km": 51.5, "weeks": 16, "hours": 10},
+    "middle": {"sport": "triathlon", "km": 113, "weeks": 22, "hours": 13},
+    "full": {"sport": "triathlon", "km": 226, "weeks": 30, "hours": 17},
+}
+METHODS = {"run": ("pyramidal", "polarised", "8020"), "triathlon": ("friel",)}
+WAYS = ("planned", "less", "more", "irregular", "ill", "limit")
+MEASURES = (("pace",), ("heart_rate",), ("power", "pace"), ())
+
+
+def _form(who: Life, goal: str, method: str, **more: Any) -> dict[str, Any]:
+    """The plan form, made directly: its answers as the page sends them."""
+    g = GOALS[goal]
+    race = MONDAY + timedelta(weeks=g["weeks"] - 1, days=6)
+    three = g["sport"] == "triathlon"
+    ident = who.race(race, g["sport"], g["km"])
+    form = who.get("plan/form")
+    (mine,) = [x for x in form["goals"] if x["id"] == ident]
+    assert mine["reason"] is None, mine
+    assert [m["reason"] for m in mine["methods"] if m["id"] == method] == [None], mine
+    start = who.get("plan/start-answers", sport=g["sport"])
+    assert start["sports"], start
+    said = {
+        "run": {"longest": 75, "week": 180, "quality": 15},
+        "ride": {"longest": 150, "week": 240, "quality": 20},
+        "swim": {"longest": 50, "week": 100, "quality": 0},
+    }
+    sports = ("run", "ride", "swim") if three else ("run",)
+    point = {"day": str(who.day), "again": form["start"], **{s: said[s] for s in sports}}
+    settings = {"builder": "template", "starting_point": point, "hours_max": g["hours"]}
+    answers = {
+        "goal": ident,
+        "method": method,
+        "period": "race",
+        "days": ["0", "1", "2", "3", "5", "6"],
+        "details": {"settings": {**settings, "strength": True, **more}},
+    }
+    found = who.ask("chat/functions/plan/settings", {"answers": answers})
+    edits = [{"subject": "settings", "settings": found["settings"]}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    assert seen["error"] is None and seen["template"]["kind"] == "template", seen
+    done = who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+    assert done["revision"], done
+    return seen
+
+
+def _doing(way: str, week: int, weeks: int, row: dict[str, Any], n: int) -> float:
+    if way == "less":
+        return 0.75
+    if way == "more":
+        return 1.25
+    if way == "irregular":
+        return 1.0 if (7 * week + 3 * row["date"].weekday() + n) % 5 > 1 else 0.0
+    if way == "ill":
+        return 0.0 if week in (weeks // 2, weeks // 2 + 1) else 1.0
+    return 1.0
+
+
+ODD = re.compile(r"\{\w*\}|\bNone\b|\bnan\b|undefined|<id>|Traceback")
+DUTCH = re.compile(r"\b(het|een|van|niet|voor|jouw|rustig|duurloop|weken)\b", re.I)
+ENGLISH = re.compile(r"\b(the|with|your|weeks|easy|without|follow)\b", re.I)
+
+
+def _look(who: Life, faults: list[str], measures: tuple[str, ...]) -> None:
+    """What the athlete sees this week, in both languages, and what the watch would get."""
+    first, last = who.day, who.day + timedelta(days=13)
+    rows = who.sessions(first, last)
+    wire = who.watch(13)
+    feed = who.feed("nl")
+    for row in rows:
+        where, kind = f"{row['date']} {row['name']}", row["sport"]
+        if ODD.search(f"{row['name']} {row['description']}"):
+            faults.append(f"text: {where}: {ODD.search(str(row['description']))}")
+        if not row["name"] or not row["duration_s"]:
+            faults.append(f"no name or length: {where}")
+        if f"session-{row['id']}" not in feed and str(row["name"]).split()[-1] not in feed:
+            faults.append(f"not in the feed: {where}")
+        if kind in ("Run", "Ride", "VirtualRide", "Swim"):
+            parsed = workout_model.parse_intervals(row["description"])
+            if parsed.unparsed or not parsed.steps:
+                faults.append(f"steps: {where}")
+                continue
+            if row["id"] not in wire and not any(row["id"] in str(k) for k in wire):
+                sent = any(w["date"] == row["date"] for w in wire.values())
+                faults.append(f"not for the watch{' (a brick?)' if sent else ''}: {where}")
+            total = workout_model.total_seconds(parsed.steps)
+            if total and abs(total - row["duration_s"]) > 0.1 * row["duration_s"] + 60:
+                faults.append(f"length {total} is not {row['duration_s']}: {where}")
+            body = json.dumps(wire.get(row["id"]), default=str)
+            aimed = re.search(r"(power|heart\.rate|pace|speed)\.zone", body)
+            if row["id"] in wire and kind == "Run" and measures and not aimed:
+                faults.append(f"no target on the watch: {where}")
+        elif garmin_strength.parse_block(row["description"]) is None:
+            faults.append(f"no exercises: {where}")
+    for lang, wrong in (("en", DUTCH), ("nl", ENGLISH)):
+        for item in who.get("inbox", lang=lang)["notices"]:
+            if lang == "nl" and wrong.search(str(item.get("text") or "")):
+                faults.append(f"{lang}: {item}")
+    who.pages()
+
+
+def _lives(who: Life, goal: str, method: str, way: str, measures: tuple[str, ...]) -> dict:
+    weeks = GOALS[goal]["weeks"]
+    faults: list[str] = []
+    who.trained(**(RUNNER if GOALS[goal]["sport"] == "run" else THREE))
+    who.thresholds(*measures)
+    seen = _form(who, goal, method)
+    log: list[dict[str, Any]] = [{"week": -1, "outlook": seen["template"]["outlook"]}]
+    for week in range(weeks + 1):
+        who.at(_monday(week))
+        plan = who.plan()
+        who.night()
+        if who.plan() != plan:
+            faults.append(f"{who.day}: the night changed the plan")
+        line: dict[str, Any] = {"week": week}
+        if way == "limit" and week == weeks // 2:
+            who.limit("no running for 2 weeks")
+            line["limit"] = who.said[-1][3].get("data", {}).get("plan")
+        if week < weeks - 1 and week % 2:  # as an athlete who asks for a new look
+            line["replan"] = _replan(who)
+        box = who.get("inbox")
+        line["notices"] = [x["kind"] for x in box["notices"]]
+        line["decisions"] = [x.get("why") or x["kind"] for x in box["decisions"]]
+        rows = who.sessions(who.day, who.day + timedelta(days=6))
+        line["hours"] = round(sum(r["duration_s"] or 0 for r in rows) / 3600, 1)
+        log.append(line)
+        _look(who, faults, measures)
+        n = iter(range(1000))
+        who.live(_monday(week + 1), lambda r, w=week, n=n: _doing(way, w, weeks, r, next(n)))
+    return {"faults": faults, "log": log}
+
+
+def _replan(who: Life) -> Any:
+    try:
+        done = plan_replan.apply(
+            who.rt.engine, who.rt.settings.data_dir, who.day, reason="a look", author="athlete"
+        )
+    except ValueError as exc:
+        said = getattr(exc, "said", None)
+        return {"no": str(exc), "nl": said("nl") if said else None}
+    return {"counts": done["counts"], "warnings": done["warnings"]}
+
+
+def _cases() -> list[tuple[str, str, str, tuple[str, ...]]]:
+    out = []
+    for g, goal in enumerate(GOALS):
+        for m, method in enumerate(METHODS[GOALS[goal]["sport"]]):
+            for w, way in enumerate(WAYS):
+                out.append((goal, method, way, MEASURES[(g + m + w) % len(MEASURES)]))
+    return out if FULL else [c for c in out if c[0] == "10k" and c[1] == "pyramidal"][-2:]
+
+
+@pytest.mark.parametrize(
+    ("goal", "method", "way", "measures"),
+    [pytest.param(*c, id=f"{c[0]}-{c[1]}-{c[2]}-{'+'.join(c[3]) or 'feel'}") for c in _cases()],
+)
+def test_a_whole_season_from_the_form(life, monkeypatch, goal, method, way, measures):
+    _switch(monkeypatch, True)
+    found = _lives(life("me"), goal, method, way, measures)
+    _keep(f"{goal}-{method}-{way}-{'+'.join(measures) or 'feel'}", found)
+    kinds = sorted({re.sub(r"\d{4}-\d\d-\d\d", "", f) for f in found["faults"]})
+    assert not kinds, "\n".join(kinds[:25])
+
+
+# --- off again -------------------------------------------------------------------------------
+
+
+def test_a_plan_from_a_template_lives_on_when_the_switch_goes_off(life, monkeypatch):
+    _switch(monkeypatch, True)
+    who = life("me")
+    who.trained(**RUNNER)
+    who.thresholds("pace", "heart_rate")
+    _form(who, "10k", "pyramidal")
+    for week in range(4):
+        who.at(_monday(week))
+        who.live(_monday(week + 1), lambda row: 1.0)
+    plan = who.plan()
+    _switch(monkeypatch, False)
+    who.night()
+    who.pages()
+    assert who.plan() == plan  # it stays, session for session
+    assert all(r["workout"].get("steps") for r in who.sessions(who.day, _monday(12)))
+    watch = who.watch()
+    run = _first(who, "Run")
+    assert run["id"] in watch
+    there = {r["date"] for r in who.sessions(who.day, who.day + timedelta(days=6))}
+    free = next(d for n in range(1, 7) if (d := who.day + timedelta(days=n)) not in there)
+    who.ask("plan/session/move", {"session_id": run["id"], "date": str(free)})
+    who.ask("plan/session/skip", {"session_id": _first(who, "Run")["id"]})
+    assert [s for *_x, s, _a in who.said if s >= 400] == []
+    who.night()
+    _switch(monkeypatch, True)
+    now = who.plan()
+    who.night()
+    assert who.plan() == now
+    assert template_season.in_use(who.rt.engine)
