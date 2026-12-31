@@ -407,6 +407,19 @@ def _missing(metric: str, reason: str, **detail: Any) -> dict[str, Any]:
     return {"metric": metric, "reason": reason, "why": WHY.get(reason, reason), **detail}
 
 
+def ftp_from(power: float, proto: dict[str, Any]) -> int:
+    """FTP from the mean power over the test length."""
+    return round(power * proto["ftp_factor"])
+
+
+def css_from(long_s: float, short_s: float, proto: dict[str, Any]) -> float | None:
+    """CSS (seconds per 100 m) from the times of the two all-out swims; None when they do not
+    fit together."""
+    if long_s <= short_s:
+        return None
+    return round((long_s - short_s) / (proto["css_long_m"] - proto["css_short_m"]) * 100, 1)
+
+
 def ftp(laps: list[dict], stream: dict | None, proto: dict[str, Any]) -> dict[str, Any]:
     """FTP from a ride test: the test lap's mean power, else the best rolling mean."""
     minutes = proto.get("ftp_minutes")
@@ -434,7 +447,7 @@ def ftp(laps: list[dict], stream: dict | None, proto: dict[str, Any]) -> dict[st
         basis = {"from": "stream", "start_s": found["start_s"], "seconds": int(seconds)}
     return {
         "metric": "ftp",
-        "value": round(mean * proto["ftp_factor"]),
+        "value": ftp_from(mean, proto),
         "unit": "W",
         "basis": {**basis, "mean_power": round(mean, 1), "factor": proto["ftp_factor"]},
     }
@@ -462,12 +475,11 @@ def css(laps: list[dict], proto: dict[str, Any]) -> dict[str, Any]:
     # Each time at the planned distance (a pool's length can make a lap a few metres off).
     long_s = t_long["seconds"] * long_m / t_long["distance_m"]
     short_s = t_short["seconds"] * short_m / t_short["distance_m"]
-    if long_s <= short_s:
+    if (per_100 := css_from(long_s, short_s, proto)) is None:
         return _missing("css", "times_do_not_fit")
-    per_100 = (long_s - short_s) / (long_m - short_m) * 100
     return {
         "metric": "css",
-        "value": round(per_100, 1),
+        "value": per_100,
         "unit": "s/100m",
         "basis": {
             "from": "laps",

@@ -1,6 +1,6 @@
 // Zones & thresholds: the texts for where a platform differs from the plan and for the
 // outcome of a push (#320). Kept apart from pages/zones.js so they can be tested in Node.
-import { esc, number, pace } from "./format.js";
+import { esc, metresPerUnit, number, pace, typedNumber } from "./format.js";
 import { N, t } from "./i18n.js";
 
 export const METRIC_NAMES = {
@@ -93,3 +93,23 @@ export function resultsText(results) {
   }).join(" "));
 }
 
+// Parsing the edit form: pace and CSS as m:ss, the rest as a number.
+export function parseValue(metric, text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return null;
+  if (["threshold_pace", "css"].includes(metric)) {
+    const match = raw.match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const seconds = Number(match[1]) * 60 + Number(match[2]);
+    return metric === "threshold_pace" ? seconds * 1000 / metresPerUnit() : seconds;
+  }
+  const value = typedNumber(raw, { min: 20, max: 3000 });
+  return Number.isFinite(value) ? value : null;
+}
+
+export const HINTS = {
+  threshold_pace: N("Minutes and seconds per {unit}, for example 5:30."),
+  css: N("Minutes and seconds per 100 m, for example 2:30."),
+};
+export const ENTER_NUMBER = N("Enter a number.");
+export const UNITS = { ftp: "W", threshold_power: "W", lthr: "bpm", max_hr: "bpm", css: N("/100 m") };
