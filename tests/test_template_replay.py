@@ -128,7 +128,7 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
 @pytest.mark.parametrize("seed", range(3))
 def test_a_week_follows_on_what_was_really_done(who, seed):
     """However the weeks before are read, the coming one is no more than a step above the most
-    that counts as done in the last four, or than a month without training leaves."""
+    that counts as done in the last four, or than what a gap leaves of the weeks before."""
     names, _, start = who
     player, three = replay.Replay(*_tools(), names), who in (TRIATHLETE, OLYMPIC)
     rules = _tools()[0]["rules"]
@@ -144,12 +144,18 @@ def test_a_week_follows_on_what_was_really_done(who, seed):
     for n, week in enumerate(_replay(who, replay.now_and_then(seed, (0.5, 0.7, 0.85)[seed]))):
         if n < 4:
             continue
-        did = max(held(w) for w in week.season["weeks"][n - 4 : n])
+        behind = [begin, *(held(w) for w in week.season["weeks"][:n])]
+        did = max(behind[-4:])
+        month = rules["long_window_weeks"]
+        left = [
+            rules["after_break_share"] ** (ago / month) * x
+            for ago, x in enumerate(reversed(behind[:-month]), month)
+        ]
         top = max(begin, *whole[: n + 1])
         most = max(
             plan_templates.safe(did, rules["week_growth"], rules["week_step_minutes"]),
             did + rules["after_gap_step"] * top,
-            rules["after_break_share"] * top,
+            *left,
             rules["first_week_minutes"],
         )
         assert week.planned <= most + 1, (week.left, did)

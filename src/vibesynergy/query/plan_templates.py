@@ -285,11 +285,13 @@ class _Level:
         the last weeks; without a bound for the hard minutes."""
         if not self.near:
             return math.inf
-        r, top = self.rules, max(self.levels)
-        done = max(self.real[-r["long_window_weeks"] :])
+        r, top, window = self.rules, max(self.levels), self.rules["long_window_weeks"]
+        done = max(self.real[-window:])
         near = max(safe(done, self.growth, self.step), done + r["after_gap_step"] * top)
-        # Doing a little after a month away is never worse than doing nothing.
-        return max(near, r["after_break_share"] * top)
+        # Doing a little after a month away is never worse than doing nothing: what the weeks
+        # before that month leave.
+        before = reversed(self.real[:-window])
+        return max(near, *(_after_gap(r, n) * x for n, x in enumerate(before, window)))
 
     def _most(self) -> float | None:
         if not self.levels:
@@ -353,12 +355,21 @@ class _Level:
         self.shown = min(worth, cap)
         # Who does most of a week can get that week again, or the plan would shrink for ever.
         again = min(was, stands, worth / r["held_share"])
-        shares = [*r["after_gap_shares"], r["after_break_share"]]
-        left = [shares[min(n, len(shares) - 1)] * x for n, x in enumerate(reversed(self.levels))]
+        left = [_after_gap(r, n) * x for n, x in enumerate(reversed(self.levels), 1)]
         if self.grid:
             left = [float(_round(x, self.grid)) for x in left]
         self.levels.append(max(self.shown, again, *left))
         self.idle = 0 if done else self.idle + 1
+
+
+def _after_gap(rules: dict[str, Any], weeks: int) -> float:
+    """What so many missed weeks leave of what somebody was good for: ``after_gap_shares`` in
+    the first weeks, ``after_break_share`` after a month, and that share again for every
+    month after it. A week of long ago says less and less."""
+    shares = rules["after_gap_shares"]
+    if weeks <= len(shares):
+        return shares[weeks - 1]
+    return rules["after_break_share"] ** (weeks / rules["long_window_weeks"])
 
 
 def counted(rules: dict[str, Any], done: float, planned: float) -> float:
