@@ -206,7 +206,9 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
 def test_the_form_works_without_the_season_chart(runtime, portal):
     """The chart does not load: the plan is made all the same, and its place says so."""
     page = portal(before=lambda p: p.route("**/season_chart.js*", lambda route: route.abort()))
-    _stage(page, "goal").locator("button[type=submit]").click()
+    goal = _stage(page, "goal")
+    goal.locator("input[value='pyramidal']").check()
+    goal.locator("button[type=submit]").click()
     _through_the_wizard(page)
     _stage(page, "make").locator("[data-make]").click()
     preview = page.locator("dialog.plan-preview-dialog[open]")
@@ -301,6 +303,7 @@ def test_going_on_with_a_plan_says_so_and_its_undo_takes_the_settings_back(runti
     preview.get_by_role("button", name="Zet in kalender").click()
     done = _stage(page, "done")
     assert "hetzelfde schema" in done.inner_text() and "Het begint op" not in done.inner_text()
+    done.locator("[data-sc-plot]").wait_for()  # the page is whole before it is measured
     _clean(page, "form-7-gone-on")
     assert plan_builder.chosen_settings(runtime.settings.data_dir)["hours_max"] == 5
     done.locator("[data-undo]").click()

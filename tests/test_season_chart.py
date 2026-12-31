@@ -351,6 +351,9 @@ def test_an_optional_workout_is_in_no_total(runtime) -> None:
             runtime.engine, date.fromisoformat(week["start"]), TODAY, raw=runtime.raw
         )
         assert _sum(week["planned"], "s") == bar["totals"]["goal_s"]
+        if week is second:
+            loads = sum(s["planned_load"] or 0 for s in bar["sports"])
+            assert loads == pytest.approx(_sum(week["planned"], "load"), abs=0.2)
 
 
 def test_a_multisport_counts_its_parts(runtime) -> None:

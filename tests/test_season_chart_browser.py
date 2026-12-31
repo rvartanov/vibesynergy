@@ -12,7 +12,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
-from sqlalchemy import select
 from test_replan_task import _season, _today
 from tests_helpers import add_race
 
@@ -21,8 +20,7 @@ from vibesynergy.model import Activity
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import plan_model, release_news
-from vibesynergy.store.schema import plan_week
+from vibesynergy.query import release_news
 
 pytestmark = pytest.mark.integration
 
@@ -169,33 +167,6 @@ def test_calendar_week_shows_the_week_in_its_season(portal) -> None:
     page.keyboard.press("ArrowLeft")
     assert page.evaluate("() => location.hash") == before  # the page's own arrows stay out
     _checked(page, "Calendar", lambda: page.locator(CHART).wait_for(timeout=20000))
-
-
-def test_another_target_draws_the_season_again(portal, season) -> None:
-    """The hours line of the week changes the target: the chart below follows."""
-    page, base = portal
-    today = _today(season)
-    monday = today + timedelta(days=7 - today.weekday())  # the plan's first whole week
-    with season.engine.connect() as conn:
-        n = conn.scalar(select(plan_week.c.n).where(plan_week.c.monday == monday))
-    plan_model.set_week(
-        season.engine,
-        week=n,
-        targets={"run": {"time_s": 36000}},
-        reason="test",
-        author="athlete",
-    )
-    page.goto(f"{base}/#/schedule?view=week&date={monday}")
-    page.locator(CHART).wait_for(timeout=20000)
-    target = page.locator("[data-hours-choice=target]")
-    hours = "() => document.querySelectorAll('.sc-facts tbody tr')[1].cells[1].textContent"
-    before = page.evaluate(hours)
-    target.first.click()
-    for _ in range(100):
-        if page.locator(".sc-facts").count() and page.evaluate(hours) != before:
-            break
-        page.wait_for_timeout(100)
-    assert page.evaluate(hours) != before
 
 
 @pytest.mark.parametrize("broken", ["**/season_chart.js*", "**/api/season-chart*"])

@@ -488,9 +488,8 @@ def register(kit: ToolKit) -> None:
         """Plan against done per Monday-to-Sunday week and per training phase, the
         same numbers as the Planning & progress page. Per week: goal_s per sport
         (the plan's weekly target time, else the planned workouts; basis says which),
-        done_s, done_pct, planned_load (of the workouts that are not
-        optional, as the projection counts them) and done_load (VibeSynergy's own load, a
-        session recorded twice counted once, as in the fitness), counts of done / changed /
+        done_s, done_pct, planned_load (as the projection counts it) and
+        done_load (as in the fitness), counts of done / changed /
         missed / extra workouts, sessions_done_pct (done of the planned workouts
         whose day passed) and compliance_avg (time done against time planned, of the
         planned workouts that were done). All from VibeSynergy's plan, never

@@ -1216,7 +1216,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-days li { overflow-wrap: anywhere; }
 .sc-days li > .sub { display: block; }
 @container (max-width: 480px) { .sc-days > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
-.sc-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: 0.875rem; }
+.sc-legend, .plan-form .sc ul.sc-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: 0.875rem; }
 .sc-legend li { display: inline-flex; align-items: center; gap: 4px; }
 .sc-legend .sport-icon { color: var(--sport-ink); }
 .sc-key { display: inline-block; box-sizing: border-box; width: 12px; height: 12px; border: 1px solid var(--ink); }
