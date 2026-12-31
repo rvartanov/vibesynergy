@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_at_top, axe_script, portal_server, require_browser
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
@@ -110,7 +110,7 @@ def _mount(page, start, kept=None, fail=False) -> None:
 
 
 def _clean(page, name: str = "") -> None:
-    violations = run_axe(page)
+    violations = axe_at_top(page)
     assert not violations, json.dumps(violations, indent=2)
     wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     assert wide <= 1, "the page scrolls sideways"

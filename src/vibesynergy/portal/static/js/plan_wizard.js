@@ -136,7 +136,9 @@ export function outcome(start, given) {
   if (given.days) out.training_days = given.days;
   if ("hours" in given && given.hours !== null) out.hours_max = given.hours;
   if (typeof given.strength === "boolean") out.strength = given.strength;
-  const long = Object.fromEntries(sportsOf(start).filter((s) => `long.${s}` in given).map((s) => [s, given[`long.${s}`] ?? []]));
+  // "No preference" is only worth sending where there was one.
+  const chosen = (key) => key in given && (given[key]?.length || !unknown(itemOf(start, key)));
+  const long = Object.fromEntries(sportsOf(start).filter((s) => chosen(`long.${s}`)).map((s) => [s, given[`long.${s}`] ?? []]));
   if (Object.keys(long).length) out.long_days = long;
   const thresholds = Object.entries(given).filter(([key]) => key.startsWith("threshold."))
     .map(([key, value]) => ({ sport: key.split(".")[1], metric: key.split(".")[2], value, method: key === PACE && given[ESTIMATED] ? "estimate" : "manual" }));
@@ -252,7 +254,7 @@ function thresholdHtml(start, given, key) {
 
 function resultHtml() {
   const part = (name, text) => `<label for="wizard-result-${name}"><span>${esc(text)}</span><input class="btn" id="wizard-result-${name}" data-part="${name}" type="text" inputmode="numeric" autocomplete="off" maxlength="3"></label>`;
-  return `<details class="wizard-ask" data-result><summary>${esc(t("Work it out from a recent run"))}</summary>
+  return `<details class="wizard-ask" name="wizard-more" data-result><summary>${esc(t("Work it out from a recent run"))}</summary>
     <p class="sub">${esc(t("A race or a run at full effort of the last three months. It gives an estimate of your threshold pace."))}</p>
     <div class="field"><label for="wizard-result-metres">${esc(t("Distance"))}</label><select class="btn" id="wizard-result-metres">${RESULTS.map(([m, text]) => `<option value="${m}">${esc(text ? t(text) : roundDistance(m))}</option>`).join("")}</select></div>
     <div class="wizard-time">${part("h", t("hours"))}${part("m", t("minutes"))}${part("s", t("seconds"))}</div>

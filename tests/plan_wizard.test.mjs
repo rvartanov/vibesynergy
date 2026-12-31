@@ -111,3 +111,11 @@ test("the module needs no account and no archive: nothing it loads asks the serv
   await visit("plan_wizard.js");
   assert.ok(!seen.has("api.js"), [...seen].join(", "));
 });
+
+test("no preference for the long day is only sent where there was one", () => {
+  const known = { value: [6], from: "known", basis: "setting" };
+  const none = { value: null, from: "unknown" };
+  const start = (long_days) => ({ day: "2027-01-06", sports: { run: { longest: none, week: none, quality: none, long_days, thresholds: {}, faster: {}, steps: {} } }, training_days: none, hours_max: none, strength: none });
+  assert.equal(outcome(start(none), { "long.run": [] }).long_days, undefined);
+  assert.deepEqual(outcome(start(known), { "long.run": [] }).long_days, { run: [] });
+});
