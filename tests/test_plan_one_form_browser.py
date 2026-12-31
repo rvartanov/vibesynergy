@@ -235,9 +235,9 @@ def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(
     page = portal()
     goal = _stage(page, "goal")
     assert goal.locator(f"input[value='{late}']").is_disabled()
-    text = goal.inner_text()
-    assert "nog geen schemasjabloon" in text and "een andere race vóór je hoofdrace" in text
     goal.locator(f"input[value='{season['half']}']").check()
+    goal.get_by_text("een andere race vóór je hoofdrace").wait_for()
+    assert "nog geen schemasjabloon" in goal.inner_text()
     _clean(page, "form-0-grey")
     goal.locator("button[type=submit]").click()
     _through_the_wizard(page)
