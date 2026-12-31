@@ -215,9 +215,10 @@ class _Level:
 
     ``always``: the first step is there for who never did it (hard work). ``near``: the
     coming week is also no more than a step above the most that was really done in the last
-    weeks (a longest session), whatever the weeks before those held; that is never less than
-    what a month without the sport leaves. ``grid``: what a gap leaves is rounded to this,
-    to the nearest, so a missed week does not cost a round step more than its share.
+    weeks (a week, a longest session), whatever the weeks before those held and whatever a
+    lighter week counted for; that is never less than what a month without the sport leaves.
+    ``grid``: what a gap leaves is rounded to this, to the nearest, so a missed week does not
+    cost a round step more than its share.
 
     Who did most of a week but not nearly all of it is between two athletes: the one this
     level follows, and the one who did all that was asked in every week that was mostly
@@ -275,20 +276,22 @@ class _Level:
         # No more than a step above what the plan laid out in the last weeks; a missed one
         # counts for nothing there.
         step = safe(max(self.meant[-self.rules["long_window_weeks"] :]), self.growth, self.step)
-        # The twin did what was asked, the athlete did not: a longest session stays within
-        # what follows on the longest one that was really done, however much was asked.
+        # The twin did what was asked, the athlete did not: what may follow stays within a step
+        # of the most that was really done, however much was asked.
         return max(own, min(own + self.lift * (other - own), step, self._near()))
 
     def _near(self) -> float:
-        """The most a longest session may be after the longest one that was really done in the
-        last weeks; without a bound for the other lengths."""
+        """The most a week or a longest session may be after the most that was really done in
+        the last weeks; without a bound for the hard minutes."""
         if not self.near:
             return math.inf
-        r, top = self.rules, max(self.levels)
-        done = max(self.real[-r["long_window_weeks"] :])
+        r, top, window = self.rules, max(self.levels), self.rules["long_window_weeks"]
+        done = max(self.real[-window:])
         near = max(safe(done, self.growth, self.step), done + r["after_gap_step"] * top)
-        # Doing a little after a month away is never worse than doing nothing.
-        return max(near, r["after_break_share"] * top)
+        # Doing a little after a month away is never worse than doing nothing: what the weeks
+        # before that month leave.
+        before = reversed(self.real[:-window])
+        return max([near, *(_after_gap(r, n) * x for n, x in enumerate(before, window))])
 
     def _most(self) -> float | None:
         if not self.levels:
@@ -352,12 +355,21 @@ class _Level:
         self.shown = min(worth, cap)
         # Who does most of a week can get that week again, or the plan would shrink for ever.
         again = min(was, stands, worth / r["held_share"])
-        shares = [*r["after_gap_shares"], r["after_break_share"]]
-        left = [shares[min(n, len(shares) - 1)] * x for n, x in enumerate(reversed(self.levels))]
+        left = [_after_gap(r, n) * x for n, x in enumerate(reversed(self.levels), 1)]
         if self.grid:
             left = [float(_round(x, self.grid)) for x in left]
         self.levels.append(max(self.shown, again, *left))
         self.idle = 0 if done else self.idle + 1
+
+
+def _after_gap(rules: dict[str, Any], weeks: int) -> float:
+    """What so many missed weeks leave of what somebody was good for: ``after_gap_shares`` in
+    the first weeks, ``after_break_share`` after a month, and that share again for every
+    month after it. A week of long ago says less and less."""
+    shares = rules["after_gap_shares"]
+    if weeks <= len(shares):
+        return shares[weeks - 1]
+    return rules["after_break_share"] ** (weeks / rules["long_window_weeks"])
 
 
 def counted(rules: dict[str, Any], done: float, planned: float) -> float:
@@ -381,9 +393,8 @@ def from_nothing(start: Start | None) -> bool:
 
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Level:
     growth, step = rules[f"{what}_growth"], rules[f"{what}_step_minutes"]
-    long = what == "long"
-    grid = rules["round_minutes"] if long else 0
-    return _Level(start, growth, step, rules, rules[f"first_{what}_minutes"], near=long, grid=grid)
+    grid = rules["round_minutes"] if what == "long" else 0
+    return _Level(start, growth, step, rules, rules[f"first_{what}_minutes"], near=True, grid=grid)
 
 
 def _hard_work(rules: dict[str, Any], start: float | None) -> _Level:
@@ -449,12 +460,11 @@ def _most(level: _Level) -> float:
 
 
 def known(rules: dict[str, Any], start: Start) -> Start:
-    """``start`` with what is not known, or was nothing, filled in: the first steps of someone
-    who starts, never the first week of a template that asks more."""
-    first = rules["first_long_minutes"]
-    longest = start.longest or min(first, start.week or first)
-    longest = max(longest, rules["long_step_minutes"])
-    week = start.week or (longest if start.longest else rules["first_week_minutes"])
+    """``start`` with what is not known, was nothing or was less than the first steps of
+    someone who starts, filled in; never the first week of a template that asks more."""
+    # A little training gives no less than none: the first steps are there for everybody.
+    longest = max(start.longest or 0, rules["first_long_minutes"])
+    week = max(start.week or 0, start.longest or 0, rules["first_week_minutes"])
     return replace(start, longest=longest, week=week)
 
 

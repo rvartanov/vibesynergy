@@ -418,10 +418,9 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
         "fixed_moments": tr("fixed training moments"),
         "events": tr("an event in these weeks"),
         "race_blocks": tr("a training block for another race"),
-        "agreements": tr("agreements about exercises"),
         "mobility": tr("mobility sessions"),
         "core": tr("core sessions"),
-        "equipment": tr("equipment or a pool that you do not have"),
+        "equipment": tr("no pool to swim in"),
         "rhythm": tr("another rhythm of recovery weeks"),
         "taper_weeks": tr("another length of the taper"),
         "recent": tr("a plan that does not build on your recent training"),
@@ -619,7 +618,47 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     )
 
 
+def _race_clock(seconds: float) -> str:
+    minutes, rest = divmod(round(seconds), 60)
+    return f"{minutes // 60}:{minutes % 60:02d}:{rest:02d}"
+
+
+def _template_goal_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """What the goal time is next to what the athlete can do now, and what the sessions do."""
+    goal, likely = _race_clock(flag["goal_s"]), _race_clock(flag["likely_s"])
+    fast, slow = (_race_clock(x) for x in flag["now_s"])
+    if flag["said"] == "easy":
+        return tr(
+            "Your goal time of {goal} is easy for you: you can do about {fast} to {slow} now. "
+            "You can choose a faster one.",
+            goal=goal,
+            fast=fast,
+            slow=slow,
+        )
+    if flag["said"] == "too_far":
+        return tr(
+            "Your goal time of {goal} is not realistic by the race: with good training about "
+            "{likely} is. Race pace in your plan is not set faster than that.",
+            goal=goal,
+            likely=likely,
+        )
+    if flag["said"] == "ambitious":
+        return tr(
+            "Your goal time of {goal} is ambitious: with good training about {likely} is "
+            "likely. Race pace in your plan is not set faster than that.",
+            goal=goal,
+            likely=likely,
+        )
+    return tr(
+        "Race pace in your plan is not that of your goal time of {goal}: that lies too far from "
+        "the race pace this method trains.",
+        goal=goal,
+    )
+
+
 def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if flag["state"] == "goal_time":
+        return _template_goal_time(flag, tr)
     if flag["state"] == "distance":
         if "km" in flag:
             return tr(

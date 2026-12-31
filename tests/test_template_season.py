@@ -33,6 +33,7 @@ from vibesynergy.query import (
     plan_templates,
     plan_texts,
     race_events,
+    standing_agreements,
     template_match,
     template_season,
     thresholds,
@@ -45,6 +46,7 @@ from vibesynergy.query import (
 from vibesynergy.store.schema import (
     activity_unified,
     audit_log,
+    calendar_item,
     daily_unified,
     dataset_state,
     plan_proposal,
@@ -178,6 +180,20 @@ def _trained(rt, *days: tuple[int, float]) -> None:
     for week in range(1, 5):
         for day, minutes in days or ((1, 40), (3, 45), (6, 75)):
             _activity(rt, MONDAY - timedelta(weeks=week, days=-day), "running", minutes)
+
+
+def _swims_rides_and_runs(rt) -> None:
+    """Four weeks of three sports before the plan."""
+    for week in range(1, 5):
+        for sport, day, minutes in (
+            ("swimming", 0, 60),
+            ("swimming", 3, 60),
+            ("cycling", 1, 90),
+            ("cycling", 5, 180),
+            ("running", 2, 60),
+            ("running", 6, 90),
+        ):
+            _activity(rt, MONDAY - timedelta(weeks=week, days=-day), sport, minutes)
 
 
 def _run_as_planned(rt, until: date) -> None:
@@ -612,7 +628,7 @@ UNFIT: dict[str, dict[str, Any]] = {
     template_season.RACE_BLOCKS: {"race_blocks": {"made-up-race": "finish"}},
     template_season.MOBILITY: {"mobility": {"on": True}},
     template_season.CORE: {"core": {"on": True}},
-    template_season.EQUIPMENT: {"equipment": {"off": ["bands"]}},
+    template_season.EQUIPMENT: {**FULL, "equipment": {"off": ["pool"]}},
     template_season.RHYTHM: {"rhythm": "2:1"},
     template_season.TAPER: {"taper_weeks": 3},
     template_season.RECENT: {"recent": False},
@@ -629,13 +645,189 @@ def test_no_template_and_why(runtime, on, code):
     assert set(found.reasons) <= set(template_season.REASONS)
 
 
-def test_an_own_agreement_about_exercises(runtime, on):
+def _same_again(rt, today: date = TODAY) -> None:
+    """A rebuild with nothing new changes nothing."""
+    before = _plan(rt)
+    assert _apply(rt, today, whole=True)["revision"] is None and _plan(rt) == before
+
+
+def test_an_own_agreement_about_exercises_is_held(runtime, on):
     from vibesynergy.query.workouts import _load_catalog
 
-    first, second = ("/".join(code) for code in sorted(_load_catalog()[0])[:2])
-    swap = {"id": "made-up", "replace": first, "with": second, "from": TODAY.isoformat()}
+    lines = workout_method.load(None).templates["strength_aa"]["exercises"]
+    codes = {x["code"] for x in lines}
+    known = sorted("/".join(code) for code in _load_catalog()[0])
+    other = next(c for c in known if c.startswith("LUNGE/") and c not in codes)
+    swap = {"id": "made-up", "replace": lines[0]["code"], "with": other, "from": TODAY.isoformat()}
     _settings(runtime, **RUN_10K, agreements={"swaps": [swap]})
-    assert _answer(runtime).reasons == (template_season.AGREEMENTS,)
+    _apply(runtime)
+    assert _made_by_template(runtime) == {True}
+    held = [str(r["workout"]) for r in _rows(runtime) if _stamp(r)["id"] == "strength_aa"]
+    assert held and all(other in x for x in held)
+    _same_again(runtime)
+    # The session says what gave way, so ending the agreement brings the old exercise back.
+    stamps = [s for s in map(_stamp, _rows(runtime)) if s["id"] == "strength_aa"]
+    assert all([x["by"] for x in s["agreed"]] == ["made-up"] for s in stamps)
+    standing_agreements.save(runtime, {"stop": "made-up"}, TODAY)
+    back = [str(r["workout"]) for r in _rows(runtime) if _stamp(r)["id"] == "strength_aa"]
+    assert len(back) == len(held)
+    assert all(other not in x and lines[0]["code"] in x for x in back)
+
+
+def test_without_a_power_meter_the_ride_goes_by_heart_rate(runtime, on):
+    _thresholds(runtime)
+    thresholds.set_value(runtime.engine, sport="bike", metric="lthr", value=160, today=TODAY)
+    _settings(runtime, **FULL, equipment={"off": ["power_meter", "fins"], "pool_m": 50})
+    _swims_rides_and_runs(runtime)
+    _apply(runtime)
+    assert _record(runtime)["measures"]["ride"] == "heart_rate"
+    rides = [r for r in _rows(runtime) if r["sport"] == "Ride"]
+    assert rides and all(template_season.MEASURED in _stamp(r) for r in rides)
+    assert not [r for r in rides if _stamp(r)["id"] == "ride_ftp_test"]
+    steps = [
+        step
+        for r in rides
+        for step, _, _ in plan_templates._pieces(
+            workout_model.parse_intervals(plan_model.session_text(r)).steps
+        )
+    ]
+    kinds = {(step.get("target") or {}).get("type") for step in steps}
+    assert plan_templates.TARGET["heart_rate"] in kinds
+    assert plan_templates.TARGET["power"] not in kinds
+    assert [r for r in rides if (_stamp(r).get("instead_of") or {}).get("id") == "ride_ftp_test"]
+    _same_again(runtime)
+
+
+def test_a_period_without_a_pool_leaves_its_swims_out(runtime, on):
+    first, last = MONDAY + timedelta(weeks=9), MONDAY + timedelta(weeks=9, days=6)
+    away = [{"item": "pool", "from": first.isoformat(), "to": last.isoformat()}]
+    _settings(runtime, **FULL, equipment={"away": away})
+    _swims_rides_and_runs(runtime)
+    week = _answer(runtime).season["weeks"][9]
+    assert {s["sport"] for s in week["left_out"]} == {"swim"}
+    assert "swim" not in {s["sport"] for s in week["sessions"]} and week["sports"]["swim"] == 0
+    _apply(runtime)
+    swims = {r["date"] for r in _rows(runtime) if r["sport"] == "Swim"}
+    assert swims and not [d for d in swims if first <= d <= last]
+    _same_again(runtime)
+
+
+def test_a_triathlon_plan_keeps_its_pool(runtime, on):
+    """Without any pool one of the three sports has no training: the choice is refused, and
+    everything else about the equipment is saved."""
+    _settings(runtime, **FULL)
+    _swims_rides_and_runs(runtime)
+    _apply(runtime)
+    asked = (runtime.engine, runtime.settings.data_dir, LATER)
+    gone = {"subject": "settings", "settings": {"equipment": {"off": ["pool"]}}}
+    with pytest.raises(plan_changes.ChangeError, match="no pool to swim in"):
+        plan_changes.refuse_half(*asked, [gone])
+    fins = {"subject": "settings", "settings": {"equipment": {"off": ["fins", "power_meter"]}}}
+    plan_changes.refuse_half(*asked, [fins])  # it does not raise
+
+
+# --- the goal time --------------------------------------------------------------------------
+
+
+def _goal_race(rt, goal: str | None, **settings: Any) -> None:
+    """A 10 km of 50 minutes last week, and a race with a goal time."""
+    race = _settings(rt, **{**RUN_10K, **settings})
+    add_race(rt.engine, "Made-up Race", race, "A", distance_m=10000.0, goal_time=goal)
+    _choose(rt, goal={"race": f"{race.isoformat()}-made-up-race"})
+
+
+@pytest.fixture
+def tenth(monkeypatch):
+    from vibesynergy.query import race_predictions
+
+    effort = {
+        "kind": "race",
+        "distance_m": 10000.0,
+        "seconds": 3000.0,
+        "date": (TODAY - timedelta(days=7)).isoformat(),
+    }
+    monkeypatch.setattr(race_predictions, "evidence", lambda *a, **k: [effort])
+
+
+@pytest.mark.parametrize(
+    ("goal", "said", "words"),
+    [
+        ("0:58:00", "easy", "easy for you"),
+        ("0:49:00", None, ""),
+        ("0:46:30", "ambitious", "ambitious"),
+        ("0:38:00", "too_far", "not realistic"),
+        (None, None, ""),
+    ],
+)
+def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
+    runtime, on, tenth, goal, said, words
+):
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, goal)
+    out = _apply(runtime)
+    notes = [f for f in _notes(out, "template_outlook") if f["state"] == "goal_time"]
+    assert [f["said"] for f in notes] == ([said] if said else [])
+    assert all(words in str(plan_texts.text(f, "en")) for f in notes)
+    record = _record(runtime)
+    assert record.get("goal_time") == (None if goal is None else _seconds(goal))
+    # 10 km in 50 minutes, and 3% more after twelve weeks: about 48:30, or 291 s/km.
+    top = plan_templates.targets(plan_templates.load(), "run", "pace", "10k", record["shift"])[
+        "race"
+    ]["target"]["high"]
+    assert goal is None or 300 * 100 / top >= 290
+    _same_again(runtime)
+
+
+def _seconds(clock: str) -> float:
+    hours, minutes, seconds = (int(x) for x in clock.split(":"))
+    return 3600.0 * hours + 60 * minutes + seconds
+
+
+def test_race_pace_follows_a_goal_time_the_athlete_changes(runtime, on, tenth):
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, "0:52:00")
+    _apply(runtime)
+    slow = _record(runtime)
+    with runtime.engine.begin() as conn:
+        conn.execute(update(calendar_item).values(goal_time="0:49:30"))
+    _apply(runtime, LATER, whole=True)
+    fast = _record(runtime)
+    assert slow["shift"] < fast["shift"] and fast["first"] == slow["first"]
+
+
+@pytest.mark.parametrize("goal", ["0:52:00", "0:46:30", None])
+def test_a_plan_of_before_the_goal_time_keeps_its_pace(runtime, on, tenth, goal):
+    """A record that holds no goal time is of a plan whose race pace followed none: looking
+    again changes nothing. When the athlete then changes the goal time, race pace follows."""
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, None)
+    _apply(runtime)
+    with runtime.engine.begin() as conn:  # as the version before stored it
+        race = conn.execute(select(calendar_item.c.id)).scalar_one()
+        conn.execute(update(calendar_item).values(goal_time=goal))
+        for ident, cause in conn.execute(select(revision_table.c.id, revision_table.c.cause)):
+            made = {k: v for k, v in cause["builder"].items() if k != "goal_time"}
+            conn.execute(
+                update(revision_table)
+                .where(revision_table.c.id == ident)
+                .values(cause={**cause, "builder": made})
+            )
+    assert "goal_time" not in _record(runtime) and _record(runtime)["shift"] == 0
+    before = _plan(runtime)
+    assert _apply(runtime, LATER, whole=True)["revision"] is None and _plan(runtime) == before
+    other = "0:58:00" if goal == "0:52:00" else "0:52:00"
+    race_events.change(
+        runtime.engine, race, {"goal_time": other}, reason="made up", author="portal"
+    )
+    _apply(runtime, LATER, whole=True)
+    record = _record(runtime)
+    assert record["shift"] != 0 and record["goal_time"] == _seconds(other)
 
 
 def test_a_race_of_the_athlete_in_between_or_after(runtime, on):
@@ -1081,7 +1273,6 @@ def test_a_limit_a_template_cannot_follow_at_all(runtime, on, seeded, monkeypatc
 
 SETTINGS_REFUSED: dict[str, tuple[dict[str, Any], str]] = {
     "mobility": ({"mobility": {"on": True}}, "mobility sessions"),
-    "equipment": ({"equipment": {"off": ["bands"]}}, "equipment or a pool"),
     "calm_start": ({"calm_start": True}, "a calm start"),
 }
 

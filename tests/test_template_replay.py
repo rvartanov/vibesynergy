@@ -125,6 +125,43 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
             assert week.planned <= most + 1
 
 
+@pytest.mark.parametrize("who", EVERYONE, ids=WHO)
+@pytest.mark.parametrize("seed", range(3))
+def test_a_week_follows_on_what_was_really_done(who, seed):
+    """However the weeks before are read, the coming one is no more than a step above the most
+    that counts as done in the last four, or than what a gap leaves of the weeks before."""
+    names, _, start = who
+    player, three = replay.Replay(*_tools(), names), who is TRIATHLETE
+    rules = _tools()[0]["rules"]
+    rules = {**rules, **(rules["by_sport"]["together"] if three else {})}
+    begin = sum(x.week or 0 for x in start.sports.values()) if three else start.week or 0
+    whole = _planned(who)
+
+    def held(week):
+        """The minutes of a week behind, with nearly all of a session counted as all of it."""
+        mine = [s for s in week["sessions"] if s["role"] != "strength" and not s.get("missed")]
+        return sum(player.session(s, start)[1]["minutes"] for s in mine)
+
+    for n, week in enumerate(_replay(who, replay.now_and_then(seed, (0.5, 0.7, 0.85)[seed]))):
+        if n < 4:
+            continue
+        behind = [begin, *(held(w) for w in week.season["weeks"][:n])]
+        did = max(behind[-4:])
+        month = rules["long_window_weeks"]
+        left = [
+            rules["after_break_share"] ** (ago / month) * x
+            for ago, x in enumerate(reversed(behind[:-month]), month)
+        ]
+        top = max(begin, *whole[: n + 1])
+        most = max(
+            plan_templates.safe(did, rules["week_growth"], rules["week_step_minutes"]),
+            did + rules["after_gap_step"] * top,
+            *left,
+            rules["first_week_minutes"],
+        )
+        assert week.planned <= most + 1, (week.left, did)
+
+
 def _left(whole: list[float], n: int) -> float:
     """What a missed week leaves of the most the season from the start (``whole``) asked
     before week ``n``: nothing the athlete does in between makes the week lighter than that."""

@@ -47,6 +47,14 @@ def _level(start: float = 200, what: str = "week") -> plan_templates._Level:
     return plan_templates._recent(_rules(), what, start)
 
 
+def _share(rules: dict[str, Any], missed: int) -> float:
+    """What so many missed weeks leave: the shares, half after a month and so on per month."""
+    first = rules["after_gap_shares"]
+    if missed <= len(first):
+        return first[missed - 1]
+    return rules["after_break_share"] ** (missed / rules["long_window_weeks"])
+
+
 def _after(done: tuple[float, ...], asked: float = 200) -> plan_templates._Level:
     """A level of 200 after weeks that each asked the same and held ``done``."""
     level = _level()
@@ -56,12 +64,28 @@ def _after(done: tuple[float, ...], asked: float = 200) -> plan_templates._Level
 
 
 def test_a_missed_week_leaves_the_share_of_the_knowledge_base():
+    """After a month it is half, after two a quarter: what was held long ago says less and
+    less, and never less than the first steps."""
     rules = _rules()
-    shares = [*rules["after_gap_shares"], rules["after_break_share"]]
-    assert shares == sorted(shares, reverse=True)
-    for missed in range(1, 7):
-        share = shares[min(missed, len(shares)) - 1]
-        assert _after((200, *[0] * missed)).most() == pytest.approx(200 * share)
+    shares = [_share(rules, missed) for missed in range(1, 13)]
+    assert shares == sorted(shares, reverse=True) and shares[7] == pytest.approx(0.25)
+    assert shares[: len(rules["after_gap_shares"]) + 1] == [
+        *rules["after_gap_shares"],
+        rules["after_break_share"],
+    ]
+    for missed, share in enumerate(shares, 1):
+        left = max(200 * share, rules["first_week_minutes"])
+        assert _after((200, *[0] * missed)).most() == pytest.approx(left)
+
+
+def test_a_little_for_weeks_does_not_live_on_a_start_of_long_ago():
+    """Six weeks of a fifth of a big week: the next one is no half of that big week."""
+    level = _level(400)
+    for _ in range(6):
+        level.add(80, level.asks(400), 400)
+    step = _rules()["after_gap_step"] * 400
+    long_ago = _share(_rules(), 6) * 400  # what six missed weeks would leave
+    assert level.most() == pytest.approx(max(80 + step, long_ago)) and level.most() < 200
 
 
 def test_the_way_back_is_a_step_a_week():
@@ -215,7 +239,10 @@ def test_a_month_away_leaves_a_share_of_the_longest_session(little):
     for _ in range(rules["long_window_weeks"] + 1):
         level.add(little, level.asks(100), 100)
         nothing.add(0, nothing.asks(100), 100)
-    assert nothing.most() == pytest.approx(rules["after_break_share"] * 100)
+    left = _share(rules, rules["long_window_weeks"] + 1) * 100
+    assert nothing.most() == pytest.approx(
+        plan_templates._round(left, rules["round_minutes"]), abs=3
+    )
     assert level.most() >= nothing.most()
 
 
@@ -232,21 +259,38 @@ def test_what_counts_of_a_week_rises_evenly():
     assert plan_templates.counted(rules, 50, 0) == 50  # besides the plan
 
 
-def test_a_longest_session_follows_on_what_was_really_done():
+@pytest.mark.parametrize("what", ["long", "week"])
+def test_a_length_follows_on_what_was_really_done(what):
     """The long run of every other weekend, never done, and the shorter one of the weekends
     between always: the shorter ones do not make the long one safe. The coming one is no more
-    than a step above the longest of the last weeks."""
+    than a step above the longest of the last weeks. A week is held to the same."""
     rules = _rules()
-    long, week = _level(100, "long"), _level(100, "week")
-    for n in range(6):
+    level = _level(100, what)
+    for n in range(4):
         asked = 50 if n % 2 else 100
-        for level in (long, week):
-            level.add(50 if n % 2 else 0, level.asks(asked), asked)
-    step = max(plan_templates.safe(50, long.growth, long.step), 50 + rules["after_gap_step"] * 100)
-    assert long.most() == pytest.approx(step)
-    assert week.most() > step  # only a longest session is held to it
-    long.add(step, long.asks(100), step)
-    assert step < long.most() <= step + rules["after_gap_step"] * 100 + 1e-9
+        level.add(50 if n % 2 else 0, level.asks(asked), asked)
+    step = max(
+        plan_templates.safe(50, level.growth, level.step), 50 + rules["after_gap_step"] * 100
+    )
+    assert level.most() == pytest.approx(step)
+    level.add(step, level.asks(100), step)
+    assert step < level.most() <= step + rules["after_gap_step"] * 100 + 1e-9
+
+
+@pytest.mark.parametrize("share", [0.5, 0.75, 0.88])
+def test_a_lighter_week_that_was_done_is_no_full_week(share):
+    """After three weeks done for a share, a recovery week done as it was asked holds what
+    the season reached; but the week after it is no more than a step above what was really
+    done. Who did everything goes on with the season."""
+    rules, now, all_done = _rules(), _level(400), _level(400)
+    for asked in (400, 440, 480, 260):
+        now.add(asked if asked == 260 else share * asked, now.asks(asked), asked)
+        all_done.add(asked, all_done.asks(asked), asked)
+    did = max(share * 480, 260)
+    top = max(now.levels)
+    step = max(plan_templates.safe(did, now.growth, now.step), did + rules["after_gap_step"] * top)
+    assert now.most() <= step + 1e-9
+    assert all_done.most() == pytest.approx(480 * (1 + rules["week_growth"]))
 
 
 def test_a_month_without_it_starts_again():
@@ -292,7 +336,7 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
     growth = 0.0 if hard else rules[f"{what}_growth"]
     step = rules["hard_step_minutes" if hard else f"{what}_step_minutes"]
     first = rules["hard_first_minutes" if hard else f"first_{what}_minutes"]
-    left = [*rules["after_gap_shares"], rules["after_break_share"]]
+    window = rules["long_window_weeks"]
     grid = rules["round_minutes"] if long else 0
     low = rules["held_share"]
 
@@ -313,12 +357,13 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         return max(min(found, close(t)), first if hard else min(first, top))
 
     def close(t: dict[str, Any]) -> float:
-        """What follows on the longest session that was really done."""
-        if not long:
+        """What follows on the week or the longest session that was really done."""
+        if hard:
             return float("inf")
         top, last = max(t["good"]), max(t["real"][-rules["long_window_weeks"] :])
         near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
-        return max(near, rules["after_break_share"] * top)
+        old = list(reversed(t["real"]))[window:]
+        return max([near, *(_share(rules, n) * x for n, x in enumerate(old, window))])
 
     def add(t: dict[str, Any], done: float, at: float, laid: float, room: float) -> None:
         t["real"].append(done)
@@ -327,7 +372,7 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
             return
         worth, good = done * at / laid, t["good"]
         again = min(good[-1], at, worth / low)  # most of it done: once more
-        kept = [left[min(n, len(left) - 1)] * x for n, x in enumerate(reversed(good))]
+        kept = [_share(rules, n) * x for n, x in enumerate(reversed(good), 1)]
         if grid:
             kept = [int(x / grid + 0.5) * grid for x in kept]
         t["shown"] = min(worth, room)
@@ -643,16 +688,21 @@ def test_a_month_away_does_not_start_with_the_first_steps(name):
     back = next(
         w for w in season["weeks"][at + rules["long_window_weeks"] :] if w["kind"] == "load"
     )
+    gap = season["weeks"].index(back) - at  # with a recovery week in between a little longer
+
+    def sizes(key):
+        held = [_sizes(player, week, who[2])[key] for week in first["weeks"][:at]]
+        left = max(_share(rules, gap + ago) * x for ago, x in enumerate(reversed(held)))
+        return max(held), left, _sizes(player, back, who[2])[key]
+
+    _, left, now = sizes("minutes")
+    week_is_full = now >= 0.9 * left  # then a longest session may have to give way to the week
     for sport in player.sports:
-        key = f"{sport} longest"
-        was = max(_sizes(player, week, who[2])[key] for week in first["weeks"][:at])
-        now = _sizes(player, back, who[2])[key]
-        share = rules["after_break_share"] * was
-        assert share - 2 * rules["round_minutes"] <= now <= share + rules["round_minutes"], (
-            sport,
-            was,
-            now,
-        )
+        was, left, now = sizes(f"{sport} longest")
+        most = rules["after_break_share"] * was
+        assert now <= most + rules["round_minutes"], (sport, was, now)
+        near = 4 if week_is_full else 2
+        assert now >= left - near * rules["round_minutes"], (sport, left, now)
 
 
 @pytest.mark.parametrize("name", list(WHO))
@@ -773,7 +823,7 @@ def test_the_longest_session_follows_on_what_was_done(name):
         assert all(over <= 1e-6 for over in found.values()), found
 
 
-@pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 85])])
+@pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 50, 75])])
 def test_the_long_ride_after_a_gap_follows_on_what_was_done(gap, most):
     """Everything done but the weeks of the gap, with so many weeks to go: the long ride of
     the first weeks back is a step above the ride before it, not above the season."""
@@ -885,22 +935,24 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 
 
 # The seasons of these athletes as the rule before this one built them: growth in ordinary
-# weeks is not this rule's business. For running with the recovery weeks as they are for who
-# runs much or on few days, and with four days as the usual week of a small half marathon plan.
+# weeks is not this rule's business. Eight of them changed on purpose since (#1182): who does less
+# than the first steps starts with those, and a long session leaves room for a second one.
+# For running with the recovery weeks as they are for who runs much or on few days (#1189), and
+# with four days as the usual week of a small half marathon plan.
 BEFORE = {
     "run": (
-        "f6c4b4bf5d 0032409621 5b0109035c debf85b48b 9e0fa92908 d27c4114d8 a9c7fea34e 64ea9c7133 "
+        "41ba20af5d 0032409621 5b0109035c debf85b48b 9e0fa92908 d27c4114d8 a9c7fea34e 64ea9c7133 "
         "5764702fe8 bd05b716da 51a1867a3f 762010cae3 228220c76f d4e26d29be e6c2939f1b 014fd6f44b "
-        "39b2c907be 73412f7d43 7d11a4b49d a10045bd44 64a8e4da30 9eb862199e a6f7c4ac5b 63693d5ba9 "
+        "39b2c907be 381fc8a12a 7d11a4b49d a10045bd44 64a8e4da30 9eb862199e a6f7c4ac5b 63693d5ba9 "
         "ca96d7436c 5bab465372 a33e122047 baea4a28ba 3c29d1496e 780c01a670 06b11502ef c2975b1696 "
-        "270b59abac f85ed3e4d2 3636a515d1 5e96e51c09 897bb5943a 41463302cc 7f0a1e8191 66403da5ba "
-        "e0c63eb0f3 c1531836ef 8677403a24 2718da5475 8d6371b200 dda50092da fafde0ae7f 2e6f1b013d "
-        "fc6766a241 3c1f884f05 6514bd2be8 a1876b8367 cf65b642e2 72997384ef 013dfe1805 77f4ffa771 "
+        "270b59abac f85ed3e4d2 3636a515d1 5e96e51c09 897bb5943a 41463302cc 7f0a1e8191 2ff99ec931 "
+        "3419865e3c c1531836ef 8677403a24 2718da5475 8d6371b200 dda50092da fafde0ae7f 2e6f1b013d "
+        "fc6766a241 e428646272 6514bd2be8 a1876b8367 cf65b642e2 72997384ef 013dfe1805 77f4ffa771 "
         "b114be9fe2 25eb244ca2 c2bd13c237 de2fe5386f"
     ),
     "full": (
-        "1f78c28a85 587c1a23e6 d8f45c38d2 9450371f04 86ca3c9b45 f005bf9e35 55a81fdb8e 00a380cc75 "
-        "1dffc8fa5e 23e32a8ec4 bd3c297258 f1ec9efcc4"
+        "b194a0bf89 587c1a23e6 d8f45c38d2 a9436cf582 86ca3c9b45 f005bf9e35 55a81fdb8e 00a380cc75 "
+        "75063d0a19 23e32a8ec4 bd3c297258 f1ec9efcc4"
     ),
 }
 
