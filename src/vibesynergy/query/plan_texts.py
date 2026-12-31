@@ -432,6 +432,11 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
     return ", ".join(str(words.get(c, c)) for c in codes)
 
 
+def unfit(codes: list[str], language: str) -> str:
+    """``_template_unfit`` in ``language``, for a page that makes the sentence around it."""
+    return _template_unfit(codes, i18n.translator(language))
+
+
 def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """What a season lacks of its goal (``plan_templates.outlook``), in words."""
     out = []

@@ -27,7 +27,11 @@ MOUNT = """async ({start, kept, fail}) => {
   window.thresholds = []; window.results = [];
   let host = document.querySelector("#wizard-host");
   if (!host) {
-    document.querySelector("main").innerHTML = '<h2>Test</h2><div id="wizard-host"></div>';
+    // A main of its own: what the app's page still loads goes to the old one, not over the wizard.
+    const main = document.querySelector("main");
+    const own = main.cloneNode(false);
+    own.innerHTML = '<h2>Test</h2><div id="wizard-host"></div>';
+    main.replaceWith(own);
     host = document.querySelector("#wizard-host");
   }
   const later = () => new Promise((done) => setTimeout(done, 150));

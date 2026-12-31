@@ -1,0 +1,96 @@
+"""What the plan form asks first (#1189): the goals and, per goal, the training methods, each
+with whether there is a plan template for it and else why not. Codes; the page makes the
+sentences. ``lacks`` are the athlete's settings a template cannot hold, in words: the plan is
+then made by the week calculation, which does not read the answers about the start.
+
+``under_way``: the plan there is goes on for that goal and method, so new answers about the
+start have no effect on it unless it starts again. Nothing is written."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from sqlalchemy import Engine
+
+from vibesynergy.query import plan_templates as pt
+from vibesynergy.query import template_season as ts
+
+# What makes a goal impossible for a template, whatever the settings: the goal is grey.
+NEVER = (ts.GOAL, ts.ROAD_TYPE, ts.TOO_CLOSE, ts.TOO_FAR)
+
+
+def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any]:
+    from vibesynergy.query import (
+        plan_builder,
+        plan_methods,
+        plan_texts,
+        races,
+        ready_plans,
+        workout_method,
+    )
+
+    info = plan_builder.settings(engine, data_dir, today, language)
+    kb, start = pt.load(engine), ts.next_start(today)
+    workout = workout_method.load(engine)
+    known = plan_methods.definitions(engine)
+    now = info["settings"]
+    goals = []
+    for race in races.rows(engine, today, since=today):
+        follows = plan_builder.race_settings(race)
+        base = {k: v for k, v in now.items() if k not in ("custom", "distance", "sport", "type")}
+        current = {**base, "type": "road", **follows, "goal": {"race": race["source_id"]}}
+        goal = ts._goal(kb, current)  # pyright: ignore[reportPrivateUsage]
+        row: dict[str, Any] = {
+            "id": race["source_id"],
+            "name": race["title"],
+            "date": race["date"].isoformat(),
+            "sport": follows.get("sport"),
+            "distance": follows.get("distance"),
+            "reason": None if goal else ts.GOAL,
+            "lacks": None,
+            "methods": [],
+        }
+        goals.append(row)
+        if goal is None:
+            continue
+        offered = plan_methods.offered(
+            engine, current["sport"], current.get("distance"), workout, known, language
+        )
+        for m in offered:
+            if not m["season"]:
+                continue
+            fits = ts.has_template(kb, goal, m["id"])
+            asked = {**current, "method": m["id"]}
+            running = ts.under_way(engine, today, asked, race["date"]) if fits else None
+            row["methods"].append(
+                {
+                    "id": m["id"],
+                    "name": m["name"],
+                    "reason": None if fits else ts.METHOD,
+                    "under_way": running
+                    and {"since": running["first"], "template": running["kind"] == ts.TEMPLATE},
+                }
+            )
+        first = next((m["id"] for m in row["methods"] if m["reason"] is None), None)
+        if first is None:
+            row["reason"] = ts.METHOD
+            continue
+        codes = ts.unfit(engine, kb, {**info, "settings": {**current, "method": first}}, today)
+        row["reason"] = next((c for c in codes if c in NEVER), None)
+        if codes and row["reason"] is None:
+            row["lacks"] = plan_texts.unfit(codes, language)
+    plans = ready_plans.load()
+    return {
+        "goals": goals,
+        "goal": (now.get("goal") or {}).get("race"),
+        "method": now.get("method"),
+        # The plans without a race stay as they are until there is a template for them.
+        "ready": [
+            {"id": ident, "name": plan["name"][language], "summary": plan["summary"][language]}
+            for ident, plan in plans.items()
+            if plan["goal"] not in ("10k", "half")
+        ],
+        "start": start.isoformat(),
+        "today": today.isoformat(),
+    }

@@ -387,6 +387,9 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if removals:
                 out[key] = None
             continue
+        if raw is None and removals and key in CLEARED and _templates():
+            out[key] = None  # the plan form's: back to what the method takes
+            continue
         if key == "goal":
             if not isinstance(item, dict):
                 raise ValueError("plan_builder.goal: an object")
@@ -571,6 +574,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
     return out
 
 
+CLEARED = ("training_days", "hours_max", "strength")  # what the plan form can take back
 MAX_FIXED = 10
 MAX_PLAN_WEEKS = 104  # two years: the longest plan the builder makes
 # At least two training days a week (before #339: at most five rest days). An input limit.
@@ -6390,6 +6394,8 @@ def _season(
     found["notes"].extend(asked.notes)
     if asked.record is not None:
         found[template_season.RECORD] = asked.record
+    if asked.outlook is not None:
+        found[template_season.NO_OUTLOOK] = asked.outlook
     return found
 
 
@@ -8571,13 +8577,18 @@ def apply(
         out["season"] = {k: season[k] for k in SEASON_KEYS}
         if offers:
             template_season.offer_lighter(engine, data_dir, None, why)
+            template_season.use_up(data_dir)
         return out
     out = tried if dry_run else plan_revision.apply(engine, read_at=read_at, **revision)
     if offers:  # the season is stored: a proposal of lighter weeks no longer fits
         template_season.offer_lighter(engine, data_dir, None, why)
+        template_season.use_up(data_dir)
     out["kept"] = found["kept"]
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
     if dry_run:
         out["season"]["glance"] = glance(season)
+        out["season"]["template"] = template_season.shown(
+            season, str(season.get("language") or "nl")
+        )
     return out
