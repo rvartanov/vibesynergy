@@ -23,7 +23,8 @@ METRICS = {"run": ("threshold_pace", "lthr"), "ride": ("ftp", "lthr"), "swim": (
 MOUNT = """async ({start, kept, fail}) => {
   const { mountWizard } = await import(
     document.querySelector('script[src$="/app.js"]').src.replace("app.js", "plan_wizard.js"));
-  window.saved = []; window.kept = null; window.fail = fail; window.thresholds = [];
+  window.saved = []; window.kept = null; window.fail = fail;
+  window.thresholds = []; window.results = [];
   let host = document.querySelector("#wizard-host");
   if (!host) {
     document.querySelector("main").innerHTML = '<h2>Test</h2><div id="wizard-host"></div>';
@@ -39,7 +40,7 @@ MOUNT = """async ({start, kept, fail}) => {
       window.saved.push(outcome);
     },
     saveThreshold: async (row) => { await later(); window.thresholds.push(row); },
-    fromResult: async () => 252,
+    fromResult: async (result) => { window.results.push(result); return 252; },
     limitsHref: "#/injuries",
     focus: true,
   });
@@ -141,6 +142,9 @@ def test_every_question_by_keyboard_for_somebody_without_data(portal, width):
             page.keyboard.type("1")
             page.keyboard.press("Tab")
             page.keyboard.type("30")
+            if step == "week":
+                page.keyboard.press("Tab")
+                page.keyboard.type("2")
         if step == "faster":
             page.locator("input[value='sometimes']").focus()
             page.keyboard.press("Space")
@@ -151,7 +155,7 @@ def test_every_question_by_keyboard_for_somebody_without_data(portal, width):
     _clean(page, "wizard-7-summary")
     page.locator("[data-save]").press("Enter")
     page.wait_for_function("() => window.saved.length === 1")
-    run = {"longest": 90, "week": 90, "quality": 15}
+    run = {"longest": 90, "week": 90, "sessions": 2, "quality": 15}
     assert page.evaluate("saved[0]") == {"starting_point": {"day": "2027-01-06", "run": run}}
 
 
@@ -237,15 +241,71 @@ def test_what_was_kept_comes_back_after_a_reload(portal):
     page = portal(375)
     start = _start("run")
     _mount(page, start)
-    page.locator("[data-part=h]").fill("3")
-    page.locator("button[type=submit]").click()
-    kept = page.evaluate("kept")
-    page.reload()
-    page.locator("[data-ready]").wait_for(timeout=20000)
-    _mount(page, start, kept)
-    assert _step(page) == "longest"
-    page.locator("[data-back]").click()
+
+    def again() -> None:
+        kept = page.evaluate("kept")
+        page.reload()
+        page.locator("[data-ready]").wait_for(timeout=20000)
+        _mount(page, start, kept)
+
+    # Typed, and nothing pressed after it.
+    page.locator("[data-part=h]").press_sequentially("3")
+    page.locator("[data-part=n]").press_sequentially("4")
+    again()
+    assert _step(page) == "week"
     assert page.locator("[data-part=h]").input_value() == "3"
+    page.locator("button[type=submit]").click()
+    page.locator("[data-part=m]").press_sequentially("99")
+    page.locator("[data-back]").click()
+    assert page.locator("[data-part=n]").input_value() == "4"
+    page.locator("button[type=submit]").click()
+    assert page.locator("[data-part=m]").input_value() == "99"
+    page.locator("button[type=submit]").click()
+    page.locator("input[value=weekly]").check()
+    again()
+    assert page.locator("input[value=weekly]").is_checked()
+    page.locator("button[type=submit]").click()
+    page.locator("[data-result] summary").click()
+    page.locator("[data-result] [data-part=s]").press_sequentially("7")
+    again()
+    assert page.locator("[data-result][open] [data-part=s]").input_value() == "7"
+    page.locator("button[type=submit]").click()
+    page.locator("[data-chips=days] [data-chip-value='2']").click()
+    page.locator("#wizard-hours").press_sequentially("4,")
+    again()
+    chip = page.locator("[data-chips=days] [data-chip-value='2']")
+    assert chip.get_attribute("aria-pressed") == "true"
+    assert page.locator("#wizard-hours").input_value() == "4,"
+
+
+def test_a_result_of_the_test_gives_a_threshold_for_a_ride_and_a_swim(portal):
+    page = portal(375)
+    start = _start("ride", "swim")
+    start["sports"]["ride"]["result"] = {"minutes": 20}
+    start["sports"]["swim"]["result"] = {"long_m": 400, "short_m": 200}
+    _mount(page, start, {"given": {}, "at": "threshold", "asking": True})
+    ride = page.locator("[data-result=ride]")
+    ride.locator("summary").click()
+    ride.locator("[data-work]").click()
+    assert ride.locator("[data-error]").inner_text()
+    ride.locator("[data-part=watts]").fill("265")
+    _clean(page, "wizard-result-ride")
+    ride.locator("[data-work]").click()
+    page.wait_for_function("() => document.activeElement.value === '252'")
+    page.locator("[data-threshold='threshold.ride.ftp'] [data-keep]").click()
+    page.wait_for_function("() => window.thresholds.length === 1")
+    assert page.evaluate("thresholds[0].method") == "estimate"
+    swim = page.locator("[data-result=swim]")
+    swim.locator("summary").click()
+    for part, value in (("long-m", 7), ("long-s", 30), ("short-m", 3), ("short-s", 30)):
+        swim.locator(f"[data-part={part}]").fill(str(value))
+    _clean(page, "wizard-result-swim")
+    swim.locator("[data-work]").click()
+    page.wait_for_function("() => window.results.length === 2")
+    assert page.evaluate("results") == [
+        {"sport": "ride", "watts": 265},
+        {"sport": "swim", "long_s": 450, "short_s": 210},
+    ]
 
 
 def test_a_threshold_is_saved_at_its_own_button_and_an_estimate_says_so(portal):

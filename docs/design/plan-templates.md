@@ -163,8 +163,8 @@ wizard a value beforehand, for the owner only (never behind a share link) and on
 templates are switched on. Without `sport` it is that of the builder's settings. It holds codes
 and numbers; the page makes the sentences. Nothing is written.
 
-- Per sport: `longest`, `week` and `quality` in minutes, `thresholds` by name, and `long_days`
-  (Monday is 0; not for a swim). For all: `training_days`, `hours_max`, `strength`, `limits`.
+- Per sport: `longest`, `week` and `quality` in minutes, `sessions` (how many a usual week has),
+  `thresholds` by name, and `long_days` (Monday is 0; not for a swim). For all: `training_days`, `hours_max`, `strength`, `limits`.
 - Each has a `value`, and in `from` where it comes from:
 
 | `from` | Meaning | Facts with it |
@@ -193,7 +193,15 @@ and numbers; the page makes the sentences. Nothing is written.
 - `steps` has per length how much it may grow in one step, so the page can compare an answer that
   is changed with what was recorded, by the same rule.
 - `GET /api/plan/threshold-from-result?metres=&seconds=` gives the threshold pace a run points to,
-  an estimate by the formula of the race predictions.
+  an estimate by the formula of the race predictions. `GET /api/plan/threshold-from-test` does so
+  for a ride (`watts`, the mean power over the test) and a swim (`long_s` and `short_s`), worked out
+  as from a recorded test. `result` per sport says what that test asks in the knowledge base; null
+  when it has none.
+- An answer in `starting_point` can say two things about its fields, per sport: `days`, the day of
+  a field that was said earlier than the others, by which it gets old; and `estimated`, the fields
+  that are an estimate the athlete let stand. The season starts from an estimate too, but nothing
+  calls it the athlete's own answer, and the next time it is worked out again. `sessions` helps the
+  athlete choose their days and tells the AI coach; the season does not read it.
 
 ### The wizard
 
@@ -204,9 +212,15 @@ the answers it starts with and the functions that keep the outcome or a threshol
   summary, where each line can be changed. A missing threshold, long day or strength choice alone
   is no reason to ask: the summary shows it.
 - "I don't know" (or an empty field) is an answer: the season then starts with care.
-- The outcome holds the athlete's own answers and the estimates they let stand. A recorded length
-  that was not changed is left out, so the plan reads it itself.
+- The outcome holds the athlete's own answers, an earlier one with its own day, and the estimates
+  they let stand, marked as such. A recorded length that was not changed is left out, so the plan
+  reads it itself. A setting that was cleared is null.
+- An estimate becomes the athlete's own answer when they change it, or open its line and keep it.
+  Keeping it, or giving the same answer, keeps the minutes that were seen.
+- What is typed is kept from the first key on, per question, so a reload, a new login or
+  "Previous" loses nothing. "Cancel" leaves the answer as it was.
 - A threshold is saved at its own button. One worked out from a result is stored as an estimate.
+  A ride or a swim has that only where the knowledge base has a test for it.
 
 ## A season that is under way
 
