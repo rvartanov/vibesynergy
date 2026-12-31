@@ -287,12 +287,12 @@ class _Season:
             return 1e9
         return max(week - low, low)
 
-    def _needed(self, sport: str, left: int, need: int | None = None) -> int:
-        """The least a long ride or run may hold to still reach the longest (or ``need``) by
+    def _needed(self, sport: str, left: int, goal: int | None = None) -> int:
+        """The least a long ride or run may hold to still reach the longest (or ``goal``) by
         safe steps, one in every week that is its turn."""
         rules, to = _rules(self.kb, sport), self.rules["round_minutes"]
         growth, step = rules["long_growth"], rules["long_step_minutes"]
-        need = need or self.z[sport][1]
+        need: int = self.z[sport][1] if goal is None else goal
         for _ in range(sum(x < left and self.focus[x] == sport for x in self.work)):
             before = need
             while (
@@ -318,7 +318,7 @@ class _Season:
                     # What is still short needs no shortening: it is behind, and grows on.
                     short = found[sport] < self.z[sport][0] or sport in self.behind
                     least = self.g.get("other_least", {}).get(sport, 0)  # short enough beside it
-                    if sport == "run" and kind == "load":
+                    if kind == "load":
                         need = self._needed(sport, left, self.g["enough"][sport])
                         # No week to lose on the way to what the distance asks.
                         least = max(least, need) if self.longs[sport].holds <= need else least

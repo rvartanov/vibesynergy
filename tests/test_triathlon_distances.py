@@ -234,6 +234,7 @@ def test_more_riding_never_reads_worse_than_less(kb, base, weeks, rides):
     ("goal", "weeks", "days", "own", "sport", "less", "more"),
     [
         ("full", 16, 4, ((45, 80), (90, 180), None), "run", (50, 110), (60, 160)),
+        ("full", 16, 5, ((25, 50), (45, 90), None), "run", (50, 110), (60, 160)),
         ("full", 24, 5, ((45, 80), None, (50, 110)), "ride", (20, 20), (150, 300)),
         ("half_tri", 16, 5, (None, (45, 90), (20, 60)), "swim", (0, 0), (25, 50)),
         ("half_tri", 8, 4, ((60, 150), None, (75, 160)), "ride", (90, 90), (150, 300)),

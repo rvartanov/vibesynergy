@@ -823,7 +823,7 @@ def test_the_longest_session_follows_on_what_was_done(name):
         assert all(over <= 1e-6 for over in found.values()), found
 
 
-@pytest.mark.parametrize(("gap", "most"), [((7, 6), [135, 95, 175]), ((23, 22, 21), [50, 50, 75])])
+@pytest.mark.parametrize(("gap", "most"), [((7, 6), [175, 95, 210]), ((23, 22, 21), [50, 50, 80])])
 def test_the_long_ride_after_a_gap_follows_on_what_was_done(gap, most):
     """Everything done but the weeks of the gap, with so many weeks to go: the long ride of
     the first weeks back is a step above the ride before it, not above the season."""
@@ -952,7 +952,7 @@ BEFORE = {
         "0c00bdcaa5 25eb244ca2 f526543997 f656fd4f8f"
     ),
     "full": (
-        "0fbbe46959 587c1a23e6 d8f45c38d2 c77bd70118 86ca3c9b45 b80e045d8c d2b64a9bec 00a380cc75 "
+        "ba2dfde7fd 587c1a23e6 6730dd7334 c77bd70118 86ca3c9b45 b80e045d8c d2b64a9bec 00a380cc75 "
         "2ea129346d 23e32a8ec4 80601ec5a0 f1ec9efcc4"
     ),
 }

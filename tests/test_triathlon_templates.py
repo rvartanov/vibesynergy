@@ -186,7 +186,7 @@ def test_no_start_breaks_a_rule(kb, base, sports, weeks, days, off):
 
 def test_each_sport_starts_where_the_athlete_is(kb, base):
     """A strong rider who hardly runs: late on the bike, early in running."""
-    found = _own(kb, base, 28, Athlete(sports=CYCLIST))
+    found = _own(kb, base, 24, Athlete(sports=CYCLIST))
     rows = triathlon_templates.card(kb, base, found)
     assert rows[0]["sports"]["ride"]["longest"] >= 200
     assert rows[0]["sports"]["run"]["longest"] <= 35
