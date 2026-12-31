@@ -246,20 +246,30 @@ def effort(kb: dict[str, Any], name: str, race: str) -> dict[str, Any]:
     return {**found, **(found.get("at") or {}).get(race, {})}
 
 
+def _swim_words(kb: dict[str, Any], race: str) -> dict[Any, dict[str, Any]]:
+    """Per effort what a step of a swim race's workouts gets: a swim has its target in the
+    step itself, so race pace is a zone of its own, and how hard work feels stands with it
+    for who has no threshold. Nothing for another race: a triathlon has its own words."""
+    table = kb["measures"]["swim"]
+    if race not in table.get("race", {}):
+        return {}
+    feel = {name: {"rpe": x["rpe"]} for name, x in table.items() if "rpe" in x}
+    return {**feel, "race": table["race"][race]}
+
+
 def measured(
     kb: dict[str, Any], base: Method, sport: str, measure: str, race: str, shift: float = 0.0
 ) -> Method:
     """The workout method with the templates' workouts, every step in ``measure``."""
     templates = {**base.templates, **kb["workouts"]}
-    paced = kb["measures"][sport].get("race", {}).get(race, {}) if sport == "swim" else {}
+    paced = _swim_words(kb, race) if sport == "swim" else {}
     for ident, efforts in kb["steps"].items():
         values = templates[ident]
         steps = {
             name: {**step, EFFORT: efforts[name]} if name in efforts else step
             for name, step in {**{key: {} for key in efforts}, **values["steps"]}.items()
         }
-        if paced:  # a swim has its target in the step itself
-            steps = {k: {**s, **paced} if s.get(EFFORT) == "race" else s for k, s in steps.items()}
+        steps = {k: {**s, **paced.get(s.get(EFFORT), {})} for k, s in steps.items()}
         templates[ident] = {**values, "steps": steps}
     table = targets(kb, sport, measure, race, shift)
     table = {name: {**found, "counts": effort(kb, name, race)} for name, found in table.items()}
@@ -1389,10 +1399,13 @@ def _week_limit(method: Method, week: dict[str, Any], css: float | None = None) 
     def rounded(sessions: list[dict[str, Any]]) -> float:
         return sum(_minutes(method, s["template"], s["params"], css) for s in sessions)
 
+    # A swim lasts a little less than the minutes it was given, and the shortest one can last
+    # longer: the week is laid out on whichever is more.
+    given = [max(s["params"].get("minutes", 0), rounded([s])) for s in laid]
     return {
-        "minutes": max(sum(x["minutes"] for x in found), rounded(laid)),
+        "minutes": max(sum(x["minutes"] for x in found), rounded(laid), sum(given)),
         "long": max((s["params"]["minutes"] for s in laid if s["role"] == "long"), default=0),
-        "longest": max((x["minutes"] for x in found), default=0.0),
+        "longest": max([*(x["minutes"] for x in found), *given], default=0.0),
         "work": sum(x["work"] for x in found[: len(runs)]),
         "laid": sum(x["work"] for x in found),
         "kept": max(sum(x["minutes"] for x in found[: len(runs)]), rounded(runs)),

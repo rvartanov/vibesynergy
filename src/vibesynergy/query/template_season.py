@@ -505,7 +505,8 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     current, out = asked.current, []
     if current.get("custom"):
         out.append(GOAL)
-    if current.get("type") not in (None, "road"):
+    fits = (None, "pool", "open_water") if asked.sports == ("swim",) else (None, "road")
+    if current.get("type") not in fits:
         out.append(ROAD_TYPE)
     if current.get("sport_methods"):
         out.append(SPORT_METHODS)
@@ -1205,6 +1206,7 @@ class _Maker:
         if self.goal_s != before:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
         self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
+        self.kb = kb = pt.for_swimmer(kb, self.css)
         self.run_pace = known_now["run"].get("threshold_pace")  # seconds per km
         race = kb["goals"][asked.goal]["race"]
         self.methods = {

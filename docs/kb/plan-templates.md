@@ -45,9 +45,9 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Wat genoeg is voor een fietsrace is oordeel: 90 minuten en 4 uur per week voor een tijdrit, 2,5 en 5,5 uur voor een wegwedstrijd, 4 en 7 uur voor een gran fondo. Schema's voor een rit van 160 km hebben een langste rit van 4 tot 6 uur. Van niets duurt het minstens 12 weken tot een wegwedstrijd en 16 tot een gran fondo.
 - Zwemmen met CSS: elke week één sessie op de zwemdrempel, een lange zwem en techniek, om de 8 weken een test (`method-css`, Swim Smooth). Vanaf vier dagen komt er een tweede sleutelsessie bij; die is in de basis rustiger dan de drempel. Dat er twee zijn, is ons oordeel.
 - Herhalingen van 5 minuten net onder de zwemdrempel hielden zwemmers vol, net erboven maar ongeveer 20 minuten (Dekerle). Daarom is een drempelsessie hooguit 1800 m, en de tweede korter. Ook bij oudere zwemmers ligt CSS dicht bij de drempel (Rizzato 2018).
-- Verdeling: de beste openwaterzwemmers zwemmen ongeveer 77 % rustig, 18 % middel en 5 % hard (Baldassarre 2019). Onze schema's zitten op 74 tot 87 % rustig. Bij recreatieve zwemmers is hier weinig onderzoek naar; bij masters hielp meer omvang op 400 en 2000 m en meer intensiteit op de drempel en 100 m (Pugliese 2015).
+- Verdeling: de beste openwaterzwemmers zwemmen ongeveer 77 % rustig, 18 % middel en 5 % hard (Baldassarre 2019). In onze belastingsweken is 69 tot 87 % rustig; Swim Smooth zelf vraagt meer hard werk: van elke drie sessies één op CSS en één net eronder. Bij recreatieve zwemmers is hier weinig onderzoek naar; bij masters hielp meer omvang op 400 en 2000 m en meer intensiteit op de drempel en 100 m (Pugliese 2015).
 - Racetempo zwemmen is oordeel: 750 m net sneller dan CSS, 1500 m op CSS, 3800 m en 5 km daaronder (zone 3). Hoe zwaar het telt (103, 100, 90 en 88) ook.
-- Wat genoeg is voor een zwemrace is oordeel: 750 en 1500 m één keer zonder rust, voor 3800 m 3000 en voor 5 km 3800 m zonder rust. Per week 3, 4,5, 7 en 8,5 km. Van niets duurt het minstens 20 weken tot 3800 m en 24 tot 5 km.
+- Wat genoeg is voor een zwemrace is oordeel: 750 en 1500 m één keer zonder rust, voor 3800 m 3000 en voor 5 km 3800 m zonder rust. Per week 3, 4,5, 7 en 8,5 km. Van niets duurt het minstens 20 weken tot 3800 m en 24 tot 5 km. De lange zwem is voor 750 en 1500 m langer dan de 45 minuten van `season-method`: met in- en uitzwemmen past 1500 m zonder rust daar niet in.
 - Hartslag stuurt een zwemtraining slecht: hartslag en bedoelde inspanning zijn in het water niet uitwisselbaar (Sixsmith 2023). Zonder CSS gaat het op gevoel.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
 - Tempo voor de halve marathon (95 tot 98 % van het tempo dat je een uur volhoudt): uitgerekend met de formules van Daniels en Gilbert, voor lopers van ongeveer 1:18 tot 2:20 uur.
@@ -360,8 +360,10 @@ own = true
 own = true
 [measures.swim.threshold]
 own = true
+rpe = [7, 8]
 [measures.swim.tempo]
 own = true
+rpe = [5, 6]
 # Racetempo als zwemzone, waaruit ook de tijd volgt: 5 is tot 3 % sneller dan CSS, 4 is tot 6 %
 # langzamer, 3 is 6 tot 14 % langzamer.
 [measures.swim.race]
@@ -2221,7 +2223,8 @@ second = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 10, 100], ["
 [methods.css.keys.3800m.small]
 base = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 5, 200], ["swim_css", 6, 200]]
 second_base = []
-build = [["swim_race", 3, 400], ["swim_race", 4, 400], ["swim_race", 3, 600], ["swim_race", 3, 600]]
+# Met één sleutelsessie per week om en om: racetempo en de drempel.
+build = [["swim_race", 3, 400], ["swim_css", 5, 200], ["swim_race", 4, 400], ["swim_css", 6, 200], ["swim_race", 3, 600]]
 second = []
 [methods.css.keys.3800m.middle]
 base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200]]
@@ -2236,7 +2239,8 @@ second = [["swim_css", 10, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["
 [methods.css.keys.5k_swim.small]
 base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 5, 200], ["swim_css", 6, 200], ["swim_css", 7, 200]]
 second_base = []
-build = [["swim_race", 4, 400], ["swim_race", 3, 600], ["swim_race", 4, 500], ["swim_race", 3, 800]]
+# Met één sleutelsessie per week om en om: racetempo en de drempel.
+build = [["swim_race", 4, 400], ["swim_css", 6, 200], ["swim_race", 3, 600], ["swim_css", 7, 200], ["swim_race", 3, 800]]
 second = []
 [methods.css.keys.5k_swim.middle]
 base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200]]
