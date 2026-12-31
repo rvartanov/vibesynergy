@@ -174,9 +174,7 @@ def _paired(engine: Engine, raw: Any, activities: list[dict[str, Any]]) -> dict[
     if raw is None or not activities:
         return {}
     found = activity_effort.icu_for_groups(engine, raw, activities)
-    return {
-        str(row["paired_event_id"]): gid for gid, row in found.items() if row["paired_event_id"]
-    }
+    return week_progress.paired_with(found, activities)
 
 
 def _put_done(
@@ -199,7 +197,7 @@ def _put_done(
     by_id = {a["group_id"]: a for a in activities}
     paired = _paired(engine, raw, activities)
     counted = training.activity_loads(engine, window, athlete, parquet=parquet, keep_twins=True)
-    twins = {i["id"] for i in counted if i.get("twin")}
+    twins = {a["group_id"] for a in activities if a["twin"]}
     load_of = {i["id"]: float(i["load"]) for i in counted if i["method"] and i["id"] not in twins}
 
     def numbers(act: dict[str, Any]) -> dict[str, Any]:
@@ -207,7 +205,7 @@ def _put_done(
             "s": _round(week_progress.seconds_of(act)) or None,
             "m": _round(act.get("distance_m")) or None,
             "load": _round(load_of.get(act["group_id"])),
-            "twin": act["group_id"] in twins,  # recorded twice: the load is on the other one
+            "twin": act["group_id"] in twins,  # recorded twice: the other one counts
         }
 
     used: set[str] = set()
@@ -230,27 +228,10 @@ def _put_done(
     for act in activities:
         gid = act["group_id"]
         coached = act["kind"] == "coaching" and gid not in used
-        counts = coached and gid not in wholes
+        counts = coached and gid not in wholes and gid not in twins
         counts = counts or week_progress.counts_as_done(act, used, wholes)
-        # A record that is there twice has its load on the other one: nothing is missing.
-        missing = counts and gid not in load_of and gid not in twins
-        if not counts and gid not in load_of:
-            continue
         week = weeks[_monday(act["local_date"])]
-        fam = COACHING if coached else act["family"] or OTHER
-        row = week["done"].setdefault(
-            fam, {"s": 0.0, "m": 0.0, "load": None, "no_load": 0, "no_distance": 0}
-        )
-        got = numbers(act)
-        if got["load"] is not None:
-            row["load"] = (row["load"] or 0.0) + load_of[gid]
-        row["no_load"] += missing
-        if not counts:
-            continue
-        row["s"] += got["s"] or 0
-        row["m"] += got["m"] or 0
-        row["no_distance"] += not got["m"] and act["family"] in BY_DISTANCE and not coached
-        if gid not in used:
+        if gid not in used and (counts or gid in twins):
             week["sessions"].append(
                 {
                     "id": None,
@@ -262,10 +243,25 @@ def _put_done(
                     "key": False,
                     "hard": False,
                     "planned": None,
-                    "done": got,
+                    "done": numbers(act),
                     "activity": gid,
                 }
             )
+        if not counts and gid not in load_of:
+            continue
+        fam = COACHING if coached else act["family"] or OTHER
+        row = week["done"].setdefault(
+            fam, {"s": 0.0, "m": 0.0, "load": None, "no_load": 0, "no_distance": 0}
+        )
+        got = numbers(act)
+        if got["load"] is not None:
+            row["load"] = (row["load"] or 0.0) + load_of[gid]
+        row["no_load"] += counts and gid not in load_of
+        if not counts:
+            continue
+        row["s"] += got["s"] or 0
+        row["m"] += got["m"] or 0
+        row["no_distance"] += not got["m"] and act["family"] in BY_DISTANCE and not coached
     for week in weeks.values():
         for row in week["done"].values():
             row.update(s=_round(row["s"]) or None, m=_round(row["m"]) or None)

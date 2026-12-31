@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tests_helpers import add_race
+from tests_helpers import add_race, free_start
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
@@ -112,7 +112,7 @@ def _activity(rt, day: date, sport: str, hours: float) -> None:
             {
                 "group_id": ident,
                 "subject_id": 1,
-                "start_utc": now,
+                "start_utc": free_start(rt.engine, day, sport),
                 "local_date": day,
                 "sport": sport,
                 "name": "Training",

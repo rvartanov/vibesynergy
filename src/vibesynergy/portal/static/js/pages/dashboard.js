@@ -20,7 +20,7 @@ import { weekRecords } from "../bests_block.js";
 import { formTileEmpty, formTileHtml, formTileLine, mountFormTileChart } from "../form_block.js";
 import { deviationText, planLinesHtml, statusWord } from "../plan_lines.js";
 import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
-import { keyIcon } from "../calendar_icons.js";
+import { keyIcon, twiceIcon } from "../calendar_icons.js";
 import { sportKey, withSportIcon } from "../symbols.js";
 import { bindWeekView, conclusionText, dayViewHref, loadWeek } from "../week_view.js";
 import { offerKeptItem, openItemSheet } from "../calendar_item.js";
@@ -885,7 +885,7 @@ function completedHtml(activities, block, shared, { editable = false } = {}) {
     const inner = parts.length
       ? `<details class="collapsible" open><summary>${esc(t("Multisport"))} · ${esc(t("{n} parts", { n: parts.length }))}</summary><ul class="done-list done-parts">${parts.map((part, k) => one(part, `${index}-${k}`)).join("")}</ul></details>`
       : "";
-    return `<li>${label}${effort ? `<div data-effort-host data-effort-id="${esc(id)}" data-effort-key="done-${index}">${effort}</div>` : ""}${inner}</li>`;
+    return `<li>${label} ${twiceIcon(activity.recorded_twice)}${effort ? `<div data-effort-host data-effort-id="${esc(id)}" data-effort-key="done-${index}">${effort}</div>` : ""}${inner}</li>`;
   };
   const rows = items.map((activity, index) => one(activity, index)).join("");
   return `<h3>${t("Done")}</h3><ul class="done-list">${rows}</ul>`;
@@ -955,6 +955,6 @@ function recoverySummary(recovery, verdict) {
 // This week closed without a plan: the time done so far.
 function doneLine(data) {
   const seconds = (data?.days || []).flatMap((day) => [...day.done, ...day.planned.flatMap((p) => p.done || [])])
-    .reduce((sum, a) => sum + (isNum(a.moving_s) ? a.moving_s : 0), 0);
+    .reduce((sum, a) => sum + (isNum(a.moving_s) && !a.recorded_twice ? a.moving_s : 0), 0);
   return t("{time} done this week", { time: hoursMinutes(seconds) });
 }

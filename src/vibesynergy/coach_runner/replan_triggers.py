@@ -338,16 +338,17 @@ def _done_hours(engine: Engine, first: date, last: date) -> dict[date, dict[str,
 
 
 def _activities(engine: Engine, first: date, last: date) -> list[dict[str, Any]]:
-    from vibesynergy.query import own_load
+    from vibesynergy.query import own_load, training
     from vibesynergy.query import plan as plan_q
     from vibesynergy.store.schema import activity_load
     from vibesynergy.store.schema import activity_unified as t
 
+    second = training.second_records(engine, first, last)
     with engine.connect() as conn:
         rows = conn.execute(
             select(t, activity_load.c.load.label("own_load"))
             .select_from(t.outerjoin(activity_load, activity_load.c.group_id == t.c.group_id))
-            .where(t.c.local_date.between(first, last))
+            .where(t.c.local_date.between(first, last), t.c.group_id.not_in(second))
             .order_by(t.c.start_utc)
         ).mappings()
         out = []

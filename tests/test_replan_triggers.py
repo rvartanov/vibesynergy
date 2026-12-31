@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from test_coach_runner import KEY, FakeModel, done, tool_use
-from tests_helpers import add_race
+from tests_helpers import add_race, free_start
 
 from vibesynergy.coach_runner import replan, replan_triggers, runner
 from vibesynergy.coach_runner import settings as runner_settings
@@ -183,7 +183,7 @@ def _activity(rt, day: date, sport: str, hours: float, **extra: Any) -> str:
             {
                 "group_id": ident,
                 "subject_id": 1,
-                "start_utc": now,
+                "start_utc": free_start(rt.engine, day, sport),
                 "local_date": day,
                 "sport": sport,
                 "name": extra.pop("name", "Training"),

@@ -171,7 +171,10 @@ def _session(item: dict[str, Any]) -> dict[str, Any]:
 def _done(engine: Engine, mondays: list[date], today: date) -> dict[tuple[date, str | None], float]:
     if not mondays or mondays[0] > today:
         return {}
+    from vibesynergy.query import training  # imports this module
+
     last = min(mondays[-1] + timedelta(days=6), today)
+    second = training.second_records(engine, mondays[0], last)
     with engine.connect() as conn:
         rows = conn.execute(
             select(
@@ -182,6 +185,7 @@ def _done(engine: Engine, mondays: list[date], today: date) -> dict[tuple[date, 
             ).where(
                 activity_unified.c.local_date.between(mondays[0], last),
                 activity_unified.c.kind.is_distinct_from("coaching"),
+                activity_unified.c.group_id.not_in(second),
             )
         ).all()
     out: dict[tuple[date, str | None], float] = defaultdict(float)

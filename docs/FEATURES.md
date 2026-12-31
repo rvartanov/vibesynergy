@@ -510,7 +510,14 @@ Details: [SOURCES.md](SOURCES.md).
   Clear takes your entry back.
 - **Training load per session** (VibeSynergy's own): power (TSS) on the bike, pace against CSS
   in the water, otherwise the heart-rate stream (an hour at threshold is 100), with the
-  thresholds valid on that day. A session stored twice counts once.
+  thresholds valid on that day.
+- **A session recorded twice** (two devices, or two services that were not merged) counts once in
+  every total: time, distance, ascent, load, time in zones and the number of sessions. Two records
+  are one session when their sports are of one family and they overlap for more than half of the
+  shorter one; the one with the better measurement counts, and your own counts before one you
+  marked as a training you give. A warm-up before a race, or two sports at the same time, stay two
+  sessions. The second record stays in the lists, with a quiet icon named "Recorded twice, counted
+  once".
 - **Fitness, fatigue and form** (Training → Form): 42- and 7-day weighted averages, form zones
   (transition, fresh, grey, optimal, high risk), ramp rate.
 - **Race predictions** (Training → Performance): 5 km, 10 km, 10 miles, half marathon, marathon and
