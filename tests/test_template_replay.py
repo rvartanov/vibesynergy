@@ -22,8 +22,9 @@ SPORTS = {
 }
 TRIATHLETE = (("friel", "full", "middle"), 28, Athlete(sports=SPORTS))
 MARATHONER = (("pyramidal", "marathon", "middle"), 20, Start(longest=90, week=290, quality=20))
-EVERYONE = [STARTER, RUNNER, TRIATHLETE, MARATHONER]
-WHO = ["starter", "runner", "triathlete", "marathoner"]
+OLYMPIC = (("friel", "olympic_tri", "middle"), 16, Athlete(sports=SPORTS))
+EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC, MARATHONER]
+WHO = ["starter", "runner", "triathlete", "olympic", "marathoner"]
 ORDER = ["not_enough", "tight", "on_course"]
 
 
@@ -103,8 +104,9 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
     # A triathlon week never holds less than a first week does, or a sport would leave it.
     rules = _tools()[0]["rules"]
     together = rules["by_sport"]["together"]
-    least = together["first_week_minutes"] if who is TRIATHLETE else 0
-    rules = {**rules, **together} if who is TRIATHLETE else rules
+    three = who in (TRIATHLETE, OLYMPIC)
+    least = together["first_week_minutes"] if three else 0
+    rules = {**rules, **together} if three else rules
     for n, week in enumerate(found):
         assert week.faults == [], week.left
         last = found[max(n - 4, 0) : n]
@@ -131,7 +133,7 @@ def test_a_week_follows_on_what_was_really_done(who, seed):
     """However the weeks before are read, the coming one is no more than a step above the most
     that counts as done in the last four, or than what a gap leaves of the weeks before."""
     names, _, start = who
-    player, three = replay.Replay(*_tools(), names), who is TRIATHLETE
+    player, three = replay.Replay(*_tools(), names), who in (TRIATHLETE, OLYMPIC)
     rules = _tools()[0]["rules"]
     rules = {**rules, **(rules["by_sport"]["together"] if three else {})}
     begin = sum(x.week or 0 for x in start.sports.values()) if three else start.week or 0
@@ -217,10 +219,9 @@ def _templates():
     for goal, g in kb["goals"].items():
         for method, m in kb["methods"].items():
             for size in g["sizes"]:
-                keys = (
-                    m["keys"] if goal == "full" else m["keys"].get(goal, m["keys"].get("run", {}))
-                )
-                if size in keys and (goal == "full") == ("week" in m):
+                three = g["sport"] == "triathlon"
+                keys = m["keys"] if three else m["keys"].get(goal, m["keys"].get(g["sport"], {}))
+                if size in keys and three == isinstance(m["basis"], dict):
                     yield method, goal, size
 
 
@@ -233,7 +234,7 @@ def _shown(week):
 def test_a_plan_done_as_laid_out_stays_the_plan(names, who):
     """Any template, done for some weeks exactly as it was laid out, gives the same plan for
     the weeks to come: and given back as it came out, it comes out the same once more."""
-    three = names[1] == "full"
+    three = _tools()[0]["goals"][names[1]]["sport"] == "triathlon"
     start = None if who == "template" else Athlete() if three else Start()
     player = replay.Replay(*_tools(), names)
     whole = player.look(None, start, [])
