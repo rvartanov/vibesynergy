@@ -210,6 +210,32 @@ def test_hard_work_is_estimated_from_a_recording(runtime, column):
     assert (found["read"], found["sessions"]) == (1, 2)
 
 
+def test_every_week_is_only_said_when_each_week_had_hard_work(runtime):
+    _set(runtime, "run", "lthr", 160)
+    for week in range(3):
+        day = TODAY - timedelta(weeks=week, days=1)
+        _did(runtime, day, "running", 60, streams={"hr": [130.0] * 2400 + [158.0] * 1200})
+        assert _of(runtime)["quality"]["often"] == "sometimes"
+    _did(runtime, TODAY - timedelta(days=22), "running", 60, streams={"hr": [158.0] * 3600})
+    assert _of(runtime)["quality"]["often"] == "weekly"
+
+
+def test_how_often_means_the_minutes_of_the_knowledge_base(runtime, monkeypatch):
+    rules = plan_templates.load(None)["rules"]
+    levels = {s: found["faster"] for s, found in _answers(runtime, "triathlon")["sports"].items()}
+    sometimes, weekly = rules["hard_threshold_minutes"], rules["hard_first_minutes"]
+    assert levels["run"] == {"never": 0, "sometimes": sometimes, "weekly": weekly}
+    assert levels["ride"]["weekly"] == rules["by_sport"]["ride"]["hard_first_minutes"] > weekly
+    changed = plan_templates.load(None)
+    changed["rules"] = {**rules, "hard_first_minutes": 26}
+    monkeypatch.setattr(plan_templates, "load", lambda engine: changed)
+    assert _of(runtime)["faster"]["weekly"] == 26
+    # And back: the minutes that were stored are the same answer again.
+    for often, minutes in _of(runtime)["faster"].items():
+        _said(runtime, quality=minutes)
+        assert _of(runtime)["quality"]["often"] == often
+
+
 def test_no_hard_work_is_only_said_when_the_recordings_show_it(runtime):
     _set(runtime, "run", "lthr", 160)
     day = TODAY - timedelta(days=3)
@@ -328,10 +354,26 @@ def test_the_owner_reads_the_answers(runtime, client):
     assert client.get(PATH, params={"sport": "chess"}).status_code == 400
 
 
-def test_switched_off_the_address_does_not_exist(client, monkeypatch):
-    assert client.get(PATH).status_code == 200
+RESULT = "/api/plan/threshold-from-result"
+
+
+def test_a_result_gives_an_estimate_of_the_threshold_pace(runtime, client):
+    def pace(metres: float, seconds: float) -> Any:
+        reply = client.get(RESULT, params={"metres": metres, "seconds": seconds})
+        return reply.json()["data"]["pace_s_per_km"] if reply.status_code == 200 else None
+
+    _did(runtime, TODAY, "running", 45, distance_m=10000.0, purpose="race")
+    race = race_predictions.threshold_from_race(runtime.engine, TODAY)
+    assert race is not None and pace(10000, 2700) == round(race["pace_s_per_km"], 1)
+    assert pace(400, 90) is None  # far too short to say anything about an hour
+    assert pace(10000, 0) is None
+
+
+@pytest.mark.parametrize("path", [PATH, f"{RESULT}?metres=10000&seconds=2700"])
+def test_switched_off_the_address_does_not_exist(client, monkeypatch, path):
+    assert client.get(path).status_code == 200
     monkeypatch.delenv(template_season.ENV)
-    reply, never = client.get(PATH), client.get("/api/plan/never-made")
+    reply, never = client.get(path), client.get("/api/plan/never-made")
     assert (reply.status_code, reply.json()) == (never.status_code, never.json())
     assert reply.status_code == 404
 

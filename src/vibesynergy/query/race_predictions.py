@@ -108,6 +108,14 @@ def predict(efforts: list[dict[str, Any]], today: date) -> dict[str, Any]:
     return {"predictions": rows}
 
 
+def hour_metres(seconds: float, metres: float) -> float | None:
+    """The distance Riegel gives for one hour from a run of ``metres`` in ``seconds``. None
+    when the run is too far from that distance to say it."""
+    half = riegel_split(seconds, metres, HALF)
+    found = HALF * (HOUR / half) ** (1 / (RIEGEL if half >= HOUR else LONG))
+    return found if max(found / metres, metres / found) <= MAX_STRETCH else None
+
+
 def threshold_from_race(engine: Engine, on: date) -> dict[str, Any] | None:
     """The threshold pace (s/km) the marked races of the last 12 weeks point to: the pace of
     the distance Riegel gives for one hour, from the fastest of them as in :func:`predict`.
@@ -115,11 +123,8 @@ def threshold_from_race(engine: Engine, on: date) -> dict[str, Any] | None:
     window = Window(on - timedelta(days=WINDOW_DAYS - 1), on)
     options = []
     for race in _races(engine, window):
-        half = riegel_split(race["seconds"], race["distance_m"], HALF)
-        metres = HALF * (HOUR / half) ** (1 / (RIEGEL if half >= HOUR else LONG))
-        ratio = metres / race["distance_m"]
-        if max(ratio, 1 / ratio) <= MAX_STRETCH:
-            options.append((metres, ratio, race))
+        if metres := hour_metres(race["seconds"], race["distance_m"]):
+            options.append((metres, metres / race["distance_m"], race))
     if not options:
         return None
     metres, ratio, race = max(options, key=lambda o: o[0])

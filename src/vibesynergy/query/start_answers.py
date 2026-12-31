@@ -34,6 +34,10 @@ UNKNOWN = "unknown"
 # How a stored threshold was set when nobody measured it (``athlete_threshold.METHODS``).
 NOT_MEASURED = ("estimate", "device_auto")
 WEEKS = 4  # the usual week is of so many whole ones (``plan_templates.start_of``)
+# How often somebody trains faster, as the wizard asks it.
+NEVER = "never"
+SOMETIMES = "sometimes"
+WEEKLY = "weekly"
 
 
 class _Session(NamedTuple):
@@ -141,8 +145,7 @@ def _lengths(
     month = _period(engine, today - timedelta(days=pt.RECENT_DAYS), today, sport)
     weeks = _period(engine, monday - timedelta(weeks=WEEKS), monday - timedelta(days=1), sport)
     start = pt.start_of(engine, today, sport)
-    # As the season has them: a triathlon and a sport of its own size have their own steps.
-    rules = {**kb["rules"], **({} if alone and sport == "run" else kb["rules"]["by_sport"][sport])}
+    rules = _rules(kb, sport, alone=alone)
     found = {
         "longest": _longest(month, start.longest),
         "week": _week(weeks, start.week),
@@ -159,7 +162,27 @@ def _lengths(
         found[key] = {"value": value, "from": ANSWERED, "day": chosen[ts.START]["day"]}
         if known is not None and _apart(value, known, *steps[key]):
             found[key]["recorded"] = recorded
-    return found
+    levels = faster_levels(kb, sport)
+    if found["quality"]["from"] == ANSWERED and (minutes := own["quality"]) is not None:
+        found["quality"]["often"] = max((n, k) for k, n in levels.items() if n <= minutes)[1]
+    # What the page needs to compare an answer that is changed with what was recorded.
+    return {**found, "faster": levels, "steps": {k: list(v) for k, v in steps.items()}}
+
+
+def _rules(kb: dict[str, Any], sport: str, *, alone: bool) -> dict[str, Any]:
+    """As the season has them: a triathlon and a sport of its own size have their own steps."""
+    own = {} if alone and sport == "run" else kb["rules"]["by_sport"][sport]
+    return {**kb["rules"], **own}
+
+
+def faster_levels(kb: dict[str, Any], sport: str) -> dict[str, float]:
+    """What "never", "now and then" and "every week" mean in minutes at threshold in one
+    session, by the knowledge base. Now and then: what makes a session a hard one. Every week:
+    the hard work a week may begin with."""
+    rules = _rules(kb, sport, alone=False)
+    sometimes = float(rules["hard_threshold_minutes"])
+    weekly = max(sometimes, float(rules["hard_first_minutes"]))
+    return {NEVER: 0.0, SOMETIMES: sometimes, WEEKLY: weekly}
 
 
 def _apart(value: float | None, known: float, growth: float, step: float) -> bool:
@@ -226,19 +249,21 @@ def _quality(
     the recordings (heart rate, power on the bike, speed on foot) and the threshold of that
     day. Fewer minutes than make a session a hard one in the knowledge base are a hill or a
     gust: none, with what was seen as ``seen``. ``read``: the sessions with such a recording.
-    That there was no hard work is only said when nothing that long is left unread."""
+    That there was no hard work is only said when nothing that long is left unread. ``often``:
+    every week only when each of the last four weeks had such a session."""
     from vibesynergy.query import training
 
     if not month.any:
         return _unknown()
     facts = {"from": ESTIMATED, "basis": "recordings", **month.facts()}
     if not month.sessions:  # nothing done holds no hard work, and that is no estimate
-        return {"value": 0.0, **facts, "from": KNOWN, "basis": "recorded"}
+        return {"value": 0.0, **facts, "from": KNOWN, "basis": "recorded", "often": NEVER}
     timeline = training.threshold_timeline(engine)
     parquet = Path(data_dir) / "parquet"
     best: _Session | None = None
     least = kb["rules"]["hard_threshold_minutes"]
     most, read, unread = 0.0, 0, 0.0
+    hard: set[int] = set()  # the weeks back from the last day with a hard session
     for s in month.sessions:
         bounds = []
         for measure, (column, metric) in ts.RECORDED.get(sport, {}).items():
@@ -255,13 +280,17 @@ def _quality(
         # Speed alone says what was hard, not what was easy: a hill makes it low.
         unread = max(unread, s.minutes - (recorded or 0.0))
         read += recorded is not None or minutes >= least
+        if minutes >= least:
+            hard.add((month.last - s.day).days // 7)
         if minutes > most:
             best, most = s, minutes
     if best and most >= least:
-        return {"value": round(most, 1), **facts, "read": read, "on": best.day.isoformat()}
+        often = WEEKLY if hard >= set(range(WEEKS)) else SOMETIMES
+        on = best.day.isoformat()
+        return {"value": round(most, 1), **facts, "read": read, "on": on, "often": often}
     if unread >= least:
         return _unknown()
-    return {"value": 0.0, **facts, "read": read, "seen": round(most, 1)}
+    return {"value": 0.0, **facts, "read": read, "seen": round(most, 1), "often": NEVER}
 
 
 def _at(kb: dict[str, Any], sport: str, measure: str) -> float:

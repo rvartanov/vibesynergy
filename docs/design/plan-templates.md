@@ -185,6 +185,28 @@ and numbers; the page makes the sentences. Nothing is written.
   weeks, with the formula of the race predictions. A stored threshold that a device or a formula
   set is an estimate too. Other thresholds are never worked out here.
 - A setting the athlete never chose is unknown: a default of the builder is no answer.
+- **How often faster.** The wizard asks never, now and then or every week (`often`). `faster`
+  has what each means in minutes at threshold in one session, from the knowledge base: now and
+  then is what makes a session a hard one (`hard_threshold_minutes`), every week the hard work a
+  week may begin with (`hard_first_minutes`). Every week is only estimated when each of the last
+  four weeks had such a session.
+- `steps` has per length how much it may grow in one step, so the page can compare an answer that
+  is changed with what was recorded, by the same rule.
+- `GET /api/plan/threshold-from-result?metres=&seconds=` gives the threshold pace a run points to,
+  an estimate by the formula of the race predictions.
+
+### The wizard
+
+`js/plan_wizard.js` stands on its own: no account, no archive and no request. The page hands it
+the answers it starts with and the functions that keep the outcome or a threshold.
+
+- It asks only what is unknown, one question a screen; with every answer known it opens on the
+  summary, where each line can be changed. A missing threshold, long day or strength choice alone
+  is no reason to ask: the summary shows it.
+- "I don't know" (or an empty field) is an answer: the season then starts with care.
+- The outcome holds the athlete's own answers and the estimates they let stand. A recorded length
+  that was not changed is left out, so the plan reads it itself.
+- A threshold is saved at its own button. One worked out from a result is stored as an estimate.
 
 ## A season that is under way
 
