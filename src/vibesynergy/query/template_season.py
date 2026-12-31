@@ -47,6 +47,8 @@ RUNNING = "running"  # in a season: the days still to come of the week that is r
 
 ENV = "VIBESYNERGY_PLAN_TEMPLATES"
 SETTING = "builder"  # the builder setting: the plan's own choice
+START = "starting_point"  # the builder setting: what the athlete says about where they are
+SETTINGS = (SETTING, START)  # they do not exist while plan templates are switched off
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
@@ -117,6 +119,8 @@ REASONS = (
 ROLES = {"key": "key1", "css": "key1", "easy": "easy", "strides": "easy"}
 # The measure of a sport needs one of these thresholds (``plan_templates.THRESHOLD``).
 THRESHOLD_SPORT = {"run": "run", "ride": "bike", "swim": "swim"}
+# The fields of the athlete's own starting point, with the most a form takes (input limits).
+MOST_MINUTES = {"longest": 24 * 60, "week": 40 * 60, "quality": 4 * 60}
 
 # Per measure the column of a recording that holds it, and the athlete's threshold for it.
 RECORDED = {
@@ -135,6 +139,36 @@ def setting(value: Any) -> str:
     if value not in BUILDERS:
         raise ValueError(f"plan_builder.{SETTING}: one of {', '.join(BUILDERS)}")
     return str(value)
+
+
+def starting_point(value: Any) -> dict[str, Any]:
+    """The athlete's own answers about where they are, checked: ``day`` (when they said it)
+    and per sport ``longest`` (their longest session of the last month), ``week`` (a usual
+    week) and ``quality`` (the most minutes at or above threshold in one session; 0: none),
+    in minutes. A field that is left out is read from what they did; None says that they do
+    not know, and the season then starts with care."""
+    if not isinstance(value, dict) or set(value) - {"day", *THRESHOLD_SPORT}:
+        raise ValueError(f"plan_builder.{START}: a day, and per sport the answers")
+    if not isinstance(value.get("day"), str):
+        raise ValueError(f"plan_builder.{START}.day: the day of the answers")
+    out: dict[str, Any] = {"day": date.fromisoformat(value["day"]).isoformat()}
+    for sport in THRESHOLD_SPORT:
+        if sport not in value:
+            continue
+        said = value[sport]
+        if not isinstance(said, dict) or set(said) - set(MOST_MINUTES):
+            raise ValueError(f"plan_builder.{START}.{sport}: {', '.join(MOST_MINUTES)}")
+        for key, minutes in said.items():
+            if minutes is None:
+                continue
+            number = isinstance(minutes, (int, float)) and not isinstance(minutes, bool)
+            if not number or not 0 <= minutes <= MOST_MINUTES[key]:  # refuses not-a-number too
+                raise ValueError(
+                    f"plan_builder.{START}.{sport}.{key}: 0 to {MOST_MINUTES[key]} minutes"
+                )
+        if said:
+            out[sport] = {k: None if v is None else float(v) for k, v in said.items()}
+    return out
 
 
 # --- the method for a stamp -------------------------------------------------------------------
@@ -855,7 +889,16 @@ class _Maker:
                 quality=was.get("quality"),
                 **chosen,
             )
-        return pt.start_of(self.engine, self.today, sport, **chosen)
+        return pt.start_of(self.engine, self.today, sport, **chosen | self._said(sport))
+
+    def _said(self, sport: str) -> dict[str, float | None]:
+        """What the athlete says about where they are in ``sport``. It goes before what was
+        recorded, for as long as it is about the same days as that is."""
+        found = self.asked.current.get(START) or {}
+        if sport not in found:
+            return {}
+        old = (self.today - date.fromisoformat(found["day"])).days
+        return dict(found[sport]) if 0 <= old <= pt.RECENT_DAYS else {}
 
     def _athlete(self) -> Any:
         if not self.asked.three:
@@ -1080,7 +1123,13 @@ class _Maker:
                 "measures": self.measures,
                 "shift": self.shift,
                 "sports": {
-                    sport: {"longest": x.longest, "week": x.week, "quality": x.quality}
+                    sport: {
+                        "longest": x.longest,
+                        "week": x.week,
+                        "quality": x.quality,
+                        # Which of them are the athlete's own answers.
+                        **({"said": sorted(said)} if (said := self._said(sport)) else {}),
+                    }
                     for sport, x in starts.items()
                 },
             }

@@ -1430,22 +1430,27 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     return {"state": state, "reasons": reasons}
 
 
+RECENT_DAYS = 30  # the longest session is of these last days
+
+
 def start_of(engine: Engine, today: date, sport: str = "run", **chosen: Any) -> Start:
     """Where the athlete is, from what they did: the longest session of the last 30 days and
     the usual week of the last four whole ones. How much threshold work they did is not read
-    from the data: it is theirs to say, and without an answer the season starts without it."""
+    from the data: it is theirs to say, and without an answer the season starts without it.
+    ``chosen`` goes before what they did: a length in it is the athlete's own answer."""
     from vibesynergy.query import recent_start
 
     monday = recent_start._monday(today)  # pyright: ignore[reportPrivateUsage]
     long = recent_start._longest(  # pyright: ignore[reportPrivateUsage]
-        engine, today - timedelta(days=30), today, {sport}
+        engine, today - timedelta(days=RECENT_DAYS), today, {sport}
     )
     weeks = recent_start._done(  # pyright: ignore[reportPrivateUsage]
         engine, monday - timedelta(weeks=4), monday - timedelta(days=1), {sport}
     )
     longest = max((w[sport] for w in long.values()), default=0.0)
     week = sum(w[sport] for w in weeks.values()) * 60 / 4
-    return Start(longest=longest, week=week, **chosen)  # nothing done is a zero, and known
+    # nothing done is a zero, and known
+    return Start(**{"longest": longest, "week": week, **chosen})
 
 
 def days_off(

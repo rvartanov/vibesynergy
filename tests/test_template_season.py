@@ -341,6 +341,120 @@ def test_the_setting_is_checked_when_switched_on(on):
         plan_builder.validate({"builder": "another"})
 
 
+# --- where the athlete says they are ----------------------------------------------------------
+
+
+def _start_of(rt, sport: str = "run") -> dict[str, Any]:
+    made = _answer(rt)
+    assert made.season is not None, made.reasons
+    return made.season[template_season.RECORD]["sports"][sport]
+
+
+def _longest_first(rt) -> int:
+    """The longest session of the first week, in minutes."""
+    made = _answer(rt)
+    assert made.season is not None
+    return round(max(s["minutes"] for s in made.season["weeks"][0]["sessions"]))
+
+
+def test_an_answer_goes_before_what_was_recorded(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **RUN_10K)
+    recorded = _start_of(runtime)
+    assert (recorded["longest"], recorded["week"]) == (75, 120) and "said" not in recorded
+    said = {"day": TODAY.isoformat(), "run": {"longest": 50, "quality": 12}}
+    _choose(runtime, starting_point=said)
+    start = _start_of(runtime)
+    assert (start["longest"], start["week"], start["quality"]) == (50, 120, 12)
+    assert start["said"] == ["longest", "quality"]
+
+
+def test_the_answers_of_somebody_without_any_data_shape_the_season(runtime, on):
+    _settings(runtime, **HALF)
+    careful = _longest_first(runtime)
+    said = {"longest": 90, "week": 240, "quality": 20}
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": said})
+    assert _longest_first(runtime) > careful
+
+
+def test_not_known_starts_with_care_whatever_was_recorded(runtime, on):
+    _settings(runtime, **HALF)
+    careful = _longest_first(runtime)
+    _trained(runtime)
+    assert _longest_first(runtime) > careful
+    unknown = {"longest": None, "week": None, "quality": None}
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": unknown})
+    assert _longest_first(runtime) == careful
+
+
+@pytest.mark.parametrize(("days", "counts"), [(0, True), (30, True), (31, False), (-1, False)])
+def test_an_answer_is_about_the_last_month(runtime, on, days, counts):
+    _trained(runtime)
+    _settings(runtime, **RUN_10K)
+    day = TODAY - timedelta(days=days)
+    _choose(runtime, starting_point={"day": day.isoformat(), "run": {"longest": 50}})
+    assert _start_of(runtime)["longest"] == (50 if counts else 75)
+
+
+def test_each_sport_has_its_own_answers(runtime, on):
+    _settings(runtime, **FULL)
+    said = {"ride": {"longest": 150, "week": 240}, "swim": {"week": 90}}
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), **said})
+    assert _start_of(runtime, "ride")["longest"] == 150
+    assert _start_of(runtime, "swim")["said"] == ["week"]
+    assert "said" not in _start_of(runtime, "run")
+
+
+def test_a_plan_under_way_keeps_the_start_it_had(runtime, on):
+    _settings(runtime, **RUN_10K)
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": {"longest": 60, "week": 150}})
+    _apply(runtime)
+    later = MONDAY + timedelta(days=2)
+    _choose(runtime, starting_point={"day": later.isoformat(), "run": {"longest": 20, "week": 40}})
+    made = _answer(runtime, later)
+    assert made.season is not None, made.reasons
+    assert made.season[template_season.RECORD]["sports"]["run"]["longest"] == 60
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [],
+        {"run": {"longest": 60}},
+        {"day": "soon"},
+        {"day": 20261001},
+        {"day": "2026-10-01", "walk": {}},
+        {"day": "2026-10-01", "run": 60},
+        {"day": "2026-10-01", "run": {"far": 60}},
+        {"day": "2026-10-01", "run": {"longest": -1}},
+        {"day": "2026-10-01", "run": {"longest": True}},
+        {"day": "2026-10-01", "run": {"longest": float("nan")}},
+        {"day": "2026-10-01", "run": {"week": 2401}},
+    ],
+)
+def test_the_answers_are_checked(on, value):
+    with pytest.raises(ValueError):
+        plan_builder.validate({"starting_point": value})
+
+
+def test_the_answers_are_stored_in_minutes_and_can_be_taken_back(on):
+    said = {"day": "2026-10-01", "run": {"longest": 60, "week": None}, "ride": {}}
+    kept = {"day": "2026-10-01", "run": {"longest": 60.0, "week": None}}
+    assert plan_builder.validate({"starting_point": said}) == {"starting_point": kept}
+    assert plan_builder.validate({"starting_point": None}, removals=True) == {
+        "starting_point": None
+    }
+
+
+def test_switched_off_the_answers_do_not_exist(runtime, on, monkeypatch):
+    _settings(runtime, **RUN_10K)
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": {"longest": 60}})
+    monkeypatch.delenv(template_season.ENV)
+    assert "starting_point" not in plan_builder.chosen_settings(runtime.settings.data_dir)
+    with pytest.raises(ValueError, match="unknown setting 'starting_point'"):
+        plan_builder.validate({"starting_point": {"day": "2026-10-01"}})
+
+
 # --- a whole plan from a template -----------------------------------------------------------
 
 

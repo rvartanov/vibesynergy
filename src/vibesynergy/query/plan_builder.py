@@ -103,13 +103,14 @@ def _templates() -> bool:
 
 
 def known(chosen: dict[str, Any]) -> dict[str, Any]:
-    """The stored settings without the choice of builder while plan templates are switched
-    off (``template_season``): the setting does not exist then, so what was stored while
+    """The stored settings without those of plan templates while these are switched off
+    (``template_season.SETTINGS``): the settings do not exist then, so what was stored while
     they were on is not read and not stored again."""
     from vibesynergy.query import template_season
 
-    if template_season.SETTING in chosen and not template_season.enabled():
-        chosen = {k: v for k, v in chosen.items() if k != template_season.SETTING}
+    own = template_season.SETTINGS
+    if not template_season.enabled() and any(k in chosen for k in own):
+        chosen = {k: v for k, v in chosen.items() if k not in own}
     return chosen
 
 
@@ -535,6 +536,13 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             checked = None if item is None else template_season.setting(item)
             if checked is not None or removals:
                 out[key] = checked
+        elif key == "starting_point" and _templates():
+            from vibesynergy.query import template_season
+
+            # Where the athlete says they are; None takes the answers back.
+            answers = None if item is None else template_season.starting_point(item)
+            if answers is not None or removals:
+                out[key] = answers
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):
