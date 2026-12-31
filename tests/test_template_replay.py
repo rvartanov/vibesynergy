@@ -21,8 +21,9 @@ SPORTS = {
     "run": Start(longest=75, week=160, quality=20),
 }
 TRIATHLETE = (("friel", "full", "middle"), 28, Athlete(sports=SPORTS))
-EVERYONE = [STARTER, RUNNER, TRIATHLETE]
-WHO = ["starter", "runner", "triathlete"]
+OLYMPIC = (("friel", "olympic_tri", "middle"), 16, Athlete(sports=SPORTS))
+EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC]
+WHO = ["starter", "runner", "triathlete", "olympic"]
 ORDER = ["not_enough", "tight", "on_course"]
 
 
@@ -100,8 +101,9 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
     # A triathlon week never holds less than a first week does, or a sport would leave it.
     rules = _tools()[0]["rules"]
     together = rules["by_sport"]["together"]
-    least = together["first_week_minutes"] if who is TRIATHLETE else 0
-    rules = {**rules, **together} if who is TRIATHLETE else rules
+    three = who in (TRIATHLETE, OLYMPIC)
+    least = together["first_week_minutes"] if three else 0
+    rules = {**rules, **together} if three else rules
     for n, week in enumerate(found):
         assert week.faults == [], week.left
         last = found[max(n - 4, 0) : n]
@@ -119,6 +121,18 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
                 max(asked, worth), rules["week_growth"], rules["week_step_minutes"]
             )
             most = max(did * 1.2 + 45, step, least, _left(whole, n))
+            if who is OLYMPIC:  # between 70% and 90% of a lighter week lifts towards the plan
+                laid = [
+                    w.planned * max(whole[max(i - 3, 0) : i + 1]) / whole[i]
+                    for i, w in enumerate(last, n - 4)
+                    if w.season["weeks"][i]["kind"] == "recovery"
+                    and rules["held_share"] * w.planned < w.minutes
+                ]
+                lift = max(laid, default=0.0)
+                most = max(
+                    most,
+                    plan_templates.safe(lift, rules["week_growth"], rules["week_step_minutes"]),
+                )
             assert week.planned <= most + 1
 
 

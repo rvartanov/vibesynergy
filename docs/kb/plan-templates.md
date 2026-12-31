@@ -23,6 +23,28 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Drempel op hartslag: Friel. Vermogen: interpretatie van de vijf zones in `workout-method`. Overige grenzen: interpretatie.
 - Verdeling van de intensiteit: `evidence-intensity-distribution`. Taper: `evidence-tapering`. De weekindeling, de minuten en de grens voor een zware dag zijn praktijk en oordeel, geen bewezen getallen.
 
+### Sprint, olympische en halve triatlon
+De opbouw is die van de hele triatlon. Wat per afstand anders is, en hoe zeker dat is:
+
+- **Sleutelsessies** volgen Friels intervallen per afstand: korte herhalingen van ongeveer 3 minuten voor de sprint, 6 tot 8 minuten rond de drempel voor de olympische afstand, 12 tot 20 minuten daaronder voor de halve. Het aantal herhalingen groeit per week. De methode van een coach, geen onderzoek.
+- **Racetempo op de fiets** (half 70 tot 80, olympisch 80 tot 90, sprint 90 tot 100 % van FTP) is van Friel, uit bronnen die hem aanhalen: dun. De hartslag ernaast is onze omrekening.
+- **Racetempo bij het lopen** ligt onder dat van dezelfde afstand zonder fietsen, en verder eronder na een langere rit. Hoeveel is oordeel: over recreatieve triatleten is weinig bekend.
+- **Uren, half**: veertien recreatieve triatleten trainden 13 weken lang 12 tot 13 uur per week (Sellés-Pérez 2019). De grote maat komt daar in de buurt. De kleinere maten zijn oordeel, gelegd naast racetijden van iets meer dan vijf uur.
+- **Uren, olympisch**: negen recreatieve triatleten trainden in de laatste weken ongeveer 6 uur per week en over het jaar bijna 9 (Falk Neto 2021), met per week 2 keer zwemmen, 3 keer fietsen en 3 keer lopen. De maten liggen daaromheen. Zij deden minder dan de helft rustig; het onderzoek raadt meer rustig werk aan, en dit schema doet dat. Een kleine groep.
+- **Uren, sprint**: we vonden geen onderzoek naar wat recreatieve sporters nodig hebben. Oordeel, afgeleid van de olympische afstand: de minst zekere getallen hier.
+- **Wat genoeg is**, is oordeel: de rit en de loop dicht bij of boven de tijd die ze in de race duren, de raceafstand gezwommen zonder stop, en twee lange combinaties. Voor de sprint en de olympische afstand zijn de rit en de loop langer dan in de race, omdat het uithoudingsvermogen daar ook uit de hele week komt.
+- **Combinaties**: direct na de rit een loop, met racetempo in allebei. Eigen keuze, uit `evidence-brick-training`; onderzoek naar langere programma's is er weinig en met kleine groepen. Moet een week lichter, dan wordt eerst de sleutelsessie korter en blijft de combinatie met racetempo.
+- **Taper**: twee weken voor de halve en de olympische afstand, één voor de sprint. Onderzoek steunt tot drie weken (`evidence-tapering`); de duur per afstand is een keuze.
+- Vanaf de olympische afstand omlaag ligt het racetempo rond de drempel. Daarom telt het bij alle drie als hard werk dat maar langzaam mag groeien.
+- Voor wie ouder is dan 40 is het schema hetzelfde: 48 uur tussen zware dagen, in de basis twee keer kracht per week en hard werk dat blijft (`evidence-masters-athletes`). Een herstelweek na elke twee weken zit nog niet in deze sjablonen.
+
+Bronnen:
+- Sellés-Pérez S et al. J Hum Kinet 2019. doi:10.2478/hukin-2018-0077
+- Selles-Perez S et al. J Sports Sci Med 2019;18:708–715.
+- Falk Neto JH et al. Sports 2021;9:94. doi:10.3390/sports9070094
+- Etxebarria N, Mujika I, Pyne DB. Sports 2019;7:101. doi:10.3390/sports7050101
+- Friel J. The Triathlete's Training Bible (2016), en zijn artikel over intervaltraining voor triatlon (2011, bijgewerkt in 2024).
+
 ## Vorm
 - `[efforts]`: wat elke inspanning meetelt. `[measures.<sport>.<inspanning>]`: het doel per maat.
 - `[steps.<workout>]`: de inspanning per stap. `[workouts]`: extra workouts voor sjablonen.
@@ -32,6 +54,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Wie de sport helemaal niet doet (nul, iets anders dan niet opgegeven) begint bij de eerste stappen uit `[rules]` en nooit bij de eerste week van een sjabloon alsof die al gedaan is. Het schema is compleet en het oordeel zegt erbij dat dit geen schema voor een eerste loop is (`from_nothing`, hooguit krap).
 - Een rustige loop met versnellingen is een derde van de week lang, minstens 20 minuten, en in een belastingsweek hooguit 10 minuten langer dan de kortste rustige loop (`[rules] strides`). Praktijk en oordeel.
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
+- `[methods.<methode>.by_goal.<doel>]`: wat de methode voor dat doel anders doet; wat er niet staat, is als bij de methode.
 
 ## Voor wie
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
@@ -86,6 +109,15 @@ counts = "threshold"
 # Een hele triatlon rijd je net boven rustig.
 [efforts.race.at.full]
 load = 70
+# De kortere triatlons, naar het racetempo hieronder. Vanaf de olympische afstand omlaag ligt dat
+# rond de drempel.
+[efforts.race.at.middle]
+load = 85
+[efforts.race.at.olympic]
+load = 93
+[efforts.race.at.sprint]
+load = 99
+counts = "threshold"
 [efforts.sweetspot]
 load = 94
 above_easy = true
@@ -150,6 +182,24 @@ pace = [76, 84]
 heart_rate = [80, 87]
 power = [70, 78]
 rpe = [3, 4]
+# Lopen na het fietsen in de kortere triatlons: onder het tempo van dezelfde afstand zonder
+# fietsen (`half` en `10k` hierboven), meer naarmate de rit langer was. Oordeel: over het tempo
+# van recreatieve triatleten is weinig bekend.
+[measures.run.race.middle]
+pace = [87, 93]
+heart_rate = [87, 93]
+power = [84, 91]
+rpe = [5, 6]
+[measures.run.race.olympic]
+pace = [92, 97]
+heart_rate = [92, 98]
+power = [90, 96]
+rpe = [6, 7]
+[measures.run.race.sprint]
+pace = [96, 101]
+heart_rate = [95, 101]
+power = [95, 101]
+rpe = [7, 8]
 
 # Fietsen: vermogen als % van FTP; hartslag volgens `[ride_power]` in `workout-method`.
 [measures.ride.recovery]
@@ -168,12 +218,34 @@ rpe = [5, 6]
 heart_rate = [92, 96]
 power = [88, 93]
 rpe = [6, 7]
+[measures.ride.threshold]
+heart_rate = [97, 101]
+power = [95, 100]
+rpe = [7, 8]
+# Herhalingen van een paar minuten; de hartslag komt daar te laat voor.
+[measures.ride.fast]
+power = [105, 115]
+rpe = [8, 9]
 [measures.ride.test]
 rpe = [9, 10]
 [measures.ride.race.full]
 heart_rate = [76, 83]
 power = [65, 75]
 rpe = [3, 4]
+# Vermogen per afstand voor recreatieve triatleten naar Friel; hartslag met de omrekening
+# `[ride_power]`.
+[measures.ride.race.middle]
+heart_rate = [80, 87]
+power = [70, 80]
+rpe = [4, 5]
+[measures.ride.race.olympic]
+heart_rate = [87, 94]
+power = [80, 90]
+rpe = [6, 7]
+[measures.ride.race.sprint]
+heart_rate = [94, 101]
+power = [90, 100]
+rpe = [7, 8]
 # Zwemmen gaat altijd op de zwemdrempel (CSS) en op woorden; een zwemstap houdt zijn eigen doel.
 [measures.swim.recovery]
 own = true
@@ -254,6 +326,16 @@ cooldown = "recovery"
 [steps.ride_sweetspot]
 warmup = "recovery"
 work = "sweetspot"
+recovery = "recovery"
+cooldown = "recovery"
+[steps.ride_threshold]
+warmup = "recovery"
+work = "threshold"
+recovery = "recovery"
+cooldown = "recovery"
+[steps.ride_vo2]
+warmup = "recovery"
+work = "fast"
 recovery = "recovery"
 cooldown = "recovery"
 [steps.ride_race_blocks]
@@ -648,6 +730,176 @@ easy_minutes = { ride = [75, 120], run = [35, 60] }
 brick_run = 40
 technique = [8, 8]
 
+# De halve triatlon (1,9 km, 90 km, 21,1 km), de olympische (1,5 km, 40 km, 10 km) en de sprint
+# (750 m, 20 km, 5 km), met dezelfde opbouw als de hele. `hard_race`: het racetempo ligt hier ruim
+# boven rustig en telt mee voor hoe snel hard werk mag groeien.
+# `before_key`: als een week lichter moet, blijft de combinatie met racetempo en wordt eerst de
+# sleutelsessie korter.
+[goals.half_tri]
+sport = "triathlon"
+race = "middle"
+taper_weeks = 2
+hard_race = true
+long_shares = { recovery = [0.55, 0.65], taper_1 = [0.45, 0.5] }
+other_share = 0.72
+start_share_max = 0.8
+technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
+[goals.half_tri.brick]
+last_weeks = 8
+before_key = true
+count = [2, 2]
+ride_minutes = 135
+run_minutes = [20, 40]
+last_before_weeks = 2
+tight = 1
+blocks = [[2, 20], [2, 25]]
+run_blocks = [10, 15]
+short_run = 15
+[goals.half_tri.enough]
+ride = 165
+run = 90
+minutes = 360
+bricks = 2
+continuous = [2, 1500]
+sessions = { swim = 2, ride = 2, run = 2 }
+keys = 3
+[goals.half_tri.sizes.small]
+week_from = 0
+days_min = 4
+ride = [90, 180]
+run = [45, 100]
+easy_minutes = { ride = [40, 60], run = [25, 40] }
+brick_run = 20
+technique = [8, 4]
+[goals.half_tri.sizes.middle]
+week_from = 330
+days_min = 6
+blocks = [[2, 25], [3, 20]]
+ride = [120, 210]
+run = [60, 110]
+easy_minutes = { ride = [45, 75], run = [30, 45] }
+brick_run = 25
+technique = [8, 5]
+[goals.half_tri.sizes.large]
+week_from = 450
+days_min = 6
+blocks = [[2, 30], [3, 25]]
+ride = [150, 255]
+run = [75, 120]
+easy_minutes = { ride = [60, 120], run = [40, 60] }
+brick_run = 30
+technique = [8, 6]
+
+[goals.olympic_tri]
+sport = "triathlon"
+race = "olympic"
+taper_weeks = 2
+hard_race = true
+long_shares = { recovery = [0.6, 0.65], taper_1 = [0.55, 0.6] }
+other_share = 0.72
+start_share_max = 0.8
+technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
+[goals.olympic_tri.brick]
+last_weeks = 8
+before_key = true
+count = [2, 2]
+ride_minutes = 75
+run_minutes = [15, 30]
+last_before_weeks = 2
+tight = 1
+blocks = [[2, 10], [3, 10]]
+run_blocks = [8, 10]
+short_run = 10
+[goals.olympic_tri.enough]
+ride = 90
+run = 55
+minutes = 270
+bricks = 2
+continuous = [2, 1200]
+sessions = { swim = 2, ride = 2, run = 2 }
+keys = 3
+[goals.olympic_tri.sizes.small]
+week_from = 0
+days_min = 4
+ride = [60, 105]
+run = [40, 65]
+easy_minutes = { ride = [35, 50], run = [20, 35] }
+brick_run = 15
+technique = [6, 4]
+[goals.olympic_tri.sizes.middle]
+week_from = 270
+days_min = 5
+blocks = [[3, 10], [2, 15]]
+ride = [75, 135]
+run = [45, 75]
+easy_minutes = { ride = [45, 65], run = [25, 40] }
+brick_run = 20
+technique = [8, 4]
+[goals.olympic_tri.sizes.large]
+week_from = 390
+days_min = 6
+blocks = [[3, 12], [3, 15]]
+ride = [105, 180]
+run = [60, 90]
+easy_minutes = { ride = [50, 80], run = [30, 50] }
+brick_run = 25
+technique = [8, 5]
+
+[goals.sprint_tri]
+sport = "triathlon"
+race = "sprint"
+taper_weeks = 1
+hard_race = true
+long_shares = { recovery = [0.65, 0.7] }
+other_share = 0.72
+start_share_max = 0.8
+technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
+[goals.sprint_tri.brick]
+last_weeks = 7
+before_key = true
+count = [2, 2]
+ride_minutes = 45
+run_minutes = [10, 25]
+last_before_weeks = 1
+tight = 1
+blocks = [[2, 6], [2, 8]]
+run_blocks = [5, 6]
+short_run = 10
+[goals.sprint_tri.enough]
+ride = 60
+run = 35
+minutes = 180
+bricks = 2
+continuous = [2, 700]
+sessions = { swim = 2, ride = 2, run = 2 }
+keys = 3
+[goals.sprint_tri.sizes.small]
+week_from = 0
+days_min = 3
+ride = [45, 75]
+run = [35, 50]
+easy_minutes = { ride = [30, 40], run = [20, 25] }
+brick_run = 10
+technique = [6, 3]
+[goals.sprint_tri.sizes.middle]
+week_from = 200
+days_min = 5
+blocks = [[2, 8], [3, 8]]
+ride = [60, 100]
+run = [40, 60]
+easy_minutes = { ride = [40, 55], run = [25, 35] }
+brick_run = 15
+technique = [8, 4]
+[goals.sprint_tri.sizes.large]
+week_from = 300
+days_min = 6
+blocks = [[2, 10], [3, 10]]
+ride = [75, 130]
+run = [50, 75]
+easy_minutes = { ride = [45, 70], run = [30, 45] }
+brick_run = 20
+technique = [8, 5]
+
 # Hoe de methode traint.
 [methods.pyramidal]
 basis = ["heart_rate", "pace", "power"]
@@ -749,6 +1001,8 @@ swim_css_test = ["swim_technique"]
 run_tempo_blocks = ["run_threshold", 3, 6]
 ride_tempo = ["ride_sweetspot", 3, 8]
 swim_css = ["swim_technique"]
+run_vo2 = ["run_threshold", 3, 6]
+ride_vo2 = ["ride_threshold", 3, 6]
 # De week: dag, sport, rol en rang (1 is het belangrijkst). `ride` en `run` zijn de weken waarin
 # de lange rit of de lange loop voorgaat; die wisselen elkaar af.
 [methods.friel.week.small]
@@ -796,4 +1050,81 @@ run = { base = [["run_tempo_blocks", 2, 12], ["run_tempo_blocks", 3, 10], ["run_
 ride = { base = [["ride_tempo", 3, 15], ["ride_sweetspot", 4, 10], ["ride_sweetspot", 4, 12]], build = [["ride_sweetspot", 3, 20], ["ride_sweetspot", 3, 20]] }
 css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 5, 400], ["swim_long", 6, 400], ["swim_continuous", 25], ["swim_long", 7, 400], ["swim_long", 8, 400], ["swim_continuous", 32], ["swim_long", 9, 400], ["swim_continuous", 36]]
+
+# Per afstand: hoe lang het seizoen en de opbouw zijn, en de sleutelsessies. De week is die van de
+# hele triatlon. De vorm van het werk volgt Friels intervallen per afstand: sprint 3 minuten,
+# olympisch 6 tot 8 minuten rond de drempel, half 12 tot 20 minuten daaronder.
+[methods.friel.by_goal.half_tri]
+weeks = 20
+build_weeks = 7
+[methods.friel.by_goal.half_tri.keys.taper]
+taper_1 = ["ride_race_blocks", 3, 8]
+race = ["ride_race_blocks", 3, 5]
+[methods.friel.by_goal.half_tri.keys.peak]
+run = ["run_threshold", 2, 6]
+ride = ["ride_sweetspot", 2, 10]
+[methods.friel.by_goal.half_tri.keys.small]
+run = { base = [["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 3, 8]], build = [["run_threshold", 3, 6], ["run_tempo_blocks", 2, 12], ["run_threshold", 3, 7]] }
+ride = { base = [["ride_tempo", 2, 12], ["ride_tempo", 2, 15], ["ride_sweetspot", 3, 10]], build = [["ride_sweetspot", 3, 12], ["ride_tempo", 2, 20], ["ride_sweetspot", 2, 20]] }
+css = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
+swim = [["swim_long", 4, 200], ["swim_long", 5, 200], ["swim_long", 4, 300], ["swim_continuous", 12], ["swim_long", 5, 300], ["swim_continuous", 15], ["swim_long", 4, 400], ["swim_continuous", 17]]
+[methods.friel.by_goal.half_tri.keys.middle]
+run = { base = [["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 3, 8], ["run_tempo_blocks", 3, 10]], build = [["run_threshold", 3, 7], ["run_tempo_blocks", 2, 15], ["run_threshold", 3, 8]] }
+ride = { base = [["ride_tempo", 2, 15], ["ride_sweetspot", 3, 10], ["ride_sweetspot", 3, 12]], build = [["ride_sweetspot", 4, 10], ["ride_tempo", 3, 20], ["ride_sweetspot", 2, 20]] }
+css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
+swim = [["swim_long", 4, 300], ["swim_long", 5, 300], ["swim_long", 4, 400], ["swim_continuous", 15], ["swim_long", 5, 400], ["swim_continuous", 19], ["swim_long", 6, 400], ["swim_continuous", 20]]
+[methods.friel.by_goal.half_tri.keys.large]
+run = { base = [["run_tempo_blocks", 2, 12], ["run_tempo_blocks", 3, 10], ["run_threshold", 3, 8]], build = [["run_threshold", 4, 7], ["run_tempo_blocks", 3, 12], ["run_threshold", 4, 8]] }
+ride = { base = [["ride_tempo", 3, 15], ["ride_sweetspot", 4, 10], ["ride_sweetspot", 4, 12]], build = [["ride_sweetspot", 3, 15], ["ride_tempo", 3, 20], ["ride_sweetspot", 3, 20]] }
+css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
+swim = [["swim_long", 4, 400], ["swim_long", 5, 400], ["swim_continuous", 17], ["swim_long", 6, 400], ["swim_continuous", 20], ["swim_long", 7, 400], ["swim_continuous", 22]]
+
+[methods.friel.by_goal.olympic_tri]
+weeks = 16
+build_weeks = 6
+[methods.friel.by_goal.olympic_tri.keys.taper]
+taper_1 = ["ride_race_blocks", 3, 6]
+race = ["ride_race_blocks", 3, 4]
+[methods.friel.by_goal.olympic_tri.keys.peak]
+run = ["run_threshold", 2, 6]
+ride = ["ride_threshold", 2, 8]
+[methods.friel.by_goal.olympic_tri.keys.small]
+run = { base = [["run_tempo_blocks", 2, 6], ["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 2, 10]], build = [["run_threshold", 3, 5], ["run_threshold", 3, 6]] }
+ride = { base = [["ride_tempo", 2, 10], ["ride_tempo", 2, 12], ["ride_sweetspot", 3, 8]], build = [["ride_threshold", 3, 6], ["ride_threshold", 3, 8]] }
+css = [["swim_css", 5, 100], ["swim_css", 6, 100], ["swim_css", 7, 100]]
+swim = [["swim_long", 3, 200], ["swim_long", 4, 200], ["swim_continuous", 8], ["swim_long", 5, 200], ["swim_continuous", 10], ["swim_long", 4, 300], ["swim_continuous", 12], ["swim_continuous", 14]]
+[methods.friel.by_goal.olympic_tri.keys.middle]
+run = { base = [["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 3, 8], ["run_threshold", 3, 6]], build = [["run_threshold", 3, 6], ["run_threshold", 4, 6]] }
+ride = { base = [["ride_tempo", 2, 12], ["ride_sweetspot", 3, 8], ["ride_sweetspot", 3, 10]], build = [["ride_threshold", 3, 8], ["ride_threshold", 4, 8]] }
+css = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
+swim = [["swim_long", 4, 300], ["swim_continuous", 10], ["swim_long", 5, 300], ["swim_continuous", 12], ["swim_long", 4, 400], ["swim_continuous", 15], ["swim_continuous", 16]]
+[methods.friel.by_goal.olympic_tri.keys.large]
+run = { base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 7], ["run_threshold", 4, 6]], build = [["run_threshold", 4, 7], ["run_threshold", 5, 6]] }
+ride = { base = [["ride_sweetspot", 3, 10], ["ride_sweetspot", 3, 12], ["ride_threshold", 3, 8]], build = [["ride_threshold", 4, 8], ["ride_threshold", 5, 8]] }
+css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
+swim = [["swim_long", 4, 400], ["swim_continuous", 13], ["swim_long", 5, 400], ["swim_continuous", 15], ["swim_long", 6, 400], ["swim_continuous", 18]]
+
+[methods.friel.by_goal.sprint_tri]
+weeks = 12
+build_weeks = 5
+[methods.friel.by_goal.sprint_tri.keys.taper]
+race = ["ride_race_blocks", 3, 3]
+[methods.friel.by_goal.sprint_tri.keys.peak]
+run = ["run_threshold", 2, 5]
+ride = ["ride_threshold", 2, 6]
+[methods.friel.by_goal.sprint_tri.keys.small]
+run = { base = [["run_tempo_blocks", 2, 5], ["run_tempo_blocks", 2, 6]], build = [["run_threshold", 3, 4], ["run_threshold", 3, 5]] }
+ride = { base = [["ride_tempo", 2, 8], ["ride_tempo", 2, 10]], build = [["ride_threshold", 3, 5], ["ride_threshold", 3, 6]] }
+css = [["swim_css", 4, 100], ["swim_css", 5, 100]]
+swim = [["swim_long", 4, 100], ["swim_long", 3, 200], ["swim_continuous", 5], ["swim_long", 4, 200], ["swim_continuous", 7], ["swim_continuous", 8]]
+[methods.friel.by_goal.sprint_tri.keys.middle]
+run = { base = [["run_tempo_blocks", 2, 8], ["run_threshold", 3, 5]], build = [["run_vo2", 4, 3], ["run_threshold", 3, 6], ["run_vo2", 5, 3]] }
+ride = { base = [["ride_tempo", 2, 10], ["ride_sweetspot", 3, 8]], build = [["ride_vo2", 4, 3], ["ride_threshold", 3, 7], ["ride_vo2", 5, 3]] }
+css = [["swim_css", 5, 100], ["swim_css", 6, 100]]
+swim = [["swim_long", 4, 200], ["swim_continuous", 7], ["swim_long", 5, 200], ["swim_continuous", 8], ["swim_long", 4, 300], ["swim_continuous", 10]]
+[methods.friel.by_goal.sprint_tri.keys.large]
+run = { base = [["run_threshold", 3, 6], ["run_threshold", 4, 5]], build = [["run_vo2", 5, 3], ["run_threshold", 4, 6], ["run_vo2", 6, 3]] }
+ride = { base = [["ride_sweetspot", 3, 8], ["ride_threshold", 3, 7]], build = [["ride_vo2", 5, 3], ["ride_threshold", 4, 7], ["ride_vo2", 6, 3]] }
+css = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
+swim = [["swim_long", 4, 300], ["swim_continuous", 10], ["swim_long", 5, 300], ["swim_continuous", 12], ["swim_long", 4, 400], ["swim_continuous", 14]]
 ```
