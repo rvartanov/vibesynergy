@@ -1407,24 +1407,17 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     return out
 
 
-<<<<<<< HEAD
-def _long_race(kb: dict[str, Any], method: str, goal: str, size: str) -> list[list[int]]:
-    """The race pace a template asks in its last long runs, the last one before the taper last:
-    the method's own for the goal, else that of the size or the goal."""
-    g, own = kb["goals"][goal], kb["methods"][method].get("long_race", {})
-    return own.get(goal, g["sizes"][size].get("long_race", g["long_race"]))
-=======
 def _calm_weeks(rules: dict[str, Any]) -> int:
     """The first weeks from nothing without anything fast. An article of the athlete's own from
     before this rule has none, and its plans stay as they are."""
     return int(rules.get("easy_weeks_from_nothing", 0))
 
 
-def _long_race(kb: dict[str, Any], template: dict[str, Any]) -> list[list[int]]:
-    """The race pace a template asks in its last long runs, the last one before the taper last."""
-    g = kb["goals"][template["goal"]]
-    return g["sizes"][template["size"]].get("long_race", g["long_race"])
->>>>>>> claude/run-goals
+def _long_race(kb: dict[str, Any], method: str, goal: str, size: str) -> list[list[int]]:
+    """The race pace a template asks in its last long runs, the last one before the taper last:
+    the method's own for the goal, else that of the size or the goal."""
+    g, own = kb["goals"][goal], kb["methods"][method].get("long_race", {})
+    return own.get(goal, g["sizes"][size].get("long_race", g["long_race"]))
 
 
 def _lacking(kb: dict[str, Any], template: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
