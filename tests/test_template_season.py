@@ -842,13 +842,11 @@ def test_a_plan_of_before_the_goal_time_keeps_its_pace(runtime, on, tenth, goal)
     assert record["shift"] != 0 and record["goal_time"] == _seconds(other)
 
 
-def test_a_race_of_the_athlete_in_between_or_after(runtime, on):
+def test_another_main_race_before_the_goal(runtime, on):
     race = _settings(runtime, **RUN_10K)
     assert _answer(runtime).season is not None
-    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "A")
     assert template_season.RACE_BETWEEN in _answer(runtime).reasons
-    add_race(runtime.engine, "Made-up Later", race + timedelta(weeks=3), "B")
-    assert template_season.RACE_AFTER in _answer(runtime).reasons
 
 
 def test_a_fixed_moment_or_another_event(runtime, on, monkeypatch):
@@ -974,7 +972,7 @@ def test_a_plan_under_way_keeps_its_builder(runtime, on):
     _apply(runtime)
     before = _plan(runtime)
     # What a template cannot hold: the plan stays, it is not made by the week calculation.
-    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "A")
     with pytest.raises(plan_builder.Stays, match="another race before your main race") as said:
         _apply(runtime, LATER, whole=True)
     assert "een andere race vóór je hoofdrace" in said.value.said("nl")
@@ -1244,7 +1242,7 @@ def test_a_limit_builds_up_calmly_whatever_else_there_is(runtime, on):
     _apply(runtime)
     today = MONDAY + timedelta(weeks=12, days=2)
     _run_as_planned(runtime, today)
-    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=1), "C")
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=1), "A")
     words = "no running for 3 weeks"
     limits.add(runtime.engine, words, author="portal", today=today, confirm_sports=True)
     ident = limits.active_rows(runtime.engine)[0]["id"]
@@ -1316,7 +1314,7 @@ def test_a_setting_the_template_cannot_hold_is_refused_before_it_is_saved(runtim
 def test_equipment_is_saved_when_only_something_else_stands_in_the_way(runtime, on):
     race = _settings(runtime, **RUN_10K)
     _apply(runtime)
-    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "A")
     edits = [{"subject": "settings", "settings": {"equipment": {"off": []}}}]
     asked = (runtime.engine, runtime.settings.data_dir, LATER)
     plan_changes.refuse_half(*asked, edits)  # it does not raise
@@ -1746,7 +1744,7 @@ def test_lighter_weeks_that_no_longer_fit_are_taken_back(runtime, on):
 
 def test_lighter_weeks_wait_on_when_the_plan_stays_for_another_reason(runtime, on, monkeypatch):
     back, waiting = _out_of_reach(runtime, missed=4)
-    add_race(runtime.engine, "Made-up B race", back + timedelta(days=20), "B")
+    add_race(runtime.engine, "Made-up B race", back + timedelta(days=20), "A")
     with pytest.raises(plan_builder.Stays) as stays:
         _apply(runtime, back, whole=True)
     assert template_season.NOT_ENOUGH not in stays.value.flag["reasons"]
@@ -2682,7 +2680,7 @@ def test_a_template_that_cannot_make_the_rest_is_not_chosen_again(runtime, on, s
     more = {"author": "portal", "builder_author": "athlete", "reason": "own change"}
     edits = [{"subject": "settings", "settings": {"builder": None}}]
     assert plan_changes.commit(runtime, edits, today=LATER, **more)["error"] is None
-    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
+    add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "A")
     before = _plan(runtime)
     edits = [{"subject": "settings", "settings": {"builder": "template"}}]
     with pytest.raises(plan_changes.ChangeError, match="cannot make the rest of this") as said:

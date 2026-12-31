@@ -7,9 +7,10 @@ knowledge-base values (``plan_builder``); this module only lays it on the weeks 
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
+from vibesynergy.query import template_races
 from vibesynergy.query.workout_method import Method
 
 
@@ -71,3 +72,31 @@ class Light:
             if light and self.short[kind]:
                 out.append(pb.light_short(kind, light, self.short[kind]))
         return out
+
+
+def races(
+    engine: Any,
+    current: dict[str, Any],
+    method: Method,
+    found: list[dict[str, Any]],
+    goal: date,
+    first: date,
+    rules: dict[str, Any],
+) -> tuple[tuple[template_races.Race, ...], list[dict[str, Any]]]:
+    """The races before the goal as a season from ``first`` takes them, with what the season
+    method and the training method say of a B and a C race, and a note per value they lack.
+    One just before the season still asks for easy days in it."""
+    from vibesynergy.query import plan_builder as pb
+    from vibesynergy.query import plan_methods, season_method
+
+    since = first - timedelta(days=pb.RACE_BEHIND_DAYS)
+    found = [r for r in found if since <= r["date"] < goal]
+    if not found:
+        return (), []
+    kb = season_method.load(engine)
+    plan, _notes = plan_methods.season_plan(engine, current, method)
+    kb = pb.method_kb(kb, plan) if plan is not None else kb
+    lacking: set[str] = set()
+    room = -(-int(rules["hours_between"]) // 24)
+    out = template_races.races(kb, found, goal, room, lacking)
+    return out, [pb.race_rule_note(rule) for rule in sorted(lacking)]
