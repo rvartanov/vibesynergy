@@ -256,8 +256,9 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   ride than follows on the longest one done. What was done is what counts of it (`done_share`
   of a session is the session). After two missed weeks at seven and six to go and everything done since, the long
   ride goes 135, 95 (recovery), 175; after three missed weeks at 23 to 21 to go it goes 50
-  (recovery), 85, 115. The limit of the rule itself is never under what a month
-  without the sport leaves (`after_break_share` of what it was), so a month away does not send a
+  (recovery), 50, 75, since the recovery week is then the most that was done in a month. The
+  limit of the rule itself is never under what the time without the sport leaves (after a month
+  `after_break_share` of what it was), so a month away does not send a
   long run back to the first steps, and a little in that month is never worse than nothing.
   What a missed week leaves of a longest session is rounded to the nearest `round_minutes`.
 - **A week keeps its kind.** A recovery week stays a recovery week, also on the way back: it is
