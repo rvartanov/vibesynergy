@@ -396,6 +396,10 @@ def test_from_nothing_nothing_fast_comes_first(method, goal):
             for w in found["weeks"][:calm]:
                 kinds = {s["template"] for s in w["sessions"] if s["role"] != "strength"}
                 assert kinds == {"run_easy", "run_long"}
+                runs = [s for s in w["sessions"] if s["role"] != "strength"]
+                long = next(s for s in runs if s["role"] == "long")["params"]["minutes"]
+                least = kb["methods"][method]["easy_minutes"][w["kind"]][0]
+                assert all(s["params"]["minutes"] <= max(long, least) for s in runs)
             fast = {s["template"] for w in found["weeks"][calm:] for s in w["sessions"]}
             assert "run_strides" in fast
     # An article of the athlete's own from before this rule still gives a plan.
@@ -408,6 +412,23 @@ def test_from_nothing_nothing_fast_comes_first(method, goal):
     start = Start(longest=0, week=0, quality=0, days=DAYS[3])
     made = plan_templates.season(rushed, base, method, goal, "small", weeks=20, start=start)
     assert any("from nothing" in f for f in plan_templates.faults(kb, base, made))
+
+
+@pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
+def test_a_little_running_never_reads_worse_than_none(method, goal):
+    """The easy weeks are for who runs nothing at all, and win no time over who runs a little."""
+    kb, base = _tools()
+    rank = ["not_enough", "tight", "on_course"]
+
+    def state(longest, week, days, weeks):
+        start = Start(longest=longest, week=week, quality=0, days=DAYS[days])
+        size = plan_templates.size_for(kb, goal, start)
+        made = plan_templates.season(kb, base, method, goal, size, weeks=weeks, start=start)
+        return rank.index(plan_templates.outlook(kb, base, made)["state"])
+
+    for weeks in (8, 10, 12, 18, 24, 36):
+        none, *little = [state(*r, 3, weeks) for r in ((0, 0), (5, 5), (10, 20), (20, 50))]
+        assert min(little) >= none, (weeks, none, little)
 
 
 @pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
