@@ -275,13 +275,14 @@ def _with_a_later_race(rt, **more: Any) -> dict[str, Any]:
 
 
 def test_a_season_a_template_cannot_hold_waits_for_the_athlete(runtime):
+    kb_seeds.sync(runtime.engine, create_only=True)
     seen = _with_a_later_race(runtime)
     blocked = seen["stays"]["blocked"]
     assert seen["error"] and not seen.get("weeks")
     assert blocked["what"] == ["een andere wedstrijd na je hoofdwedstrijd"]
     assert blocked["leave_out"]["what"] == [template_season.RACE_AFTER]
     assert blocked["calendar"] and not blocked["settings"]
-    with pytest.raises(plan_builder.Stays):
+    with pytest.raises(plan_changes.ChangeError):
         _commit(runtime, TODAY, tests=False)
     assert plan_model.current_plan_id(runtime.engine) is None
 
@@ -289,7 +290,7 @@ def test_a_season_a_template_cannot_hold_waits_for_the_athlete(runtime):
     leave = blocked["leave_out"]
     without = _look(runtime, TODAY, leave_out=leave)
     assert without["template"]["kind"] == "template" and without["first_weeks"]
-    assert any("uit je schema weggelaten" in w["text"] for w in without["warnings"])
+    assert any("uit je schema weggelaten" in w.get("text", "") for w in without["warnings"])
     # Or knowingly as it was worked out before.
     former = _look(runtime, TODAY, builder=None)
     assert former["weeks"] and (former.get("template") or {}).get("kind") != "template"
@@ -485,10 +486,10 @@ def test_the_preview_of_a_first_plan_says_where_you_start_and_the_outlook(runtim
 
 def test_the_preview_says_why_no_template_fits(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _settings(runtime, plan=False, **{**HALF, "distance": "ultra", "method": ""})
+    _settings(runtime, plan=False, **{**HALF, "type": "trail"})
     said = _said(TODAY, MONDAY, longest=60)
-    seen = _look(runtime, TODAY, core={"on": True}, starting_point=said)
-    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "deze afstand"
+    seen = _look(runtime, TODAY, starting_point=said)
+    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "dit soort parcours"
 
 
 def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):

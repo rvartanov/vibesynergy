@@ -397,7 +397,7 @@ export function glanceText(data) {
 
 // What the athlete should know before choosing: their own choices the plan could not follow.
 // Everything else the builder noted waits under Details.
-const TO_KNOW = new Set(["block", "equipment", "preference"]);
+const TO_KNOW = new Set(["block", "equipment", "preference", "template_unfit"]);
 // A setting counts only when the athlete chose it, not a value of the method.
 const toKnow = (w) => TO_KNOW.has(w.kind) || (w.kind === "setting" && !("from_method" in w));
 
@@ -488,7 +488,7 @@ function firstPlanHtml(data) {
 // The plan as weeks, the plan as it is next to the new one (#1191). The chart comes with the
 // first preview (fetchPreview): many pages load this module and never show one.
 let seasonChart = null;
-const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare", plain: Boolean(data.template) }) : "");
+const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare", plain: Boolean(data.template || data.plain) }) : "");
 
 export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);

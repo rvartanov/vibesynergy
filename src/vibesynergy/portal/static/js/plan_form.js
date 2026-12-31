@@ -323,7 +323,7 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     if (coach) return toCoach(button, answers);
     if (shown.stays?.blocked) return drawBlocked(shown.stays, chosen, goOn);
     const steps = shown.template?.first_steps?.plan;
-    const result = await choose({ ...shown, first_steps: data.ready.some((p) => p.id === steps) }, { edits, opener: button, allowDraft: false });
+    const result = await choose({ ...shown, plain: true, first_steps: data.ready.some((p) => p.id === steps) }, { edits, opener: button, allowDraft: false });
     if (result.action === "first-steps") return firstSteps(steps);
     if (result.action === "cancel") return;
     done();
