@@ -17,6 +17,15 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 
 ## Herkomst
 - Tempo voor de 10 km (99 tot 102 %): dezelfde berekening, voor lopers van ongeveer 40 tot 75 minuten.
+- Tempo voor de 5 km (103 tot 106 %): dezelfde berekening, voor lopers van ongeveer 18 tot 35 minuten. De herhalingen zijn te kort voor hartslag en gaan dan op gevoel.
+- Tempo voor de marathon (89 tot 94 %): dezelfde berekening geeft 92,5 tot 94 % voor lopers van 3:00 tot 5:30 uur. De ondergrens is lager, omdat zulke formules voor de helft van de recreatieve lopers minstens 10 minuten te snel uitkomen op de marathon (Vickers en Vertosick 2016, doi:10.1186/s13102-016-0052-y).
+- 5 km, vanaf nul: drie keer per week lopen tot 30 minuten aan één stuk, zoals het beginnersschema van de NHS (`evidence-walk-run`). De weken, de langste loop en de verdeling van drempel en racetempo zijn oordeel: goed onderzoek naar hoeveel je voor een 5 km moet lopen, vonden we niet.
+- Marathon, omvang: wie minder dan 40 km per week liep, of nooit verder dan 25 km, was trager (Fokkema 2020, doi:10.1111/sms.13725). Meer kilometers, vaker lopen en een langere langste loop gaan samen met een snellere tijd (Doherty 2020, doi:10.1016/j.jsams.2019.09.013). Dat zijn verbanden, geen bewijs van oorzaak. De omrekening van kilometers naar minuten (270 per week) is van ons.
+- Marathon, langste loop: hooguit 150 minuten, de grens in tijd van Daniels (*Daniels' Running Formula*). We kennen die via samenvattingen, niet uit het boek zelf. De weekberekening houdt dezelfde grens aan (`season-method`). Gepubliceerde schema's komen in kilometers hoger uit: 31 tot 35 km (Knopp 2024, doi:10.1186/s40798-024-00717-5). Een snelle loper haalt dat bijna in 150 minuten; een langzame niet, en die loopt dus bewust minder ver.
+- Marathon, zwaar werk: van 92 gepubliceerde schema's zijn de meeste piramidaal, met rond 80 % onder racetempo (Knopp 2024). Of zo'n schema beter werkt, is daar niet onderzocht.
+- Marathon, taper van drie weken die steeds verder afloopt: hoorde bij de grootste winst onder recreatieve lopers (Smyth en Lawlor 2021, doi:10.3389/fspor.2021.735220). De precieze aandelen per week zijn oordeel, binnen `evidence-tapering`.
+- Marathon, minste weken: 12 voor wie al loopt, het kortste onder die 92 schema's; 30 voor wie bij nul begint, de lengte van een schema voor wie nog weinig of niet loopt (Higdon, Novice Supreme). Praktijk, geen onderzoek.
+- Hooguit 10 % langer per keer: een loop die meer dan 10 % langer was dan de langste van de laatste 30 dagen ging samen met meer blessures (Schuster Brandt Frandsen 2025, doi:10.1136/bjsports-2024-109380).
 - Hele triatlon: lange combinaties volgens `evidence-brick-training` (BRICK-2), eten oefenen volgens `evidence-long-course-fuelling-pacing`. Racetempo op de fiets (65 tot 75 % van FTP) komt uit `workout-method`. De uren, de lengtes, het om en om van lange rit en lange loop en wat genoeg is, zijn praktijk en oordeel.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
 - Tempo voor de halve marathon (95 tot 98 % van het tempo dat je een uur volhoudt): uitgerekend met de formules van Daniels en Gilbert, voor lopers van ongeveer 1:18 tot 2:20 uur.
@@ -35,6 +44,11 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 
 ## Voor wie
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
+- De 5 km is ook voor wie nog nooit liep. Korter dan negen weken, de lengte van het beginnersschema van de NHS, is er dan te weinig tijd.
+- De marathon vraagt minstens vier loopdagen en dat je al loopt. Drie dagen is alleen genoeg voor wie nu al veel loopt.
+- Wie voor de marathon bij nul begint, heeft er ongeveer 36 weken voor nodig, en ook dan is het krap. Met minder zegt het oordeel dat er te weinig tijd is; er komt geen half schema. Eerst een halve marathon is verstandiger. Wie klachten, een hartziekte of een andere aandoening heeft, overlegt eerst met een arts.
+- De langste loop van de marathon stopt op tijd en niet op afstand. Wie over de marathon vijf uur doet, loopt in 150 minuten ongeveer de helft; langer lopen kost dan vooral herstel. Dat laatste is oordeel, geen onderzoek.
+- De leeftijd verandert een sjabloon niet. De grenzen volgen op wat iemand nu echt doet, en dat telt op elke leeftijd. Wie meer herstel nodig heeft (`evidence-masters-athletes`), kiest minder dagen.
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`).
 - De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
@@ -82,6 +96,13 @@ counts = "race"
 [efforts.race.at.10k]
 load = 100
 counts = "threshold"
+# Een race van 5 km loop je boven je drempel.
+[efforts.race.at.5k]
+load = 108
+counts = "threshold"
+# Een marathon loop je tussen rustig en tempo.
+[efforts.race.at.marathon]
+load = 82
 # Een hele triatlon rijd je net boven rustig.
 [efforts.race.at.full]
 load = 70
@@ -142,6 +163,16 @@ pace = [99, 102]
 heart_rate = [96, 101]
 power = [97, 102]
 rpe = [7, 8]
+# Herhalingen op 5 km-tempo zijn te kort voor hartslag: dan op gevoel.
+[measures.run.race.5k]
+pace = [103, 106]
+power = [102, 108]
+rpe = [8, 9]
+[measures.run.race.marathon]
+pace = [89, 94]
+heart_rate = [90, 94]
+power = [86, 92]
+rpe = [5, 6]
 
 # Na een lange rit: rustig genoeg om een marathon vol te houden. Oordeel.
 [measures.run.race.full]
@@ -579,6 +610,95 @@ week_minutes = [320, 420]
 sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
 easy_minutes = { load = [40, 70], recovery = [35, 50], peak = [35, 55], taper = [30, 45], race = [20, 30] }
 
+# De 5 km. `small` is voor beginners, zoals bij de 10 km. De taper is de raceweek zelf.
+[goals.5k]
+sport = "run"
+race = "5k"
+weeks = 12
+taper_weeks = 1
+tests = [20, 8]
+# Wie bij nul begint: zo lang duurt het beginnersschema van de NHS.
+least_weeks = { nothing = 9 }
+long_race = []
+taper_keys = [["run_race_blocks", 4, 2]]
+week_shares = { peak = 0.8, race = 0.4 }
+[goals.5k.long]
+peak_share = 0.8
+# Drie keer een half uur per week is waar een beginnersschema voor 5 km eindigt (NHS). Oordeel.
+[goals.5k.enough]
+long = 40
+minutes = 90
+[goals.5k.sizes.small]
+days_min = 2
+quality = 0
+days = ["tue", "thu", "sun"]
+long_from = 30
+long_to = 50
+week_minutes = [75, 140]
+sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
+easy_minutes = { load = [20, 40], recovery = [20, 30], peak = [20, 35], taper = [20, 30], race = [20, 25] }
+[goals.5k.sizes.middle]
+days_min = 4
+long_from = 45
+long_to = 70
+week_minutes = [190, 270]
+easy_minutes = { load = [30, 55], recovery = [25, 40], peak = [30, 45], taper = [25, 35], race = [20, 25] }
+[goals.5k.sizes.large]
+days_min = 6
+long_from = 60
+long_to = 90
+week_minutes = [300, 390]
+sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
+easy_minutes = { load = [40, 65], recovery = [30, 50], peak = [35, 55], taper = [30, 45], race = [20, 30] }
+
+# De marathon. De langste loop heeft een grens in tijd, 150 minuten (Daniels), voor elk tempo.
+[goals.marathon]
+sport = "run"
+race = "marathon"
+weeks = 18
+taper_weeks = 3
+# Zo dicht bij genoeg moet het minstens zijn: 135 van de 150 minuten, zoals `reach` in
+# `season-method`. Daaronder is het te weinig, niet krap. Eigen keuze.
+tight_share = 0.9
+# Met minder weken is er geen schema: wie al loopt (de kortste schema's in Knopp 2024) en wie bij
+# nul begint (Higdon, Novice Supreme). Een marathon halen vraagt meer dan de groeiregels alleen.
+least_weeks = { running = 12, nothing = 30 }
+long_race = [[2, 8], [2, 12], [2, 15], [2, 20]]
+# Twee weken aflopend en de raceweek (Smyth en Lawlor 2021; Bosquet 2007).
+taper_keys = [["run_race_blocks", 3, 8], ["run_race_blocks", 2, 10], ["run_race_blocks", 2, 5]]
+week_shares = { peak = 0.9, taper_2 = 0.7, taper_1 = 0.5, race = 0.25 }
+[goals.marathon.long]
+peak_share = 0.9
+taper_2_share = 0.6
+taper_1_share = 0.45
+# 270 minuten is ongeveer 40 km per week bij 6:45 per km; daaronder was de marathon trager
+# (Fokkema 2020). De omrekening naar tijd is van ons.
+[goals.marathon.enough]
+long = 150
+minutes = 270
+[goals.marathon.sizes.small]
+days_min = 4
+long_from = 80
+long_to = 150
+week_minutes = [190, 310]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 4, race = 3 }
+easy_minutes = { load = [25, 65], recovery = [25, 40], peak = [30, 50], taper = [25, 40], race = [20, 25] }
+[goals.marathon.sizes.middle]
+days_min = 5
+long_from = 85
+long_to = 150
+week_minutes = [280, 390]
+long_race = [[2, 10], [2, 17], [2, 22], [3, 18]]
+easy_minutes = { load = [40, 75], recovery = [30, 50], peak = [35, 60], taper = [30, 45], race = [20, 25] }
+[goals.marathon.sizes.large]
+days_min = 6
+long_from = 100
+long_to = 150
+week_minutes = [400, 520]
+long_race = [[2, 12], [2, 18], [3, 16], [3, 20]]
+sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
+easy_minutes = { load = [50, 85], recovery = [40, 65], peak = [45, 75], taper = [30, 55], race = [20, 30] }
+
 # De hele triatlon. Minuten van de langste rit en loop: van het begin tot de top. `small` is
 # gericht op uitlopen, niet op een scherpe tijd.
 [goals.full]
@@ -703,6 +823,38 @@ base = [["run_tempo_blocks", 3, 10], ["run_threshold", 4, 8], ["run_threshold", 
 build = [["run_threshold", 4, 10], ["run_race_blocks", 6, 5], ["run_threshold", 4, 10], ["run_race_blocks", 7, 5]]
 second = [["run_vo2", 5, 3], ["run_vo2", 6, 3]]
 peak = ["run_race_blocks", 5, 5]
+# Voor de 5 km: na de drempel komen de korte herhalingen op racetempo, de laatste weken voorop.
+[methods.pyramidal.keys.5k.small]
+base = [["run_tempo_blocks", 2, 5], ["run_tempo_blocks", 2, 6], ["run_tempo_blocks", 2, 7]]
+build = [["run_threshold", 3, 5], ["run_race_blocks", 5, 2], ["run_race_blocks", 6, 2], ["run_race_blocks", 5, 3]]
+second = []
+peak = ["run_race_blocks", 5, 2]
+[methods.pyramidal.keys.5k.middle]
+base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 7], ["run_threshold", 3, 8], ["run_threshold", 4, 7]]
+build = [["run_threshold", 4, 7], ["run_race_blocks", 5, 3], ["run_race_blocks", 6, 3], ["run_race_blocks", 7, 3]]
+second = []
+peak = ["run_race_blocks", 5, 3]
+[methods.pyramidal.keys.5k.large]
+base = [["run_tempo_blocks", 3, 10], ["run_threshold", 4, 8], ["run_threshold", 3, 11], ["run_threshold", 4, 9]]
+build = [["run_threshold", 4, 8], ["run_race_blocks", 6, 3], ["run_threshold", 4, 8], ["run_race_blocks", 5, 4]]
+second = [["run_vo2", 5, 3], ["run_vo2", 5, 3]]
+peak = ["run_race_blocks", 5, 3]
+# Voor de marathon: drempelwerk door de week, racetempo in de lange loop.
+[methods.pyramidal.keys.marathon.small]
+base = [["run_tempo_blocks", 2, 8], ["run_threshold", 3, 6], ["run_threshold", 3, 7], ["run_threshold", 3, 8]]
+build = [["run_threshold", 3, 7], ["run_threshold", 3, 7], ["run_threshold", 3, 6]]
+second = []
+peak = ["run_threshold", 3, 5]
+[methods.pyramidal.keys.marathon.middle]
+base = [["run_tempo_blocks", 2, 10], ["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_threshold", 4, 8], ["run_threshold", 3, 11]]
+build = [["run_threshold", 3, 9], ["run_threshold", 4, 7], ["run_threshold", 4, 7]]
+second = []
+peak = ["run_threshold", 3, 7]
+[methods.pyramidal.keys.marathon.large]
+base = [["run_tempo_blocks", 3, 10], ["run_threshold", 4, 8], ["run_threshold", 3, 12], ["run_threshold", 4, 10], ["run_threshold", 3, 14]]
+build = [["run_threshold", 4, 8], ["run_threshold", 3, 11], ["run_threshold", 4, 9]]
+second = []
+peak = ["run_threshold", 3, 8]
 [methods.pyramidal.keys.run.small]
 base = [["run_tempo_blocks", 2, 8], ["run_threshold", 3, 6], ["run_threshold", 3, 7], ["run_threshold", 4, 6], ["run_threshold", 3, 8], ["run_threshold", 4, 7]]
 build = [["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_threshold", 3, 9], ["run_threshold", 3, 8]]

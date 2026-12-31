@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the 5 km and the marathon have a template too, with the pyramidal method. A marathon with too few weeks is refused with the reason, and its longest run has a limit in time (#1189).

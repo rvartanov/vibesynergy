@@ -57,6 +57,7 @@ TODAY = date(2027, 1, 6)  # a Wednesday
 MONDAY = date(2027, 1, 11)  # the first week that is built
 RUN_10K: dict[str, Any] = {"weeks": 12}
 HALF: dict[str, Any] = {"weeks": 20, "distance": "half", "hours_max": 8}
+MARATHON: dict[str, Any] = {"weeks": 24, "distance": "marathon", "hours_max": 12}
 FULL: dict[str, Any] = {
     "weeks": 30,
     "sport": "triathlon",
@@ -65,6 +66,8 @@ FULL: dict[str, Any] = {
     "hours_max": 16,
 }
 CASES = {"10k": RUN_10K, "half": HALF, "full": FULL}
+# The other goals go through the app once; their seasons are swept in test_run_goals.
+FIRST_PLANS = {**CASES, "5k": {"weeks": 12, "distance": "5k"}, "marathon": MARATHON}
 BUILD = {"run": garmin_endurance.build_run, "ride": garmin_endurance.build_ride}
 _IDS = itertools.count(1)
 
@@ -563,7 +566,7 @@ def test_a_workout_is_judged_by_the_method_that_made_it(runtime, on):
 
 
 def test_undo_gives_the_old_plan_back(runtime, on):
-    _settings(runtime, distance="marathon", method="", weeks=16, hours_max=8, builder="")
+    _settings(runtime, distance="ultra", method="", weeks=16, hours_max=8, builder="")
     first = _apply(runtime)
     old = _plan(runtime)
     assert first["revision"] and template_season.stored(runtime.engine, "season") is None
@@ -600,7 +603,7 @@ UNFIT: dict[str, dict[str, Any]] = {
     template_season.NOT_CHOSEN: {"builder": ""},
     template_season.NO_RACE: {"goal": {"none": True}},
     template_season.TOO_FAR: {"weeks": 120},
-    template_season.GOAL: {"distance": "marathon"},
+    template_season.GOAL: {"distance": "ultra"},
     template_season.METHOD: {"method": "friel"},
     template_season.SPORT_METHODS: {"sport_methods": {"run": "pyramidal"}},
     template_season.ROAD_TYPE: {"type": "trail"},
@@ -661,7 +664,7 @@ def test_a_fixed_moment_or_another_event(runtime, on, monkeypatch):
 
 
 def test_without_a_template_the_week_calculation_builds_it(runtime, on):
-    _settings(runtime, distance="marathon", method="", weeks=16, hours_max=8)
+    _settings(runtime, distance="ultra", method="", weeks=16, hours_max=8)
     asked = (runtime.engine, runtime.settings.data_dir, TODAY)
     found = plan_builder._season(*asked)
     record = found.pop(template_season.RECORD)
@@ -774,11 +777,11 @@ def test_a_plan_under_way_keeps_its_builder(runtime, on):
 
 
 def test_a_plan_of_the_week_calculation_stays_with_it(runtime, on):
-    _settings(runtime, distance="marathon", method="", weeks=16, hours_max=8)
+    _settings(runtime, distance="ultra", method="", weeks=16, hours_max=8)
     _apply(runtime)
     with runtime.engine.begin() as conn:
         cause = conn.execute(select(revision_table.c.cause)).scalar()
-    assert cause[template_season.RECORD]["key"].startswith("run:marathon")
+    assert cause[template_season.RECORD]["key"].startswith("run:ultra")
     assert _answer(runtime, LATER).reasons == (template_season.RUNNING_PLAN,)
     # The same holds when a template would fit by now: the plan was made by the other one.
     race = _settings(runtime, plan=False, **RUN_10K)
@@ -1093,7 +1096,7 @@ def test_with_the_shipped_knowledge_base_a_goal_without_a_template_gets_a_whole_
 ):
     _thresholds(runtime)
     _trained(runtime, (1, 50), (3, 60), (5, 45), (6, 100))
-    _settings(runtime, distance="marathon", weeks=18, hours_min=4, hours_max=8)
+    _settings(runtime, distance="ultra", weeks=18, hours_min=4, hours_max=8)
     out = _apply(runtime)  # the guard and the goal check of the week calculation
     assert out["revision"] and out["counts"]["weeks"] == 18
     record = _record(runtime)
@@ -1122,16 +1125,16 @@ def test_a_season_holds_all_that_the_week_calculation_gives(runtime, on, seeded)
     assert always(theirs) <= always(ours)
 
 
-@pytest.mark.parametrize("case", list(CASES))
+@pytest.mark.parametrize("case", list(FIRST_PLANS))
 def test_a_first_plan_from_a_template(runtime, on, case):
     """Shown, carried out and undone, without a plan to begin with."""
-    if case == "half":
+    if case in ("half", "marathon"):
         _trained(runtime)
-    _settings(runtime, plan=False, **CASES[case])
+    _settings(runtime, plan=False, **FIRST_PLANS[case])
     edits = [{"subject": "settings", "settings": {"tests": False}}]
     shown = plan_changes.preview(runtime.engine, runtime.settings.data_dir, TODAY, edits)
     assert shown["error"] is None and shown["new_plan"]
-    assert shown["glance"]["weeks"] == CASES[case]["weeks"] and shown["glance"]["peak_hours"]
+    assert shown["glance"]["weeks"] == FIRST_PLANS[case]["weeks"] and shown["glance"]["peak_hours"]
     assert plan_model.current_plan_id(runtime.engine) is None
     more = {"author": "portal", "builder_author": "athlete", "reason": "own change"}
     done = plan_changes.commit(runtime, edits, today=TODAY, **more)

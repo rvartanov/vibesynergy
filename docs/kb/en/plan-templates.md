@@ -17,6 +17,15 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 
 ## Where it comes from
 - 10 km pace (99 to 102%): the same calculation, for runners of about 40 to 75 minutes.
+- 5 km pace (103 to 106%): the same calculation, for runners of about 18 to 35 minutes. The repeats are too short for heart rate and then go by feel.
+- Marathon pace (89 to 94%): the same calculation gives 92.5 to 94% for runners of 3:00 to 5:30 hours. The lower bound is lower, because such formulas are at least 10 minutes too fast at the marathon for half of recreational runners (Vickers and Vertosick 2016, doi:10.1186/s13102-016-0052-y).
+- 5 km, from nothing: three runs a week up to 30 minutes without a break, as in the NHS beginners' plan (`evidence-walk-run`). The weeks, the longest run and the division between threshold and race pace are judgement: we found no good research on how much running a 5 km asks.
+- Marathon, volume: runners below 40 km a week, or who never ran further than 25 km, were slower (Fokkema 2020, doi:10.1111/sms.13725). More distance, more runs and a longer longest run go with a faster time (Doherty 2020, doi:10.1016/j.jsams.2019.09.013). Those are associations, no proof of cause. The conversion from distance to minutes (270 a week) is ours.
+- Marathon, longest run: at most 150 minutes, the limit in time of Daniels (*Daniels' Running Formula*). We know it from summaries, not from the book itself. The week calculation keeps the same limit (`season-method`). Published plans go further in distance: 31 to 35 km (Knopp 2024, doi:10.1186/s40798-024-00717-5). A fast runner nearly gets there in 150 minutes; a slow one does not, and so runs less far on purpose.
+- Marathon, hard work: most of 92 published plans are pyramidal, with around 80% below race pace (Knopp 2024). Whether such a plan works better was not studied there.
+- Marathon, a taper of three weeks that goes down step by step: went with the largest gain among recreational runners (Smyth and Lawlor 2021, doi:10.3389/fspor.2021.735220). The exact shares per week are judgement, within `evidence-tapering`.
+- Marathon, least weeks: 12 for who runs already, the shortest among those 92 plans; 30 for who starts from nothing, the length of a plan for people who hardly run or not at all (Higdon, Novice Supreme). Practice, no research.
+- At most 10% longer at a time: a run more than 10% longer than the longest of the last 30 days went with more injuries (Schuster Brandt Frandsen 2025, doi:10.1136/bjsports-2024-109380).
 - Full triathlon: long bricks from `evidence-brick-training` (BRICK-2), fuelling practice from `evidence-long-course-fuelling-pacing`. Race pace on the bike (65 to 75% of FTP) comes from `workout-method`. The hours, the lengths, the long ride and long run taking turns, and what is enough are practice and judgement.
 - Riding by heart rate: the conversion `[ride_power]` in `workout-method`.
 - Half marathon pace (95 to 98% of the pace you can hold for an hour): calculated with the formulas of Daniels and Gilbert, for runners of about 1:18 to 2:20 hours.
@@ -35,6 +44,11 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 
 ## For whom
 - The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes at least eight months; the outlook says so. Most of a year leaves more room for a missed week.
+- The 5 km is also for who never ran. Under nine weeks, the length of the NHS beginners' plan, there is too little time then.
+- The marathon asks at least four running days and that you run already. Three days is only enough for who runs a lot already.
+- Who starts from nothing for the marathon needs about 36 weeks, and even then it is tight. With less the outlook says that there is not enough time; no half plan comes out. A half marathon first is wiser. Who has complaints, a heart disease or another condition talks to a doctor first.
+- The longest run for the marathon stops by time and not by distance. Who takes five hours for the marathon runs about half of it in 150 minutes; running longer then mostly costs recovery. That last part is judgement, not research.
+- Age does not change a template. The limits follow on what somebody really does now, and that counts at every age. Who needs more recovery (`evidence-masters-athletes`) chooses fewer days.
 - What is not known starts with the first steps of a beginner, per sport. So does a sport the athlete does not do at all, and the outlook says so per sport (`from_nothing`).
 - The shortest technique swim always fits, also for someone who swims little and slowly: swimming begins there and grows from it.
 - In a short week every sport stays in. The long ride and the long run then wait with growing.

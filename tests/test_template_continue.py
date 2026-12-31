@@ -93,7 +93,7 @@ def test_a_key_session_and_strength_keep_away_from_the_race():
 
 @pytest.mark.parametrize("race_day", DAYS)
 @pytest.mark.parametrize("long_day", DAYS)
-@pytest.mark.parametrize("goal", ["10k", "half"])
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
 def test_no_race_day_has_hard_work_in_front_of_it(goal, long_day, race_day):
     names = ("pyramidal", goal, "middle")
     for days in ((), DAYS, ("mon", "wed", "fri", "sun"), ("sat", "sun", "tue")):
@@ -143,7 +143,7 @@ def test_the_first_week_respects_the_last_hard_day_that_was_done():
 
 
 @pytest.mark.parametrize("day", DAYS)
-@pytest.mark.parametrize("goal", ["10k", "half"])
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
 def test_a_long_or_hard_day_can_have_been_any_day(goal, day):
     names, start = ("pyramidal", goal, "large"), Start(110, 400, 35)
     found = _season(names, 14, start)
@@ -321,7 +321,7 @@ def test_the_long_run_fits_the_goal():
 
 
 @pytest.mark.parametrize("size", ["small", "middle", "large"])
-@pytest.mark.parametrize("goal", ["10k", "half"])
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
 def test_a_short_season_is_whole_and_says_what_it_misses(goal, size):
     kb, names = _tools()[0], ("pyramidal", goal, size)
     usual = kb["goals"][goal].get("weeks", kb["methods"]["pyramidal"]["weeks"])
@@ -331,7 +331,10 @@ def test_a_short_season_is_whole_and_says_what_it_misses(goal, size):
         assert len(found["weeks"]) == weeks
         faults = _faults(names, found)
         assert all(f.startswith(named) for f in faults), (weeks, faults)
-        assert weeks > 2 or _state(names, found) != "on_course"
+        # Who runs enough for the goal already is on course without any weeks to build.
+        first = kb["goals"][goal]["sizes"][size]["week_minutes"][0]
+        there = first > 2 * kb["goals"][goal]["enough"]["minutes"]
+        assert weeks > 2 or there or _state(names, found) != "on_course"
 
 
 def test_every_length_of_a_triathlon_gives_an_answer():

@@ -1196,7 +1196,7 @@ class _Maker:
         """Per sport the minutes its longest session has to reach: where the template's own
         judgement turns from tight to not enough."""
         enough = self.kb["goals"][self.asked.goal]["enough"]
-        share = float(self.kb["rules"]["tight_share"])
+        share = pt.tight_share(self.kb, self.asked.goal)
         if self.asked.three:
             return {sport: enough[sport] * share for sport in ("ride", "run")}
         return {self.asked.sports[0]: enough["long"] * share}

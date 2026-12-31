@@ -1,7 +1,7 @@
 # Plan templates
 
 Status: steps 0 to 4 of the building order are approved. `query/plan_templates.py` makes the
-running templates (10 km and half marathon, pyramidal) and `query/triathlon_templates.py` the full
+running templates (5 km, 10 km, half marathon and marathon, pyramidal) and `query/triathlon_templates.py` the full
 triathlon (Friel), each in three sizes and fitted to an athlete; `query/goal_time.py` judges a goal
 time. Nothing here changes a plan until the maintainer has seen it.
 
@@ -90,6 +90,17 @@ another method's triathlon season, – shown grey with the reason.
 | Reverse | – | – | – | ○ | ○ | – | – | ○ | ○ | – | – |
 | Stay fit | no race, or a short one for fun | | | | | | | | | | |
 
+### Which pairs have a template
+
+| Method | 5 km | 10 km | Half | Marathon | Full tri |
+|---|---|---|---|---|---|
+| Pyramidal | yes | yes | yes | yes | |
+| Friel | | | | | yes |
+
+Every other pair is served by the week calculation. `tests/test_run_goals.py` holds the running
+pairs to the same rules: from somebody who never ran to an experienced runner, 3 to 7 days and
+6 to 40 weeks.
+
 ### What changes against the current offer
 
 | Pair offered now | Becomes | Why |
@@ -144,6 +155,12 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **Outlook**: on course, tight or not enough, with what is reached and what the goal asks. Weeks
   missed just before the race count against it, whatever was reached before them. It is
   information; the athlete decides.
+- **A long race asks weeks, not only length.** A goal can have a least number of weeks, for who
+  runs already and for who starts from nothing (`least_weeks`), and its own line between tight and
+  not enough (`tight_share`). Under either there is no template, whatever the growth rules allow.
+  The marathon has both. Its longest run has a limit in time, the same for every pace.
+- **A taper of several weeks goes down step by step**: a goal can give each week before the race
+  its own share (`taper_2`, `taper_1`), for the week and for the long run.
 - **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
   Race pace in the sessions follows the goal, never faster than the normal scenario. A goal time
   never adds hours. With too little known there is no judgement; an old result never takes the

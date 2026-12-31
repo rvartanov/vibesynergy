@@ -820,11 +820,12 @@ def season(
             wanted = float(weekly.load(1))
             long = longs.load(to)
         else:
-            wanted = weekly.last * shares[kind]
+            own = f"{kind}_{left}"  # a taper of more weeks can have a share for each
+            wanted = weekly.last * shares.get(own, shares[kind])
             share = (
                 m["recovery_long_share"]
                 if kind == "recovery"
-                else g["long"].get(f"{kind}_share", 0)
+                else g["long"].get(f"{own}_share", g["long"].get(f"{kind}_share", 0))
             )
             long = _round(longs.last * share, to)
             most = longs.recent.most()
@@ -1396,15 +1397,28 @@ def size_for(kb: dict[str, Any], goal: str, start: Start) -> str:
     return fits[-1] if fits else order[0]
 
 
+def tight_share(kb: dict[str, Any], goal: str) -> float:
+    """From this share of what is enough for the goal it is tight, below it not enough."""
+    return float(kb["goals"][goal].get("tight_share", kb["rules"]["tight_share"]))
+
+
 def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[str, Any]:
     """Whether the season brings the athlete to what the goal asks: ``on_course``, ``tight``
     or ``not_enough``, with the reasons as codes and numbers. The goal asks what is
     enough for its distance; a larger size is a choice, not a condition. Weeks that were
     missed just before the race count against it, whatever was reached before them."""
     rows, rules = card(kb, base, template), kb["rules"]
+    g = kb["goals"][template["goal"]]
     reasons, worst = [], 1.0
-    taper = kb["goals"][template["goal"]]["taper_weeks"] - 1
-    for key, wanted in kb["goals"][template["goal"]]["enough"].items():
+    taper, share = g["taper_weeks"] - 1, tight_share(kb, template["goal"])
+    start, given = template["start"], len(template["weeks"])
+    least = (g.get("least_weeks") or {}).get(
+        "nothing" if template.get("from_nothing") else "running"
+    )
+    if start and least and given < least:  # growing fast enough is not all a long race asks
+        reasons.append({"code": "weeks", "reached": given, "wanted": least})
+        worst = 0.0
+    for key, wanted in g["enough"].items():
         most = max(r[key] for r in rows if r["to_race"] <= rules["enough_weeks"])
         if most < wanted:
             reasons.append({"code": key, "reached": round(most), "wanted": wanted})
@@ -1413,20 +1427,17 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     missed = sum(r["minutes"] < rules["missed_share"] * r["usual"] for r in last)
     if missed >= rules["missed_tight"]:
         reasons.append({"code": "missed", "weeks": missed})
-        worst = min(worst, rules["tight_share"] if missed < rules["missed_most"] else 0.0)
-    start = template["start"]
+        worst = min(worst, share if missed < rules["missed_most"] else 0.0)
     if start and (0, start.race_day) in start.off:
         reasons.append({"code": "race_day"})
         worst = 0.0
     if template.get("from_nothing"):  # complete, and said: this is no plan for a first run
         reasons.append({"code": "from_nothing"})
-        worst = min(worst, rules["tight_share"])
+        worst = min(worst, share)
     if not any(r["key_work"] for r in last if r["to_race"] > taper):
         reasons.append({"code": "no_key"})
-        worst = min(worst, rules["tight_share"])
-    state = (
-        "on_course" if not reasons else "tight" if worst >= rules["tight_share"] else "not_enough"
-    )
+        worst = min(worst, share)
+    state = "on_course" if not reasons else "tight" if worst >= share else "not_enough"
     return {"state": state, "reasons": reasons}
 
 

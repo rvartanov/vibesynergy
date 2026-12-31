@@ -444,6 +444,8 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
             out.append(tr("longest ride {reached} of {wanted} minutes", **values))
         elif code == "minutes":
             out.append(tr("fullest week {reached} of {wanted} minutes", **values))
+        elif code == "weeks":
+            out.append(tr("{reached} of at least {wanted} weeks to the race", **values))
         elif code == "bricks":
             out.append(tr("{reached} of {wanted} long rides with a run after it", **values))
         elif code == "continuous":

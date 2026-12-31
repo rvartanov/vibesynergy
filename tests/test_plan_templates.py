@@ -341,7 +341,7 @@ def test_the_start_comes_from_what_was_done(runtime):
     assert (nothing.longest, nothing.week) == (0, 0)  # nothing done is known, not unknown
 
 
-@pytest.mark.parametrize("goal", ["half"])
+@pytest.mark.parametrize("goal", ["5k", "half", "marathon"])
 def test_a_start_from_nothing_is_not_the_first_week_of_a_template(kb, base, goal):
     """A zero is not "not given": who does not run at all begins with the first steps of the
     knowledge base, the plan grows from there without a fault, and the outlook says so."""
@@ -449,7 +449,7 @@ def test_a_goal_far_from_race_pace_is_said(kb):
 
 def test_a_distance_without_race_pace_is_still_judged(kb):
     tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}
-    found = goal_time.assess(kb, [tenth], "5k", TODAY, RACE, 1420, 300.0)
+    found = goal_time.assess(kb, [tenth], "10mi", TODAY, RACE, 4950, 300.0)
     assert found["state"] == "realistic"
     assert (found["shift"], found["pace_from"]) == (0.0, None)
 
