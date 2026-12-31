@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answer, difference, openSteps, outcome, sourceText, stepHtml, STEPS, summaryHtml, typedMinutes } from "../src/vibesynergy/portal/static/js/plan_wizard.js";
+import { answer, confirm, difference, openSteps, outcome, sourceText, stepHtml, STEPS, summaryHtml, typedMinutes } from "../src/vibesynergy/portal/static/js/plan_wizard.js";
 
 // Made-up answers, in the shape of GET plan/start-answers.
 const NONE = { value: null, from: "unknown" };
@@ -32,19 +32,70 @@ test("who has every answer is asked nothing; a threshold or strength alone is no
   assert.deepEqual(openSteps({ ...FULL, hours_max: NONE }), ["threshold", "days", "strength"]);
 });
 
-test("what was recorded is left to the server; an estimate that stands is sent, by the knowledge base's minutes", () => {
-  assert.deepEqual(outcome(FULL, {}), { starting_point: { day: "2027-01-06", run: { quality: 15 } } });
-  const often = structuredClone(FULL);
-  often.sports.run.quality.often = "weekly";
-  assert.equal(outcome(often, {}).starting_point.run.quality, 32);
-  assert.equal(outcome(often, answer(often, {}, "faster.run", "never")).starting_point.run.quality, 0);
-  assert.equal(outcome(FULL, answer(FULL, {}, "faster.run", "weekly")).starting_point.run.quality, 20);
+test("what was recorded is left to the server; an estimate that stands goes along as one, as precise as it was seen", () => {
+  assert.deepEqual(outcome(FULL, {}), { starting_point: { day: "2027-01-06", run: { quality: 32, estimated: ["quality"] } } });
+  assert.deepEqual(outcome(FULL, answer(FULL, {}, "faster.run", "never")).starting_point.run, { quality: 0 });
+  assert.deepEqual(outcome(FULL, answer(FULL, {}, "faster.run", "weekly")).starting_point.run, { quality: 20 });
+  // Pressing on the same answer changes nothing.
+  assert.deepEqual(answer(FULL, {}, "faster.run", "sometimes"), {});
 });
 
-test("an earlier answer goes along again, since the starting point is replaced as a whole", () => {
+test("an estimate the athlete keeps becomes their own answer, with the minutes that were seen", () => {
+  const given = confirm(FULL, {}, ["faster.run"]);
+  assert.deepEqual(outcome(FULL, given).starting_point.run, { quality: 32 });
+  assert.equal(difference(FULL, given, "faster.run"), null);
+  // What was recorded or answered is no estimate to confirm.
+  assert.deepEqual(confirm(FULL, {}, ["week.run", "days"]), {});
+});
+
+test("what is cleared is taken away, what was never there is not sent", () => {
+  const all = { ...FULL, strength: set(true) };
+  let given = {};
+  for (const key of ["days", "hours", "strength"]) given = answer(all, given, key, null);
+  const { starting_point: _, ...rest } = outcome(all, given);
+  assert.deepEqual(rest, { training_days: null, hours_max: null, strength: null });
+  const empty = start();
+  for (const key of ["days", "hours", "strength"]) given = answer(empty, given, key, null);
+  assert.deepEqual(Object.keys(outcome(empty, given)), ["starting_point"]);
+});
+
+test("half an hour more or less a week is a new answer, a minute the screen does not show is not", () => {
+  const half = { ...FULL, hours_max: set(7.5) };
+  assert.equal(outcome(half, answer(half, {}, "hours", 8)).hours_max, 8);
+  assert.deepEqual(answer(half, {}, "hours", 7.5), {});
+  const seen = structuredClone(FULL);
+  seen.sports.run.week.value = 119.7;
+  assert.deepEqual(answer(seen, {}, "week.run", 120), {});
+});
+
+test("the number of sessions stands next to the time, and is no reason to ask", () => {
+  const some = structuredClone(FULL);
+  some.sports.run.sessions = known(3);
+  assert.match(summaryHtml(some, {}), /<strong>2 h 00 min, 3 sessions<\/strong> <span class="sub">from your last four weeks/);
+  assert.match(summaryHtml(some, { "sessions.run": 1 }), /2 h 00 min<\/strong> .*from your last four weeks.*<strong>1 session<\/strong> <span class="sub">your answer/);
+  assert.deepEqual(outcome(some, answer(some, {}, "sessions.run", 5)).starting_point.run, { sessions: 5, quality: 32, estimated: ["quality"] });
+  assert.deepEqual(openSteps(FULL), []);
+  assert.match(stepHtml(some, {}, "days"), /In a usual week you now do: 3 sessions\./);
+});
+
+test("a result for a ride or a swim is only asked where the app can work with it", () => {
+  const ride = { ftp: { ...NONE, unit: "W" } };
+  const two = start({}, { sports: { ride: sport({ thresholds: ride, result: { minutes: 20 } }), swim: sport({ thresholds: { css: NONE }, result: null }) } });
+  const html = stepHtml(two, {}, "threshold", { canWork: true });
+  assert.match(html, /data-result="ride"[^]*Ride 20 minutes/);
+  assert.ok(!html.includes('data-result="swim"') && !html.includes('data-result="run"'));
+});
+
+test("one hour is not said as hours", () => {
+  assert.match(summaryHtml({ ...FULL, hours_max: set(1) }, {}), /<strong>1 hour<\/strong>/);
+});
+
+test("an earlier answer goes along again with its own day, so it still gets old", () => {
   const before = structuredClone(FULL);
   before.sports.run.week = { value: 200, from: "answered", day: "2027-01-02" };
   assert.equal(outcome(before, {}).starting_point.run.week, 200);
+  assert.deepEqual(outcome(before, {}).starting_point.run.days, { week: "2027-01-02" });
+  assert.equal(outcome(before, answer(before, {}, "week.run", 90)).starting_point.run.days, undefined);
   assert.equal(outcome(before, {}).starting_point.run.longest, undefined);
 });
 
@@ -69,7 +120,7 @@ test("a value says where it comes from, and an estimate that it is one", () => {
   assert.match(sourceText({ value: 240, from: "estimated", basis: "race", on: "2027-01-03", distance_m: 10000 }), /^estimated from your race over .* on 03-01-2027$/);
   assert.match(sourceText({ value: 240, from: "estimated", basis: "threshold", on: "2027-01-03" }), /estimate of 03-01-2027, not measured/);
   assert.match(sourceText({ value: 240, from: "known", basis: "threshold", on: "2027-01-03" }), /^set on 03-01-2027$/);
-  assert.match(summaryHtml(FULL, { "threshold.run.threshold_pace": 250, estimated: true }), /4:10 \/km<\/strong> <span class="sub">an estimate, not measured/);
+  assert.match(summaryHtml(FULL, { "threshold.run.threshold_pace": 250, estimated: ["threshold.run.threshold_pace"] }), /4:10 \/km<\/strong> <span class="sub">an estimate, not measured/);
 });
 
 test("only the settings that were answered are part of the outcome", () => {

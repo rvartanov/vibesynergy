@@ -125,6 +125,11 @@ THRESHOLD_SPORT = {"run": "run", "ride": "bike", "swim": "swim"}
 # The fields of the athlete's own starting point, with the most a form takes (input limits).
 MOST_MINUTES = {"longest": 24 * 60, "week": 40 * 60, "quality": 4 * 60}
 
+# And how many sessions a usual week has: the page and the AI coach use it, the season does not.
+SESSIONS = "sessions"
+MOST = {**MOST_MINUTES, SESSIONS: 21}
+OWN_DAYS = "days"  # per field the day it was said, when that is not the day of all answers
+ESTIMATED = "estimated"  # the fields the athlete did not say: worked out, and let stand
 # Per measure the column of a recording that holds it, and the athlete's threshold for it.
 RECORDED = {
     "run": {"heart_rate": ("hr", "lthr"), "pace": ("speed", "threshold_pace")},
@@ -149,8 +154,11 @@ def starting_point(value: Any) -> dict[str, Any]:
     and per sport ``longest`` (their longest session of the last month), ``week`` (a usual
     week) and ``quality`` (the most minutes at or above threshold in one session; 0: none),
     in minutes. A field that is left out is read from what they did; None says that they do
-    not know, and the season then starts with care. ``again``: a Monday; a plan that began before
-    it is made again from there with these answers, instead of going on from its own start."""
+    not know, and the season then starts with care. ``sessions``: how many a usual week has.
+    ``days`` has the day of a field that was said earlier than the others, and ``estimated``
+    names the fields that are an estimate and no answer: the season starts from them too, and
+    nothing says that the athlete said so. ``again``: a Monday; a plan that began before it is
+    made again from there with these answers, instead of going on from its own start."""
     if not isinstance(value, dict) or set(value) - {"day", AGAIN, *THRESHOLD_SPORT}:
         raise ValueError(f"plan_builder.{START}: a day, and per sport the answers")
     if not isinstance(value.get("day"), str):
@@ -165,29 +173,65 @@ def starting_point(value: Any) -> dict[str, Any]:
         if sport not in value:
             continue
         said = value[sport]
-        if not isinstance(said, dict) or set(said) - set(MOST_MINUTES):
-            raise ValueError(f"plan_builder.{START}.{sport}: {', '.join(MOST_MINUTES)}")
-        for key, minutes in said.items():
+        if not isinstance(said, dict) or set(said) - {*MOST, OWN_DAYS, ESTIMATED}:
+            raise ValueError(f"plan_builder.{START}.{sport}: {', '.join(MOST)}")
+        fields = {k: v for k, v in said.items() if k in MOST}
+        for key, minutes in fields.items():
             if minutes is None:
                 continue
             number = isinstance(minutes, (int, float)) and not isinstance(minutes, bool)
-            if not number or not 0 <= minutes <= MOST_MINUTES[key]:  # refuses not-a-number too
-                raise ValueError(
-                    f"plan_builder.{START}.{sport}.{key}: 0 to {MOST_MINUTES[key]} minutes"
-                )
-        if said:
-            out[sport] = {k: None if v is None else float(v) for k, v in said.items()}
+            if not number or not 0 <= minutes <= MOST[key]:  # refuses not-a-number too
+                unit = "" if key == SESSIONS else " minutes"
+                raise ValueError(f"plan_builder.{START}.{sport}.{key}: 0 to {MOST[key]}{unit}")
+        if fields:
+            out[sport] = {
+                **{k: None if v is None else float(v) for k, v in fields.items()},
+                **_about(sport, fields, said),
+            }
+    return out
+
+
+def _about(sport: str, fields: dict[str, Any], said: dict[str, Any]) -> dict[str, Any]:
+    """What an answer says about its fields, checked: their own days, and which are estimates."""
+    days, guessed = said.get(OWN_DAYS) or {}, said.get(ESTIMATED) or []
+    if not isinstance(days, dict) or set(days) - set(fields):
+        raise ValueError(f"plan_builder.{START}.{sport}.{OWN_DAYS}: a day per answer")
+    if not isinstance(guessed, list) or not all(
+        isinstance(k, str) and fields.get(k) is not None for k in guessed
+    ):
+        raise ValueError(f"plan_builder.{START}.{sport}.{ESTIMATED}: the fields that are one")
+    out: dict[str, Any] = {}
+    if days:
+        out[OWN_DAYS] = {k: date.fromisoformat(str(v)).isoformat() for k, v in days.items()}
+    if guessed:
+        out[ESTIMATED] = sorted(set(guessed))
     return out
 
 
 def said(current: dict[str, Any], sport: str, today: date) -> dict[str, float | None]:
     """What the athlete says in the settings about where they are in ``sport``. It goes before
     what was recorded, for as long as it is about the same days as that is."""
+    found = (current.get(START) or {}).get(sport) or {}
+    return {k: found[k] for k in _counting(current, sport, today) if k in MOST_MINUTES}
+
+
+def answered(current: dict[str, Any], sport: str, today: date) -> dict[str, str]:
+    """The fields of ``sport`` that are the athlete's own answer and still count, each with
+    the day it was said. An estimate is none."""
+    guessed = ((current.get(START) or {}).get(sport) or {}).get(ESTIMATED) or ()
+    return {k: d for k, d in _counting(current, sport, today).items() if k not in guessed}
+
+
+def _counting(current: dict[str, Any], sport: str, today: date) -> dict[str, str]:
+    """The fields of ``sport`` in the settings that are recent enough, with their day."""
     found = current.get(START) or {}
-    if sport not in found:
-        return {}
-    old = (today - date.fromisoformat(found["day"])).days
-    return dict(found[sport]) if 0 <= old <= pt.RECENT_DAYS else {}
+    fields = found.get(sport) or {}
+    days = {k: (fields.get(OWN_DAYS) or {}).get(k, found["day"]) for k in fields if k in MOST}
+    return {
+        k: day
+        for k, day in days.items()
+        if 0 <= (today - date.fromisoformat(day)).days <= pt.RECENT_DAYS
+    }
 
 
 # --- the method for a stamp -------------------------------------------------------------------
@@ -1024,6 +1068,9 @@ class _Maker:
         """What the athlete says about where they are in ``sport`` (:func:`said`)."""
         return said(self.asked.current, sport, self.today)
 
+    def _own(self, sport: str) -> dict[str, str]:
+        return answered(self.asked.current, sport, self.today)
+
     def _athlete(self) -> Any:
         if not self.asked.three:
             return self._start(self.asked.sports[0])
@@ -1252,7 +1299,11 @@ class _Maker:
                         "week": x.week,
                         "quality": x.quality,
                         # Which of them are the athlete's own answers.
-                        **({"said": sorted(own)} if (own := self._said(sport)) else {}),
+                        **(
+                            {"said": own}
+                            if (own := sorted(set(self._own(sport)) & set(MOST_MINUTES)))
+                            else {}
+                        ),
                     }
                     for sport, x in starts.items()
                 },

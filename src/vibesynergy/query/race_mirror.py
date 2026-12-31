@@ -33,6 +33,7 @@ from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import user_today, utc_now
+from vibesynergy.core.user_datetime import format_user_clock
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import item_sports
 from vibesynergy.store.schema import calendar_item, icu_event, plan_link
@@ -66,7 +67,7 @@ def description(r: dict[str, Any], tr: Translator = ENGLISH) -> str:
     if r.get("distance_m"):
         lines.append(tr("Distance: {value}", value=_distance(float(r["distance_m"]))))
     if r.get("start_time"):
-        lines.append(tr("Start: {time}", time=r["start_time"]))
+        lines.append(tr("Start: {time}", time=format_user_clock(str(r["start_time"]))))
     if r.get("goal_time"):
         lines.append(tr("Goal time: {time}", time=r["goal_time"]))
     if r.get("location"):
