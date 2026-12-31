@@ -8,7 +8,7 @@
 // until you choose it. Both places use this one card, so they never differ in ability.
 import { aiMark } from "./ai_mark.js";
 import { post } from "./api.js";
-import { dropForm, keepForms } from "./dirty_forms.js";
+import { dropForm, fillForm, inPlace, keepForm, keepForms, snapshotOf } from "./dirty_forms.js";
 import { MINUTES, clockOfMinutes, esc, fromInput, inputQuestion, inputText, isNum, number, parseClock, distanceUnit, typedNumber } from "./format.js";
 import { N, t } from "./i18n.js";
 import { ILLNESSES, bindSayBox, sayBoxHtml } from "./say_box.js";
@@ -73,7 +73,7 @@ function noteExtraHtml(choices, id, more) {
 }
 
 function cardHtml(choices, pattern, sports, id, calendar, more, kinds) {
-  return `<form data-dirty-key="${id}-card" class="card say-card" data-say-card aria-labelledby="${id}-card-title">
+  return `<form data-dirty-key="${id}-card" class="card say-card" data-say-card data-keep-own aria-labelledby="${id}-card-title">
       <h3 id="${id}-card-title" tabindex="-1">${esc(t("Check and save"))}</h3>
       <p class="actions" role="group" aria-label="${esc(t("What is this?"))}">${KINDS.filter(([kind]) => (kinds ? kinds.includes(kind) : calendar || !CALENDAR_KINDS.includes(kind))).map(
         ([kind, name]) => `<button class="btn" type="button" data-say-kind="${kind}" aria-pressed="false">${esc(t(name))}</button>`,
@@ -161,7 +161,7 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
     },
     onHurts: (text) => openCard(text, "pain"),
   });
-  keepForms(host, keep);
+  keepForms(host, keep, { parts: { [cardKey()]: restoreCard } });
 
   // The line greys out with its reason and a link to where the AI coach is set up. The words
   // stay, and so does the card with its plain fields.
@@ -178,8 +178,50 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
   }
   if (!ai) greyOut("off");
 
+  // The open card is kept in this tab beside the words, so Restore opens it again as it was:
+  // the choices, the fields and what the AI coach filled in. Gone once saved or cancelled.
+  function cardKey() {
+    return inPlace(host, `${id}-card`);
+  }
+
+  function keepCard() {
+    if (!card) return;
+    const { form: cf, kind, planned, manual, tenseTouched, touched } = card;
+    keepForm(keep, cardKey(), {
+      kind,
+      planned,
+      manual,
+      tenseTouched,
+      touched: [...touched],
+      tags: [...cf.querySelectorAll("[data-tag]")].map((b) => [b.dataset.tag, b.getAttribute("aria-pressed") === "true", Boolean(b.querySelector(".ai-mark"))]),
+      marks: [...cf.querySelectorAll("label .ai-mark")].map((m) => m.closest("label").querySelector("[name]").name),
+      tenseMark: Boolean(cf.querySelector("[data-say-tense-mark] .ai-mark")),
+      values: snapshotOf(cf),
+    });
+  }
+
+  async function restoreCard(kept) {
+    drawCard(await sportsLoaded, kept);
+    const { form: cf } = card;
+    card.tenseTouched = kept.tenseTouched;
+    card.touched = new Set(kept.touched);
+    for (const [tag, on, byAi] of kept.tags) {
+      addTag(tag, byAi);
+      cf.querySelector(`[data-tag="${CSS.escape(tag)}"]`).setAttribute("aria-pressed", String(on));
+    }
+    for (const name of kept.marks) mark(name);
+    setTense(kept.planned, kept.tenseMark);
+    fillForm(cf, kept.values);
+    // What was filled in is seen, also in a closed row.
+    for (const row of cf.querySelectorAll("details")) {
+      row.open = [...row.querySelectorAll("[name]")].some((el) => (el.type === "checkbox" ? el.checked : el.value));
+    }
+    keepCard();
+  }
+
   function close(focus) {
     card = null;
+    dropForm(keep, cardKey());
     cardHost.innerHTML = "";
     if (focus && !box.field.disabled) box.field.focus();
   }
@@ -305,22 +347,22 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
       return;
     }
     const filled = apply(draft);
+    keepCard();
     box.say(filled ? t("The AI coach filled in {n}. Check it, then save.", { n: number(filled) }) : t("Nothing to fill in. Check it, then save."));
   }
 
-  async function openCard(text, hint) {
-    const sports = await sportsLoaded;
+  // The card on the screen, not filled in yet.
+  function drawCard(sports, { kind, planned, manual }) {
     counter += 1;
     cardHost.innerHTML = cardHtml(choices, pattern, sports, id, calendar, more, kinds);
-    const planned = !(day < today);
-    card = { form: cardHost.querySelector("form"), token: counter, kind: "note", planned, manual: Boolean(hint), tenseTouched: false, touched: new Set() };
+    card = { form: cardHost.querySelector("form"), token: counter, kind, planned, manual, tenseTouched: false, touched: new Set() };
     const { form: cf } = card;
     const dayField = cf.querySelector('[name="day"]');
     if (dayField) dayField.value = day;
     const noteDate = cf.querySelector('[name="note_date"]');
     if (noteDate) noteDate.value = day;
     for (const button of cf.querySelectorAll("[data-tag-choice]")) button.addEventListener("click", () => addTag(button.dataset.tagChoice, false));
-    setKind(hint || "note", Boolean(hint));
+    setKind(kind, manual);
     cf.addEventListener("change", (event) => {
       if (!event.target.name) return;
       card.touched.add(event.target.name);
@@ -341,7 +383,14 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
       event.preventDefault();
       save();
     });
+    // After the card's own listeners: they set what is kept.
+    for (const type of ["input", "change", "click"]) cf.addEventListener(type, keepCard);
     cf.querySelector(`#${id}-card-title`).focus();
+  }
+
+  async function openCard(text, hint) {
+    drawCard(await sportsLoaded, { kind: hint || "note", planned: !(day < today), manual: Boolean(hint) });
+    keepCard();
     if (ai && text) ask(text, hint, card.token);
     else box.say(ai ? "" : t("No AI coach is set up, so nothing is filled in. You can still save it."));
   }

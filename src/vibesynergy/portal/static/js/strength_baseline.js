@@ -9,6 +9,7 @@
 import { sidePanelFits } from "./side_panel.js";
 import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
+import { dropUnsaved, fillForm, keepUnsaved, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { esc, fromInput, inputQuestion, inputText, inputUnit, number, parseDecimal, userDate } from "./format.js";
 import { t } from "./i18n.js";
 import { chipText, loadText, sourceText } from "./strength_source.js";
@@ -134,6 +135,9 @@ function sheetHtml(row, test) {
   </form>`;
 }
 
+// What is typed in the sheet stays in this tab until it is saved or closed (dirty_forms.js).
+const UNSAVED = "strength-baseline";
+
 /** Mount the card into `host` (a `section.card`). */
 export async function mountStrengthBaseline(host, { stale = () => false } = {}) {
   host.setAttribute("aria-labelledby", "sw-card-title");
@@ -166,7 +170,27 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
       ${data.exercises.length ? listHtml(data) : `<p class="sub">${esc(t("Nothing to set yet. Exercises with a weight show up here once they are in a planned session or you have done them."))}</p>`}
       ${testHtml(data.test)}</details>
       <p class="sub" data-sw-status role="status" aria-live="polite">${esc(status)}</p>`;
+    offerKept();
   };
+  // After a reload or logging in again: the sheet's input, offered back above the list.
+  function offerKept() {
+    const kept = storedUnsaved(UNSAVED);
+    if (!kept || document.querySelector("dialog.sw-sheet[open]")) return;
+    const row = data.exercises.find((item) => item.id === kept.id);
+    if (!row) {
+      dropUnsaved(UNSAVED); // this exercise is not in the list any more
+      return;
+    }
+    const body = host.querySelector("details.sw-body");
+    offerRestore(host, UNSAVED, {
+      before: body,
+      onRestore: () => {
+        body.open = true;
+        openSheet(row, host.querySelector(`[data-open="${CSS.escape(row.id)}"]`), kept.fields);
+      },
+      onDiscard: () => body.querySelector("summary").focus(),
+    });
+  }
   draw();
 
   const failure = (error) => t("Not saved: {error}", { error: error.message });
@@ -200,10 +224,11 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
   function planTest(opener) {
     const names = (data.test?.exercises || []).map((item) => item.name).join(", ");
     document.querySelector("dialog.sw-sheet")?.close();
+    dropUnsaved(UNSAVED);
     return askCoach(t("Please plan the initial strength test for {names}: ramping sets of {reps}, up to the set with {rir} reps left.", { names, reps: data.test.reps, rir: data.test.rir }), opener);
   }
 
-  function openSheet(row, opener) {
+  function openSheet(row, opener, typed = null) {
     if (!row || document.querySelector("dialog.sw-sheet[open]")) return;
     const panel = sidePanelFits();
     const dialog = document.createElement("dialog");
@@ -222,6 +247,7 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
       if (!document.querySelector("dialog.sw-sheet[open]")) document.body.classList.remove("item-panel-open");
     };
     const close = () => {
+      dropUnsaved(UNSAVED);
       if (dialog.open) dialog.close();
       cleanup();
       if (opener?.isConnected) opener.focus();
@@ -236,6 +262,13 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
       form.elements.weight.disabled = event.target.checked;
       if (event.target.checked) form.elements.weight.value = "";
     });
+    if (typed) {
+      fillForm(form, typed);
+      form.elements.weight.disabled = form.elements.bodyweight.checked;
+    }
+    const keep = () => keepUnsaved(UNSAVED, { id: row.id, fields: snapshotOf(form) });
+    form.addEventListener("input", keep);
+    form.addEventListener("change", keep);
     form.addEventListener("click", (event) => {
       if (event.target.closest("[data-plan-test]")) planTest(event.target.closest("[data-plan-test]"));
     });
