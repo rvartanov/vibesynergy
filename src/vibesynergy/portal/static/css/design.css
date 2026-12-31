@@ -2067,3 +2067,26 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 @media (min-width: 700px) {
   .chat-file-sheet { width: 460px; margin: auto; border-radius: 16px; }
 }
+
+/* The plan wizard (#1189): one question a screen, and the summary of all answers. */
+.wizard { display: grid; gap: var(--space-3); max-width: 40rem; }
+.wizard > *, .wizard-ask > p { margin: 0; }
+.wizard h3:focus { outline: none; }
+.wizard progress { width: 100%; accent-color: var(--action); }
+.wizard-ask { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.wizard-ask legend { padding: 0; font-weight: 600; }
+.wizard-ask .day-chips { margin: 0; }
+.wizard-ask .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
+.wizard-ask p:empty { display: none; }
+.wizard-time { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.wizard-time label { display: grid; gap: 4px; font-size: 14px; }
+.wizard-time input { width: 6rem; }
+.wizard-set { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.wizard-set .field, .wizard-ask > .field { flex: 0 1 14rem; max-width: 14rem; }
+.wizard-diff:not(:empty) { padding-inline-start: var(--space-2); border-inline-start: 3px solid var(--action); }
+.wizard-line { display: flex; align-items: start; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.wizard-line > div { min-width: 0; overflow-wrap: anywhere; }
+.wizard-line h4 { margin: 0 0 var(--space-1); }
+.wizard-line ul { margin: 0; padding: 0; list-style: none; }
+.wizard-what { color: var(--muted); }
+.wizard .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
