@@ -227,7 +227,8 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   the season from the start asked in that week, and it does not get lower by doing more.
   Training that was done raises it by the normal step at most. A week that was missed, or
   mostly, leaves a share of what it was (`after_gap_shares`: one, two, three weeks ago;
-  `after_break_share` for longer), and from there each week may hold a step more
+  `after_break_share` after a month, and that share again for every month after it, so that
+  what was held long ago says less and less), and from there each week may hold a step more
   (`after_gap_step`), counted from what was really done.
 - **A week is read against what it asked.** A recovery week or a taper that was done holds what
   the load weeks before it reached. A week that asked nothing of a kind (no long run in the

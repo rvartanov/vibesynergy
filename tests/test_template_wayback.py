@@ -47,6 +47,14 @@ def _level(start: float = 200, what: str = "week") -> plan_templates._Level:
     return plan_templates._recent(_rules(), what, start)
 
 
+def _share(rules: dict[str, Any], missed: int) -> float:
+    """What so many missed weeks leave: the shares, half after a month and so on per month."""
+    first = rules["after_gap_shares"]
+    if missed <= len(first):
+        return first[missed - 1]
+    return rules["after_break_share"] ** (missed / rules["long_window_weeks"])
+
+
 def _after(done: tuple[float, ...], asked: float = 200) -> plan_templates._Level:
     """A level of 200 after weeks that each asked the same and held ``done``."""
     level = _level()
@@ -56,12 +64,25 @@ def _after(done: tuple[float, ...], asked: float = 200) -> plan_templates._Level
 
 
 def test_a_missed_week_leaves_the_share_of_the_knowledge_base():
+    """After a month it is half, after two a quarter: what was held long ago says less and
+    less, and never less than the first steps."""
     rules = _rules()
-    shares = [*rules["after_gap_shares"], rules["after_break_share"]]
-    assert shares == sorted(shares, reverse=True)
-    for missed in range(1, 7):
-        share = shares[min(missed, len(shares)) - 1]
-        assert _after((200, *[0] * missed)).most() == pytest.approx(200 * share)
+    shares = [_share(rules, missed) for missed in range(1, 13)]
+    assert shares == sorted(shares, reverse=True) and shares[7] == pytest.approx(0.25)
+    assert shares[: len(rules["after_gap_shares"]) + 1] == [
+        *rules["after_gap_shares"],
+        rules["after_break_share"],
+    ]
+    for missed, share in enumerate(shares, 1):
+        left = max(200 * share, rules["first_week_minutes"])
+        assert _after((200, *[0] * missed)).most() == pytest.approx(left)
+
+
+def test_a_little_for_weeks_does_not_live_on_a_start_of_long_ago():
+    """Six weeks of a fifth of a big week: the next one is no half of that big week."""
+    level = _after((400, *[80] * 6), 400)
+    step = _rules()["after_gap_step"] * 400
+    assert level.most() == pytest.approx(80 + step) and level.most() < 200
 
 
 def test_the_way_back_is_a_step_a_week():
@@ -215,7 +236,10 @@ def test_a_month_away_leaves_a_share_of_the_longest_session(little):
     for _ in range(rules["long_window_weeks"] + 1):
         level.add(little, level.asks(100), 100)
         nothing.add(0, nothing.asks(100), 100)
-    assert nothing.most() == pytest.approx(rules["after_break_share"] * 100)
+    left = _share(rules, rules["long_window_weeks"] + 1) * 100
+    assert nothing.most() == pytest.approx(
+        plan_templates._round(left, rules["round_minutes"]), abs=3
+    )
     assert level.most() >= nothing.most()
 
 
@@ -262,7 +286,7 @@ def test_a_lighter_week_that_was_done_is_no_full_week(share):
     did = max(share * 480, 260)
     top = max(now.levels)
     step = max(plan_templates.safe(did, now.growth, now.step), did + rules["after_gap_step"] * top)
-    assert now.most() <= max(step, rules["after_break_share"] * top) + 1e-9
+    assert now.most() <= step + 1e-9
     assert all_done.most() == pytest.approx(480 * (1 + rules["week_growth"]))
 
 
@@ -309,7 +333,7 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
     growth = 0.0 if hard else rules[f"{what}_growth"]
     step = rules["hard_step_minutes" if hard else f"{what}_step_minutes"]
     first = rules["hard_first_minutes" if hard else f"first_{what}_minutes"]
-    left = [*rules["after_gap_shares"], rules["after_break_share"]]
+    window = rules["long_window_weeks"]
     grid = rules["round_minutes"] if long else 0
     low = rules["held_share"]
 
@@ -335,7 +359,8 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
             return float("inf")
         top, last = max(t["good"]), max(t["real"][-rules["long_window_weeks"] :])
         near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
-        return max(near, rules["after_break_share"] * top)
+        old = list(reversed(t["real"]))[window:]
+        return max(near, *(_share(rules, n) * x for n, x in enumerate(old, window)))
 
     def add(t: dict[str, Any], done: float, at: float, laid: float, room: float) -> None:
         t["real"].append(done)
@@ -344,7 +369,7 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
             return
         worth, good = done * at / laid, t["good"]
         again = min(good[-1], at, worth / low)  # most of it done: once more
-        kept = [left[min(n, len(left) - 1)] * x for n, x in enumerate(reversed(good))]
+        kept = [_share(rules, n) * x for n, x in enumerate(reversed(good), 1)]
         if grid:
             kept = [int(x / grid + 0.5) * grid for x in kept]
         t["shown"] = min(worth, room)
