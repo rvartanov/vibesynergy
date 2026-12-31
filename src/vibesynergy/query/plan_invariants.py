@@ -473,7 +473,9 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
     of_template = (season.get("builder") or {}).get("kind") == "template"
     for fn in ANY_BUILDER if of_template else SEASON_CHECKS:
         out += fn(ctx, case, season, plan, kb)
-    out += _workouts(ctx, case, season)
+    found = _workouts(ctx, case, season)
+    # Its sessions have repeats of their own, not those of the workout method's templates.
+    out += [f for f in found if not (of_template and f.invariant == "workout.reps_sane")]
     return out
 
 

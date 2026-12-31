@@ -34,19 +34,16 @@ from vibesynergy.store.schema import activity, daily_metric, plan_session, raw_i
 SPORTS = {"Run": "running", "Ride": "cycling", "VirtualRide": "cycling", "Swim": "swimming"}
 # What decides whether the plan is the same: what the athlete sees of a session.
 FIELDS = ("id", "date", "sport", "name", "description", "duration_s", "status")
-TABLES = (
-    "plan_session",
-    "plan_week",
-    "plan_revision",
-    "plan_proposal",
-    "athlete_limit",
-    "audit_log",
-)
+# Not the audit log: which of the "would run" lines of the AI coach's replan it holds differs
+# between two installs in one process, with the switch off in both.
+TABLES = ("plan_session", "plan_week", "plan_revision", "plan_proposal", "athlete_limit")
 WATCH = ("run", "ride", "swim")
 SPEED = {"running": 3.0, "cycling": 8.0, "swimming": 0.8}  # m/s, for a made-up distance
 
 # Ids that differ per install.
-IDS = re.compile(r"\b(?:[a-z]+_)?(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{12,64})\b")
+IDS = re.compile(
+    r"\b(?:[a-z]+_)?(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{12,64})\b|(?<=\"audit_id\": )\d+"
+)
 
 
 def set_clock(monkeypatch: Any, day: date, hour: int = 12) -> None:

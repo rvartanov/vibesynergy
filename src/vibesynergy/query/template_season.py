@@ -1011,9 +1011,12 @@ def answer(
         assert not isinstance(asked, str) and outlook is not None
         raise _no_time(asked, outlook, made_now.helps())
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
-    if running is not None and (partial or not limit):
+    # A plan from a template that has not begun is the athlete's plan too: nothing but a limit
+    # hands it to the week calculation, and then its notes say so.
+    there = running is not None or (last is not None and made and _same_goal(last, key))
+    if there and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
-    said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
+    said = (plan_texts.with_text({**note, "weeks": True}),) if there else ()
     record = {**kept, "reasons": note["reasons"]}
     return Answer(None, tuple(note["reasons"]), record, said, outlook)
 

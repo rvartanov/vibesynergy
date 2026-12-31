@@ -24,6 +24,7 @@ from vibesynergy.query import (
     plan_model,
     plan_proposals,
     plan_replan,
+    plan_texts,
     template_season,
     workout_model,
 )
@@ -314,7 +315,8 @@ def _look(who: Life, faults: list[str], measures: tuple[str, ...]) -> None:
             if row["id"] not in wire and not any(row["id"] in str(k) for k in wire):
                 sent = any(w["date"] == row["date"] for w in wire.values())
                 faults.append(f"not for the watch{' (a brick?)' if sent else ''}: {where}")
-            total = workout_model.total_seconds(parsed.steps)
+            # A swim is in metres: its minutes follow from the pace, not from the steps.
+            total = 0 if kind == "Swim" else workout_model.total_seconds(parsed.steps)
             if total and abs(total - row["duration_s"]) > 0.1 * row["duration_s"] + 60:
                 faults.append(f"length {total} is not {row['duration_s']}: {where}")
             body = json.dumps(wire.get(row["id"]), default=str)
@@ -444,13 +446,34 @@ def test_with_the_switch_off_a_plan_says_that_the_weeks_are_calculated_from_now_
     done = who.settings(hours_max=5)
     assert [f["kind"] for f in done["flags"]].count("template_off") == 1, done["flags"]
     assert who.plan() != plan
-    for lang, word in (("en", "week calculation"), ("nl", "weekberekening")):
-        (newest, *_older) = who.get("plan/revisions", lang=lang)["revisions"]
-        (said,) = [f["text"] for f in newest["flags"] if f["kind"] == "template_off"]
-        assert word in said
+    (newest, *_older) = who.get("plan/revisions")["revisions"]
+    (said,) = [f for f in newest["flags"] if f["kind"] == "template_off"]
+    assert "week calculation" in (plan_texts.text(said, "en") or "")
+    assert "weekberekening" in (plan_texts.text(said, "nl") or "")
     again = who.settings(strength=False)
     assert "template_off" not in [f["kind"] for f in again["flags"]]
     for revision in (again["revision"], done["revision"]):
         who.ask(f"plan/revisions/{revision}/revert", {})
     now = {r["id"]: r for r in who.plan() if r["status"] == "planned"}
     assert now == {r["id"]: r for r in plan if r["status"] == "planned"}
+
+
+@pytest.mark.parametrize("asks", ["a holiday", "mobility"])
+def test_a_template_plan_that_has_not_begun_is_not_made_again_by_the_weeks(life, monkeypatch, asks):
+    """Made on a Wednesday for next Monday: what a template cannot hold is refused with its
+    reason, as in a plan that has begun, instead of another plan without a word."""
+    _switch(monkeypatch, True)
+    who = life("me")
+    who.trained(**RUNNER)
+    who.thresholds("pace", "heart_rate")
+    _form(who, "10k", "pyramidal")
+    plan = who.plan()
+    if asks == "mobility":
+        done = who.settings(mobility={"on": True})
+        assert done["code"] == "template_stays" and "mobility" in done["error"], done
+    else:
+        week = {"date": str(_monday(5)), "end_date": str(_monday(5) + timedelta(days=6))}
+        who.ask("races", {"kind": "unavailable", "name": "Holiday", **week})
+        assert "event" in _replan(who)["no"]
+    assert who.plan() == plan
+    assert template_season.in_use(who.rt.engine)

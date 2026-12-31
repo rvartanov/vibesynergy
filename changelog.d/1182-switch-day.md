@@ -1,0 +1,1 @@
+- Plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a plan from a template that has not begun yet stays when you add something a template cannot hold, with the reason, as a plan that has begun already did. When the switch goes off again, the plan stays, and the first change that makes its weeks again says that they are calculated from now on (#1182).
