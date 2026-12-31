@@ -6,11 +6,13 @@ only when the tile opens. A throwaway portal with synthetic data."""
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
+from sqlalchemy import select
 from test_replan_task import _season, _today
 from tests_helpers import add_race
 
@@ -19,7 +21,8 @@ from vibesynergy.model import Activity
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import release_news
+from vibesynergy.query import plan_model, release_news
+from vibesynergy.store.schema import plan_week
 
 pytestmark = pytest.mark.integration
 
@@ -168,10 +171,60 @@ def test_calendar_week_shows_the_week_in_its_season(portal) -> None:
     _checked(page, "Calendar", lambda: page.locator(CHART).wait_for(timeout=20000))
 
 
+def test_another_target_draws_the_season_again(portal, season) -> None:
+    """The hours line of the week changes the target: the chart below follows."""
+    page, base = portal
+    page.goto(f"{base}/#/schedule?view=week")
+    page.locator(CHART).wait_for(timeout=20000)
+    target = page.locator("[data-hours-choice=target]")
+    if not target.count():
+        today = _today(season)
+        monday = today - timedelta(days=today.weekday())
+        with season.engine.connect() as conn:
+            n = conn.scalar(select(plan_week.c.n).where(plan_week.c.monday == monday))
+        plan_model.set_week(
+            season.engine,
+            week=n,
+            targets={"run": {"time_s": 36000}},
+            reason="test",
+            author="athlete",
+        )
+        page.reload()
+        page.locator(CHART).wait_for(timeout=20000)
+    hours = "() => document.querySelectorAll('.sc-facts tbody tr')[1].cells[1].textContent"
+    before = page.evaluate(hours)
+    target.first.click()
+    for _ in range(100):
+        if page.locator(".sc-facts").count() and page.evaluate(hours) != before:
+            break
+        page.wait_for_timeout(100)
+    assert page.evaluate(hours) != before
+
+
+@pytest.mark.parametrize("broken", ["**/season_chart.js*", "**/api/season-chart*"])
+def test_a_chart_that_does_not_load_says_so_and_tries_again(portal, broken) -> None:
+    page, base = portal
+    page.route(broken, lambda route: route.abort())
+    page.goto(f"{base}/#/zones/form")
+    again = page.locator("[data-season-host] [data-season-retry]")
+    again.wait_for(timeout=20000)
+    assert "could not be loaded" in page.locator("[data-season-host]").inner_text()
+    page.unroute(broken)
+    again.focus()
+    page.keyboard.press("Enter")
+    page.locator(CHART).wait_for(timeout=20000)
+    assert page.evaluate("() => document.activeElement.matches('[data-season-host]')")
+
+
 def test_today_reads_it_when_the_tile_opens(portal) -> None:
     page, base = portal
     asked: list[str] = []
-    page.on("request", lambda r: asked.append(r.url) if "season" in r.url else None)
+    page.on(
+        "request",
+        lambda r: (
+            asked.append(r.url) if re.search(r"season-chart|season_chart\.js", r.url) else None
+        ),
+    )
     page.goto(f"{base}/#/today")
     tile = page.locator("details[data-tile=ahead]")
     tile.wait_for(timeout=20000)

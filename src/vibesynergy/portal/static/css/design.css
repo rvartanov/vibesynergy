@@ -1177,6 +1177,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-stack > i { display: block; flex: none; box-sizing: border-box; min-height: 1px; }
 .sc-stack.is-done > i { background: var(--sport-ink); border-top: 1px solid var(--surface); }
 .sc-stack.is-plan > i { background: var(--sport-tint); border: 1px solid var(--sport-ink); }
+.sc-stack.is-plan > .is-estimate, .sc-outline.is-estimate { border-style: dashed; }
 .sc [data-sport="coaching"] { --sport-ink: var(--secondary); --sport-tint: var(--subtle); }
 .sc-outline { position: absolute; left: 4%; right: 4%; bottom: 0; box-sizing: border-box; border: 1px solid var(--ink); border-bottom: 0; border-top-width: 2px; pointer-events: none; }
 .sc-unknown { position: absolute; left: 20%; right: 20%; height: 5px; border-top: 3px dotted var(--ink); transform: translateY(-3px); pointer-events: none; }
@@ -1223,6 +1224,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-key.is-done { background: var(--ink); }
 .sc-key.is-plan { background: var(--subtle); border-color: var(--secondary); }
 .sc-key.is-outline { border-top-width: 2px; border-bottom: 0; }
+.sc-key.is-estimate { border: 2px dashed var(--ink); }
 .sc-key.is-unknown { height: 3px; border: 0; border-top: 3px dotted var(--ink); }
 .sc-table { font-variant-numeric: tabular-nums; }
 .sc-table caption { text-align: left; }

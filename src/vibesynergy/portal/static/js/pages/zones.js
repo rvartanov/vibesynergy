@@ -17,6 +17,7 @@
 // The former Plan against done address (#/zones/plan, #424 Form's second page) opens Plan →
 // Progress (pages/planning.js).
 import { dropForm, formKey, inPlace, keepForms } from "../dirty_forms.js";
+import { mountSeasonChart } from "../season_chart_load.js";
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -250,7 +251,7 @@ async function renderForm(view, { query, meta, stale, go = toAddress }) {
     <p class="sub">${esc(t("Best efforts, race predictions, VO2max and the power curve are under Performance."))} <a href="#/zones/bests">${esc(t("Performance"))}</a></p>`;
   mountForm(body, fitness, projection);
   mountVolume(body, data);
-  if (!shared) import("../season_chart_load.js").then((m) => m.mountSeasonChart(body.querySelector("[data-season-host]"), { calendar: true, line: true }, stale), () => {});
+  if (!shared) mountSeasonChart(body.querySelector("[data-season-host]"), { calendar: true, line: true }, stale);
   bindZoneKind(body, choices.sport, data.zone_kinds || { hr: data.zones });
 }
 

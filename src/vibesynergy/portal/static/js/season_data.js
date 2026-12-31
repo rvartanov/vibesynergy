@@ -4,7 +4,7 @@
 // (query/season_chart.py): this module and season_chart.js ask no server for anything.
 //
 // A week: { start, n, phase, kind, races, planned, done, sessions, was?, fitness? }; planned and
-// done hold per sport { s, m, load, no_load, no_distance } in seconds, metres and load. `was` is
+// done hold per sport { s, m, load, no_load, no_distance, estimate? } in seconds, metres and load. `was` is
 // the same week in the plan as it is now, when a change makes it different.
 import { distanceUnit, hoursMinutes, isNum, km, metresPerUnit, number, shortDate } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -34,7 +34,13 @@ export function total(side, metric) {
 }
 
 /** How many workouts (or week targets) of a side are not in its total. */
-export const missing = (side, metric) => (MISSING[metric] ? Object.values(side || {}).reduce((n, row) => n + (row[MISSING[metric]] || 0), 0) : 0);
+export const missing = (side, metric) => (MISSING[metric] ? Object.entries(side || {}).reduce((n, [f, row]) => n + (f === COACHING ? 0 : row[MISSING[metric]] || 0), 0) : 0);
+
+/** Whether a load comes from the week's target, not from workouts: an estimate. */
+export const isEstimate = (side, metric, family = "") => metric === "load" && Object.entries(side || {}).some(([f, row]) => row.estimate && (!family || f === family));
+
+/** Whether there is something in a side of which nothing is known in this metric. */
+export const allUnknown = (side, metric) => !isNum(total(side, metric)) && missing(side, metric) > 0;
 
 /** An amount in words: "load 420", "8 h 30 min", "92 km". */
 export function amount(metric, v) {
@@ -102,6 +108,8 @@ function goalRace(data) {
 
 const heaviest = (weeks, metric, side) => weeks.reduce((best, w) => ((total(side(w), metric) || 0) > (total(side(best), metric) || 0) ? w : best), weeks[0]);
 
+const unknownText = (metric) => (metric === "distance" ? t("No distance is known for these weeks.") : t("No load is known for these weeks."));
+
 /**
  * One sentence: what the chart shows. `view`: "season", "compare" (a changed plan next to the
  * plan as it is) or "near" (a few weeks around `index`).
@@ -111,7 +119,7 @@ export function sentence(data, metric, { view = "season", index = -1 } = {}) {
   const planned = weeks.filter((w) => Object.keys(w.planned).length);
   const done = weeks.filter((w) => Object.keys(w.done).length);
   if (!planned.length && !done.length && !weeks.some((w) => w.was)) return t("Nothing planned or done in these weeks.");
-  if (!anyKnown(data, metric)) return metric === "distance" ? t("No distance is known for these weeks.") : t("No load is known for these weeks.");
+  if (!anyKnown(data, metric)) return unknownText(metric);
   if (view === "compare") {
     const changed = weeks.filter((w) => w.was);
     if (!changed.length) return t("The weeks of your plan stay the same.");
@@ -121,13 +129,17 @@ export function sentence(data, metric, { view = "season", index = -1 } = {}) {
   if (view === "near" && weeks[index]) {
     const w = weeks[index];
     const plan = total(w.planned, metric);
-    const vars = { date: shortDate(w.start), done: amount(metric, total(w.done, metric) ?? 0), planned: amount(metric, plan) };
-    if (w.start > data.today) return isNum(plan) ? t("Week of {date}: {planned} planned.", vars) : t("Week of {date}: nothing planned.", vars);
-    return isNum(plan) ? t("Week of {date}: {done} done, {planned} planned.", vars) : t("Week of {date}: {done} done, without a plan.", vars);
+    const past = w.start <= data.today;
+    const parts = [
+      !past ? "" : allUnknown(w.done, metric) ? t("done, but not known how much") : t("{amount} done", { amount: amount(metric, total(w.done, metric) ?? 0) }),
+      isNum(plan) ? t("{amount} planned", { amount: amount(metric, plan) }) : Object.keys(w.planned).length ? t("planned, but not known how much") : past ? t("without a plan") : t("nothing planned"),
+    ];
+    return t("Week of {date}: {what}.", { date: shortDate(w.start), what: parts.filter(Boolean).join(", ") });
   }
   if (!planned.length) {
-    const known = done.filter((w) => w.start <= data.today);
-    const mean = known.reduce((sum, w) => sum + (total(w.done, metric) || 0), 0) / (known.length || 1);
+    const known = done.map((w) => total(w.done, metric)).filter(isNum);
+    if (!known.length) return unknownText(metric);
+    const mean = known.reduce((a, b) => a + b, 0) / known.length;
     return t("No plan in these weeks; in a week with training you did {mean} on average.", { mean: amount(metric, mean) });
   }
   const best = heaviest(planned, metric, (w) => w.planned);
@@ -148,7 +160,7 @@ export function missingText(data, metric) {
   for (const w of data.weeks) {
     planned += missing(w.planned, metric);
     done += missing(w.done, metric);
-    for (const side of [w.planned, w.done]) for (const [f, row] of Object.entries(side)) if (row[MISSING[metric]]) sports.add(familyLabel(f));
+    for (const side of [w.planned, w.done]) for (const [f, row] of Object.entries(side)) if (f !== COACHING && row[MISSING[metric]]) sports.add(familyLabel(f));
   }
   if (!planned && !done) return "";
   const vars = { planned, done, sports: [...sports].join(", ") };

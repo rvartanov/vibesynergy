@@ -3,11 +3,12 @@ sport, in load, time and distance, with the phases, the kind of week and the rac
 
 One source for every number, so the chart never says something else than the page around it:
 
-- load: what the projection to the races counts for a planned session or a week target
-  (``planning.SessionLoads``), and the load behind fitness for what was done
-  (``training.activity_loads``);
+- load: what the projection to the races counts for a planned session, or for the week's
+  targets when it has no session to count (``planning.SessionLoads``; ``estimate``), and
+  the load behind fitness for what was done (``training.activity_loads``);
 - time and distance: the goal and the done training of the calendar's week bar
-  (``week_progress.goal_s_of`` and ``counts_as_done``).
+  (``week_progress.goal_s_of`` and ``counts_as_done``). An optional session is in neither the
+  time nor the load of the plan.
 
 What is not known is counted as missing (``no_load``, ``no_distance``), never as a zero. A
 training you gave that is no part of your plan is its own row (``coaching``), beside the
@@ -119,12 +120,26 @@ def _put_planned(
         if s["planned"]:
             by_family[s["family"]].append(s)
     goals = {t.get("family") or OTHER: t for t in targets}
-    # As the projection: the targets give the load only in a week without sessions.
-    of_targets = {} if by_family else loads.of_targets(targets)
+    # As the projection: the targets give the load of a week without a session to count.
+    counted = any(
+        s["planned"]["load"] is not None and not s["optional"]
+        for sessions in by_family.values()
+        for s in sessions
+    )
+    less = {
+        None if fam == OTHER else fam: (
+            sum(s["planned"]["s"] or 0 for s in sessions if s["optional"]),
+            sum(s["planned"]["load"] or 0 for s in sessions if s["optional"]),
+        )
+        for fam, sessions in by_family.items()
+    }
+    of_targets = {} if counted else loads.of_targets(targets, less)
     for fam in {*by_family, *goals}:
         mine = by_family.get(fam, [])
         goal = goals.get(fam) or {}
         required = [s["planned"] for s in mine if not s["optional"]]
+        if not required and not goal:
+            continue  # only what the athlete may skip
         optional = [s["planned"] for s in mine if s["optional"]]
         seconds, metres = (
             week_progress.goal_s_of(
@@ -134,17 +149,19 @@ def _put_planned(
             )
             for unit, target in (("s", "time_s"), ("m", "distance_m"))
         )
-        known = [s["planned"]["load"] for s in mine if s["planned"]["load"] is not None]
+        known = [p["load"] for p in required if p["load"] is not None]
         load = sum(known) if known else of_targets.get(None if fam == OTHER else fam)
+        estimate = not known and load is not None
         no_distance = 0
         if fam in BY_DISTANCE and not goal.get("distance_m"):
-            no_distance = sum(not p["m"] for p in required) if mine else 1
+            no_distance = sum(not p["m"] for p in required) if required else 1
         week["planned"][fam] = {
             "s": _round(seconds) or None,
             "m": _round(metres) or None,
             "load": _round(load),
-            "no_load": len(mine) - len(known) if mine else int(load is None),
+            "no_load": 0 if estimate else max(len(required) - len(known), int(load is None)),
             "no_distance": no_distance,
+            "estimate": estimate,  # the load is the target's, not of workouts
         }
 
 
@@ -190,6 +207,7 @@ def _put_done(
             "s": _round(week_progress.seconds_of(act)) or None,
             "m": _round(act.get("distance_m")) or None,
             "load": _round(load_of.get(act["group_id"])),
+            "twin": act["group_id"] in twins,  # recorded twice: the load is on the other one
         }
 
     used: set[str] = set()
@@ -303,6 +321,15 @@ def _clip(first: date, last: date, this: date) -> tuple[date, date]:
     return first, min(last, first + (MAX_WEEKS - 1) * _WEEK)
 
 
+def _span(
+    engine: Engine, today: date, around: date | None, before: int, after: int
+) -> tuple[date, date]:
+    """The season, or ``around``: the week of that day with the weeks before and after it."""
+    if around is None:
+        return _range(engine, today)
+    return _monday(around) - before * _WEEK, _monday(around) + after * _WEEK
+
+
 def season(
     engine: Engine,
     today: date,
@@ -310,19 +337,14 @@ def season(
     around: date | None = None,
     before: int = 4,
     after: int = 4,
-    fitness: bool = False,
     raw: Any = None,
     parquet: Any = None,
     athlete: dict[str, Any] | None = None,
     data_dir: Any = None,
 ) -> dict[str, Any]:
     """The season's weeks. ``around``: only the week of that day with ``before`` weeks before
-    and ``after`` weeks after it (the calendar, the tile on Today). ``fitness``: each week also
-    has ``fitness``, the fitness at its end (``projected`` for what is still to come)."""
-    if around is not None:
-        first, last = _monday(around) - before * _WEEK, _monday(around) + after * _WEEK
-    else:
-        first, last = _range(engine, today)
+    and ``after`` weeks after it (the calendar, the tile on Today)."""
+    first, last = _span(engine, today, around, before, after)
     end = last + timedelta(days=6)
     weeks = _weeks(first, last)
     found = plan_q.plan(engine, Window(first, end), today, include_sync_status=False)
@@ -351,24 +373,24 @@ def season(
     _put_races(weeks, races.rows(engine, today, since=first, until=end))
     for week in weeks.values():
         week["sessions"].sort(key=lambda s: (s["date"], s["id"] or "~", s["family"]))
-    out = {"today": today.isoformat(), "weeks": list(weeks.values())}
-    if fitness:
-        _put_fitness(engine, weeks, today, raw=raw, parquet=parquet, athlete=athlete)
-    return out
+    return {"today": today.isoformat(), "weeks": list(weeks.values())}
 
 
-def _put_fitness(
+def fitness_line(
     engine: Engine,
-    weeks: dict[date, dict[str, Any]],
     today: date,
     *,
-    raw: Any,
-    parquet: Any,
-    athlete: dict[str, Any] | None,
-) -> None:
-    """Fitness on each week's Sunday, as Training → Form has it: measured, then projected."""
+    around: date | None = None,
+    before: int = 4,
+    after: int = 4,
+    raw: Any = None,
+    parquet: Any = None,
+    athlete: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Only the line over the weeks of ``season``: fitness on each week's Sunday, as Training
+    → Form has it, measured or (``projected``) still to come."""
+    first, last = _span(engine, today, around, before, after)
     known: dict[str, tuple[float, bool]] = {}
-    first = min(weeks)
     if first <= today:
         done = training.training_load(
             engine,
@@ -379,16 +401,15 @@ def _put_fitness(
             parquet=parquet,
         )
         known.update({row[0]: (row[2], False) for row in done["rows"]})
-    if max(weeks) + timedelta(days=6) > today:
+    if last + timedelta(days=6) > today:
         ahead = planning.projection(engine, raw, today, athlete=athlete, parquet=parquet)
         known.update({r["date"]: (r["ctl"], True) for r in ahead["rows"] if r["date"] > str(today)})
-    for monday, week in weeks.items():
-        found = known.get(str(monday + timedelta(days=6)))
-        week["fitness"] = (
-            {"value": _round(found[0]), "projected": found[1]}
-            if found and found[0] is not None
-            else None
-        )
+    out = []
+    for monday in _weeks(first, last):
+        value, projected = known.get(str(monday + timedelta(days=6)), (None, False))
+        found = None if value is None else {"value": _round(value), "projected": projected}
+        out.append({"start": monday.isoformat(), "fitness": found})
+    return {"today": today.isoformat(), "weeks": out}
 
 
 # The plan before and after a change ------------------------------------------------------
@@ -505,8 +526,10 @@ def compare(
     days = [d for d in days if d >= this]
     if not days:
         return None
+    # A plan that ended before this week is no plan to compare with.
+    has_plan = bool(sessions) or any(w["monday"] >= this for w in weeks)
     # A plan that is not there yet starts at its first week, not at a row of empty ones.
-    first = this if weeks else min(days)
+    first = min(days)
     last = min(max(days), first + (MAX_WEEKS - 1) * _WEEK)
     loads = planning.session_loads(engine, today, athlete=athlete, parquet=parquet)
     old = _planned_weeks(
@@ -522,21 +545,26 @@ def compare(
     )
     _put_races(old, drawn["races_before"])
     _put_races(new, drawn["races_after"])
-    if weeks:
+    if has_plan:
         for monday, week in new.items():
             was = {k: v for k, v in old[monday].items() if k not in ("start", "done")}
             if was != {k: v for k, v in week.items() if k not in ("start", "done")}:
                 week["was"] = was
-    return {"today": today.isoformat(), "has_plan": bool(weeks), "weeks": list(new.values())}
+    return {"today": today.isoformat(), "has_plan": has_plan, "weeks": list(new.values())}
 
 
 def of_preview(rt: Any, today: date, drawn: dict[str, Any]) -> dict[str, Any] | None:
-    """``compare`` for a runtime: the chart that goes with a preview, beside its token."""
-    return compare(
-        rt.engine,
-        rt.settings.data_dir,
-        today,
-        drawn,
-        parquet=rt.parquet,
-        athlete=rt.settings.athlete,
-    )
+    """``compare`` for a runtime: the chart that goes with a preview, beside its token. The
+    preview is what the athlete confirms: it goes on without a chart that fails."""
+    try:
+        return compare(
+            rt.engine,
+            rt.settings.data_dir,
+            today,
+            drawn,
+            parquet=rt.parquet,
+            athlete=rt.settings.athlete,
+        )
+    except Exception:
+        log.exception("drawing the season chart of a preview failed")
+        return None

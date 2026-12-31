@@ -127,7 +127,57 @@ test("the bars are a slider that says each week in words", () => {
   const html = seasonChartHtml(season());
   assert.match(html, /role="slider" tabindex="0"/);
   assert.match(html, /aria-valuemax="4" aria-valuenow="2"/);
-  assert.match(html, /aria-valuetext="Week 2, 09-11-2026, this week, Recovery week, Base, planned load 50, done load 0, part of it not known"/);
+  assert.match(html, /aria-valuetext="Week 2, 09-11-2026, this week, Recovery week, Base, planned load 50, done, but not known how much"/);
+  const half = season();
+  half.weeks[1].done.run = row(1200, 4000, 20);
+  assert.match(seasonChartHtml(half), /planned load 50, done load 20, part of it not known"/);
+  half.weeks[1].done = {};
+  assert.match(seasonChartHtml(half), /planned load 50, done load 0"/, "nothing done is a zero");
+});
+
+test("a load nobody knows is never said as zero", () => {
+  assert.equal(D.sentence(season(), "load", { view: "near", index: 1 }), "Week of 09-11-2026: done, but not known how much, load 50 planned.");
+  const data = season();
+  data.weeks[1].planned = { run: row(3600, null, null, { no_load: 1 }) };
+  data.weeks[1].done = {};
+  assert.equal(D.sentence(data, "load", { view: "near", index: 1 }), "Week of 09-11-2026: load 0 done, planned, but not known how much.");
+  data.weeks[1].planned = {};
+  assert.equal(D.sentence(data, "load", { view: "near", index: 1 }), "Week of 09-11-2026: load 0 done, without a plan.");
+  assert.equal(D.sentence(data, "load", { view: "near", index: 3 }), "Week of 23-11-2026: nothing planned.");
+  const gym = week(0, { done: { strength: row(1800, null, null, { no_load: 1 }) } });
+  const without = { today: monday(1), weeks: [gym, week(1, { done: { run: row(3600, 9000, 60) } })] };
+  assert.equal(D.sentence(without, "load"), "No plan in these weeks; in a week with training you did load 60 on average.");
+  without.weeks[1].done = { coaching: row(3600, 9000, 60) };
+  assert.equal(D.sentence(without, "load"), "No load is known for these weeks.");
+  const change = season();
+  change.has_plan = true;
+  change.weeks[1].was = { ...change.weeks[1], planned: { run: row(3600, null, null, { no_load: 1 }) } };
+  assert.match(seasonChartHtml(change, { view: "compare" }), /new load 50, now not known/);
+});
+
+test("coaching with an unknown load is no gap in a total that leaves it out", () => {
+  const data = season();
+  data.weeks[0].done.coaching = row(1800, 4000, null, { no_load: 1 });
+  assert.equal(D.missing(data.weeks[0].done, "load"), 0);
+  assert.equal(D.missingText(data, "load"), "Without a known load, so not in the bars: 0 planned and 1 done (sport.strength).");
+  const { parts, at } = drawnChart(seasonChartHtml(data));
+  heard.click({ target: at("[data-sc-week]", { scWeek: "0" }) });
+  assert.match(parts["[data-sc-overview]"].innerHTML, /Coaching, not in the totals: 30 min, 4\.0 km, load not known/);
+});
+
+test("a load from the week's target is marked as an estimate, in shape and in words", () => {
+  const data = season();
+  data.weeks[2] = week(2, { planned: { run: row(14400, null, 248, { estimate: true }) } });
+  const html = seasonChartHtml(data);
+  assert.match(columns(html)[2], /is-plan"><i data-sport="run" class="is-estimate"/);
+  assert.match(html, /sc-key is-estimate/);
+  assert.doesNotMatch(seasonChartHtml(season()), /is-estimate/);
+  assert.match(tableHtml(data, "load"), /248 <span class="sub">estimate/);
+  assert.doesNotMatch(tableHtml(data, "hours"), /estimate/);
+  data.today = monday(2);
+  assert.match(seasonChartHtml(data), /planned load 248, an estimate from the week&#39;s target/);
+  data.today = monday(3);
+  assert.match(columns(seasonChartHtml(data))[2], /sc-outline is-estimate/);
 });
 
 test("a preview puts the plan as it is as an outline and names both", () => {
@@ -192,6 +242,31 @@ test("a tap opens the week: numbers, longest, hard days, workouts and the calend
   }
   heard.click({ target: at("[data-sc-week]", { scWeek: "2" }) });
   assert.equal(box.hidden, true, "a second tap closes it");
+});
+
+test("how a workout went is an icon with its name, and its second recording says so", () => {
+  const data = season();
+  data.weeks[0].sessions = [
+    session({ status: "missed" }),
+    session({ status: "changed", done: { s: 3000, m: 9000, load: 40 } }),
+    session({ title: "Swim (optional)", optional: true }),
+    session({ status: "extra", planned: null, done: { s: 3000, m: 9000, load: null, twin: true } }),
+  ];
+  const { parts, at } = drawnChart(seasonChartHtml(data));
+  heard.click({ target: at("[data-sc-week]", { scWeek: "0" }) });
+  const html = parts["[data-sc-overview]"].innerHTML;
+  for (const name of ["Missed", "Changed", "Optional", "Not in the plan"]) assert.match(html, new RegExp(`role="img" aria-label="${name}"`));
+  assert.doesNotMatch(html, /class="chip"/);
+  assert.match(html, /recorded twice, load counted once/);
+  assert.doesNotMatch(html, /load not known/);
+});
+
+test("the step buttons announce the week they come to", () => {
+  const { parts, at } = drawnChart(seasonChartHtml(season()));
+  heard.click({ target: at("button", { scGo: "1" }) });
+  assert.match(parts["[data-sc-live]"].textContent, /^Week 2, 09-11-2026, this week/);
+  heard.click({ target: at("button", { scGo: "1" }) });
+  assert.match(parts["[data-sc-live]"].textContent, /^Week 3, 16-11-2026/);
 });
 
 test("a page that shows the workouts of its week gets only the numbers of that week", () => {

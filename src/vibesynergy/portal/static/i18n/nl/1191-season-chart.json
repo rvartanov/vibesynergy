@@ -48,10 +48,6 @@
  "No load is known for these weeks.": "Voor deze weken is geen belasting bekend.",
  "The weeks of your plan stay the same.": "De weken van je plan blijven gelijk.",
  "{n} of {total} weeks change; the heaviest week goes from {was} to {now}.": "{n} van de {total} weken veranderen; de zwaarste week gaat van {was} naar {now}.",
- "Week of {date}: {planned} planned.": "Week van {date}: {planned} gepland.",
- "Week of {date}: nothing planned.": "Week van {date}: niets gepland.",
- "Week of {date}: {done} done, {planned} planned.": "Week van {date}: {done} gedaan, {planned} gepland.",
- "Week of {date}: {done} done, without a plan.": "Week van {date}: {done} gedaan, zonder plan.",
  "No plan in these weeks; in a week with training you did {mean} on average.": "Geen plan in deze weken; in een week met training deed je gemiddeld {mean}.",
  "Your plan sets no distance in these weeks.": "Je plan geeft in deze weken geen afstand.",
  "Your plan has no known load in these weeks.": "De belasting van je plan is in deze weken niet bekend.",
@@ -64,5 +60,14 @@
  "Your season in weeks": "Je seizoen in weken",
  "The whole season, whatever period and filters you chose above.": "Het hele seizoen, los van de periode en filters hierboven.",
  "This week in your season": "Deze week in je seizoen",
- "before and after are 0 to 26 weeks": "before en after zijn 0 tot en met 26 weken"
+ "before and after are 0 to 26 weeks": "before en after zijn 0 tot en met 26 weken",
+ "Week of {date}: {what}.": "Week van {date}: {what}.",
+ "{amount} done": "{amount} gedaan",
+ "{amount} planned": "{amount} gepland",
+ "without a plan": "zonder plan",
+ "done, but not known how much": "wel gedaan, maar niet bekend hoeveel",
+ "an estimate from the week's target": "een schatting uit het weekdoel",
+ "Estimate from the week's target": "Schatting uit het weekdoel",
+ "The planned load is an estimate from the week's target.": "De geplande belasting is een schatting uit het weekdoel.",
+ "recorded twice, load counted once": "twee keer opgenomen, belasting één keer geteld"
 }

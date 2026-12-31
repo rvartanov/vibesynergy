@@ -1,2 +1,4 @@
 - Your season as a chart (#1191): per week what is planned and what you did, stacked by sport, in load, hours or kilometres, with the phases, races, recovery and taper weeks. Tap a week for its workouts. You see it before you carry out a change of your plan (the plan as it is over the new one), on Training → Form with an optional fitness line, under the calendar's week view and in the Ahead tile on Today.
-- The projection of your fitness no longer adds a week's target once more when all workouts of that week are done, and it no longer depends on the period chosen on Training → Form (#1191).
+- The projection of your fitness counts only what is left of a week's target: nothing once all workouts of that week are done, and one hour when you did three of four. It leaves optional workouts out, as the week bar does, and no longer depends on the period chosen on Training → Form (#1191).
+- Plan against done, as your AI coach reads it, counts the load of a session that was recorded twice once, and knows the planned load of strength workouts (#1191).
+- The volume chart has the same colour per sport as the rest of the app (#1191).

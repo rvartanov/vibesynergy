@@ -5,6 +5,7 @@
 // a time, today's advice when the page opens.
 // #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
 import { mountReadyWeek } from "../ready_week.js";
+import { mountSeasonChart } from "../season_chart_load.js";
 import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
@@ -301,7 +302,7 @@ export async function render(view, { args, query, meta, stale }) {
   const onOpen = (id) => {
     if (id === "form") mountFormTileChart(view.querySelector("[data-form-chart-host]"), stale);
     // The weeks around now (#1191), read when the tile opens: Today itself waits for nothing.
-    if (id === "ahead" && !share) import("../season_chart_load.js").then((m) => m.mountSeasonChart(view.querySelector("[data-season-host]"), { view: "near", around: mondayOf(today), before: 2, after: 5, calendar: can("schedule"), tools: false }, stale), () => {});
+    if (id === "ahead" && !share) mountSeasonChart(view.querySelector("[data-season-host]"), { view: "near", around: mondayOf(today), before: 2, after: 5, calendar: can("schedule"), tools: false }, stale);
   };
   bindTiles(view.querySelector("[data-dash-blocks]"), { onOpen });
   const noData = { share, sourceConnected: setup ? setup.steps.source : true };

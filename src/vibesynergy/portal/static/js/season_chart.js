@@ -19,12 +19,14 @@ import { N, t } from "./i18n.js";
 import { iconSvg } from "./ds_icons.js";
 import { messageIcon, sportIcon, sportKey } from "./symbols.js";
 import { phaseText } from "./plan_phase.js";
-import { calIcon, keyIcon, statusIcon } from "./calendar_icons.js";
-import { COACHING, METRICS, WEEK_KINDS, amount, anyKnown, currentIndex, familiesIn, familyLabel, figure, firstMetric, hardDays, longest, metricLabel, missing, missingText, phaseRuns, scale, sentence, total, valueOf, wasOf, weekName } from "./season_data.js";
+import { calIcon, keyIcon } from "./calendar_icons.js";
+import { COACHING, METRICS, WEEK_KINDS, allUnknown, amount, anyKnown, currentIndex, familiesIn, familyLabel, figure, firstMetric, hardDays, isEstimate, longest, metricLabel, missing, missingText, phaseRuns, scale, sentence, total, valueOf, wasOf, weekName } from "./season_data.js";
 
 const KEEP = "vibesynergy-season-metric";
 const TAPER = '<svg class="ds-i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/></svg>';
-const STATUS = { changed: N("Changed"), missed: N("Missed"), optional: N("Optional"), extra: N("Not in the plan"), [COACHING]: N("Coaching") };
+// How a workout went, as a quiet icon with its name; the overview names the ones it uses.
+const STATUS = { done: ["done", N("Done")], changed: ["changed", N("Changed")], missed: ["missed", N("Missed")], optional: ["optional", N("Optional")], extra: ["extra", N("Not in the plan")], [COACHING]: ["coaching_session", N("Coaching")] };
+const statusOf = (x) => STATUS[x.status] || (x.optional ? STATUS.optional : null);
 
 // Every drawn chart by its id: the data, the options and what is chosen now.
 const drawn = new Map();
@@ -56,7 +58,7 @@ function stackHtml(side, families, metric, max, cls) {
   const parts = families.map((f) => [f, valueOf(side, f, metric)]).filter(([, v]) => v);
   if (!parts.length) return "";
   // Bottom to top: the first sport stands on the axis (column-reverse).
-  return `<span class="sc-stack ${cls}">${parts.map(([f, v]) => `<i data-sport="${colour(f)}" style="height:${pct(v, max)}"></i>`).join("")}</span>`;
+  return `<span class="sc-stack ${cls}">${parts.map(([f, v]) => `<i data-sport="${colour(f)}"${isEstimate(side, metric, f) ? ' class="is-estimate"' : ""} style="height:${pct(v, max)}"></i>`).join("")}</span>`;
 }
 
 // A week that began shows what was done with the plan as an outline; until something is done,
@@ -71,7 +73,7 @@ function columnHtml(s, w, i, families, max) {
   const unknown = missing(w.planned, s.metric) + missing(w.done, s.metric);
   const bars = over ? stackHtml(w.done, families, s.metric, max, "is-done") : stackHtml(w.planned, families, s.metric, max, "is-plan");
   const height = Math.max(total(w.planned, s.metric) || 0, over ? (total(w.done, s.metric) || 0) + (valueOf(w.done, COACHING, s.metric) || 0) : 0);
-  return `<span class="sc-w${now ? " is-now" : ""}${i === s.pick ? " is-picked" : ""}" data-sc-week="${i}">${bars}${isNum(outline) ? `<span class="sc-outline" style="height:${pct(outline, max)}"></span>` : ""}${unknown ? `<span class="sc-unknown" style="bottom:${pct(height, max)}"></span>` : ""}</span>`;
+  return `<span class="sc-w${now ? " is-now" : ""}${i === s.pick ? " is-picked" : ""}" data-sc-week="${i}">${bars}${isNum(outline) ? `<span class="sc-outline${isEstimate(compare ? wasOf(w).planned : w.planned, s.metric) ? " is-estimate" : ""}" style="height:${pct(outline, max)}"></span>` : ""}${unknown ? `<span class="sc-unknown" style="bottom:${pct(height, max)}"></span>` : ""}</span>`;
 }
 
 const raceMark = (race) => `${messageIcon("race", 12)}${/^[ABC]$/.test(race.priority || "") ? `<b>${race.priority}</b>` : ""}`;
@@ -156,6 +158,7 @@ function legendHtml(s) {
     kinds.has("race") ? `<li>${messageIcon("race", 14)}${esc(t("Race"))}</li>` : "",
     kinds.has("recovery") ? `<li>${messageIcon("recovery", 14)}${esc(t(WEEK_KINDS.recovery))}</li>` : "",
     kinds.has("taper") ? `<li>${TAPER}${esc(t(WEEK_KINDS.taper))}</li>` : "",
+    weeks.some((w) => isEstimate(w.planned, s.metric) || isEstimate(w.was?.planned, s.metric)) ? key("is-estimate", t("Estimate from the week's target")) : "",
     missingText(s.data, s.metric) ? key("is-unknown", t("Part of it not known")) : "",
   ];
   const sports = familiesIn(s.data).map((f) => `<li data-sport="${colour(f)}"><span class="sc-key is-sport" aria-hidden="true"></span>${familyIcon(f)}${esc(familyLabel(f))}</li>`);
@@ -172,26 +175,35 @@ function weekSentence(s, i) {
   const compare = s.opts.view === "compare";
   const plan = total(w.planned, s.metric);
   const parts = [`${weekName(w)}, ${shortDate(w.start)}`, i === s.now ? t("this week") : "", ...about(w)];
-  if (compare && !s.fresh) parts.push(t("new {now}, now {was}", { now: amount(s.metric, plan ?? 0), was: amount(s.metric, total(wasOf(w).planned, s.metric) ?? 0) }));
+  const said = (side) => (allUnknown(side, s.metric) ? t("not known") : amount(s.metric, total(side, s.metric) ?? 0));
+  if (compare && !s.fresh) parts.push(t("new {now}, now {was}", { now: said(w.planned), was: said(wasOf(w).planned) }));
   else {
     parts.push(isNum(plan) ? t("planned {amount}", { amount: amount(s.metric, plan) }) : Object.keys(w.planned).length ? t("planned, but not known how much") : t("nothing planned"));
-    if (w.start <= s.data.today && !compare) parts.push(t("done {amount}", { amount: amount(s.metric, total(w.done, s.metric) ?? 0) }));
+    if (isEstimate(w.planned, s.metric)) parts.push(t("an estimate from the week's target"));
+    if (w.start <= s.data.today && !compare) parts.push(allUnknown(w.done, s.metric) ? t("done, but not known how much") : t("done {amount}", { amount: said(w.done) }));
   }
-  if (missing(w.planned, s.metric) + missing(w.done, s.metric)) parts.push(t("part of it not known"));
+  if ([w.planned, w.done].some((side) => missing(side, s.metric) && !allUnknown(side, s.metric))) parts.push(t("part of it not known"));
   return parts.filter(Boolean).join(", ");
 }
 
 function sessionHtml(x) {
   const got = x.done || x.planned || {};
-  const bits = [isNum(got.s) ? hoursMinutes(got.s) : "", isNum(got.m) ? km(got.m, 1) : "", isNum(got.load) ? t("load {n}", { n: number(got.load) }) : t("load not known")].filter(Boolean);
-  const state = x.status === "done" ? statusIcon("done") : STATUS[x.status] ? `<span class="chip">${esc(t(STATUS[x.status]))}</span>` : x.optional ? `<span class="chip">${esc(t("Optional"))}</span>` : "";
+  const bits = [isNum(got.s) ? hoursMinutes(got.s) : "", isNum(got.m) ? km(got.m, 1) : "", isNum(got.load) ? t("load {n}", { n: number(got.load) }) : got.twin ? t("recorded twice, load counted once") : t("load not known")].filter(Boolean);
+  const [icon, name] = statusOf(x) || [];
+  const state = icon ? calIcon(icon, t(name), { cls: `cal-status is-${icon}` }) : "";
   return `<li data-sport="${colour(x.family)}">${familyIcon(x.family)}<span class="visually-hidden">${esc(familyLabel(x.family))}: </span><span class="sc-title">${esc(x.title || familyLabel(x.family))} ${keyIcon(x.key)}</span> ${state}<span class="sub">${esc(bits.join(" · "))}</span></li>`;
 }
 
 function daysHtml(sessions, empty) {
   if (!sessions.length) return `<p class="sub">${esc(empty)}</p>`;
   const days = [...new Set(sessions.map((x) => x.date))].sort();
-  return `<dl class="sc-days">${days.map((d) => `<div><dt>${esc(shortDay(d))}</dt><dd><ul class="plain">${sessions.filter((x) => x.date === d).map(sessionHtml).join("")}</ul></dd></div>`).join("")}</dl>`;
+  return `<dl class="sc-days">${days.map((d) => `<div><dt>${esc(shortDay(d))}</dt><dd><ul class="plain">${sessions.filter((x) => x.date === d).map(sessionHtml).join("")}</ul></dd></div>`).join("")}</dl>${statusKeyHtml(sessions)}`;
+}
+
+// The icons used above it, in words: a tooltip alone does not reach a finger.
+function statusKeyHtml(sessions) {
+  const used = [...new Set(sessions.map(statusOf).filter(Boolean))];
+  return used.length ? `<p class="sub sc-legend">${used.map(([icon, name]) => `<span>${calIcon(icon, "", { hidden: true })} ${esc(t(name))}</span>`).join("")}</p>` : "";
 }
 
 /** The overview of the week at `i`: its numbers, its workouts and the way to the calendar. */
@@ -205,7 +217,7 @@ function overviewHtml(s) {
   const cell = (side, metric) => {
     const v = total(side, metric);
     const part = missing(side, metric);
-    return `<td>${isNum(v) ? esc(metric === "load" ? number(v) : amount(metric, v)) : part ? esc(t("not known")) : "–"}${isNum(v) && part ? ` <span class="sub">${esc(t("+ {n} not known", { n: part }))}</span>` : ""}</td>`;
+    return `<td>${isNum(v) ? esc(metric === "load" ? number(v) : amount(metric, v)) : part ? esc(t("not known")) : "–"}${isNum(v) && part ? ` <span class="sub">${esc(t("+ {n} not known", { n: part }))}</span>` : ""}${isEstimate(side, metric) ? ` <span class="sub">${esc(t("estimate"))}</span>` : ""}</td>`;
   };
   const coached = METRICS.map((m) => [m, valueOf(w.done, COACHING, m)]).filter(([, v]) => v);
   const plan = w.sessions.filter((x) => x.planned);
@@ -214,7 +226,8 @@ function overviewHtml(s) {
   const facts = [
     top ? t("Longest: {name}, {time}", { name: top.title || familyLabel(top.family), time: hoursMinutes(top.seconds) }) : "",
     plan.length ? t("Days with a key or hard workout: {n}", { n: hardDays(w.sessions) }) : "",
-    coached.length ? t("Coaching, not in the totals: {amounts}", { amounts: coached.map(([m, v]) => amount(m, v)).join(", ") }) : "",
+    isEstimate(w.planned, "load") ? t("The planned load is an estimate from the week's target.") : "",
+    coached.length ? t("Coaching, not in the totals: {amounts}", { amounts: [...coached.map(([m, v]) => amount(m, v)), w.done[COACHING].no_load ? t("load not known") : ""].filter(Boolean).join(", ") }) : "",
   ].filter(Boolean);
   const empty = Object.keys(w.planned).length ? t("Only a target for this week, no workouts yet.") : t("No workouts in this week.");
   return `<h3>${esc(weekName(w))} <span class="sub">${esc(shortDate(w.start))} – ${esc(shortDate(addDays(w.start, 6)))}</span></h3>
@@ -235,14 +248,14 @@ export function tableHtml(data, metric, { view = "season", fresh = false } = {})
   const beside = view === "compare" && !fresh;
   const second = beside ? (w) => wasOf(w).planned : (w) => w.done;
   const hasSecond = beside || (view !== "compare" && data.weeks.some((w) => Object.keys(w.done).length));
-  const show = (side, v, part) => (isNum(v) ? `${esc(figure(metric, v))}${part ? ` <span class="sub">${esc(t("+ {n} not known", { n: part }))}</span>` : ""}` : part ? esc(t("not known")) : "–");
+  const show = (v, part, estimate) => (isNum(v) ? `${esc(figure(metric, v))}${estimate ? ` <span class="sub">${esc(t("estimate"))}</span>` : ""}${part ? ` <span class="sub">${esc(t("+ {n} not known", { n: part }))}</span>` : ""}` : part ? esc(t("not known")) : "–");
   const part = (side, f) => missing(side?.[f] ? { [f]: side[f] } : {}, metric);
   const heads = [beside ? t("New") : t("Planned"), ...(hasSecond ? [beside ? t("Now") : t("Done")] : [])];
   const rows = data.weeks.map((w) => {
     const sides = hasSecond ? [w.planned, second(w)] : [w.planned];
     return `<tr><th scope="row">${esc(weekName(w))}<div class="sub">${esc(shortDate(w.start))}</div></th><td>${esc(about(w).join(" · ") || "–")}</td>
-      ${sides.map((side) => `<td>${show(side, total(side, metric), missing(side, metric))}</td>`).join("")}
-      ${families.map((f) => sides.map((side) => `<td>${show(side, valueOf(side, f, metric), part(side, f))}</td>`).join("")).join("")}</tr>`;
+      ${sides.map((side) => `<td>${show(total(side, metric), missing(side, metric), isEstimate(side, metric))}</td>`).join("")}
+      ${families.map((f) => sides.map((side) => `<td>${show(valueOf(side, f, metric), part(side, f), isEstimate(side, metric, f))}</td>`).join("")).join("")}</tr>`;
   }).join("");
   const unit = metric === "load" ? t("Load") : metric === "hours" ? t("Hours") : metricLabel("distance");
   return `<div class="table-wrap" tabindex="0" role="region" aria-label="${esc(t("Table of the weeks"))}"><table class="sc-table"><caption>${esc(t("{metric} per week", { metric: unit }))}</caption>
@@ -278,7 +291,8 @@ function bodyHtml(s) {
     ${unknown ? `<p class="sub">${esc(unknown)}</p>` : ""}
     ${legendHtml(s)}
     <details class="sc-details" data-sc-table><summary>${esc(t("The weeks as a table"))}</summary></details>
-    <p class="sub sc-status" role="status" aria-live="polite" data-sc-status></p>`;
+    <p class="sub sc-status" role="status" aria-live="polite" data-sc-status></p>
+    <p class="visually-hidden" role="status" data-sc-live></p>`;
 }
 
 /**
@@ -390,6 +404,8 @@ function onClick(event) {
     if (go === "close") return pick(found, -1, "[data-sc-plot]");
     const from = s.pick >= 0 ? s.pick + Number(go) : Math.max(s.now, 0);
     pick(found, Math.max(0, Math.min(s.data.weeks.length - 1, from)), `[data-sc-go="${go}"]`);
+    // The slider says its week by itself; a button does not.
+    found.el.querySelector("[data-sc-live]").textContent = weekSentence(s, s.pick);
   } else {
     const column = event.target.closest("[data-sc-week]");
     if (column) pick(found, Number(column.dataset.scWeek) === s.pick ? -1 : Number(column.dataset.scWeek));

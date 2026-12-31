@@ -376,25 +376,22 @@ def register(kit: PortalKit) -> None:
     ) -> dict[str, Any]:
         """The season chart (#1191): per week the plan and what was done, per sport. ``around``
         (a day) with ``before`` and ``after``: only so many weeks beside it, for the calendar
-        and the Ahead tile. ``fitness`` adds the fitness at the end of each week."""
+        and the Ahead tile. ``fitness``: only the fitness at the end of each of those weeks."""
         from vibesynergy.query import season_chart
 
         if not (0 <= before <= 26 and 0 <= after <= 26):
             raise ValueError("before and after are 0 to 26 weeks")
-        return envelope(
-            season_chart.season(
-                engine,
-                today(),
-                around=_date(around) if around else None,
-                before=before,
-                after=after,
-                fitness=fitness,
-                raw=rt.raw,
-                parquet=rt.parquet,
-                athlete=settings.athlete,
-                data_dir=settings.data_dir,
-            )
-        )
+        ask: dict[str, Any] = {
+            "around": _date(around) if around else None,
+            "before": before,
+            "after": after,
+            "raw": rt.raw,
+            "parquet": rt.parquet,
+            "athlete": settings.athlete,
+        }
+        if fitness:
+            return envelope(season_chart.fitness_line(engine, today(), **ask))
+        return envelope(season_chart.season(engine, today(), data_dir=settings.data_dir, **ask))
 
     def _ready_choice(start: str | None, race: str | None, days: list[int], long_day: int) -> Any:
         from vibesynergy.query import ready_plans

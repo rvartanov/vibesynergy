@@ -14,7 +14,7 @@ of a session, that pairing names the activity; what the copy says is never read.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Engine, select
 
@@ -22,6 +22,9 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.query import activity_effort, horizon, training
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified
+
+if TYPE_CHECKING:
+    from vibesynergy.query.planning import SessionLoads
 
 # Triathlon order first, then the rest.
 SPORT_ORDER = ("swim", "ride", "run", "strength", "mobility", "core", "walk", None)
@@ -49,9 +52,12 @@ def week_progress(
     plan: dict[str, Any] | None = None,
     raw=None,
     include_calendar: bool = True,
+    counts: SessionLoads | None = None,
 ) -> dict[str, Any]:
     """The week starting ``monday`` against the plan. ``plan`` is a ``plan.plan`` result
-    that covers this week (and, for the next-week line, the week after)."""
+    that covers this week (and, for the next-week line, the week after). ``counts``
+    (``planning.session_loads``): the planned load is what the projection and the season
+    chart count, also of a workout without steps; without it such a load stays unknown."""
     from vibesynergy.query import plan_model
 
     monday = monday - timedelta(days=monday.weekday())
@@ -71,15 +77,14 @@ def week_progress(
         if item["kind"] in plan_q.TRAINING_KINDS and lo <= item["date"] <= hi
     ]
     activities = activities_between(engine, monday, min(sunday, today))
-    own = (
-        training.own_loads(
-            engine, Window(monday, min(sunday, today)), [a["group_id"] for a in activities]
-        )
+    own, twins = (
+        training.loads_and_twins(engine, Window(monday, min(sunday, today)), activities)
         if activities
-        else {}
+        else ({}, set())
     )
     for act in activities:
         act["own_load"] = own.get(act["group_id"])
+        act["twin"] = act["group_id"] in twins
     icu = activity_effort.icu_for_groups(engine, raw, activities) if raw is not None else {}
     effort = activity_effort.for_groups(engine, raw, activities) if activities else {}
     by_id = {a["group_id"]: a for a in activities}
@@ -87,7 +92,7 @@ def week_progress(
 
     used: set[str] = set()
     sessions: list[dict[str, Any]] = []
-    loads = _planned_loads(engine, planned, today)
+    loads = _planned_loads(engine, planned, today, counts)
     for item in planned:
         session = _planned_session(item, today, by_id, paired, icu, effort)
         if item.get("session_id") in loads:
@@ -160,7 +165,9 @@ def _season(found: dict[str, Any] | None, day: date) -> dict[str, Any] | None:
     return {"id": found["id"], "start": found["start"], "name": found["name"], "text": None}
 
 
-def _planned_loads(engine: Engine, sessions: list[dict], today: date) -> dict[str, float]:
+def _planned_loads(
+    engine: Engine, sessions: list[dict], today: date, counts: SessionLoads | None
+) -> dict[str, float]:
     """Planned load per session id, from the session's own steps (``planned_load``), in the
     units of the own load. Not intervals.icu's estimate: that is its copy's figure."""
     from vibesynergy.query import plan_model, planned_load
@@ -178,9 +185,12 @@ def _planned_loads(engine: Engine, sessions: list[dict], today: date) -> dict[st
     out: dict[str, float] = {}
     for item in wanted:
         steps = steps_of.get(item["session_id"]) or []
-        found = planned_load.planned_load(
-            steps, plan_q.family(item.get("sport")) or "other", inputs
-        )
+        if counts is not None:
+            found = counts.of_item(item, steps)
+        else:
+            found = planned_load.planned_load(
+                steps, plan_q.family(item.get("sport")) or "other", inputs
+            )
         if found is not None:
             out[item["session_id"]] = round(float(found[0]), 1)
     return out
@@ -363,8 +373,9 @@ def _sum(values) -> float:
 
 
 def _load(act: dict[str, Any]) -> float | None:
-    """VibeSynergy's own load of the activity (``training.own_loads``)."""
-    return act.get("own_load")
+    """VibeSynergy's own load of the activity (``training.own_loads``); none for the second
+    record of a session that is there twice, as in the fitness."""
+    return None if act.get("twin") else act.get("own_load")
 
 
 def goal_s_of(target_s, required_s, optional_s) -> float:
@@ -440,7 +451,7 @@ def _sports(
                 "planned_s": planned_s or None,
                 "planned_count": len(required),
                 "optional_s": optional_s or None,
-                "planned_load": _sum((s["planned"] or {}).get("load") for s in planned) or None,
+                "planned_load": _sum((s["planned"] or {}).get("load") for s in required) or None,
                 "goal_s": goal_s or None,
                 "planned_distance_m": planned_m or None,
                 "goal_distance_m": goal_m or None,

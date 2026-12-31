@@ -4,6 +4,7 @@ one of two years, no plan and no race all give weeks to draw. Synthetic data onl
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -32,7 +33,7 @@ from vibesynergy.query import (
     week_progress,
 )
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import activity_unified
+from vibesynergy.store.schema import activity_unified, plan_link
 
 MONDAY = date(2026, 11, 2)
 TODAY = MONDAY + timedelta(days=9)  # the Wednesday of week 2
@@ -128,13 +129,18 @@ def _season_with_training(runtime) -> None:
     )
 
 
+def _ahead(projection: dict) -> dict[str, float]:
+    """The load per week that a projection counts."""
+    out: dict[str, float] = defaultdict(float)
+    for row in projection["rows"]:
+        out[str(planning.monday_of(date.fromisoformat(row["date"])))] += row["load"]
+    return out
+
+
 def test_planned_load_is_what_the_projection_counts(runtime) -> None:
     _season_with_training(runtime)
     weeks = _chart(runtime)
-    ahead: dict[str, float] = defaultdict(float)
-    found = planning.projection(runtime.engine, runtime.raw, TODAY, parquet=runtime.parquet)
-    for row in found["rows"]:
-        ahead[str(planning.monday_of(date.fromisoformat(row["date"])))] += row["load"]
+    ahead = _ahead(planning.projection(runtime.engine, runtime.raw, TODAY, parquet=runtime.parquet))
     for n in (2, 3):  # a week with workouts, and one with only a target
         start = str(MONDAY + timedelta(weeks=n))
         assert ahead[start] > 0
@@ -249,7 +255,11 @@ def test_around_gives_only_the_weeks_beside(runtime) -> None:
 
 def test_fitness_is_the_forms(runtime) -> None:
     _season_with_training(runtime)
-    weeks = _chart(runtime, fitness=True)
+    line = season_chart.fitness_line(
+        runtime.engine, TODAY, raw=runtime.raw, parquet=runtime.parquet
+    )
+    weeks = {w["start"]: w for w in line["weeks"]}
+    assert list(weeks) == list(_chart(runtime))
     form = planning.form(runtime.engine, runtime.raw, TODAY, parquet=runtime.parquet)
     sunday = str(MONDAY + timedelta(days=6))
     past = next(r for r in form["fitness"]["rows"] if r[0] == sunday)
@@ -262,6 +272,129 @@ def test_fitness_is_the_forms(runtime) -> None:
         "value": pytest.approx(last["ctl"], abs=0.06),
         "projected": True,
     }
+
+
+def test_a_season_longer_than_the_chart_keeps_the_weeks_around_today(runtime) -> None:
+    _plan(runtime.engine, 200, MONDAY - timedelta(weeks=100))
+    for n in (1, 200):
+        _week(runtime.engine, n, phase="base", kind="load", targets={"run": {"time_s": 3600}})
+    found = list(_chart(runtime))
+    assert len(found) == season_chart.MAX_WEEKS
+    assert found[0] > str(MONDAY - timedelta(weeks=100)) and str(MONDAY) in found
+
+
+def test_a_plan_that_ended_long_ago_is_not_the_season(runtime) -> None:
+    _plan(runtime.engine, 4)
+    for n in (1, 4):
+        _week(runtime.engine, n, phase="base", kind="load", targets={"run": {"time_s": 3600}})
+    assert next(iter(_chart(runtime, MONDAY + timedelta(weeks=7)))) == str(MONDAY)
+    later = MONDAY + timedelta(weeks=9)
+    assert len(_chart(runtime, later)) == season_chart.PAST_WEEKS
+
+
+def test_intervals_pairing_names_the_activity(runtime) -> None:
+    """intervals.icu paired the ride with Thursday's session; it was done a day later."""
+    _plan(runtime.engine)
+    day = MONDAY + timedelta(days=3)
+    ident = _set(runtime.engine, day, "Endurance ride", "Ride", "- 60m 65%\n")
+    _done(runtime, (day + timedelta(days=1), "cycling", 3600, 30000.0, 140, 9))
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            plan_link.insert().values(session_id=ident, target="intervals", remote_id="77")
+        )
+    assert _chart(runtime)[str(MONDAY)]["sessions"][0]["status"] == "missed"
+    runtime.raw.put(
+        source="intervals_icu",
+        dataset="activities",
+        item_key="2026-11",
+        payload=json.dumps(
+            [
+                {
+                    "id": "i1",
+                    "external_id": f"{day + timedelta(days=1)}-0",
+                    "start_date": f"{day + timedelta(days=1)}T09:00:00Z",
+                    "paired_event_id": 77,
+                }
+            ]
+        ).encode(),
+        content_type="application/json",
+    )
+    sessions = _chart(runtime)[str(MONDAY)]["sessions"]
+    assert [(s["status"], s["done"]["s"]) for s in sessions] == [("done", 3600)]
+
+
+def test_an_optional_workout_is_in_no_total(runtime) -> None:
+    """The week bar leaves its time out of the goal; so do the load and the projection."""
+    _plan(runtime.engine)
+    this = MONDAY + timedelta(weeks=1)
+    after = this + timedelta(weeks=1)
+    _set(runtime.engine, this, "Swim (optional)", "Swim", "- 30m Z2 HR\n")
+    _set(runtime.engine, after, "Easy run")
+    _set(runtime.engine, after + timedelta(days=1), "Ride (optional)", "Ride", "- 60m 65%\n")
+    target = {"ride": {"time_s": 14400}}
+    _week(runtime.engine, 4, phase="base", kind="load", targets=target)
+    _set(runtime.engine, after + timedelta(days=8), "Ride (optional)", "Ride", "- 60m 65%\n")
+    weeks = _chart(runtime)
+    assert weeks[str(this)]["planned"] == {}
+    assert weeks[str(this)]["sessions"][0]["status"] == "optional"  # no debt
+    second, last = (weeks[str(after + timedelta(weeks=n))] for n in range(2))
+    assert set(second["planned"]) == {"run"} and len(second["sessions"]) == 2
+    # The target has the optional hour in it: three hours are left of four.
+    assert last["planned"]["ride"]["s"] == 10800
+    found = planning.projection(runtime.engine, runtime.raw, TODAY)
+    per_hour = found["basis"]["load_per_hour"]
+    assert last["planned"]["ride"]["load"] == pytest.approx(3 * per_hour, abs=0.1)
+    ahead = _ahead(found)
+    for week in (second, last):
+        assert _sum(week["planned"], "load") == pytest.approx(ahead[week["start"]], abs=1)
+        bar = week_progress.week_progress(
+            runtime.engine, date.fromisoformat(week["start"]), TODAY, raw=runtime.raw
+        )
+        assert _sum(week["planned"], "s") == bar["totals"]["goal_s"]
+
+
+def test_a_multisport_counts_its_parts(runtime) -> None:
+    day = MONDAY + timedelta(days=5)
+    _done(
+        runtime,
+        (day, "multi_sport", 7200, 40000.0, 140, 9),
+        (day, "cycling", 4200, 32000.0, 140, 9),
+        (day, "running", 3000, 8000.0, 150, 10),
+    )
+    week = _chart(runtime)[str(MONDAY)]
+    assert set(week["done"]) == {"ride", "run"} and _sum(week["done"], "s") == 7200
+    assert len(week["sessions"]) == 2
+
+
+def test_the_coachs_weeks_say_the_same_load(runtime) -> None:
+    """Plan against done: a session recorded twice counts once, as in the fitness, and a
+    workout without steps has the load the projection gives it."""
+    _plan(runtime.engine)
+    _set(runtime.engine, MONDAY, "Easy run")
+    _set(runtime.engine, MONDAY + timedelta(days=1), "Strength", "WeightTraining", GYM)
+    twin = MONDAY + timedelta(days=3)
+    _done(
+        runtime,
+        (MONDAY, "running", 2400, 7000.0, 145),
+        (twin, "cycling", 3600, 30000.0, 140, 9),
+        (twin, "indoor_cycling", 3500, 29000.0, 139, 9),
+    )
+    athlete = {"max_hr": 190, "resting_hr": 50}
+    week = _chart(runtime, athlete=athlete)[str(MONDAY)]
+    row = planning.plan_vs_done(
+        runtime.engine,
+        runtime.raw,
+        TODAY,
+        last=MONDAY,
+        weeks=1,
+        athlete=athlete,
+        parquet=runtime.parquet,
+    )["weeks"][0]
+    assert week["planned"]["strength"]["load"] > 0
+    assert row["planned_load"] == pytest.approx(_sum(week["planned"], "load"), abs=0.2)
+    assert row["done_load"] == pytest.approx(_sum(week["done"], "load"), abs=0.2) != 0
+    rides = [s for s in week["sessions"] if s["family"] == "ride"]
+    assert sorted(s["done"]["twin"] for s in rides) == [False, True]
 
 
 # --- the projection it shares its counting with --------------------------------------------------
@@ -279,6 +412,64 @@ def test_a_week_that_is_done_gets_no_second_load_from_its_target(runtime) -> Non
     left = [r["load"] for r in rows if str(TODAY) < r["date"] <= str(monday + timedelta(days=6))]
     assert left and not any(left)
     assert any(r["load"] for r in rows if r["date"] > str(monday + timedelta(days=6)))
+
+
+FIVE_KM = "- 5km Z2 Pace\n"  # no threshold pace: no time, so no load
+
+
+def test_a_workout_nobody_can_count_leaves_the_target(runtime) -> None:
+    """The week's target gives the load, in the projection and as an estimate in the chart."""
+    _plan(runtime.engine)
+    for n in (2, 3):
+        _week(runtime.engine, n, phase="base", kind="load", targets={"run": {"time_s": 14400}})
+        friday = MONDAY + timedelta(weeks=n - 1, days=4)
+        _set(runtime.engine, friday, "Five km", "Run", FIVE_KM)
+    found = planning.projection(runtime.engine, runtime.raw, TODAY)
+    full = 4 * found["basis"]["load_per_hour"]
+    weeks = _chart(runtime)
+    for n in (1, 2):
+        start = str(MONDAY + timedelta(weeks=n))
+        assert _ahead(found)[start] == pytest.approx(full, abs=1)
+        run = weeks[start]["planned"]["run"]
+        assert run["estimate"] and run["no_load"] == 0
+        assert run["load"] == pytest.approx(full, abs=0.1)
+    # Done, it leaves nothing to plan again, though it still cannot be counted.
+    _done(runtime, (MONDAY + timedelta(weeks=1, days=4), "running", 1800, 5000.0, 145))
+    friday = MONDAY + timedelta(weeks=1, days=4)
+    rows = planning.projection(runtime.engine, runtime.raw, friday)["rows"]
+    assert not any(r["load"] for r in rows if str(friday) < r["date"] <= str(friday)[:8] + "15")
+
+
+@pytest.mark.parametrize("target", [{"time_s": 14400}, {"load": 200}])
+def test_only_what_is_left_of_a_target_counts(runtime, target) -> None:
+    _plan(runtime.engine)
+    _week(runtime.engine, 2, phase="base", kind="load", targets={"run": target})
+    this = MONDAY + timedelta(weeks=1)
+
+    def left() -> float:
+        rows = planning.projection(runtime.engine, runtime.raw, TODAY)["rows"]
+        sunday = str(this + timedelta(days=6))
+        return sum(r["load"] for r in rows if str(TODAY) < r["date"] <= sunday)
+
+    whole = left()
+    # Another sport, and a training you gave, take nothing off it.
+    _done(runtime, (this, "cycling", 3600, 30000.0, 140))
+    _done(runtime, (this, "running", 3500, 9000.0, 140), (this, "running", 60, 100.0, 140))
+    with runtime.engine.begin() as conn:
+        runs = activity_unified.c.sport == "running"
+        conn.execute(activity_unified.update().where(runs).values(kind="coaching"))
+    rate = planning.session_loads(runtime.engine, TODAY).per_hour
+    asked = 4 * rate if "time_s" in target else target["load"]
+    assert whole > 0 and left() == pytest.approx(asked, abs=1)
+    _done(runtime, *((this + timedelta(days=d), "running", 5400, 15000.0, 145) for d in (0, 1)))
+    with runtime.engine.begin() as conn:
+        given = activity_unified.c.moving_s < 5400
+        conn.execute(activity_unified.update().where(given).values(kind="coaching"))
+    counts = planning.session_loads(runtime.engine, TODAY)
+    loads = training.activity_loads(runtime.engine, Window(this, TODAY), include_coaching=False)
+    done = sum(i["load"] or 1.5 * counts.per_hour for i in loads if i["family"] == "run")
+    rest = 1 * counts.per_hour if "time_s" in target else max(0, 200 - done)
+    assert left() == pytest.approx(rest, abs=1)
 
 
 def test_planned_load_does_not_follow_the_pages_period(runtime) -> None:
@@ -308,10 +499,10 @@ def test_planned_load_does_not_follow_the_pages_period(runtime) -> None:
 EDIT = [{"subject": "settings", "settings": {"hours_min": 6, "hours_max": 10}}]
 
 
-def _compare(runtime, today: date) -> tuple[dict, dict]:
+def _compare(runtime, today: date, edits: list | None = None) -> tuple[dict, dict]:
     drawn: dict = {}
     found = plan_changes.preview_with_token(
-        runtime.engine, runtime.settings.data_dir, today, EDIT, drawn
+        runtime.engine, runtime.settings.data_dir, today, edits or EDIT, drawn
     )
     return found, season_chart.of_preview(runtime, today, drawn) or {}
 
@@ -355,6 +546,118 @@ def test_the_new_plan_is_what_carrying_it_out_gives(runtime) -> None:
         assert [s["key"] for s in week["sessions"]] == [s["key"] for s in after["sessions"]]
 
 
+def _goal(race: date) -> list[dict]:
+    return [
+        {
+            "subject": "settings",
+            "settings": {
+                "goal": {"new": {"name": "Hometown Marathon", "date": race.isoformat()}},
+                "sport": "run",
+                "distance": "marathon",
+                "type": "road",
+                "hours_min": 5,
+                "hours_max": 8,
+                "rhythm": "3:1",
+                "taper_weeks": 2,
+                "strength": False,
+                "tests": False,
+            },
+        }
+    ]
+
+
+def _sunday(today: date, weeks: int) -> date:
+    return today + timedelta(days=6 - today.weekday(), weeks=weeks)
+
+
+def test_after_a_plan_that_ended_there_is_nothing_to_compare_with(runtime) -> None:
+    today = _today(runtime)
+    _plan(runtime.engine, 8, planning.monday_of(today) - timedelta(weeks=11))
+    for n in range(1, 9):
+        _week(runtime.engine, n, phase="base", kind="load", targets={"run": {"time_s": 9000}})
+    _found, chart = _compare(runtime, today, _goal(_sunday(today, 15)))
+    assert not chart["has_plan"] and not any("was" in w for w in chart["weeks"])
+    assert chart["weeks"][0]["planned"]
+
+
+def test_a_first_plan_starts_at_its_own_first_week(runtime) -> None:
+    today = _today(runtime)
+    _found, chart = _compare(runtime, today, _goal(_sunday(today, 45)))
+    first = chart["weeks"][0]
+    assert not chart["has_plan"] and first["start"] > str(today) and first["planned"]
+
+
+def test_a_change_brings_its_race(runtime) -> None:
+    _season(runtime)
+    today = _today(runtime)
+    day = _sunday(today, 5)
+    values = {
+        "kind": "race",
+        "name": "Harbour 10K",
+        "date": day.isoformat(),
+        "sport": "run",
+        "distance_m": 10000,
+        "priority": "B",
+    }
+    edit = {"subject": "race", "action": "add", "values": values}
+    _found, chart = _compare(runtime, today, [*EDIT, edit])
+    week = next(w for w in chart["weeks"] if w["start"] == str(planning.monday_of(day)))
+    assert [r["name"] for r in week["races"]] == ["Harbour 10K"]
+    assert week["was"]["races"] == []
+
+
+def test_a_target_that_goes_and_a_training_you_give(runtime) -> None:
+    _plan(runtime.engine)
+    _week(runtime.engine, 3, phase="base", kind="load", targets={"run": {"time_s": 7200}})
+    monday = MONDAY + timedelta(weeks=2)
+    _set(runtime.engine, monday + timedelta(days=8), "Coaching: intervals 5x3 min")
+    target = {"monday": monday.isoformat(), "sport": "run", "after": None}
+    drawn = {
+        "changes": {"targets": [target]},
+        "settings": {},
+        "plan_id": plan_model.current_plan_id(runtime.engine),
+        "new_plan": None,
+        "races_before": [],
+        "races_after": [],
+    }
+    folder = runtime.settings.data_dir
+    chart = season_chart.compare(runtime.engine, folder, TODAY, drawn) or {}
+    weeks = {w["start"]: w for w in chart["weeks"]}
+    week = weeks[str(monday)]
+    assert week["planned"] == {} and week["was"]["planned"]["run"]["s"] == 7200
+    # One you give is no hard day of your own, here as in the season.
+    given = weeks[str(monday + timedelta(weeks=1))]["sessions"]
+    assert given == _chart(runtime)[str(monday + timedelta(weeks=1))]["sessions"]
+    assert [s["hard"] for s in given] == [False]
+
+
+def test_a_chart_that_fails_leaves_the_preview(runtime, monkeypatch, caplog) -> None:
+    _season(runtime)
+
+    def broken(*_args, **_options):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(season_chart, "compare", broken)
+    client = TestClient(create_portal_app(runtime), base_url="http://127.0.0.1:8447")
+    own = {"x-vibesynergy": "portal"}
+    reply = client.post("/api/plan/preview", json={"edits": EDIT}, headers=own)
+    assert reply.status_code == 200
+    found = reply.json()["data"]
+    assert found["token"] and found["weeks"] and found["chart"] is None
+    assert "season chart of a preview failed" in caplog.text
+    again = client.post("/api/plan/changes", json={"edits": EDIT, "token": "0" * 32}, headers=own)
+    assert again.status_code == 200
+    assert again.json()["data"]["changed"] and again.json()["data"]["preview"]["chart"] is None
+
+
+def test_key_workouts_of_a_changed_plan(kb) -> None:  # noqa: F811
+    case = CASES["polarised"]
+    with applied(kb, case) as (rt, _built), plan_builder.pending(case.settings()):
+        edit = [{"subject": "settings", "settings": {"taper_weeks": 1}}]
+        _found, chart = _compare(rt, case.start, edit)
+        assert any(s["key"] for w in chart["weeks"] for s in w["sessions"])
+
+
 def test_key_workouts_are_the_plans(kb) -> None:  # noqa: F811
     case = CASES["polarised"]
     with applied(kb, case) as (rt, _built), plan_builder.pending(case.settings()):
@@ -383,6 +686,9 @@ def test_the_routes(runtime) -> None:
     assert len(data["weeks"]) >= 12 and "fitness" not in data["weeks"][0]
     near = client.get(f"/api/season-chart?around={data['today']}&before=1&after=3").json()["data"]
     assert len(near["weeks"]) == 5
+    line = client.get("/api/season-chart?fitness=true").json()["data"]["weeks"]
+    assert [w["start"] for w in line] == [w["start"] for w in data["weeks"]]
+    assert set(line[0]) == {"start", "fitness"}  # the line alone, not the season again
     assert client.get("/api/season-chart?before=99").status_code == 400
     own = {"x-vibesynergy": "portal"}
     reply = client.post("/api/plan/preview", json={"edits": EDIT}, headers=own).json()["data"]

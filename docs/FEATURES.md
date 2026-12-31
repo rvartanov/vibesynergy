@@ -531,13 +531,16 @@ Details: [SOURCES.md](SOURCES.md).
   key or hard workout, and its workouts per day. By keyboard it is one slider (arrow keys a
   week, Page Up and Down four, Home, End). Every number has the source the page around it has:
   planned load is what the projection counts for that session, done load is the load behind
-  fitness, and hours and distance are those of the calendar's bars. What is not known is marked
-  and counted in words, never drawn as zero; a training you give is named beside the totals.
+  fitness, and hours and distance are those of the calendar's bars. A week without a workout
+  whose load is known has the load of its target, dashed and named as an estimate. An optional
+  workout is listed, but is in no total. What is not known is marked and counted in words, never
+  drawn as zero; a training you give is named beside the totals.
   It stands in the preview of a plan (the plan as it is as an outline over the new one), on
   Training → Form, in the calendar's week view (four weeks on either side) and in the Ahead
   tile on Today (two weeks back, five ahead). It is read after the page is drawn, on Today when
-  the tile opens, and is not part of a share link. The component draws any weeks it is given,
-  without an account. API: `GET /api/season-chart` (`around`, `before`, `after`, `fitness`).
+  the tile opens, and again when the week's target changes in the calendar; when it does not
+  load, its place says so with a way to try again. It is not part of a share link. The component draws any weeks it is given,
+  without an account. API: `GET /api/season-chart` (`around`, `before`, `after`; `fitness` gives only the fitness per week).
 - **Training → Form** (#247, took in the former Training analysis; its old address
   redirects): one row of choices for the page (the period, sport, and folded away how load is
   counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),

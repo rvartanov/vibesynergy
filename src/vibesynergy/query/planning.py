@@ -10,14 +10,17 @@ plan leads.
   is done as written, run through VibeSynergy's model (``fitness_model.project``) from
   today's values. A session's planned load comes from its steps (``planned_load``); one
   without steps it can count (strength, Pilates, a free ride) gets its planned time at the
-  athlete's own recent load per hour for that kind of session; a week with only a weekly
-  target gets that target (its load, else its time at that rate) spread over its remaining
-  days. It is a projection, labelled as one, with these assumptions.
+  athlete's own recent load per hour for that kind of session; a week without a workout to
+  count (none, or none with a known load) gets what is left of its weekly target (its load,
+  else its time at that rate) spread over its remaining days. An optional workout is left out,
+  as in the week bar: the athlete may skip it. It is a projection, labelled as one, with
+  these assumptions.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -36,6 +39,7 @@ from vibesynergy.query import (
     workout_model,
 )
 from vibesynergy.query import plan as plan_q
+from vibesynergy.query.horizon import optional as is_optional
 from vibesynergy.store.schema import activity_unified
 
 TREND_WEEKS = 12
@@ -69,6 +73,8 @@ def plan_vs_done(
     last: date | None = None,
     weeks: int = TREND_WEEKS,
     overview: dict[str, Any] | None = None,
+    athlete: dict[str, Any] | None = None,
+    parquet=None,
 ) -> dict[str, Any]:
     """Weeks from ``first`` through ``last`` (Mondays; default the ``weeks`` weeks ending
     with this one), each against the plan, and the same per phase."""
@@ -83,10 +89,13 @@ def plan_vs_done(
     )
     overview = overview if overview is not None else training_plan.overview(engine, today)
     phase_of = {w["start"]: w for w in overview.get("weeks") or []}
+    counts = session_loads(engine, today, athlete=athlete, parquet=parquet)
     rows = []
     monday = first
     while monday <= last:
-        progress = week_progress.week_progress(engine, monday, today, plan=plan, raw=raw)
+        progress = week_progress.week_progress(
+            engine, monday, today, plan=plan, raw=raw, counts=counts
+        )
         rows.append(_week_row(progress, phase_of.get(str(monday)), today))
         monday += timedelta(days=7)
     return {
@@ -262,18 +271,37 @@ class SessionLoads:
             rate_per_hour=self.rates.get(fam) or self.per_hour,
         )
 
-    def of_targets(self, targets: list[dict[str, Any]]) -> dict[str | None, float]:
-        """The load per sport of a week that has targets and no sessions: the targets' own
-        load, else their time at the athlete's load per hour."""
-        out: dict[str | None, float] = defaultdict(float)
+    def of_targets(
+        self,
+        targets: list[dict[str, Any]],
+        less: Mapping[str | None, tuple[float, float]] | None = None,
+    ) -> dict[str | None, float]:
+        """The load per sport of a week without a workout to count: the targets' own load,
+        else their time at the athlete's load per hour. ``less``: (seconds, load) per sport
+        that is no part of it: what was done already, or optional."""
+        field = "load" if any(t.get("load") for t in targets) else "time_s"
+        asked: dict[str | None, float] = defaultdict(float)
         for t in targets:
-            if t.get("load"):
-                out[t.get("family")] += t["load"]
-        if not out:
-            for t in targets:
-                if t.get("time_s"):
-                    out[t.get("family")] += t["time_s"] / 3600 * self.per_hour
-        return dict(out)
+            if t.get(field):
+                asked[t.get("family")] += t[field]
+        out = {}
+        for fam, amount in asked.items():
+            seconds, load = (less or {}).get(fam, (0.0, 0.0))
+            left = max(0.0, amount - (load if field == "load" else seconds))
+            out[fam] = left if field == "load" else left / 3600 * self.per_hour
+        return out
+
+    def add_optional(
+        self, less: dict[str | None, tuple[float, float]], item: dict[str, Any], steps: list | None
+    ) -> None:
+        """Count an optional workout in ``less``: the target has it in, the goal does not."""
+        fam = plan_q.report_family(plan_q.item_family(item))
+        found = self.of_item(item, steps)
+        seconds, load = less.get(fam, (0.0, 0.0))
+        less[fam] = (
+            seconds + (plan_q.planned_duration_s(item) or 0),
+            load + (found[0] if found else 0),
+        )
 
 
 def session_loads(
@@ -302,6 +330,25 @@ def session_loads(
         rates=family_rates(engine, today, athlete, parquet=parquet),
         recent=load_per_hour(engine, counted, today),
     )
+
+
+def _add_done(
+    less: dict[str | None, tuple[float, float]],
+    engine: Engine,
+    monday: date,
+    today: date,
+    counts: SessionLoads,
+    athlete: dict[str, Any] | None,
+    parquet,
+) -> None:
+    """Add what was done since ``monday`` to ``less``: only the rest of the target is left."""
+    for item in training.activity_loads(
+        engine, Window(monday, today), athlete, parquet=parquet, include_coaching=False
+    ):
+        fam = None if item["family"] == "other" else plan_q.report_family(item["family"])
+        seconds, load = less.get(fam, (0.0, 0.0))
+        got = item["load"] if item["method"] else item["seconds"] / 3600 * counts.per_hour
+        less[fam] = (seconds + item["seconds"], load + got)
 
 
 def projection(
@@ -344,26 +391,30 @@ def projection(
         return {**base, "rows": [], "races": [], "basis": None}
 
     counts = session_loads(engine, today, athlete=athlete, parquet=parquet, rows=rows)
-    plan = plan_q.plan(engine, Window(today, horizon), today, include_sync_status=False)
+    this_monday = monday_of(today)
+    plan = plan_q.plan(engine, Window(this_monday, horizon), today, include_sync_status=False)
     # VibeSynergy's plan holds each session's steps; a Garmin-only workout (before the plan
     # starts) has them in its text at most.
     own = plan_model.leading_plan(engine)
-    own_steps = plan_model.session_steps(engine, own, today, horizon) if own else {}
+    own_steps = plan_model.session_steps(engine, own, this_monday, horizon) if own else {}
     daily: dict[date, float] = defaultdict(float)
     detail_days = from_time = 0
+    # Weeks whose workouts say it: at least one can be counted, or was done.
     detailed_weeks: set[date] = set()
-    this_monday = monday_of(today)
-    first = plan_model.first_planned_day(engine, own, this_monday) if own else None
-    if first is not None and first < this_monday + timedelta(days=7):
-        detailed_weeks.add(this_monday)  # its sessions say it all, also once they are done
+    less: dict[date, dict[str | None, tuple[float, float]]] = defaultdict(dict)
     for item in plan.get("items") or []:
         if item["kind"] not in plan_q.TRAINING_KINDS:
             continue
         day = date.fromisoformat(item["date"])
-        if day < today or item.get("status") in ("done", "changed", "missed"):
+        status = item.get("status")
+        steps = own_steps.get(item.get("session_id"))
+        if is_optional(item.get("title")):
+            counts.add_optional(less[monday_of(day)], item, steps)
             continue
-        found = counts.of_item(item, own_steps.get(item.get("session_id")))
-        if found is None:
+        found = counts.of_item(item, steps)
+        if found is not None or status in ("done", "changed"):
+            detailed_weeks.add(monday_of(day))
+        if found is None or day < today or status in ("done", "changed", "missed"):
             continue
         load, how = found
         if how == "steps":
@@ -371,13 +422,15 @@ def projection(
         else:
             from_time += 1
         daily[day] += float(load)
-        detailed_weeks.add(monday_of(day))
     target_weeks = 0
     for week in plan.get("weeks") or []:
         monday = date.fromisoformat(week["start"])
         if monday in detailed_weeks or monday + timedelta(days=6) <= today:
             continue
-        load = sum(counts.of_targets(week.get("targets") or []).values())
+        targets = week.get("targets") or []
+        if monday == this_monday and targets:
+            _add_done(less[monday], engine, monday, today, counts, athlete, parquet)
+        load = sum(counts.of_targets(targets, less[monday]).values())
         if not load:
             continue
         days = [
@@ -476,7 +529,15 @@ def page(
     return {
         "today": str(today),
         "week": week_progress.week_progress(engine, monday, today, raw=raw),
-        "trend": plan_vs_done(engine, raw, today, last=trend_last, overview=overview),
+        "trend": plan_vs_done(
+            engine,
+            raw,
+            today,
+            last=trend_last,
+            overview=overview,
+            athlete=athlete,
+            parquet=parquet,
+        ),
         **form(
             engine,
             raw,

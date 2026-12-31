@@ -26,6 +26,10 @@ const SHAPES = {
   waiting: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
   no_watch: '<circle cx="12" cy="12" r="6"/><path d="M12 10v2M12 14h.01M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/>',
   behind: ICONS["triangle-alert"],
+  changed: '<path d="M5 9c2.5-3 4.5-3 7 0s4.5 3 7 0M5 15c2.5-3 4.5-3 7 0s4.5 3 7 0"/>',
+  missed: '<path d="M18 6 6 18M6 6l12 12"/>',
+  optional: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/>',
+  extra: '<path d="M12 5v14M5 12h14"/>',
   info: ICONS.info,
 };
 
