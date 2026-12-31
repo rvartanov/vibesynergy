@@ -531,7 +531,7 @@ export async function render(view, { query, meta, stale }) {
   const body = isDay
     ? dayViewHtml(dayData, { today, list, canEdit: !share, now })
     : week
-    ? `<div data-week-host></div>`
+    ? `<div data-week-host></div>${share ? "" : `<section class="card" aria-labelledby="sched-season"><h2 id="sched-season">${esc(t("This week in your season"))}</h2><div data-season-host></div></section>`}`
     : list
       ? listHtml(monthData, { ...span, today, anchor, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [] })
       : gridHtml(monthData, { month, today, selected: anchor, title });
@@ -582,6 +582,7 @@ export async function render(view, { query, meta, stale }) {
       },
     });
     bindWeekToday(view, { today, href, anchor });
+    if (!share) import("../season_chart_load.js").then((m) => m.mountSeasonChart(view.querySelector("[data-season-host]"), { view: "near", around: mondayOf(anchor), calendar: true, open: true }, stale), () => {});
     return;
   }
   if (!list) {
