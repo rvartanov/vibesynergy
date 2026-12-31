@@ -37,7 +37,7 @@ De opbouw is die van de hele triatlon. Wat per afstand anders is, en hoe zeker d
 - **Wat genoeg is**, is oordeel: de rit en de loop dicht bij of boven de tijd die ze in de race duren, de raceafstand gezwommen zonder stop, en twee lange combinaties. Voor de sprint en de olympische afstand zijn de rit en de loop langer dan in de race, omdat het uithoudingsvermogen daar ook uit de hele week komt.
 - **Dagen**: de kleinste maten vragen vier dagen, ook de sprint. Op drie dagen passen twee keer zwemmen, fietsen en lopen alleen door de lange loop of de rustige rit weg te laten, en is er geen dag over voor kracht. Wie drie dagen kiest, krijgt daarom te lezen wat er mist. De middelste halve past ook op vijf dagen: de derde zwemles maakt dan plaats voor kracht, meestal één keer per week. Oordeel.
 - **Lange dag, half**: vanaf 150 minuten fietsen of 90 minuten lopen; bij de hele is dat 210 en 120. In een weekend is er hooguit één, zodat na een lange rit met racetempo geen lange loop volgt: de loop is dan hooguit 75 minuten, of 72 % van zijn eigen lengte. Eigen keuze.
-- **Combinaties**: direct na de rit een loop, met racetempo in allebei. Eigen keuze, uit `evidence-brick-training`; onderzoek naar langere programma's is er weinig en met kleine groepen. Moet een week lichter, dan wordt eerst de sleutelsessie korter en blijft de combinatie met racetempo.
+- **Combinaties**: direct na de rit een loop, met racetempo in allebei. Eigen keuze, uit `evidence-brick-training`; onderzoek naar langere programma's is er weinig en met kleine groepen. Moet een week lichter, dan wordt eerst de sleutelsessie korter en blijft de combinatie met racetempo. Zolang een lange rit of loop korter is dan de afstand vraagt, gaat die ook voor de sleutelsessie: eigen oordeel.
 - **Taper**: twee weken voor de halve en de olympische afstand, één voor de sprint. Onderzoek steunt tot drie weken (`evidence-tapering`); de duur per afstand is een keuze.
 - Vanaf de olympische afstand omlaag ligt het racetempo rond de drempel. Daarom telt het bij alle drie als hard werk dat maar langzaam mag groeien.
 - Voor wie ouder is dan 40 is het schema hetzelfde: 48 uur tussen zware dagen, in de basis twee keer kracht per week en hard werk dat blijft (`evidence-masters-athletes`). Een herstelweek na elke twee weken zit nog niet in deze sjablonen.
@@ -686,8 +686,11 @@ start_share_max = 0.8
 technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 # Lange combinaties (BRICK-2): in de laatste weken zoveel ritten met racetempo en direct erna een
 # loop met racetempo. Eerst fietsen, dan lopen: andersom telt niet.
+# `before_key`: als een week lichter moet, blijft de combinatie met racetempo en wordt eerst de
+# sleutelsessie korter.
 [goals.full.brick]
 last_weeks = 10
+before_key = true
 count = [2, 3]
 ride_minutes = 240
 run_minutes = [30, 45]
@@ -740,8 +743,6 @@ technique = [8, 8]
 # De halve triatlon (1,9 km, 90 km, 21,1 km), de olympische (1,5 km, 40 km, 10 km) en de sprint
 # (750 m, 20 km, 5 km), met dezelfde opbouw als de hele. `hard_race`: het racetempo ligt hier ruim
 # boven rustig en telt mee voor hoe snel hard werk mag groeien.
-# `before_key`: als een week lichter moet, blijft de combinatie met racetempo en wordt eerst de
-# sleutelsessie korter.
 [goals.half_tri]
 sport = "triathlon"
 race = "middle"

@@ -386,8 +386,9 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   `[methods.<method>.by_goal.<goal>]` of the article. A race pace well above easy (`hard_race`)
   counts for how fast hard work may grow. When a week must be lighter the brick with race pace
   stays and the key session gets shorter first (`before_key`), as the order of importance says,
-  and becomes an easy one before it goes;
-  the full distance does not do that yet. A distance can have its own `rules`: the half has a
+  and becomes an easy one before it goes. A long ride or run that is still shorter than the
+  distance asks goes before the key session too, so that more training never reads worse than
+  less. A distance can have its own `rules`: the half has a
   shorter long day. The super sprint has no template yet.
 - **A recovery week is a share of the season.** Its long ride and run are a share of what the
   season reached by then, never of what an athlete who is further once did, and the check

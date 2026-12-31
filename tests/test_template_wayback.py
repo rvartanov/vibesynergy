@@ -938,7 +938,8 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 # weeks is not this rule's business. Eight of them changed on purpose since (#1182): who does less
 # than the first steps starts with those, and a long session leaves room for a second one.
 # Two more (#1189): the first recovery week of who once rode far longer than the season goes is
-# a share of the season.
+# a share of the season. And in the full distance the brick with race pace and a long ride or run
+# that is still short go before the key session (#1182).
 BEFORE = {
     "run": (
         "9dd1df967c b56d35c415 21ae1f5f89 9b1d8f23f5 fe19aed0c2 a5a56e3566 a9c7fea34e 64ea9c7133 "
@@ -951,8 +952,8 @@ BEFORE = {
         "0c00bdcaa5 25eb244ca2 f526543997 f656fd4f8f"
     ),
     "full": (
-        "b194a0bf89 587c1a23e6 d8f45c38d2 a9436cf582 86ca3c9b45 b80e045d8c 55a81fdb8e 00a380cc75 "
-        "421c02740e 23e32a8ec4 bd3c297258 f1ec9efcc4"
+        "0fbbe46959 587c1a23e6 d8f45c38d2 c77bd70118 86ca3c9b45 b80e045d8c 55a81fdb8e 00a380cc75 "
+        "2ea129346d 23e32a8ec4 bd3c297258 f1ec9efcc4"
     ),
 }
 

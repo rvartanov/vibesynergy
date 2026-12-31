@@ -287,12 +287,12 @@ class _Season:
             return 1e9
         return max(week - low, low)
 
-    def _needed(self, sport: str, left: int) -> int:
-        """The least a long ride or run may hold to still reach the longest by safe steps,
-        one in every week that is its turn."""
+    def _needed(self, sport: str, left: int, need: int | None = None) -> int:
+        """The least a long ride or run may hold to still reach the longest (or ``need``) by
+        safe steps, one in every week that is its turn."""
         rules, to = _rules(self.kb, sport), self.rules["round_minutes"]
         growth, step = rules["long_growth"], rules["long_step_minutes"]
-        need = self.z[sport][1]
+        need = need or self.z[sport][1]
         for _ in range(sum(x < left and self.focus[x] == sport for x in self.work)):
             before = need
             while (
@@ -318,6 +318,8 @@ class _Season:
                     # What is still short needs no shortening: it is behind, and grows on.
                     short = found[sport] < self.z[sport][0] or sport in self.behind
                     least = self.g.get("other_least", {}).get(sport, 0)  # short enough beside it
+                    if least and kind == "load":  # and enough to still reach what the distance asks
+                        least = max(least, self._needed(sport, left, self.g["enough"][sport]))
                     less = min(found[sport], max(less, self.z[sport][0], least))
                     less = found[sport] if short else less
                     most = limit[sport] - self.rules["round_minutes"]
@@ -690,7 +692,25 @@ class _Season:
         if spare:
             return self._without(sessions, least(spare))
         keys = [s for s in here if s["role"] == "key" and s["params"].get("reps", 0) > 2]
-        if paced and keys:
+        # A long ride or run that is short of what the distance asks weighs more than the key
+        # session: that one gets shorter first, and beside race pace easy in the end.
+        short = any(
+            s["role"] == "long" and self.size(s)["minutes"] <= self.g["enough"].get(s["sport"], 0)
+            for s in here
+        )
+        if short:
+            smallest = 2 * self.rules["round_minutes"]
+            keys = [
+                s
+                for s in here
+                if s["role"] == "key"
+                and (
+                    paced
+                    or s["params"].get("reps", 0) > 2
+                    or s["params"].get("work_min", 0) >= smallest
+                )
+            ]
+        if (paced or short) and keys:
             return self._shorter(sessions, keys[0])
         # The long ones wait with growing when that is enough; else a session goes, so they
         # can grow on. A sport keeps its place in the week as long as it can.
