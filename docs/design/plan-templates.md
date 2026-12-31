@@ -388,7 +388,8 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   stays and the key session gets shorter first (`before_key`), as the order of importance says,
   and becomes an easy one before it goes. A long ride or run that is still shorter than the
   distance asks goes before the key session too, so that more training never reads worse than
-  less. A distance can have its own `rules`: the half has a
+  less. For the same reason a day with a long ride shortens the long run no further than what it
+  still needs to reach the distance by safe steps. A distance can have its own `rules`: the half has a
   shorter long day. The super sprint has no template yet.
 - **A recovery week is a share of the season.** Its long ride and run are a share of what the
   season reached by then, never of what an athlete who is further once did, and the check

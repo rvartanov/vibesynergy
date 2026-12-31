@@ -318,8 +318,10 @@ class _Season:
                     # What is still short needs no shortening: it is behind, and grows on.
                     short = found[sport] < self.z[sport][0] or sport in self.behind
                     least = self.g.get("other_least", {}).get(sport, 0)  # short enough beside it
-                    if least and kind == "load":  # and enough to still reach what the distance asks
-                        least = max(least, self._needed(sport, left, self.g["enough"][sport]))
+                    if sport == "run" and kind == "load":
+                        need = self._needed(sport, left, self.g["enough"][sport])
+                        # No week to lose on the way to what the distance asks.
+                        least = max(least, need) if self.longs[sport].holds <= need else least
                     less = min(found[sport], max(less, self.z[sport][0], least))
                     less = found[sport] if short else less
                     most = limit[sport] - self.rules["round_minutes"]
