@@ -734,6 +734,37 @@ def _summarise(out: dict[str, Any], done: dict[str, Any]) -> None:
             out["sessions"][k] += len(item[k])
 
 
+def _first_weeks(
+    engine: Engine, changes: dict[str, list[dict[str, Any]]], first: date
+) -> list[dict[str, Any]]:
+    """The sessions of the first weeks as they would be, by day: what is stored with the
+    changes over it."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session as t
+
+    last = first + timedelta(weeks=LIST_WEEKS) - timedelta(days=1 + first.weekday())
+    plan_id = plan_model.current_plan_id(engine)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(t).where(t.c.plan_id == plan_id, t.c.date.between(first, last))
+        ).mappings()
+        found: dict[str, Any] = {r["id"]: dict(r) for r in rows}
+    found |= {item["id"]: item["after"] for item in changes["sessions"]}
+    weeks: dict[str, list[dict[str, Any]]] = {}
+    for s in found.values():
+        if not s or s["status"] != "planned":
+            continue
+        day = date.fromisoformat(str(s["date"]))
+        if first <= day <= last:
+            line = {"date": day.isoformat(), "seconds": s.get("duration_s")}
+            monday = (day - timedelta(days=day.weekday())).isoformat()
+            weeks.setdefault(monday, []).append({**line, "name": s["name"], "sport": s["sport"]})
+    return [
+        {"monday": monday, "sessions": sorted(weeks[monday], key=lambda s: s["date"])}
+        for monday in sorted(weeks)
+    ]
+
+
 def _preview_cause(
     chosen: dict[str, Any] | None, before: dict[str, Any], rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -859,8 +890,11 @@ def preview(
     template = (done.get("season") or {}).get("template")
     if template is not None:  # only with a plan template chosen
         out["template"] = template
+        out["unchanged"] = not rows and chosen == before  # it would store nothing
     if out["new_plan"] or (template or {}).get("fresh"):
         out["glance"] = (done.get("season") or {}).get("glance")
+    if template is not None and out["glance"]:
+        out["first_weeks"] = _first_weeks(engine, changes, first)
     _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(
@@ -1277,8 +1311,8 @@ def follow(
     ``equipment_before`` is the choice before it, for the undo. So too for the standing
     agreements about exercises (``standing_agreements``, ``agreements_before``; as this change
     wrote them: ``agreements_after``, so its undo leaves a newer choice alone).
-    ``choice``: the settings before and after the plan form set them (``template_season``), so
-    the undo of the plan it makes puts them back.
+    ``choice``: the settings before and after the change (``template_season.choice``), so the
+    undo of the plan it makes puts them back.
     ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
@@ -1365,6 +1399,7 @@ def follow(
                 "equipment_before": equipment_before,
                 "agreements_before": agreements_before,
                 "agreements_after": agreements_after,
+                **({"choice": choice} if choice else {}),
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
@@ -1567,7 +1602,13 @@ def commit(
     answer is ``changed`` with the new preview and its token, for the athlete to confirm
     again. Without it the change is carried out as before."""
     from vibesynergy.coach_runner import replan
-    from vibesynergy.query import plan_model, race_events, template_season
+    from vibesynergy.query import (
+        equipment_plan,
+        plan_model,
+        race_events,
+        standing_agreements,
+        template_season,
+    )
 
     engine = rt.engine
     checked = check_all(engine, edits)
@@ -1621,7 +1662,7 @@ def commit(
             races.append((ident, before.get(ident)))
     # Where the athlete is, and nothing else: kept, and no build that would store something.
     only = template_season.answers_only(engine, today, chosen_before or {}, wrote)
-    form = template_season.enabled() and template_season.START in keys
+    build = not only and bool(set(keys) - {equipment_plan.KEY, standing_agreements.KEY})
     followed = follow(
         rt,
         races=races,
@@ -1629,7 +1670,7 @@ def commit(
         author=builder_author,
         today=today,
         interrupted=interrupted,
-        choice={"before": chosen_before or {}, "after": wrote} if form and not only else None,
+        choice=template_season.choice(chosen_before or {}, wrote) if build else None,
     )
     if only:
         followed["answers_only"] = True

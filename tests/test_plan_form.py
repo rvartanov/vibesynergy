@@ -4,11 +4,13 @@ connected AI apps. All names, dates and data are synthetic."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import json
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_plan_preview import _mcp
 from test_share import public  # noqa: F401  (a fixture)
 from test_template_season import (
@@ -26,7 +28,7 @@ from test_template_season import (
 )
 from tests_helpers import add_race
 
-from vibesynergy.coach_runner import functions
+from vibesynergy.coach_runner import functions, replan
 from vibesynergy.mcp import roles
 from vibesynergy.portal import share
 from vibesynergy.portal.app import create_portal_app
@@ -41,6 +43,7 @@ from vibesynergy.query import (
     plan_templates,
     template_season,
 )
+from vibesynergy.store.schema import coach_decision_log
 
 LATER = MONDAY + timedelta(weeks=3, days=2)
 NEXT = MONDAY + timedelta(weeks=4)
@@ -150,6 +153,115 @@ def test_undo_leaves_a_newer_choice(runtime):
     assert _stored(runtime)["starting_point"]["day"] == TODAY.isoformat()
 
 
+def _undo(rt, revision: int, day: date = LATER) -> None:
+    plan_revision.revert(rt.engine, revision, author="athlete", today=day)
+    template_season.restore(rt.engine, rt.settings.data_dir, revision)
+
+
+def test_undo_after_going_on_brings_the_settings_back_too(runtime):
+    _under_way(runtime)
+    before, plan = _stored(runtime), _plan(runtime)
+    done = _commit(runtime, LATER, hours_max=5, training_days=[0, 2, 4, 6])
+    assert done["revision"] and _stored(runtime)["hours_max"] == 5
+    _undo(runtime, done["revision"])
+    assert _stored(runtime) == before and _plan(runtime) == plan
+
+
+def test_a_change_that_waited_for_another_revision_can_be_undone_whole(runtime, monkeypatch):
+    _under_way(runtime)
+    before = _stored(runtime)
+    _choose(runtime, hours_max=5, training_days=[0, 2, 4, 6])
+    choice = template_season.choice(before, _stored(runtime))
+    with monkeypatch.context() as busy:
+        busy.setattr(replan, "running", lambda rt: {"revision": 1})
+        who = {"author": "athlete", "today": LATER}
+        out = plan_changes.follow(runtime, settings=["hours_max"], choice=choice, **who)
+    assert out["behind"] and out["revision"] is None
+    released = replan.release(runtime, datetime.fromisoformat(f"{LATER}T12:00:00+00:00"))
+    revision = released["follow"]["revision"]
+    assert revision and _stored(runtime) != before
+    _undo(runtime, revision)
+    assert _stored(runtime) == before
+
+
+def test_a_revision_keeps_its_cause_to_what_each_reader_may_see(public):  # noqa: F811
+    rt, client = public
+    _under_way(rt)
+    since = datetime.fromisoformat("2020-01-01T00:00:00+00:00")
+    said = _said(LATER, NEXT, longest=40, week=90, quality=0)
+    revision = _commit(rt, LATER, starting_point=said, hours_max=6)["revision"]
+    code, _ = share.create(rt.engine, "person-a", ["coach"])
+    feed = client.get(f"/vibesynergy/share/{code}/api/coach/feed")
+    assert feed.status_code == 200 and "plan.revision" in feed.text
+    roles.set_role(rt.engine, "agent-a", roles.PRIMARY)
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(coach_decision_log.c.meta))
+        logged = [r.meta for r in rows if (r.meta or {}).get("plan")]
+    readers = {
+        "feed": feed.json(),
+        "coach log": logged,  # as stored: every reader of the log gets it from here
+        "changes": _mcp(rt, "agent-a", "vibesynergy_changes"),
+        "revisions": _mcp(rt, "agent-a", "vibesynergy_plan_revisions"),
+        "one revision": plan_revision.get(rt.engine, revision),
+        "list": plan_revision.latest(rt.engine, 5),
+        "notice": plan_revision.applied_since(rt.engine, since),
+    }
+    for name, found in readers.items():
+        text = json.dumps(found, default=str).replace('\\"', '"')
+        assert "settings" in text, name
+        for key in ("choice", "builder", "starting_point"):
+            assert f'"{key}": {{' not in text, (name, key)
+
+
+# --- again counts once ---------------------------------------------------------------------------
+
+
+def test_again_is_used_up_by_the_plan_it_makes(runtime):
+    _under_way(runtime)
+    said = _said(LATER, NEXT, longest=40, week=90, quality=0)
+    _commit(runtime, LATER, starting_point=said)
+    assert "again" not in _stored(runtime)["starting_point"]
+    assert _stored(runtime)["starting_point"]["run"]["longest"] == 40
+
+
+def _by_the_coach(rt, monkeypatch, day: date, **settings: Any) -> int:
+    """The athlete applies a concept of the AI coach that came from the plan form."""
+    text = "Easy.\n\nMain set\n- 45m Z2 HR"
+    session = {"date": NEXT + timedelta(days=1), "sport": "Run", "name": "Made-up easy run"}
+    made = plan_revision.apply(
+        rt.engine,
+        reason="from the chat",
+        author="portal",
+        cause={"kind": "concept"},
+        today=day,
+        horizon_end=day + timedelta(days=14),
+        sessions=[{**session, "description": text}],
+    )
+    answers = {"details": {"settings": settings}}
+    monkeypatch.setattr(chat_results, "form_answers", lambda engine, concept: answers)
+    chat_results.save_choices(rt, {}, today=day, revision=made["revision"])
+    return made["revision"]
+
+
+def test_a_small_change_after_the_plan_of_the_coach_goes_on_with_that_plan(runtime, monkeypatch):
+    kb_seeds.sync(runtime.engine, create_only=True)
+    _under_way(runtime)
+    before = _stored(runtime)
+    said = _said(LATER, NEXT, longest=40, week=90, quality=0)
+    revision = _by_the_coach(runtime, monkeypatch, LATER, starting_point=said, builder="template")
+    assert "again" not in _stored(runtime)["starting_point"]
+    for day in (LATER, NEXT + timedelta(weeks=2, days=2)):
+        seen = _look(runtime, day, hours_max=7)
+        assert not (seen.get("template") or {}).get("fresh"), day
+        # Another time from the start is still the athlete's to choose.
+        monday = template_season.next_start(day)
+        fresh = _look(runtime, day, starting_point=_said(day, monday, longest=40, week=90))
+        assert fresh["template"]["fresh"], day
+    _undo(runtime, revision)
+    assert _stored(runtime) == before
+    assert _record(runtime)["kind"] == "template"
+
+
 # --- only answers -------------------------------------------------------------------------------
 
 
@@ -223,6 +335,34 @@ def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     _settings(runtime, **{**HALF, "builder": ""})
     assert not {"template", "answers_only"} & set(_look(runtime, TODAY, hours_max=7))
+
+
+def test_the_preview_has_the_sessions_of_the_first_weeks(runtime):
+    _under_way(runtime)
+    said = _said(LATER, NEXT, longest=40, week=90, quality=0)
+    weeks = _look(runtime, LATER, starting_point=said)["first_weeks"]
+    assert [w["monday"] for w in weeks] == [str(NEXT + timedelta(weeks=n)) for n in range(4)]
+    _commit(runtime, LATER, starting_point=said)
+    made = {(str(d), name) for d, name in _sessions(runtime, NEXT, NEXT + timedelta(days=27))}
+    seen = [s for w in weeks for s in w["sessions"]]
+    assert {(s["date"], s["name"]) for s in seen} == made
+    assert all(s["sport"] and s["seconds"] for s in seen)
+    assert "first_weeks" not in _look(runtime, NEXT + timedelta(days=2), hours_max=6)
+
+
+def _sessions(rt, first: date, last: date) -> list[Any]:
+    from vibesynergy.store.schema import plan_session as t
+
+    where = (t.c.date.between(first, last), t.c.status == "planned")
+    with rt.engine.connect() as conn:
+        return [(r.date, r.name) for r in conn.execute(select(t.c.date, t.c.name).where(*where))]
+
+
+def test_the_preview_says_when_nothing_would_be_stored(runtime):
+    _under_way(runtime)
+    same = _look(runtime, TODAY, hours_max=_stored(runtime)["hours_max"])
+    assert same["unchanged"] and not any(same["counts"].values())
+    assert not _look(runtime, TODAY, hours_max=5)["unchanged"]
 
 
 # --- the goals and methods of the form ----------------------------------------------------------
@@ -300,7 +440,9 @@ def test_a_share_link_sees_nothing_of_the_form(public):  # noqa: F811
     code, _ = share.create(rt.engine, "person-a", ["*"])
     base = f"/vibesynergy/share/{code}"
     assert "plan_form" not in client.get(f"{base}/api/meta").json()["data"]
-    for path in ("form", "start-answers", "threshold-from-result?metres=5000&seconds=1500"):
+    result, test = "metres=5000&seconds=1500", "sport=ride&watts=250"
+    paths = (f"threshold-from-result?{result}", f"threshold-from-test?{test}")
+    for path in ("form", "start-answers", *paths):
         assert client.get(f"{base}/api/plan/{path}").status_code in (403, 404)
 
 
@@ -328,6 +470,55 @@ def test_the_most_hours_go_before_the_least(runtime):
         "hours_min": 2.0,
     }
     assert "hours_min" not in chat_results.settings_change(answers, {"hours_min": 3.0})
+
+
+def test_only_the_changed_long_days_go_over_what_is_stored_by_then(runtime):
+    given = functions.clean_details({"long_days": {"run": [5]}})
+    stored = {"preferences": {"swim_days": [1], "long_run_days": [6], "long_ride_days": [3]}}
+    change = chat_results.settings_change({"details": given}, stored)
+    assert change["preferences"] == {"swim_days": [1], "long_run_days": [5], "long_ride_days": [3]}
+    for wrong in ({"swim": [1]}, {"run": [9]}, [1]):
+        with pytest.raises(functions.FormError):
+            functions.clean_details({"long_days": wrong})
+
+
+def test_what_the_athlete_clears_is_gone(runtime):
+    _under_way(runtime)
+    _commit(runtime, LATER, training_days=[0, 2, 4, 6], hours_max=5, strength=False)
+    given = functions.clean_details({"cleared": ["training_days", "hours_max", "strength"]})
+    change = chat_results.settings_change({"details": given}, _stored(runtime))
+    assert change == {"training_days": None, "hours_max": None, "strength": None}
+    before = _stored(runtime)
+    done = _commit(runtime, LATER, **change)
+    assert not {"training_days", "hours_max", "strength"} & set(_stored(runtime))
+    _undo(runtime, done["revision"])
+    assert _stored(runtime) == before
+    with pytest.raises(functions.FormError):
+        functions.clean_details({"cleared": ["method"]})
+    words = functions.plan_describe({"details": given}, {"options": {}})
+    assert "geen eigen keuze meer" in words and "trainingsdagen" in words
+
+
+def test_taking_back_a_setting_exists_only_while_switched_on(monkeypatch):
+    monkeypatch.delenv(template_season.ENV)
+    with pytest.raises(functions.FormError):
+        functions.clean_details({"cleared": ["hours_max"]})
+    with pytest.raises(ValueError):
+        plan_builder.validate({"hours_max": None}, removals=True)
+
+
+def test_an_estimate_is_not_called_the_athletes_own(runtime):
+    said = _said(
+        TODAY, MONDAY, longest=60.0, week=150.0, quality=25.0, sessions=3.0, estimated=["quality"]
+    )
+    said["run"]["days"] = {"week": "2027-01-02"}
+    words = functions._start_words(said)
+    assert "hooguit 25 minuten zwaar werk in één training (geschat uit zijn opnames" in words
+    assert "gewone week 150 minuten (gezegd op 2027-01-02)" in words
+    assert "3 trainingen in een gewone week" in words
+    _settings(runtime, plan=False, **HALF)
+    starts = _look(runtime, TODAY, starting_point=said)["template"]["starts"]["run"]
+    assert (starts["quality"], starts["said"]) == (25, ["longest", "week"])
 
 
 def test_the_coach_reads_the_answers_in_words_and_does_not_ask_them_again():

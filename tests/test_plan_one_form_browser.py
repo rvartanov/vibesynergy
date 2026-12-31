@@ -87,8 +87,9 @@ def _stage(page, name: str) -> Any:
     return found
 
 
-def _through_the_wizard(page) -> None:
-    """Every question with "I don't know" or as it stands, up to the last choice."""
+def _through_the_wizard(page, hours: str = "", days: tuple[int, ...] = (), long: str = "") -> None:
+    """Every question with "I don't know" or as it stands, up to the last choice. ``hours``,
+    ``days`` and ``long`` (the day of the long session) are filled in on their screen."""
     _stage(page, "wizard")
     for _ in range(12):
         if page.locator(STAGE.format("make")).count():
@@ -100,6 +101,15 @@ def _through_the_wizard(page) -> None:
             return
         for box in ask.locator("[data-dont]").all():
             box.check()
+        if ask.get_attribute("data-step") == "days":
+            if hours:
+                ask.locator("#wizard-hours").fill(hours)
+            for chip in ask.locator("[data-chips=days] [data-chip-value]").all() if days else ():
+                on = chip.get_attribute("aria-pressed") == "true"
+                if on != (int(chip.get_attribute("data-chip-value")) in days):
+                    chip.click()
+            if long:
+                ask.locator(f"[data-chips=long-run] [data-chip-value='{long}']").click()
         page.locator("[data-wizard] button[type=submit]").click()
     raise AssertionError("the wizard has no end")
 
@@ -147,6 +157,11 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     goal.locator(f"input[value='{season['half']}']").check()
     assert goal.locator("input[name='plan-method']:checked").count() == 1
     assert goal.locator("input[name='plan-method']:disabled").count() > 0
+    # The methods without a template wait in a closed row, so "Next" stays near.
+    assert not goal.locator("input[name='plan-method']:disabled").first.is_visible()
+    goal.locator("details[name='plan-methods'] summary").click()
+    assert goal.locator("input[name='plan-method']:disabled").first.is_visible()
+    goal.locator("details[name='plan-methods'] summary").click()
     goal.locator("input[value='pyramidal']").check()
     _clean(page, "form-1-goal")
     goal.locator("button[type=submit]").press("Enter")
@@ -165,6 +180,11 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     for said in ("Waar je begint", "Je doel", "De eerste weken"):
         assert said in text
     assert preview.locator("[data-season-chart]").count() == 1
+    rows = preview.locator(".wv-items > .wv-item[data-sport='run']")
+    assert rows.count() > 4 and rows.first.locator("svg").count() == 1
+    assert preview.locator("#plan-preview-summary > ul li ul").count() == 0
+    dots = "e => getComputedStyle(e.closest('ul')).listStyleType"
+    assert rows.first.evaluate(dots) == "none"
     _clean(page, "form-4-preview")
     # A look stores nothing.
     assert (prefs.load(runtime.settings.data_dir).get("plan_builder") or {}) == before
@@ -216,7 +236,13 @@ def test_a_plan_under_way_says_that_answers_change_nothing(runtime, portal, seas
     _through_the_wizard(page)
     make = _stage(page, "make")
     assert "veranderen er niets aan, tenzij je opnieuw begint" in make.inner_text()
+    # Nothing is chosen beforehand; without a choice nothing is worked out.
+    assert make.locator("input[name='run']:checked").count() == 0
+    make.locator("[data-make]").click()
+    make.locator("[data-error]:not(:empty)").wait_for()
+    assert page.evaluate("document.activeElement.name") == "run" and not asked
     _clean(page, "form-6-under-way")
+    make.locator("input[value='again']").check()
     make.locator("[data-make]").click()
     page.locator("dialog.plan-preview-dialog[open] .plan-preview-template").wait_for()
     assert "in de plaats van je schema" in page.locator("dialog[open]").inner_text()
@@ -224,23 +250,65 @@ def test_a_plan_under_way_says_that_answers_change_nothing(runtime, portal, seas
     page.get_by_role("button", name="Terug", exact=True).click()
     make.locator("input[value='on']").check()
     make.locator("[data-make]").click()
-    page.wait_for_timeout(1500)
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.wait_for()
+    # Nothing would change, so nothing is offered but the way back.
+    assert preview.locator("[data-preview-apply]").is_hidden()
+    assert "Zet in kalender" not in preview.inner_text()
+    _clean(page, "form-7-nothing-changes")
     again, on = (a["answers"].get("details", {}).get("settings", {}) for a in asked)
     assert again["starting_point"]["again"] and "starting_point" not in on
     now = plan_builder.chosen_settings(runtime.settings.data_dir)
     assert now["starting_point"] == chosen["starting_point"]
 
 
+def test_going_on_with_a_plan_says_so_and_its_undo_takes_the_settings_back(runtime, portal, season):
+    _under_way(runtime, season)
+    before = plan_builder.chosen_settings(runtime.settings.data_dir)
+    page = portal()
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _through_the_wizard(page, hours="5", days=(0, 2, 4, 6))
+    make = _stage(page, "make")
+    make.locator("input[value='on']").check()
+    make.locator("[data-make]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.wait_for()
+    _clean(page, "form-7-go-on")
+    preview.get_by_role("button", name="Zet in kalender").click()
+    done = _stage(page, "done")
+    assert "hetzelfde schema" in done.inner_text() and "Het begint op" not in done.inner_text()
+    _clean(page, "form-7-gone-on")
+    assert plan_builder.chosen_settings(runtime.settings.data_dir)["hours_max"] == 5
+    done.locator("[data-undo]").click()
+    page.get_by_text("Ongedaan gemaakt. Je kalender is zoals hij was.").wait_for()
+    assert plan_builder.chosen_settings(runtime.settings.data_dir) == before
+
+
+def test_a_day_changed_in_another_window_stays(runtime, portal, season):
+    chosen = _under_way(runtime, season)
+    page = portal()
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _stage(page, "wizard")
+    other = {"long_ride_days": [2], "swim_days": [1]}
+    prefs.save(runtime.settings.data_dir, {"plan_builder": {**chosen, "preferences": other}})
+    asked = _sent(page, "/plan/preview")
+    _through_the_wizard(page, long="5")
+    make = _stage(page, "make")
+    make.locator("input[value='on']").check()
+    make.locator("[data-make]").click()
+    page.locator("dialog.plan-preview-dialog[open]").wait_for()
+    settings = asked[0]["edits"][0]["settings"]
+    assert settings["preferences"] == {**other, "long_run_days": [5]}
+
+
 def test_a_reload_loses_nothing(portal):
     page = portal()
     _stage(page, "goal").locator("button[type=submit]").click()
     _stage(page, "wizard")
-    page.locator("[data-part=h]").first.fill("3")
-    page.locator("[data-wizard] button[type=submit]").click()
+    page.locator("[data-part=h]").first.press_sequentially("3")  # and nothing after it
     page.reload()
     page.locator("[data-plan-form] [data-unsaved-restore] button").first.click()
     _stage(page, "wizard")
-    page.locator("[data-wizard] [data-back]").click()
     assert page.locator("[data-part=h]").first.input_value() == "3"
 
 

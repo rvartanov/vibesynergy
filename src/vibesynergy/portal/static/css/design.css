@@ -2010,5 +2010,7 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .plan-form [data-methods] ul.plain { gap: 0; }
 .plan-form .check + .sub { margin: 0; padding-inline-start: 2rem; }
 .plan-form .field textarea { width: 100%; max-width: 100%; }
+.plan-preview-dialog h4 { margin: var(--space-2) 0 var(--space-1); }
+.plan-preview-dialog .wv-items { list-style: none; padding: 0; }
 .plan-preview-template .notice { margin: 0 0 var(--space-2); }
 .plan-preview-template ul { margin: 0; padding-inline-start: var(--space-3); }

@@ -93,5 +93,4 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
         ],
         "start": start.isoformat(),
         "today": today.isoformat(),
-        "preferences": now.get("preferences") or {},
     }

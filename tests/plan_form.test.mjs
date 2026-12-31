@@ -26,7 +26,7 @@ test("a goal or method without a template is grey, with the reason; plans withou
   assert.match(html, /no plan template for this distance yet/);
   assert.match(html, /value="ready:ride-base"/);
   const methods = methodsHtml(DATA, PICKED);
-  assert.match(methods, /value="pyramidal" checked.*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method"/s);
+  assert.match(methods, /value="pyramidal" checked.*<details name="plan-methods"><summary>Other methods \(1\).*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method".*<\/details>/s);
   assert.match(methodsHtml({ ...DATA, goals: [race("a", { lacks: "core sessions" })] }, PICKED), /cannot: core sessions/);
 });
 
@@ -37,13 +37,19 @@ test("both ways get the same answers, and a season that starts next Monday", () 
   assert.deepEqual(coach, direct);
   assert.deepEqual(direct, {
     goal: "a", method: "pyramidal", period: "race", days: ["1", "3", "6"],
-    details: { settings: { builder: "template", starting_point: { ...OUTCOME.starting_point, again: "2027-01-11" }, hours_max: 5, preferences: { swim_days: [1], long_run_days: [6] } } },
+    details: { settings: { builder: "template", starting_point: { ...OUTCOME.starting_point, again: "2027-01-11" }, hours_max: 5 }, long_days: { run: [6] } },
   });
 });
 
 test("a plan that goes on gets no answers about the start, so nothing is saved in silence", () => {
   const { details } = planAnswers(DATA, PICKED, OUTCOME, { goOn: true });
-  assert.deepEqual(Object.keys(details.settings).sort(), ["hours_max", "preferences"]);
+  assert.deepEqual(details, { settings: { hours_max: 5 }, long_days: { run: [6] } });
+});
+
+test("what was cleared goes along as taken back", () => {
+  const { days, details } = planAnswers(DATA, PICKED, { training_days: null, hours_max: null, strength: false }, { goOn: true });
+  assert.equal(days, undefined);
+  assert.deepEqual(details, { settings: { strength: false }, cleared: ["training_days", "hours_max"] });
 });
 
 test("on a plan under way the form says that answers change nothing, and offers to start again", () => {
@@ -51,6 +57,7 @@ test("on a plan under way the form says that answers change nothing, and offers 
   const html = makeHtml(running, PICKED, { how: "direct", run: "again" });
   assert.match(html, /change nothing in it, unless you start again/);
   assert.match(html, /name="run" value="again" checked/);
+  assert.ok(!/name="run"[^>]* checked/.test(makeHtml(running, PICKED, { how: "direct", run: "" })), "neither is chosen beforehand");
   assert.ok(!makeHtml(DATA, PICKED, { how: "direct" }).includes('name="run"'));
 });
 
@@ -66,16 +73,22 @@ const PREVIEW = {
   races: [], warnings: [], blocks: [], new_sports: [], counts: { weeks: 1, targets: 0, sessions: 1 }, sessions: { added: 1 }, from_day: "2027-01-11", start_point: null,
   glance: { weeks: 21, race_date: "2027-06-06", first_hours: 2, peak_hours: 5, longest: { run: 100 }, over_max: null },
 };
-const template = (more = {}) => ({ kind: "template", first: "2027-01-11", fresh: true, starts: { run: { longest: 90, week: 150, quality: 15 } }, asks: { run: 96 }, outlook: { state: "on_course", text: null }, why: null, ...more });
+const FIRST = [{ monday: "2027-01-11", sessions: [{ date: "2027-01-12", name: "Easy run", sport: "run", seconds: 2700 }] }];
+const template = (more = {}) => ({ kind: "template", first: "2027-01-11", fresh: true, starts: { run: { longest: 90, week: 150, quality: 15, said: ["quality"] } }, asks: { run: 96 }, outlook: { state: "on_course", text: null }, why: null, ...more });
 
 test("the preview says where you start, the outlook and the first weeks, with one place for the chart", () => {
-  const html = bodyHtml({ ...PREVIEW, template: template() });
+  const html = bodyHtml({ ...PREVIEW, first_weeks: FIRST, template: template() });
   assert.match(html, /2 h 30 min in a usual week, longest session 1 h 30 min/);
   assert.match(html, /on course/);
-  assert.match(html, /The first weeks.*Easy run/s);
+  // The rows of the calendar's week, with the sport's symbol, and no list in a list.
+  assert.match(html, /The first weeks.*<h4>Week 1<\/h4><ul class="plain wv-items"><li class="wv-item"[^>]*data-sport="run".*<svg.*Easy run.*45 min/s);
+  assert.ok(!/<li[^>]*>(?:(?!<\/li>).)*<ul/s.test(html.slice(html.indexOf("The first weeks"), html.indexOf("<details"))));
   assert.equal(html.split(SEASON_CHART).length, 2);
   assert.match(html, /longest run of at least 1 h 36 min/);
   assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.95 }, template: template() }), /start with 2 hours/);
+  assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.02 }, template: template() }), /start with 1 hour a week/);
+  assert.match(html, /, 15 min of hard work/);
+  assert.match(templateHtml({ template: template({ starts: { run: { quality: 25 } } }), new_plan: true }), />an estimated 25 min of hard work/);
   const tight = templateHtml({ ...PREVIEW, template: template({ outlook: { state: "tight", text: "Made-up tight." } }) });
   assert.match(tight, /Made-up tight\./);
   assert.ok(!tight.includes("at least"));

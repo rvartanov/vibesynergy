@@ -62,7 +62,8 @@ OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
 FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
 MEASURED = "measured"  # in a stamp and in a built session: how its workout was made
-CHOICE = "choice"  # in the cause of a revision: the settings before and after the plan form
+CHOICE = "choice"  # kept with a revision: the settings before and after the change that made it
+COACH = "coach"  # in a record (``by``): the AI coach made the plan, from the plan form
 RECORD = "builder"  # in a season and in the cause of the revision that stored it
 
 # Why no template fits, as codes.
@@ -311,6 +312,59 @@ def _taken_back(engine: Engine, plan_id: str | None, key: str) -> dict[str, Any]
     return next((r for r in before if r.get("kind") == TEMPLATE and _same_goal(r, key)), None)
 
 
+def choice(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | None:
+    """The settings before and after a change, for the undo of the plan it makes: only for a
+    plan from a template. ``again`` is used up by that plan, so it is no part of them."""
+    if not enabled() or after.get(SETTING) != TEMPLATE:
+        return None
+    return {"before": before, "after": _once(after)}
+
+
+def _once(settings: dict[str, Any]) -> dict[str, Any]:
+    """The settings without ``again``: it counts for one plan."""
+    point = settings.get(START)
+    if not isinstance(point, dict) or AGAIN not in point:
+        return settings
+    return {**settings, START: {k: v for k, v in point.items() if k != AGAIN}}
+
+
+def use_up(data_dir: Any) -> None:
+    """The plan was made: ``again`` in the settings has done its work, whichever way the plan
+    came. A later change goes on with that plan."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+
+    if data_dir is None or not enabled():
+        return
+    with prefs.LOCK:
+        now = plan_builder.chosen_settings(data_dir)
+        if (after := _once(now)) is not now:
+            prefs.save(data_dir, {"plan_builder": after})
+
+
+def made_by_coach(
+    engine: Engine, data_dir: Any, today: date, revision: int, before: dict[str, Any]
+) -> None:
+    """The athlete applied the plan the AI coach made from the plan form: its revision says so,
+    and keeps the settings from ``before``. A later change of a setting then goes on with that
+    plan; without this it would look like no plan of the builder, and a new season would take its
+    place."""
+    from vibesynergy.query import plan_builder, plan_revision
+
+    info = plan_builder.settings(engine, data_dir, today)
+    current = info["settings"]
+    race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
+    kept: dict[str, Any] = {}
+    if undo := choice(before, plan_builder.chosen_settings(data_dir)):
+        kept[CHOICE] = undo
+    weeks = plan_revision.get(engine, revision)["weeks"]
+    if race is not None and weeks:
+        first = min(w["monday"] for w in weeks)
+        kept[RECORD] = {"kind": WEEKS, "by": COACH, "key": _key(current, race), "first": first}
+    if kept:
+        plan_revision.note(engine, revision, kept)
+
+
 def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
     """After the undo of a revision (``plan_revision.revert``): when it took back the choice
     for a template and the plan is one from a template again, the choice comes back too, or
@@ -329,8 +383,8 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
                 plan_revision.c.id == int(revision)
             )
         ).first()
-    if row and isinstance(choice := (row.cause or {}).get(CHOICE), dict):
-        plan_changes.put_back(data_dir, choice["before"], choice["after"])
+    if row and isinstance(kept := (row.cause or {}).get(CHOICE), dict):
+        plan_changes.put_back(data_dir, kept["before"], kept["after"])
         return True
     made = (row.cause or {}).get(RECORD) if row else None
     if row is None or not isinstance(made, dict):
@@ -537,8 +591,7 @@ def _under_way(
     from vibesynergy.store.schema import plan_session as s
 
     if last is not None:
-        begun = date.fromisoformat(str(last["first"])) < start
-        return last if begun and _same_goal(last, key) else None
+        return last if _begun(last, start) and _same_goal(last, key) else None
     with engine.connect() as conn:
         rows = conn.execute(select(s.c.date, s.c.workout).where(s.c.plan_id == plan_id)).all()
     days = [r.date for r in rows if (r.workout or {}).get("layer") == "season"]
@@ -548,11 +601,19 @@ def _under_way(
     return {"kind": WEEKS, "key": key, "first": monday.isoformat()}
 
 
+def _begun(record: dict[str, Any], start: date) -> bool:
+    """Whether a plan goes on instead of being made again: it has weeks before ``start``, or the
+    AI coach made it with the athlete."""
+    return record.get("by") == COACH or date.fromisoformat(str(record["first"])) < start
+
+
 def _again(current: dict[str, Any], running: dict[str, Any] | None) -> bool:
     """Whether the athlete chose to start this plan again, from a Monday after it began. Once
     it has, the plan begins on that Monday and is simply under way."""
     monday = (current.get(START) or {}).get(AGAIN)
-    return bool(monday and running and str(running["first"]) < monday)
+    if not monday or not running:
+        return False
+    return running.get("by") == COACH or str(running["first"]) < monday
 
 
 def under_way(
@@ -596,8 +657,7 @@ def answers_only(engine: Engine, today: date, before: dict[str, Any], now: dict[
         return True
     if last is None or _race_of(last) < today:
         return not again
-    begun = date.fromisoformat(str(last["first"])) < next_start(today)
-    return begun and not _again(now, last)
+    return _begun(last, next_start(today)) and not _again(now, last)
 
 
 def in_use(engine: Engine) -> bool:

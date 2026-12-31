@@ -529,33 +529,57 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
             parts.append(f"schema-instellingen ({CHOSEN_NOW}, gelden bij doorvoeren): {given}")
         if point := details["settings"].get("starting_point"):
             parts.append(_start_words(point))
+    for sport, days in (details.get("long_days") or {}).items():
+        chosen = ", ".join(DAY_WORDS[int(d)] for d in days) or "geen voorkeur"
+        parts.append(f"dag van de lange training {SPORT_WORDS[sport]} ({CHOSEN_NOW}): {chosen}")
+    if details.get("cleared"):
+        words = ", ".join(CLEARED_WORDS[k] for k in details["cleared"])
+        parts.append(f"geen eigen keuze meer ({CHOSEN_NOW}): {words}; volg de methode")
     if details.get("races"):
         prios = ", ".join(f"{k}: {v or 'geen'}" for k, v in sorted(details["races"].items()))
         parts.append(f"wedstrijdprioriteiten ({CHOSEN_NOW}): {prios}")
     return "; ".join(parts)
 
 
+CLEARED_WORDS = {
+    "training_days": "trainingsdagen",
+    "hours_max": "hoogste aantal uren per week",
+    "strength": "krachttraining",
+}
+
+
 def _start_words(point: dict[str, Any]) -> str:
     """The answers of the plan wizard, for the AI coach: what he said counts, and what he left
-    to his recordings is not asked again either."""
+    to his recordings is not asked again either. An estimate he let stand is said to be one."""
     names = {
         "week": "gewone week {} minuten",
         "longest": "langste training van de laatste maand {} minuten",
         "quality": "hooguit {} minuten zwaar werk in één training",
+        "sessions": "{} trainingen in een gewone week",
     }
-    unknown = {"week": "gewone week", "longest": "langste training", "quality": "zwaar werk"}
+    unknown = {
+        "week": "gewone week",
+        "longest": "langste training",
+        "quality": "zwaar werk",
+        "sessions": "aantal trainingen",
+    }
     said = []
     for sport, answers in point.items():
         if sport not in SPORT_WORDS or not isinstance(answers, dict):
             continue
+        guessed, days = answers.get("estimated") or (), answers.get("days") or {}
         words = [
-            names[k].format(f"{v:g}") if v is not None else f"{unknown[k]} weet hij niet"
+            (names[k].format(f"{v:g}") if v is not None else f"{unknown[k]} weet hij niet")
+            + (" (geschat uit zijn opnames, niet door hem gezegd)" if k in guessed else "")
+            + (f" (gezegd op {days[k]})" if k in days else "")
             for k, v in answers.items()
+            if k in names
         ]
         said.append(f"{SPORT_WORDS[sport]}: {', '.join(words)}")
     again = f"; het schema begint opnieuw op {point['again']}" if point.get("again") else ""
     return (
-        f"beginpunt ({CHOSEN_NOW}, zijn eigen antwoorden, vraag dit niet opnieuw; wat hier niet "
+        f"beginpunt ({CHOSEN_NOW}, zijn eigen antwoorden tenzij er staat dat het geschat is, "
+        f"vraag dit niet opnieuw; wat hier niet "
         f"staat, klopt zoals het is vastgelegd; weet hij iets niet, begin dan voorzichtig): "
         f"{'; '.join(said) or 'zoals vastgelegd'}{again}"
     )
@@ -1584,6 +1608,9 @@ DETAIL_KEYS = (
 )
 # What the plan form with the wizard (#1189) sends besides, while plan templates are on.
 WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength")
+# Next to those: ``long_days``, per sport the days of the long session he changed (his other day
+# preferences stay as they are when it is saved), and ``cleared``, the settings he took back.
+WIZARD_DETAILS = ("long_days", "cleared")
 PRIORITIES = ("A", "B", "C", "")
 
 
@@ -1597,9 +1624,10 @@ def clean_details(raw: Any) -> dict[str, Any]:
     """The plan settings sent with the form, checked as the builder checks them
     (``plan_builder.validate``): ``settings`` with only ``DETAIL_KEYS``, and ``races``, a race
     priority by race id. Anything else is refused."""
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_builder, template_season
 
-    if not isinstance(raw, dict) or set(raw) - {"settings", "races"}:
+    more = WIZARD_DETAILS if template_season.enabled() else ()
+    if not isinstance(raw, dict) or set(raw) - {"settings", "races", *more}:
         raise FormError("The plan settings are an object with settings and races.")
     settings = raw.get("settings") or {}
     races = raw.get("races") or {}
@@ -1618,6 +1646,26 @@ def clean_details(raw: Any) -> dict[str, Any]:
         out["settings"] = checked
     if races:
         out["races"] = dict(races)
+    return out | _wizard_details(raw)
+
+
+def _wizard_details(raw: dict[str, Any]) -> dict[str, Any]:
+    from vibesynergy.query import plan_builder, plan_preferences
+
+    long_days, cleared = raw.get("long_days") or {}, raw.get("cleared") or []
+    if not isinstance(long_days, dict) or set(long_days) - {"run", "ride"}:
+        raise FormError("The days of the long session go per sport: run or ride.")
+    if not isinstance(cleared, list) or not all(k in plan_builder.CLEARED for k in cleared):
+        raise FormError("These plan settings are not part of the form.")
+    try:
+        plan_preferences.validate({f"long_{s}_days": days for s, days in long_days.items()})
+    except ValueError as exc:
+        raise FormError(f"These plan settings cannot be taken: {exc}") from exc
+    out: dict[str, Any] = {}
+    if long_days:
+        out["long_days"] = {s: list(days) for s, days in long_days.items()}
+    if cleared:
+        out["cleared"] = list(cleared)
     return out
 
 

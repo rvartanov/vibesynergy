@@ -321,11 +321,12 @@ def register(kit: ToolKit) -> None:
         ignored; a new value: refused). starting_point (only while plan templates are switched
         on, else refused: the athlete's own answers about where they are, for a plan from a
         template: {"run"|"ride"|"swim": {"week": minutes in a usual week, "longest": minutes of
-        the longest session of the last month, "faster": "never" | "sometimes" | "weekly"}}. A
-        field left out is read from the recordings, null is "I don't know" and means a careful
-        start. The answers replace the earlier ones and count for a month. On a plan that is
-        under way they are only kept, and answers_only in the reply says so; "again": a Monday
-        starts that plan again from there with them, only when the athlete asks for it).
+        the longest session of the last month, "faster": "never" | "sometimes" | "weekly",
+        "sessions": how many a usual week has}}. A field left out is read from the recordings,
+        null is "I don't know" and means a careful start. The answers replace the earlier ones
+        and count for a month. On a plan that is under way they are only kept, and answers_only
+        in the reply says so; "again": a Monday starts that plan again from there with them, only
+        when the athlete asks for it).
         preferences_unused in the reply lists every stored choice no longer used
         (mobility.per_week and so on). Only what you pass changes. These are the athlete's
         choices: change them only when he asks. With requested_by_athlete and request_ref (his
@@ -452,11 +453,12 @@ def register(kit: ToolKit) -> None:
         kit_before = stored.get("equipment") or {}
         saved, before, wrote = plan_changes.store_settings(rt.settings.data_dir, checked)
         only = template_season.answers_only(engine, today(), before, wrote)
+        build = not only and bool({*saved["changed"]} - {"equipment", "agreements"})
         followed = plan_changes.follow(
             rt,
             settings=[] if only else saved["changed"],
             # The undo of a plan made from new answers puts the settings back too (#1189).
-            choice={"before": before, "after": wrote} if starting_point and not only else None,
+            choice=template_season.choice(before, wrote) if build else None,
             author=author,
             today=today(),
             request=request,

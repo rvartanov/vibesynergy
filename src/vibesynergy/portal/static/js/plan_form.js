@@ -41,27 +41,29 @@ export function firstPick(data) {
 }
 
 /** The answers of the form as the plan function takes them, the same for both ways. `goOn`: the
- * plan under way goes on, so what says where you start stays out. */
+ * plan under way goes on, so what says where you start stays out. Only what changed goes along:
+ * the server puts it over what is stored by then, also when another window changed that. */
 export function planAnswers(data, picked, outcome, { goOn = false, request = "" } = {}) {
   const settings = {};
+  const cleared = ["training_days", "hours_max", "strength"].filter((key) => outcome[key] === null);
   if (!goOn) {
     settings.builder = "template";
     // From this Monday on; a plan that began before it starts again.
     settings.starting_point = { ...outcome.starting_point, again: data.start };
   }
-  for (const key of ["hours_max", "strength"]) if (key in outcome) settings[key] = outcome[key];
-  if (outcome.long_days) {
-    const kept = Object.fromEntries(["swim_days", "long_run_days", "long_ride_days"].filter((k) => k in data.preferences).map((k) => [k, data.preferences[k]]));
-    for (const [sport, days] of Object.entries(outcome.long_days)) kept[`long_${sport}_days`] = days;
-    settings.preferences = kept;
-  }
+  for (const key of ["hours_max", "strength"]) if ((outcome[key] ?? null) !== null) settings[key] = outcome[key];
+  const details = {
+    ...(Object.keys(settings).length ? { settings } : {}),
+    ...(outcome.long_days ? { long_days: outcome.long_days } : {}),
+    ...(cleared.length ? { cleared } : {}),
+  };
   return {
     goal: picked.goal,
     method: picked.method,
     period: "race",
     ...(outcome.training_days ? { days: outcome.training_days.map(String) } : {}),
     ...(request.trim() ? { request: request.trim() } : {}),
-    ...(Object.keys(settings).length ? { details: { settings } } : {}),
+    ...(Object.keys(details).length ? { details } : {}),
   };
 }
 
@@ -78,16 +80,19 @@ function readyHtml(plan, picked) {
     <p class="sub" id="plan-goal-${esc(plan.id)}">${esc(plan.summary)}</p></li>`;
 }
 
-/** The training methods for the chosen race: first those with a template, then the others,
- * grey, with their reason said once above them. */
+/** The training methods for the chosen race: those with a template, and the others, grey, in one
+ * closed row with their reason. */
 export function methodsHtml(data, picked) {
   const goal = raceOf(data, picked);
   if (!goal) return "";
   const row = (m) => `<li><label class="check"><input type="radio" name="plan-method" value="${esc(m.id)}"${m.reason ? ` disabled aria-describedby="plan-method-${esc(m.reason)}"` : ""}${m.id === picked.method ? " checked" : ""}> ${m.reason ? `<span class="sub">${esc(m.name)}</span>` : `<b>${esc(m.name)}</b>`}</label></li>`;
   const list = (methods) => (methods.length ? `<ul class="plain">${methods.map(row).join("")}</ul>` : "");
-  const reasons = [...new Set(goal.methods.map((m) => m.reason).filter(Boolean))];
+  const others = goal.methods.filter((m) => m.reason);
+  const reasons = [...new Set(others.map((m) => m.reason))];
+  const closed = others.length ? `<details name="plan-methods"><summary>${esc(t("Other methods ({n})", { n: others.length }))}</summary>
+    ${reasons.map((reason) => `<p class="sub" id="plan-method-${esc(reason)}">${esc(reasonText(reason))}</p>${list(others.filter((m) => m.reason === reason))}`).join("")}</details>` : "";
   return `<fieldset class="wizard-ask"><legend>${esc(t("Training method"))}</legend>${list(goal.methods.filter((m) => !m.reason))}
-    ${reasons.map((reason) => `<p class="sub" id="plan-method-${esc(reason)}">${esc(reasonText(reason))}</p>${list(goal.methods.filter((m) => m.reason === reason))}`).join("")}</fieldset>
+    ${closed}</fieldset>
     ${goal.lacks ? `<p class="notice">${esc(t("Your settings hold something a plan template cannot: {what}. Your plan is then worked out without it, and does not follow your answers about where you start.", { what: goal.lacks }))}</p>` : ""}`;
 }
 
@@ -120,7 +125,7 @@ export function makeHtml(data, picked, state) {
     <h2 tabindex="-1">${esc(t("Make your plan"))}</h2>
     <p>${esc(t("{name} on {date}", { name: goal.name, date: longDate(goal.date) }))} · ${esc(methodOf(data, picked).name)}</p>
     ${running ? `<fieldset class="wizard-ask"><legend>${esc(t("You are following a plan for this goal already"))}</legend>
-      <p>${esc(t("It began on {date}. New answers about where you start change nothing in it, unless you start again.", { date: longDate(running.since) }))}</p>
+      <p>${esc(running.since > data.today ? t("It begins on {date}.", { date: longDate(running.since) }) : t("It began on {date}.", { date: longDate(running.since) }))} ${esc(t("New answers about where you start change nothing in it, unless you start again."))}</p>
       ${radio("run", "again", t("Start again on {date}", { date: longDate(data.start) }), t("The weeks to come are made anew from your answers. You see them first."))}
       ${radio("run", "on", t("Go on with my plan"), t("Only your days, your time and strength training count; your answers about where you start are not kept."))}</fieldset>` : ""}
     ${data.coach ? `<p>${esc(t(COACHLESS[data.coach] || COACHLESS.off))}</p>` : `<fieldset class="wizard-ask"><legend>${esc(t("How do you want to make it?"))}</legend>
@@ -139,7 +144,7 @@ const problemText = (error) => (error instanceof ApiError && error.message ? t(e
 export async function mountPlanForm(host, { changed = () => {} } = {}) {
   let data;
   let picked = { goal: null, method: null };
-  let state = { stage: "goal", how: "direct", run: "again", request: "" };
+  let state = { stage: "goal", how: "direct", run: "", request: "" };
   let wizard = null; // what the wizard keeps of itself
   let outcome = null; // its answers, once it is through
   let start = null; // the answers it begins with
@@ -215,7 +220,9 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
         await post("thresholds/set", { sport: THRESHOLD_SPORT[of], ...value });
         newReads();
       },
-      fromResult: async (run) => (await get("plan/threshold-from-result", run)).data.pace_s_per_km,
+      fromResult: async ({ sport: of, ...result }) => (of === "run"
+        ? (await get("plan/threshold-from-result", result)).data.pace_s_per_km
+        : (await get("plan/threshold-from-test", { sport: of, ...result })).data.value),
       errorText: problemText,
       limitsHref: LIMITS,
     });
@@ -224,7 +231,12 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
 
   async function make(button) {
     const running = methodOf(data, picked).under_way;
-    const answers = planAnswers(data, picked, outcome, { goOn: Boolean(running) && state.run === "on", request: state.how === "coach" && !data.coach ? state.request : "" });
+    if (running && !["again", "on"].includes(state.run)) {
+      line("error", t("Choose first: start again, or go on with your plan."));
+      return host.querySelector("[name=run]").focus();
+    }
+    const goOn = Boolean(running) && state.run === "on";
+    const answers = planAnswers(data, picked, outcome, { goOn, request: state.how === "coach" && !data.coach ? state.request : "" });
     if (state.how === "coach" && !data.coach) {
       const { askChat } = await import("./chat.js");
       const went = await askChat(button, { text: answers.request || t("Make my plan with these choices."), form: { function: "plan", answers } });
@@ -241,14 +253,14 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     changed();
     const revision = result.reply?.revision;
     if (!revision) return line("status", outcomeText(result));
-    return finished(revision);
+    return finished(revision, goOn);
   }
 
   // The end: the plan is in the calendar, and one button takes it back.
-  async function finished(revision) {
+  async function finished(revision, goOn) {
     const { SEASON_CHART } = await import("./plan_preview.js");
-    host.innerHTML = `<div class="wizard" data-stage="done"><h2 tabindex="-1">${esc(t("Your plan is in your calendar"))}</h2>
-      <p>${esc(t("It begins on {date}.", { date: longDate(data.start) }))}</p>${SEASON_CHART}
+    host.innerHTML = `<div class="wizard" data-stage="done"><h2 tabindex="-1">${esc(goOn ? t("Your plan is changed") : t("Your plan is in your calendar"))}</h2>
+      <p>${esc(goOn ? t("You go on with the same plan. The changes are in your calendar.") : t("It begins on {date}.", { date: longDate(data.start) }))}</p>${SEASON_CHART}
       <p class="error" role="alert" data-error></p>
       <p class="actions"><a class="btn primary" href="#/schedule?view=week&date=${esc(data.start)}">${esc(t("Open the calendar"))}</a>
         <button class="btn" type="button" data-undo>${esc(t("Undo"))}</button></p></div>`;
