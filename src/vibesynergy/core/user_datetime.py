@@ -21,6 +21,7 @@ Timestamps are shown in the given IANA zone (default Europe/Amsterdam).
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -85,6 +86,23 @@ def format_user_time(local: datetime, loc: Localisation | None = None) -> str:
         hour = local.hour % 12 or 12
         return f"{hour}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
     return f"{local.hour:02d}:{local.minute:02d}"
+
+
+_CLOCK_TEXT = re.compile(r"(\d{1,2}):(\d{2})(?::\d{2})?(?: ([AP])M)?")
+
+
+def format_user_clock(value: str, loc: Localisation | None = None) -> str:
+    """A stored clock time ("19:30") in the user's notation, like ``format_user_time``. Reads
+    "7:30 PM" too; anything else comes back as it is."""
+    found = _CLOCK_TEXT.fullmatch(value.strip())
+    if found is None:
+        return value
+    hour, minute = int(found[1]), int(found[2])
+    if found[3]:
+        hour = hour % 12 + (12 if found[3] == "P" else 0)
+    if hour > 23 or minute > 59:
+        return value
+    return format_user_time(datetime(2000, 1, 1, hour, minute), loc)
 
 
 def format_user_datetime(

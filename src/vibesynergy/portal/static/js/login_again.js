@@ -27,12 +27,13 @@ export function typed(form) {
   return snapshotOf(form, called).filter(([name]) => !secret.has(name));
 }
 
-/** The page's forms that do not keep their input themselves, as [id, form]. Forms without a key
+/** The page's forms that do not keep their input themselves (`data-keep`, or `data-keep-own` for
+ * one that keepForms does not handle), as [id, form]. Forms without a key
  * of their own share one (formKey), so their id adds the field names; every id has the place
  * among equals. A form with a key may have more fields later (a list that loads). */
 export function identified(root) {
   const seen = new Map();
-  return [...root.querySelectorAll("form:not([data-keep])")].map((form) => {
+  return [...root.querySelectorAll("form:not([data-keep], [data-keep-own])")].map((form) => {
     const own = form.dataset.dirtyKey || form.getAttribute("id");
     const names = own ? "" : [...form.elements].map((el) => el.name).filter(Boolean).join(",");
     const id = `${formKey(form)}|${names}`;

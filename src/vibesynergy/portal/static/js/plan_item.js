@@ -80,9 +80,10 @@ function sheetHtml(item, today) {
 /**
  * Open the sheet of plan item `item` (from /api/calendar-items/<id>, with `today`). `say(html)` sets the
  * page's notice and `done()` draws the page again, as for every item; `opener` gets the
- * focus back.
+ * focus back. `keep({ date, wish })` stores what is typed in this tab and `forget()` drops it
+ * (saved or closed); `restore` is what was kept, to fill in again.
  */
-export function openPlanSheet(item, { opener = null, done = () => {}, say = () => {} } = {}) {
+export function openPlanSheet(item, { opener = null, done = () => {}, say = () => {}, keep = () => {}, forget = () => {}, restore = null } = {}) {
   const today = item.today || isoToday();
   if (document.querySelector("dialog.item-sheet[open]")) return;
   const panel = sidePanelFits();
@@ -117,6 +118,7 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
     if (opener?.isConnected) opener.focus();
   };
   const close = () => {
+    forget();
     dialog.close();
     cleanup();
   };
@@ -160,9 +162,37 @@ export function openPlanSheet(item, { opener = null, done = () => {}, say = () =
   };
   const name = item.title || sportName(item.sport);
 
-  form.addEventListener("change", () => {
+  const showDay = () => {
     const shown = form.querySelector('[data-day-shown="date"]');
     if (shown && dateField.value) shown.textContent = shortDay(dateField.value);
+  };
+  // The date and the words about the route; the route block loads later than the sheet.
+  let waitingWish = restore?.wish || "";
+  const remember = () => {
+    const wish = form.querySelector("#route-wish")?.value.trim() ?? waitingWish;
+    if (dirty() || wish) keep({ date: dateField?.value ?? null, wish });
+    else forget();
+  };
+  if (restore?.date && dateField) {
+    dateField.value = restore.date;
+    showDay();
+  }
+  if (waitingWish && routeBox) {
+    const late = new MutationObserver(() => {
+      const field = routeBox.querySelector("#route-wish");
+      if (!field) return;
+      late.disconnect();
+      field.value = waitingWish;
+      waitingWish = "";
+      routeBox.querySelector("[data-route-form]").hidden = false;
+      routeBox.querySelector("[data-route-other]")?.setAttribute("aria-expanded", "true");
+    });
+    late.observe(routeBox, { childList: true, subtree: true });
+  }
+  form.addEventListener("input", remember);
+  form.addEventListener("change", () => {
+    showDay();
+    remember();
     fail("");
   });
   form.addEventListener("submit", async (event) => {
