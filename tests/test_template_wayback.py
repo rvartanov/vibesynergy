@@ -84,7 +84,8 @@ def test_a_little_for_weeks_does_not_live_on_a_start_of_long_ago():
     for _ in range(6):
         level.add(80, level.asks(400), 400)
     step = _rules()["after_gap_step"] * 400
-    assert level.most() == pytest.approx(80 + step) and level.most() < 200
+    long_ago = _share(_rules(), 6) * 400  # what six missed weeks would leave
+    assert level.most() == pytest.approx(max(80 + step, long_ago)) and level.most() < 200
 
 
 def test_the_way_back_is_a_step_a_week():
@@ -690,9 +691,10 @@ def test_a_month_away_does_not_start_with_the_first_steps(name):
     gap = season["weeks"].index(back) - at  # with a recovery week in between a little longer
     for sport in player.sports:
         key = f"{sport} longest"
-        was = max(_sizes(player, week, who[2])[key] for week in first["weeks"][:at])
-        now = _sizes(player, back, who[2])[key]
-        share, most = _share(rules, gap) * was, rules["after_break_share"] * was
+        held = [_sizes(player, week, who[2])[key] for week in first["weeks"][:at]]
+        was, now = max(held), _sizes(player, back, who[2])[key]
+        share = max(_share(rules, gap + ago) * x for ago, x in enumerate(reversed(held)))
+        most = rules["after_break_share"] * was
         assert share - 2 * rules["round_minutes"] <= now <= most + rules["round_minutes"], (
             sport,
             was,
