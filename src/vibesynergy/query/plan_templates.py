@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import tomllib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from itertools import pairwise
@@ -800,6 +800,47 @@ def _half(
     sessions[0].update(template=ident, params={"minutes": most, **params})
 
 
+def _settle(
+    week: Callable[..., tuple[list[dict[str, Any]], list[dict[str, Any]]]],
+    choices: list[Any],
+    given: tuple[Any, ...],
+    read: Callable[[dict[str, Any]], dict[str, float]],
+    m: dict[str, Any],
+    of: tuple[Any, ...],
+    off: Any,
+    laid: Any = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """The heaviest of ``choices`` for a week that fits, without the days in ``off``. ``laid``:
+    the week on all its days with its choice; nothing gets heavier than it was in that.
+    ``given``: what ``week`` needs to know; ``read``: what a session holds. ``of``: whether the
+    rules hold here already, the easy share, and the most of a session, the week and hard work."""
+    strict, easy_share, cap, room, hard_work, limit = of
+    sessions: list[dict[str, Any]] = []
+    lost: list[dict[str, Any]] = []
+    at = 0
+    for at in range(laid[2] if laid else 0, len(choices)):
+        try:
+            sessions, lost = week(*choices[at], given, off)
+            if laid:
+                _as_laid(sessions, laid[0])
+            found = [read(s) for s in sessions]
+        except ValueError:  # the blocks do not fit in the long session
+            continue
+        total = sum(x["minutes"] for x in found)
+        over = any(x["minutes"] > cap + 1e-6 for x in found)
+        if not strict and not over:
+            break  # the rest of it is what the check reads
+        over = over or (room and total > room + 1e-6)
+        over = over or any(_too_much(m, s, x, total) for s, x in zip(sessions, found, strict=True))
+        above = sum(x["work"] for x in found)
+        most = min(_most(hard_work), limit["work" if laid else "laid"] if limit else math.inf)
+        least = _easy_share(m, easy_share, total)
+        hard = 100 * above > total * (100 - least) or above > most + 1e-6
+        if not hard and not over:
+            break
+    return sessions, lost, at
+
+
 def season(
     kb: dict[str, Any],
     base: Method,
@@ -845,6 +886,10 @@ def season(
     day = layout(m, rules, start, every["load"])
     long_race = _long_race(kb, method, goal, size)
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
+
+    def read(s: dict[str, Any]) -> dict[str, float]:
+        return _session(any_measure, s)
+
     skipped = [[s for s in week if s.get(MISSED)] for week in done]  # asked, and not done
     done = [[as_counted(rules, any_measure, s) for s in week if not s.get(MISSED)] for week in done]
     usual = g.get("weeks", m["weeks"])
@@ -880,6 +925,78 @@ def season(
     full: list[float] = []  # the minutes of the load weeks as the plan has them
     out: list[dict[str, Any]] = []
     before: int | None = None  # the last hard or long day of the week before
+
+    def week(
+        entry: list[Any] | None,
+        blocks: list[int] | None,
+        second: list[Any] | None,
+        of: tuple[Any, ...],
+        off: Any,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The endurance sessions of this week, and those on a day without the sport."""
+        left, kind, long, wanted, room, low, top, on, role, short, to, day = of
+        sessions: list[dict[str, Any]] = []
+
+        def add(role: str, on: str, ident: str, params: dict[str, Any], rank: int) -> None:
+            sessions.append(_row(on, role, rank, ident, params))
+
+        if blocks:
+            params = {"minutes": long, "reps": blocks[0], "work_min": blocks[1]}
+            add("long", day["long"], plain.long_race, params, 1)
+        elif long:
+            add("long", day["long"], plain.long, {"minutes": long}, 1)
+        if on and entry:
+            add(role, on, *_key(entry), 2)
+        elif on:
+            add("easy", on, plain.lively, {"minutes": short}, 2)
+        if second:
+            add("key", day["second"], *_key(second), 4)
+        used = sum(_minutes(any_measure, s["template"], s["params"]) for s in sessions)
+        if room and used > room and sessions[-1]["template"] == plain.lively:
+            used -= short  # just back, or just started: the long session alone is enough
+            sessions.pop()
+        often = min(every["recovery"], len(day["days"]))
+        lack = often - len(sessions)
+        if start.week and room and kind == "load" and long and not blocks and lack > 0:
+            # Never fewer runs than in a recovery week: rather a shorter long run, as long
+            # as it keeps an even share of the week.
+            less = long - max(math.ceil((used + lack * low - room) / to), 0) * to
+            if less >= room / often:
+                sessions[0]["params"] = {"minutes": less}
+                used -= long - less
+                wanted = max(wanted, used + lack * low)
+        taken = {s["day"] for s in sessions}
+        free = [d for d in day["easy"] if d not in taken]
+        if kind == "recovery" and day["key"] and day["key"] not in taken:
+            free.append(day["key"])  # a test has its own day; without one this is an easy day
+        if kind == "race":
+            free = [d for d in free if DAYS.index(d) < DAYS.index(start.race_day)]
+        free = free[: max(min(day["runs"], len(day["days"])) - len(sessions), 0)]
+        if start.week:  # a small week has fewer sessions, not shorter ones
+            free = free[: max(int((wanted - used) / low + 0.5), 0)]
+        each = low
+        while free:
+            each = min(max(_round((wanted - used) / len(free), to), low), top)
+            while room and each - to >= low and used + each * len(free) > room + 1e-6:
+                each -= to
+            if not room or used + each * len(free) <= room + 1e-6:
+                break
+            free.pop()  # and the others may be longer for it
+        for i, on in enumerate(free):
+            add("easy", on, plain.easy, {"minutes": each}, 3 if i == 0 else 6)
+        lively = [s for s in sessions if s["template"] == plain.lively]
+        if start.week and lively and not free:
+            # Too little left for one more run: this one takes it, or the week never grows.
+            spare = min(wanted, wanted if room is None else room) - used + 1e-6
+            more = min(short + int(spare / to) * to, top, long)
+            lively[0]["params"] = {"minutes": max(short, more)}
+        if start.week and long and len(sessions) > 1:
+            _half(any_measure, sessions, rules, m["long_race_share"], plain)
+        return (
+            [s for s in sessions if (left, s["day"]) not in off],
+            [s for s in sessions if (left, s["day"]) in off],
+        )
+
     for left, kind, phase in kinds:
         to, room = rules["round_minutes"], weekly.recent.most()
         calm = sum(ran) < easy_first
@@ -979,116 +1096,15 @@ def season(
         short = min(most, max(_round(wanted / stride["week_parts"], to), stride["least_minutes"]))
         short = min(short, top)
 
-        def week(
-            entry: list[Any] | None,
-            blocks: list[int] | None,
-            second: list[Any] | None,
-            of: Any = (left, kind, long, wanted, room, low, top, on, role, short, to, now),
-            off: Any = start.off,
-        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-            """The endurance sessions of this week, and those on a day without the sport."""
-            left, kind, long, wanted, room, low, top, on, role, short, to, day = of
-            sessions: list[dict[str, Any]] = []
-
-            def add(role: str, on: str, ident: str, params: dict[str, Any], rank: int) -> None:
-                sessions.append(_row(on, role, rank, ident, params))
-
-            if blocks:
-                params = {"minutes": long, "reps": blocks[0], "work_min": blocks[1]}
-                add("long", day["long"], plain.long_race, params, 1)
-            elif long:
-                add("long", day["long"], plain.long, {"minutes": long}, 1)
-            if on and entry:
-                add(role, on, *_key(entry), 2)
-            elif on:
-                add("easy", on, plain.lively, {"minutes": short}, 2)
-            if second:
-                add("key", day["second"], *_key(second), 4)
-            used = sum(_minutes(any_measure, s["template"], s["params"]) for s in sessions)
-            if room and used > room and sessions[-1]["template"] == plain.lively:
-                used -= short  # just back, or just started: the long session alone is enough
-                sessions.pop()
-            often = min(every["recovery"], len(day["days"]))
-            lack = often - len(sessions)
-            if start.week and room and kind == "load" and long and not blocks and lack > 0:
-                # Never fewer runs than in a recovery week: rather a shorter long run, as long
-                # as it keeps an even share of the week.
-                less = long - max(math.ceil((used + lack * low - room) / to), 0) * to
-                if less >= room / often:
-                    sessions[0]["params"] = {"minutes": less}
-                    used -= long - less
-                    wanted = max(wanted, used + lack * low)
-            taken = {s["day"] for s in sessions}
-            free = [d for d in day["easy"] if d not in taken]
-            if kind == "recovery" and day["key"] and day["key"] not in taken:
-                free.append(day["key"])  # a test has its own day; without one this is an easy day
-            if kind == "race":
-                free = [d for d in free if DAYS.index(d) < DAYS.index(start.race_day)]
-            free = free[: max(min(day["runs"], len(day["days"])) - len(sessions), 0)]
-            if start.week:  # a small week has fewer sessions, not shorter ones
-                free = free[: max(int((wanted - used) / low + 0.5), 0)]
-            each = low
-            while free:
-                each = min(max(_round((wanted - used) / len(free), to), low), top)
-                while room and each - to >= low and used + each * len(free) > room + 1e-6:
-                    each -= to
-                if not room or used + each * len(free) <= room + 1e-6:
-                    break
-                free.pop()  # and the others may be longer for it
-            for i, on in enumerate(free):
-                add("easy", on, plain.easy, {"minutes": each}, 3 if i == 0 else 6)
-            lively = [s for s in sessions if s["template"] == plain.lively]
-            if start.week and lively and not free:
-                # Too little left for one more run: this one takes it, or the week never grows.
-                spare = min(wanted, wanted if room is None else room) - used + 1e-6
-                more = min(short + int(spare / to) * to, top, long)
-                lively[0]["params"] = {"minutes": max(short, more)}
-            if start.week and long and len(sessions) > 1:
-                _half(any_measure, sessions, rules, m["long_race_share"], plain)
-            return (
-                [s for s in sessions if (left, s["day"]) not in off],
-                [s for s in sessions if (left, s["day"]) in off],
-            )
-
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
         choices = list(_lighter(entry, blocks, second))
 
-        def settle(
-            off: Any, laid: Any = None, of: Any = (choices, cap, room, hard_work, limit)
-        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
-            """The heaviest choice that fits, without the days in ``off``. ``laid``: the week
-            on all its days with its choice; nothing gets heavier than it was in that."""
-            choices, cap, room, hard_work, limit = of
-            sessions, lost, at = [], [], 0
-            for at in range(laid[2] if laid else 0, len(choices)):
-                try:
-                    sessions, lost = week(*choices[at], off=off)
-                    if laid:
-                        _as_laid(sessions, laid[0])
-                    found = [_session(any_measure, s) for s in sessions]
-                except ValueError:  # the blocks do not fit in the long session
-                    continue
-                total = sum(x["minutes"] for x in found)
-                over = any(x["minutes"] > cap + 1e-6 for x in found)
-                if not strict and not over:
-                    break  # the rest of it is what the check reads
-                over = over or (room and total > room + 1e-6)
-                over = over or any(
-                    _too_much(m, s, x, total) for s, x in zip(sessions, found, strict=True)
-                )
-                above = sum(x["work"] for x in found)
-                most = min(
-                    _most(hard_work), limit["work" if laid else "laid"] if limit else math.inf
-                )
-                least = _easy_share(m, easy_share, total)
-                hard = 100 * above > total * (100 - least) or above > most + 1e-6
-                if not hard and not over:
-                    break
-            return sessions, lost, at
-
         free = {d for n, d in start.off if n == left}
-        sessions, lost, _ = settle(start.off, settle(frozenset()) if free else None)
+        given = (left, kind, long, wanted, room, low, top, on, role, short, to, now)
+        fits = (week, choices, given, read, m, (strict, easy_share, cap, room, hard_work, limit))
+        laid = _settle(*fits, frozenset()) if free else None
+        sessions, lost, _ = _settle(*fits, start.off, laid)
         if limit and lost:
             _no_more(
                 any_measure, sessions, limit["kept"], min(low, rules["first_long_minutes"]), to
