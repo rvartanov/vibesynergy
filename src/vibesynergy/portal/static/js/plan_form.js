@@ -134,7 +134,8 @@ export function shortHtml(data, picked, stays) {
   const date = longDate(goal.date);
   return `<div class="wizard" data-stage="short">
     <h2 tabindex="-1">${esc(t("There is not enough time for this goal"))}</h2>
-    <p>${esc(t("{name} on {date}", { name: goal.name, date }))}: ${esc(lacks)}.</p>
+    <p>${esc(t("{name} on {date}", { name: goal.name, date }))}. ${esc(t("In this time you do not safely reach what this goal asks:"))}</p>
+    <ul>${lacks.map((one) => `<li>${esc(one)}</li>`).join("")}</ul>
     <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
     ${steps ? way(t("First learn to run"), t("Can you not run {n} minutes without stopping yet? Then begin with walking and running. Your answers are kept for later.", { n: steps.minutes }), data.ready.some((p) => p.id === steps.plan) ? act("first-steps", t("Go to \"{plan}\"", { plan: steps.name })) : "") : ""}
     ${from ? way(t("A later race"), t("From {date} there is enough time for this distance.", { date: longDate(from) }), act("later", t("Change the date of my race"))) : ""}

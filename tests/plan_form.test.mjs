@@ -33,7 +33,7 @@ test("a goal or method without a template is grey, with the reason; plans withou
 const NO_TIME = {
   short_of_goal: "run:half:road:pyramidal:2027-06-06",
   no_time: {
-    lacks: "longest run 70 of 100 minutes", from: "2027-08-01",
+    lacks: ["longest run 70 of 100 minutes"], from: "2027-08-01",
     shorter: { name: "10 km", race: { distance_m: 10000 } },
     first_steps: { plan: "ride-base", name: "Ride base", minutes: 15 },
   },
@@ -46,7 +46,7 @@ test("without enough time the form says why and what does work, and makes nothin
   assert.match(html, /From [^<]*2027 there is enough time.*data-later.*this: 10 km\..*data-shorter.*this plan only.*data-anyway/s);
   assert.ok(!/btn primary/.test(html), "no way is put before the others");
   // Only what the server found to work is offered; the athlete's own choice always is.
-  const bare = shortHtml({ ...DATA, ready: [] }, PICKED, { ...NO_TIME, no_time: { lacks: "x" } });
+  const bare = shortHtml({ ...DATA, ready: [] }, PICKED, { ...NO_TIME, no_time: { lacks: ["x"] } });
   assert.ok(!/data-first-steps|data-later|data-shorter/.test(bare) && /data-anyway/.test(bare));
   const running = { ...DATA, goals: [race("a", { methods: [{ ...METHODS[1], under_way: { since: "2026-12-07" } }] })] };
   assert.match(shortHtml(running, PICKED, NO_TIME), /your plan stays as it is/);

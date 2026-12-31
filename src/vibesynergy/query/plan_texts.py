@@ -438,9 +438,15 @@ def unfit(codes: list[str], language: str) -> str:
 
 def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """What a season lacks of its goal (``plan_templates.outlook``), in words."""
+    return "; ".join(_each_lack(reasons, tr))
+
+
+def _each_lack(reasons: list[dict[str, Any]], tr: i18n.Translator) -> list[str]:
     out = []
     for r in reasons:
         code = str(r["code"])
+        if code in ("long", "run", "ride", "minutes", "average"):  # in whole minutes, never up
+            r = {**r, **{k: int(float(r[k])) for k in ("reached", "wanted") if k in r}}
         values = {k: _number(float(r[k]), tr) for k in ("reached", "wanted") if k in r}
         if code in ("long", "run"):
             out.append(tr("longest run {reached} of {wanted} minutes", **values))
@@ -472,7 +478,7 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
         elif code.endswith("_sessions"):
             sport = sport_word(code.removesuffix("_sessions"), tr)
             out.append(tr("{sport} {reached} of {wanted} times a week", sport=sport, **values))
-    return "; ".join(str(x) for x in out)
+    return [str(x) for x in out]
 
 
 def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
@@ -584,9 +590,9 @@ def first_steps(reasons: list[dict[str, Any]], language: str) -> dict[str, Any] 
     return {"plan": FIRST_STEPS, "name": name, "minutes": minutes}
 
 
-def lacks(reasons: list[dict[str, Any]], language: str) -> str:
-    """What a season lacks of its goal, in words."""
-    return _template_lacks(reasons, i18n.translator(language))
+def lacks(reasons: list[dict[str, Any]], language: str) -> list[str]:
+    """What a season lacks of its goal, each in words."""
+    return _each_lack(reasons, i18n.translator(language))
 
 
 def short(reasons: list[dict[str, Any]], language: str) -> str:

@@ -261,6 +261,8 @@ and numbers; the page makes the sentences. Nothing is written.
 `js/plan_wizard.js` stands on its own: no account, no archive and no request. The page hands it
 the answers it starts with and the functions that keep the outcome or a threshold.
 
+- Who answers that a usual week is 0 minutes is not asked for the longest session, faster work or a
+  threshold: those follow from it, and the summary shows them to change.
 - It asks only what is unknown, one question a screen; with every answer known it opens on the
   summary, where each line can be changed. A missing threshold, long day or strength choice alone
   is no reason to ask: the summary shows it.

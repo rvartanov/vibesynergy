@@ -41,6 +41,7 @@ from vibesynergy.query import (
     plan_revision,
     plan_start,
     plan_templates,
+    plan_texts,
     season_chart,
     template_season,
 )
@@ -280,7 +281,8 @@ def test_a_plan_short_of_the_goal_counts_for_that_plan_only(runtime):
     stays = _no_time(runtime)["stays"]
     before = _stored(runtime)
     done = _commit(runtime, TODAY, short_of_goal=stays["short_of_goal"])
-    assert done["revision"] and _record(runtime)["short"]
+    made = template_season.stored(runtime.engine, plan_model.current_plan_id(runtime.engine))
+    assert done["revision"] and made and made["short"]
     assert "short_of_goal" not in _stored(runtime)
     # Before it begins, a change of a setting goes on with the plan as it was chosen.
     kept = _look(runtime, TODAY, training_days=[0, 2, 4, 6])
@@ -311,7 +313,7 @@ def test_a_plan_short_of_the_goal_keeps_saying_so(runtime):
 def test_without_enough_time_the_page_gets_what_does_work(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     found = _no_time(runtime)["stays"]["no_time"]
-    assert "weken tot de race" in found["lacks"] and "shorter" not in found
+    assert any("weken tot de race" in x for x in found["lacks"]) and "shorter" not in found
     assert found["first_steps"]["plan"] == "run-start" and found["first_steps"]["minutes"] > 0
     assert date.fromisoformat(found["from"]) > MONDAY + timedelta(weeks=6)
     fit = _said(TODAY, longest=100, week=350, quality=25)
@@ -321,18 +323,23 @@ def test_without_enough_time_the_page_gets_what_does_work(runtime):
     assert "first_steps" not in found
 
 
+def test_what_a_goal_lacks_is_said_in_whole_minutes():
+    lacks = [{"code": "minutes", "reached": 536.7, "wanted": 540}]
+    assert plan_texts.lacks(lacks, "en") == ["fullest week 536 of 540 minutes"]
+
+
 def test_a_triathlon_without_enough_time_gets_a_shorter_one_too(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     fit = {"longest": 60, "week": 150, "quality": 10}
     said = {"day": TODAY.isoformat(), "run": fit, "ride": {**fit, "longest": 90}, "swim": fit}
     tri = {"sport": "triathlon", "method": "friel", "hours_max": 12, "starting_point": said}
-    found = _no_time(runtime, weeks=14, distance="full", **tri)["stays"]["no_time"]
+    found = _no_time(runtime, weeks=10, distance="full", **tri)["stays"]["no_time"]
     race = found["shorter"]["race"]
     legs = [leg["distance_m"] for leg in race["legs"] if leg["sport"] != "transition"]
     assert race["format"] == "triathlon" and "triatlon" in found["shorter"]["name"]
     distances = {750: "sprint", 1500: "olympic", 1900: "middle"}
     # It really works: a season is made for it.
-    _settings(runtime, plan=False, weeks=14, distance=distances[legs[0]], **tri)
+    _settings(runtime, plan=False, weeks=10, distance=distances[legs[0]], **tri)
     assert not _look(runtime, TODAY, tests=False).get("stays")
 
 
@@ -471,7 +478,8 @@ def test_only_methods_with_key_sessions_for_the_goal_are_offered(runtime):
     _race(runtime, "Made-up Full", 30, sport="triathlon", distance_m=226 * 1000)
     goals = _goals(runtime)
     fits = {name: [m["id"] for m in g["methods"] if not m["reason"]] for name, g in goals.items()}
-    running = ["friel", "8020", "polarised", "pyramidal"]
+    # Friel has key sessions for a triathlon only, though a run has sizes with the same names.
+    running = ["8020", "polarised", "pyramidal"]
     assert fits == {"Made-up Half": running, "Made-up Full": ["friel"]}
     assert any(m["reason"] == "method" for m in goals["Made-up Half"]["methods"])
     kb = plan_templates.load(None)

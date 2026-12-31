@@ -72,7 +72,6 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
                     and {
                         "since": running["first"],
                         "template": running["kind"] == ts.TEMPLATE,
-                        "short": bool(running.get(ts.SHORT)),
                     },
                 }
             )

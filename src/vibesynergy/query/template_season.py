@@ -478,10 +478,13 @@ def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
 
 
 def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
-    """Whether the knowledge base has the key sessions of ``method`` for ``goal``."""
+    """Whether the knowledge base has the key sessions of ``method`` for ``goal``: a run has
+    them per goal or sport, a triathlon per size. The names of the sizes are the same for all."""
     keys = (kb["methods"].get(method) or {}).get("keys") or {}
     g = kb["goals"][goal]
-    return goal in keys or g["sport"] in keys or set(g["sizes"]) <= set(keys)
+    if g["sport"] == "triathlon":
+        return set(g["sizes"]) <= set(keys)
+    return goal in keys or g["sport"] in keys
 
 
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
@@ -778,7 +781,8 @@ def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, An
 
     if flag.get("kind") != "template_no_time":
         return None
-    helps, out = flag["helps"], {"lacks": plan_texts.lacks(flag["lacks"], language)}
+    helps = flag["helps"]
+    out: dict[str, Any] = {"lacks": plan_texts.lacks(flag["lacks"], language)}
     if helps.get("from"):
         out["from"] = helps["from"]
     if distance := helps.get("goal"):

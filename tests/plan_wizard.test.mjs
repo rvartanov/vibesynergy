@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answer, confirm, difference, openSteps, outcome, sourceText, stepHtml, STEPS, summaryHtml, typedMinutes } from "../src/vibesynergy/portal/static/js/plan_wizard.js";
+import { answer, confirm, difference, fromNothing, leftSteps, openSteps, outcome, sourceText, stepHtml, STEPS, summaryHtml, typedMinutes } from "../src/vibesynergy/portal/static/js/plan_wizard.js";
 
 // Made-up answers, in the shape of GET plan/start-answers.
 const NONE = { value: null, from: "unknown" };
@@ -169,4 +169,25 @@ test("no preference for the long day is only sent where there was one", () => {
   const start = (long_days) => ({ day: "2027-01-06", sports: { run: { longest: none, week: none, quality: none, long_days, thresholds: {}, faster: {}, steps: {} } }, training_days: none, hours_max: none, strength: none });
   assert.equal(outcome(start(none), { "long.run": [] }).long_days, undefined);
   assert.deepEqual(outcome(start(known), { "long.run": [] }).long_days, { run: [] });
+});
+
+test("who does nothing in a usual week is not asked for the longest, faster work or a threshold", () => {
+  const NONE_YET = { ...FULL, sports: { run: { ...FULL.sports.run, week: NONE, longest: NONE, quality: NONE } } };
+  const steps = ["week", "longest", "faster", "threshold", "days", "strength"];
+  const week = { "week.run": 0 };
+  assert.deepEqual(leftSteps(NONE_YET, week, steps), ["week", "days", "strength"]);
+  const all = fromNothing(NONE_YET, {}, week, steps);
+  assert.deepEqual(all, { "week.run": 0, "longest.run": 0, "faster.run": "never" });
+  // Taken back with it, and an answer given after it stays.
+  assert.deepEqual(fromNothing(NONE_YET, all, { ...all, "week.run": 60 }, steps), { "week.run": 60 });
+  assert.deepEqual(fromNothing(NONE_YET, all, { ...all, "longest.run": 20 }, steps)["longest.run"], 20);
+  assert.deepEqual(leftSteps(NONE_YET, { "week.run": 60 }, steps), steps);
+});
+
+test("without one threshold the summary has one line for all of them", () => {
+  const { thresholds } = FULL.sports.run;
+  const none = Object.fromEntries([...Object.keys(thresholds), "made_up"].map((metric) => [metric, NONE]));
+  const html = summaryHtml({ ...FULL, sports: { run: { ...FULL.sports.run, thresholds: none } } }, {});
+  assert.equal(html.match(/not known/g).length, 1);
+  assert.match(html, /your plan goes by feel/);
 });

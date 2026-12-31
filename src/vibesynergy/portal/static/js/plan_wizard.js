@@ -122,6 +122,27 @@ export function confirm(start, given, keys) {
   return out;
 }
 
+/** The questions of `steps` that are left with these answers. Who does nothing in a usual week has
+ * no longest session, no faster work and no threshold to tell. */
+export function leftSteps(start, given, steps) {
+  const nothing = sportsOf(start).every((s) => given[`week.${s}`] === 0);
+  return nothing ? steps.filter((step) => !["longest", "faster", "threshold"].includes(step)) : steps;
+}
+
+/** The answers that go with nothing in a usual week: put in with it, and taken back with it. */
+export function fromNothing(start, before, given, steps) {
+  const left = (now) => leftSteps(start, now, steps).length;
+  const out = { ...given };
+  if (left(before) === left(given)) return out;
+  for (const step of ["longest", "faster"].filter((s) => steps.includes(s))) {
+    for (const key of keysOf(start, step)) {
+      if (left(given) < steps.length) out[key] = step === "longest" ? 0 : "never";
+      else delete out[key];
+    }
+  }
+  return out;
+}
+
 /** What was recorded, when the answer differs a lot from it: by more than the knowledge base
  * lets that length grow in one step (`steps`, from the server). */
 export function difference(start, given, key) {
@@ -371,10 +392,16 @@ export function summaryHtml(start, given, { saveText = N("Go on"), hasSave = tru
     const value = parts.map(([text, words]) => `<strong>${esc(text)}</strong>${words ? ` <span class="sub">${esc(words)}</span>` : ""}`).join(", ");
     return `<li>${single ? "" : `<span class="wizard-what">${esc(labelOf(start, key))}</span> `}${value}${diff ? `<br><span class="wizard-diff">${esc(diff)}</span>` : ""}</li>`;
   };
+  // Three sports without one threshold are one line, not six.
+  const linesOf = (step) => {
+    const keys = keysOf(start, step);
+    const none = step === "threshold" && keys.length > 1 && keys.every((key) => valueOf(start, given, key) === null);
+    return none ? `<li><strong>${esc(t("not known"))}</strong> <span class="sub">${esc(t("your plan goes by feel"))}</span></li>` : keys.map(row).join("");
+  };
   const limits = (start.limits?.value || []).map((r) => `<li><span class="wizard-what">${esc(t("Taken into account"))}</span> <strong>${esc(r.text)}</strong></li>`).join("");
   return `<div class="wizard" data-step="${SUMMARY}"><h3 tabindex="-1">${esc(t("This is where you start"))}</h3>
     <p class="sub">${esc(t("Right? Then go on. You can change every line."))}</p>
-    ${STEPS.map((step) => `<section class="wizard-line"><div><h4>${esc(t(NAMES[step]))}</h4><ul>${keysOf(start, step).map(row).join("")}${step === "strength" ? limits : ""}</ul></div>
+    ${STEPS.map((step) => `<section class="wizard-line"><div><h4>${esc(t(NAMES[step]))}</h4><ul>${linesOf(step)}${step === "strength" ? limits : ""}</ul></div>
       <button class="btn" type="button" data-change="${step}">${esc(t("Change"))}<span class="visually-hidden">: ${esc(t(NAMES[step]))}</span></button></section>`).join("")}
     ${hasSave ? `<p class="actions"><button class="btn primary" type="button" data-save>${esc(t(saveText))}</button></p>` : ""}
     <p class="error" role="alert" data-error></p></div>`;
@@ -517,6 +544,7 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
     asking = Boolean(kept.asking) && steps.includes(at);
   }
   let busy = false;
+  const left = () => leftSteps(start, given, steps);
 
   const tell = () => onChange({ given, at, asking, typed });
   const note = () => {
@@ -540,7 +568,7 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
   const draw = (focusOn = "h3") => {
     host.innerHTML = at === SUMMARY
       ? summaryHtml(start, given, { saveText, hasSave: Boolean(save) })
-      : stepHtml(start, given, at, { place: asking ? steps.indexOf(at) : null, count: steps.length, limitsHref, canWork: Boolean(fromResult) });
+      : stepHtml(start, given, at, { place: asking ? left().indexOf(at) : null, count: left().length, limitsHref, canWork: Boolean(fromResult) });
     if (typed[at]) {
       putBack(host.querySelector("form"), typed[at]);
       for (const box of host.querySelectorAll("[data-time], [data-radios]")) about(box);
@@ -626,7 +654,7 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
     if (event.detail > 1 && (button.type === "submit" || button.matches("[data-save], [data-back], [data-change]"))) return void event.preventDefault();
     if (button.matches("[data-change]")) return go(button.dataset.change);
     if (button.matches("[data-back]") && !asking) forget(at); // cancelled: the answer stays what it was
-    if (button.matches("[data-back]")) return asking ? go(steps[steps.indexOf(at) - 1]) : go(SUMMARY, `[data-change="${at}"]`);
+    if (button.matches("[data-back]")) return asking ? go(left()[left().indexOf(at) - 1]) : go(SUMMARY, `[data-change="${at}"]`);
     if (button.matches("[data-keep]")) return keepThreshold(button.closest("[data-threshold]"));
     if (button.matches("[data-work]")) return workOut(button.closest("[data-result]"));
     if (button.matches("[data-save]")) waiting(button, host.querySelector("[data-error]"), () => { host.querySelector("[data-error]").textContent = ""; return save(outcome(start, given)); });
@@ -637,9 +665,9 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
     const found = read(event.target, start, given);
     if (found.bad) return void found.bad.focus();
     // "Keep this answer": an estimate on the screen is the athlete's own from here on.
-    given = asking ? found.given : confirm(start, found.given, keysOf(start, at));
+    given = asking ? fromNothing(start, given, found.given, steps) : confirm(start, found.given, keysOf(start, at));
     forget(at);
-    const next = asking ? steps[steps.indexOf(at) + 1] : null;
+    const next = asking ? left()[left().indexOf(at) + 1] : null;
     go(next || SUMMARY, asking ? "h3" : `[data-change="${at}"]`);
   };
   host.onkeydown = (event) => {
