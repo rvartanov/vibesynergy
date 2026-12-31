@@ -206,7 +206,7 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 A season shorter than the template's own keeps to the same rules: race pace that does not fit in its
 long run gets fewer repeats. The check then only names what the length cannot reach.
 
-Not yet: a second main race before the goal, fixed moments in the week, run-walk sessions for who
+Not yet: a second main race before the goal, run-walk sessions for who
 cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
 
 ### The wizard's answers
@@ -473,7 +473,7 @@ plan template made; any other run keeps such a step without a target, as before.
   biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
   goes the one route of check and store.
 - **When in doubt no template.** Another goal, method or road type than there is a template for,
-  another main (A) race before the goal, an event or a fixed moment in the season, race blocks, a
+  another main (A) race before the goal, race blocks, a
   triathlon without any pool, another rhythm or taper than the template's, a calm
   start, too few hours for the smallest size or a template with faults: each has a code and none
   is half supported.
@@ -510,6 +510,22 @@ plan template made; any other run keeps such a step without a target, as before.
     the week calculation, up to the last race.
   - Added, moved or taken out under way, a race changes the weeks around it at the next rebuild.
     The races of the weeks behind stay in the season from the start, so they never read as missed.
+- **Events and fixed moments** (`query/template_events.py`). An event is read with the week
+  calculation's own functions and the kinds of the season method, so a day off is off in both.
+  - *A day off* (a holiday, a trip, the rest after it) has no training. In a week with other days
+    left, the key and long sessions move to a free day and the easy sessions of the days off go, so
+    the other days get no fuller. A session with no day left goes and is named. A week without
+    any day counts as missed: the weeks after it build up again. After a hard day the day after
+    it stays easy, and no hard session is within 48 hours of it.
+  - *A fixed moment* is the athlete's own training: it keeps its day, length and load, and counts
+    in the hours and in the build-up. It takes the place of a session of its sport: an easy one
+    first; a hard moment that of a key session, the second one when the week has two; one as long
+    as the long day of its sport that of the long session. The long session otherwise moves off
+    its day. A strength moment stands for a strength session. An optional moment holds nothing.
+  - What keeps a new season from its goal is the reason (`fixed_moments`, `events`), and the week
+    calculation builds the plan.
+  - Added, moved or taken out under way, both change the plan at the next rebuild, from the week
+    after the running one. A moment new in the running week changes nothing in that week.
 - **Agreements and equipment are held.** Agreements about exercises, exercises without the
   equipment for them, swim drills and the length of the pool work as in any plan: the workout is
   written with what the athlete wants and has. Without a power meter the ride takes the next

@@ -1408,9 +1408,13 @@ class _Maker:
         from vibesynergy.query import plan_builder, plan_texts, plan_week_hours
 
         module: Any = tt if self.asked.three else pt
-        athlete = self._athlete()
         behind = (self.asked.start - self.first).days // 7
         done = self._behind(behind) if behind else []
+        # A moment new in a week that is stored already changes nothing in it.
+        there = {r["date"] for r in self.rows if _is_moment(r)}
+        self.moments = [x for x in self.moments if x[0] >= self.asked.start or x[0] in there]
+        self.events = replace(self.events, moments=tuple(m for _, m, _ in self.moments))
+        athlete = self._athlete()
         self.easy_keys = self._easy_keys(done)
         most = plan_builder.high_hours(self.asked.current) + plan_builder.HOURS_TOLERANCE
         why: list[str] = []

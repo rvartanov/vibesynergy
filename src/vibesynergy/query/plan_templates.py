@@ -980,11 +980,15 @@ def season(
         day = usual_day
         if near != template_races.NONE:
 
-            def fits(d: str, closed: frozenset[str], of: Any = (left, before)) -> bool:
-                return _has_room(d, *of, start.race_day, rules, closed)
+            def fits(
+                d: str, closed: frozenset[str], left: int = left, before: int | None = before
+            ) -> bool:
+                return _has_room(d, left, before, start.race_day, rules, closed)
 
             twice = kind == "load" and phase == "build" and seconds < len(keys["second"])
             twice = bool(twice and day["second"] and day["key"])
+            # A test in a recovery week is no key session: it stays, on another day.
+            twice = twice or (kind == "recovery" and not near.races)
             day = _around(day, near, g["sport"], fits, rules, twice)
         closed = near.closed | near.alone(g["sport"])
         now = _this_week(day, left, before, start.race_day, rules, closed | near.busy(g["sport"]))
@@ -1595,7 +1599,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     # Who starts below what the goal asks has to grow; few days are a limit the outlook names.
     few = start is not None and 0 < len(start.days) < size["days_min"]
     small = start is not None and not few and (start.week or 0) < enough
-    small = small and not any(m.sport for m in start.events.moments)
+    small = small and not (start and any(m.sport for m in start.events.moments))
     if small and long_enough and max(loads) <= loads[0]:
         out.append("the weeks do not grow")
     if start is None and max(r["long"] for r in rows) < size["long_to"]:

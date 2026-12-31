@@ -504,7 +504,8 @@ class _Season:
                 return False
             if s["role"] == "test" and (left, day) in own.off:
                 return False  # a test moves; the other sessions wait for the limit
-            if len(here) >= 2 or any(x["sport"] == s["sport"] for x in here):
+            count = sum(x["day"] == day for x in out)
+            if count >= 2 or any(x["sport"] == s["sport"] for x in here):
                 return False
             used = {x["day"] for x in out} - near.away | near.shut
             if day not in used and not near.away and len(used) >= len(DAYS) - 1:
@@ -545,11 +546,19 @@ class _Season:
                 day = ride["day"] if ride else None
                 if day and sum(x["day"] == day for x in out) < 2 and day in (own.days or DAYS):
                     out.append({**s, "day": day})
+                elif self.near.gives:
+                    dropped.append(s)
                 continue
             wish = own.long_day if s["role"] == "long" and own.long_day else s["day"]
             order_of = sorted(days, key=lambda d: (plan_templates._gap(d, wish), DAYS.index(d)))
+            if self.near.gives:  # not from the end of the week to right after the one before
+                order_of.sort(key=lambda d: abs(DAYS.index(d) - DAYS.index(wish)))
             if self.near.stays and order_of[0] in self.near.closed and s["role"] != "easy":
                 order_of = order_of[:1]  # a B race's week gets lighter, its other days no fuller
+            if self.near.away and s["role"] == "easy" and not fits(s, s["day"]):
+                # A long or key session took its day: the days that are left get no fuller.
+                out.append({**s, "day": min(self.near.away, key=DAYS.index)})
+                continue
             stays = s["day"] not in self.near.busy(s["sport"])
             day = next((d for d in order_of if fits(s, d, beside=stays and d == wish)), None)
             day = day or next((d for d in order_of if fits(s, d, beside=True)), None)
@@ -1334,7 +1343,8 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
             out.append(f"{name}: the race pace of a brick is missing")
         out += [f"{name}: {f}" for f in _day_faults(week, athlete, m["instead"])]
         # A moment of the athlete can take the room a small week has for a sport.
-        full = row["raced"].moments and row["minutes"] + low > (row["week_most"] or 1e9)
+        held, most = sum(m.minutes for m in row["raced"].moments), row["week_most"] or 1e9
+        full = held and (row["minutes"] + low > most or 2 * held > most)
         whole = not week["off"] + week["dropped"] and not row["raced"].races and not full
         if athlete and row["kind"] in ("load", "peak") and whole:
             gone = [s for s in SPORTS if not row["sports"][s]["sessions"]]

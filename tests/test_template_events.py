@@ -1,0 +1,303 @@
+"""Events and fixed moments in a season from a plan template: a holiday, a trip, a club
+training, for every goal and method.
+
+All names, dates and data are synthetic."""
+
+from __future__ import annotations
+
+import itertools
+import random
+from dataclasses import replace
+from datetime import date, timedelta
+from typing import Any
+
+import pytest
+import template_replay as replay
+from test_template_life import LIGHT, NOW, _made
+from test_template_races import DAYS, PAIRS, RUNNERS, _at, _minutes, _roles, _tools, _who
+from test_template_season import (
+    HALF,
+    MONDAY,
+    OLYMPIC,
+    RUN_10K,
+    _answer,
+    _apply,
+    _notes,
+    _plan,
+    _rows,
+    _run_as_planned,
+    _settings,
+    _swims_rides_and_runs,
+    _trained,
+)
+
+from vibesynergy.query import (
+    kb_seeds,
+    plan_templates,
+    race_events,
+    template_season,
+    triathlon_templates,
+)
+from vibesynergy.query.template_events import FIXED, Events
+from vibesynergy.query.template_races import Moment
+
+HALF_PLAN = ("pyramidal", "half", "trains", 5, 20)
+
+
+def _laid(method: str, goal: str, runner: str, days: int, weeks: int, events: Events, done=()):
+    """(the module, the season) for this athlete with these events."""
+    kb, base = _tools()
+    who = replace(_who(goal, runner, days), events=events)
+    three = kb["goals"][goal]["sport"] == "triathlon"
+    module: Any = triathlon_templates if three else plan_templates
+    more = {"athlete" if three else "start": who, "done": done}
+    size = module.size_for(kb, goal, who)
+    return module, module.season(kb, base, method, goal, size, weeks=weeks, **more)
+
+
+def _every_week(day: int, sport: str, minutes: float, load: str, weeks: int = 20, **more: Any):
+    long = minutes >= {"run": 120, "ride": 210}.get(sport, 999)
+    return tuple(
+        Moment(day - 7 * n, sport, minutes, load, stays=load == "easy", long=long, **more)
+        for n in range(1, weeks)
+    )
+
+
+def _held(week: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(s["day"], s["role"]) for s in week["sessions"] if s["role"] != "strength"]
+
+
+def test_a_club_training_takes_the_place_of_a_session_of_its_kind():
+    plain = _at(_laid(*HALF_PLAN, Events())[1], 14)
+    week = _at(_laid(*HALF_PLAN, Events(moments=_every_week(3, "run", 75, "moderate")))[1], 14)
+    assert ("thu", FIXED) in _held(week)
+    for role in ("key", "long"):  # they stay as they are
+        assert [s for s in week["sessions"] if s["role"] == role] == [
+            s for s in plain["sessions"] if s["role"] == role
+        ]
+    assert len(_roles(week, "easy")) < len(_roles(plain, "easy"))
+    # A hard one is the key session, and nothing hard is on the days next to it.
+    hard = _at(_laid(*HALF_PLAN, Events(moments=_every_week(1, "run", 60, "hard")))[1], 14)
+    assert ("tue", FIXED) in _held(hard) and not _roles(hard, "key", "test")
+    assert not set(_roles(hard, "strength")) & {"mon", "tue", "wed"}
+    # In a week with two key sessions it is the second one: the first goes on.
+    assert _roles(
+        _at(_laid(*HALF_PLAN, Events(moments=_every_week(1, "run", 60, "hard")))[1], 6), "key"
+    ) == ["fri"]
+
+
+def test_the_long_run_gives_its_day_to_a_club_training_and_stays():
+    events = Events(moments=_every_week(6, "run", 60, "moderate"))
+    plain, season = _laid(*HALF_PLAN, Events())[1], _laid(*HALF_PLAN, events)[1]
+    long = [next(s for s in _at(x, 6)["sessions"] if s["role"] == "long") for x in (plain, season)]
+    assert [s["day"] for s in long] == ["sun", "sat"]
+    assert long[0]["params"] == long[1]["params"]
+    # As long as the long run is, it is the long run, and that is named.
+    long_one = Events(moments=_every_week(6, "run", 120, "moderate"))
+    week = _at(_laid(*HALF_PLAN, long_one)[1], 6)
+    assert not _roles(week, "long") and [s["role"] for s in week["gave"]] == ["long"]
+
+
+def test_a_holiday_costs_what_it_costs_and_the_weeks_after_it_build_up_again():
+    week = Events(off=frozenset(range(-42, -35)))
+    module, plain = _laid(*HALF_PLAN, Events())
+    _, season = _laid(*HALF_PLAN, week)
+    was, now = _minutes(module, plain), _minutes(module, season)
+    assert now[6] == 0 and now[7] == was[7]
+    assert 0 < now[5] < was[5]  # a missed week, not a rest that was planned
+    assert {s["role"] for s in _at(season, 6)["gave"]} == {"key", "long"}
+    assert [w["kind"] for w in season["weeks"]] == [w["kind"] for w in plain["weeks"]]
+
+
+@pytest.mark.parametrize(("method", "goal"), [("pyramidal", "half"), ("friel", "olympic_tri")])
+def test_a_weekend_away_moves_the_long_ones_and_makes_the_other_days_no_fuller(method, goal):
+    who = (method, goal, "experienced", 7, 20)
+    module, plain = _laid(*who, Events())
+    _, season = _laid(*who, Events(off=frozenset((-37, -36))))  # that Saturday and Sunday
+    week, before = _at(season, 6), _at(plain, 6)
+    assert not {"sat", "sun"} & {s["day"] for s in week["sessions"]}
+    assert len(_roles(week, "long")) == len(_roles(before, "long"))
+    assert _minutes(module, season)[6] < _minutes(module, plain)[6]
+
+
+def test_a_hard_trip_has_an_easy_day_before_and_after_it():
+    trip = Events(off=frozenset((-37,)), hard=frozenset((-37,)), quiet=frozenset((-36,)))
+    week = _at(_laid(*HALF_PLAN, trip)[1], 6)
+    assert not set(_roles(week, "key", "test", "long", "strength")) & {"fri", "sat", "sun"}
+
+
+@pytest.mark.parametrize("goal", ["half", "half_tri"])
+def test_the_check_sees_what_an_event_does_not_allow(goal):
+    """A season laid out without the event has all of it."""
+    method = "pyramidal" if goal == "half" else "friel"
+    module, season = _laid(method, goal, "experienced", 7, 20, Events())
+    said = ""
+    for day in range(-42, -35):
+        for blind in (
+            Events(off=frozenset((day,))),
+            Events(quiet=frozenset((day,))),
+            Events(moments=(Moment(day, "run", 60, "hard"),)),
+        ):
+            found = {**season, "start": replace(season["start"], events=blind)}
+            said += " ".join(module.faults(*_tools(), found))
+    for role, why in (
+        ("key", "a day away"),
+        ("long", "a day away"),
+        ("strength", "a day away"),
+        ("key", "right after an event"),
+        ("key", "too near a race or a hard day"),
+        ("strength", "too near a race or a hard day"),
+    ):
+        assert any(f"a {role} on {day}, {why}" in said for day in plan_templates.DAYS), (role, why)
+    assert "24 hours apart" in said
+
+
+def _some(dice: random.Random, weeks: int, three: bool) -> Events:
+    """Made-up events and moments: days away, a hard trip, one or two weekly trainings."""
+    off: set[int] = set()
+    quiet: set[int] = set()
+    hard: set[int] = set()
+    for _ in range(dice.choice((0, 1, 1, 2))):
+        day = -dice.randint(1, 7 * weeks - 7)
+        off |= {day + n for n in range(dice.choice((1, 2, 3, 7, 14))) if day + n < 0}
+    if dice.random() < 0.4:
+        day = -dice.randint(2, 7 * weeks - 7)
+        off.add(day)
+        hard.add(day)
+        quiet.add(day + 1)
+    moments: list[Moment] = []
+    for _ in range(dice.choice((0, 1, 1, 2))):
+        sport = dice.choice(("swim", "ride", "run", "") if three else ("run", "run", ""))
+        load, minutes = dice.choice(("easy", "moderate", "hard")), dice.choice((45, 75, 150))
+        more = {} if sport else {"kind": dice.choice(("strength", "core", ""))}
+        moments += _every_week(
+            dice.randrange(7), sport, minutes, load, weeks, alone=dice.random() < 0.1, **more
+        )
+    kept = tuple(m for m in moments if m.day not in off)
+    return Events(frozenset(off), frozenset(quiet), frozenset(hard), kept)
+
+
+@pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
+def test_events_and_moments_in_any_season_leave_no_fault(method, goal):
+    dice = random.Random(f"{method} {goal}")
+    three, states = _tools()[0]["goals"][goal]["sport"] == "triathlon", set()
+    for runner, days in itertools.product(RUNNERS, DAYS):
+        weeks = dice.choice((8, 12, 16, 20, 30))
+        events = _some(dice, weeks, three)
+        module, season = _laid(method, goal, runner, days, weeks, events)
+        assert module.faults(*_tools(), season) == [], (runner, days, weeks, events)
+        states.add(module.outlook(*_tools(), season)["state"])
+    assert {"on_course", "tight"} & states
+
+
+@pytest.mark.parametrize("goal", ["half", "olympic_tri"])
+def test_an_irregular_athlete_with_events_never_gets_a_jump(goal):
+    names = ("pyramidal" if goal == "half" else "friel", goal, "small")
+    moments = _every_week(3, "run", 60, "moderate", 14)
+    away = frozenset(range(-42, -38))
+    kept = tuple(m for m in moments if m.day not in away)
+    who = replace(_who(goal, "trains", 5), events=Events(off=away, moments=kept))
+    player = replay.Replay(*_tools(), names)
+    for week in player.run(14, who, replay.now_and_then(1, 0.7)):
+        assert week.faults == [], week.left
+
+
+# --- a plan of the athlete with events ---------------------------------------------------------
+
+
+@pytest.fixture
+def on(monkeypatch, runtime):
+    monkeypatch.setenv(template_season.ENV, "1")
+    kb_seeds.sync(runtime.engine, create_only=True)
+
+
+def _event(rt, kind: str, day: date, **more: Any) -> int:
+    values = {"kind": kind, "name": "Made-up event", "date": day.isoformat(), **more}
+    return race_events.add(rt.engine, values, reason="made up", author="portal")["audit_id"]
+
+
+def _club(rt, day: date, sport: str = "run", minutes: int = 60, **more: Any) -> int:
+    name = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")[day.weekday()]
+    more = {"repeat": {"freq": "WEEKLY", "interval": 1, "byday": [name]}, **more}
+    session = {"sport": sport, "duration_min": minutes}
+    return _event(rt, "group_training", day, duration_min=minutes, session=session, **more)
+
+
+@pytest.mark.parametrize(("chosen", "sport"), [(HALF, "run"), (OLYMPIC, "swim")])
+def test_a_plan_with_a_club_training_and_a_holiday_is_made_and_stays(runtime, on, chosen, sport):
+    (_trained if sport == "run" else _swims_rides_and_runs)(runtime)
+    race = _settings(runtime, **chosen, **LIGHT)
+    thursday = MONDAY + timedelta(days=3)
+    _club(runtime, thursday, sport, 45)
+    first = race - timedelta(weeks=8)
+    _event(runtime, "unavailable", first, end_date=(first + timedelta(days=4)).isoformat())
+    out = _apply(runtime)
+    assert template_season.stored(runtime.engine, "season")["kind"] == "template"
+    rows = _rows(runtime)
+    away = [first + timedelta(days=n) for n in range(5)]
+    assert not [r["id"] for r in rows if r["date"] in away]
+    clubs = [r for r in rows if (r["workout"].get("template") or {}).get("id") == "fixed"]
+    assert {r["date"].weekday() for r in clubs} == {3} and len(clubs) >= 8
+    assert any(n["why"] == "off" for n in _notes(out, "incomplete"))
+    before = _plan(runtime)
+    assert _apply(runtime, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+def test_an_event_added_and_taken_back_under_way(runtime, on):
+    race = _settings(runtime, **RUN_10K)
+    _apply(runtime)
+    before = {r["id"]: r for r in _rows(runtime)}
+    day = race - timedelta(weeks=5)
+    change = _event(runtime, "unavailable", day)
+    assert {r["id"]: r for r in _rows(runtime)} == before  # not by itself
+    assert _apply(runtime, NOW, whole=True)["revision"]
+    now = _rows(runtime)
+    assert day not in {r["date"] for r in now} and day in {r["date"] for r in before.values()}
+    monday = day - timedelta(days=day.weekday())
+    early = {k: r for k, r in before.items() if r["date"] < monday}
+    assert early.items() <= {r["id"]: r for r in now}.items()
+    race_events.revert(runtime.engine, change, reason="made up", author="portal")
+    _apply(runtime, NOW, whole=True)
+    keys = ("date", "slot", "name", "duration_s")
+    then, again = ([[r[k] for k in keys] for r in x] for x in (before.values(), _rows(runtime)))
+    assert sorted(again) == sorted(then)
+
+
+def test_a_club_training_that_is_new_leaves_the_running_week_as_it_is(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _apply(runtime)
+    _run_as_planned(runtime, NOW)
+    sunday = NOW + timedelta(days=6 - NOW.weekday())
+    before = [r for r in _rows(runtime) if r["date"] <= sunday]
+    _club(runtime, NOW + timedelta(days=1))
+    _apply(runtime, NOW, whole=True)
+    rows = _rows(runtime)
+    assert [r for r in rows if r["date"] <= sunday] == before
+    later = [r for r in rows if r["date"] == NOW + timedelta(days=8) and r["sport"] == "Run"]
+    assert [r["duration_s"] / 60 for r in later] == [60]
+
+
+def test_events_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    assert _answer(runtime).season is not None
+    first = race - timedelta(weeks=8)
+    _event(runtime, "unavailable", first, end_date=(first + timedelta(weeks=5)).isoformat())
+    assert _answer(runtime).reasons == (template_season.EVENTS,)
+
+
+def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
+    _settings(runtime, **RUN_10K, **LIGHT)
+
+    def strength() -> dict[int, int]:
+        weeks = _made(runtime)["weeks"]
+        return {
+            n: sum(s["sport"] == "strength" and not s.get("fixed") for s in w["sessions"])
+            for n, w in enumerate(weeks)
+        }
+
+    was = strength()
+    _club(runtime, MONDAY + timedelta(days=2), "strength", 45)
+    now = strength()
+    assert max(was.values()) == 2 and all(now[n] == max(was[n] - 1, 0) for n in range(4))

@@ -849,23 +849,6 @@ def test_another_main_race_before_the_goal(runtime, on):
     assert template_season.RACE_BETWEEN in _answer(runtime).reasons
 
 
-def test_a_fixed_moment_or_another_event(runtime, on, monkeypatch):
-    _settings(runtime, **RUN_10K)
-    moment = {"date": (MONDAY + timedelta(days=15)).isoformat(), "name": "Made-up group"}
-    monkeypatch.setattr(plan_builder, "event_moments", lambda *a, **k: [moment])
-    assert _answer(runtime).reasons == (template_season.FIXED_MOMENTS,)
-    monkeypatch.setattr(plan_builder, "event_moments", lambda *a, **k: [])
-    assert _answer(runtime).season is not None
-    day = MONDAY + timedelta(days=20)
-    race_events.add(
-        runtime.engine,
-        {"kind": "camp", "name": "Made-up camp", "date": day.isoformat()},
-        reason="r",
-        author="t",
-    )
-    assert template_season.EVENTS in _answer(runtime).reasons
-
-
 def test_without_a_template_the_week_calculation_builds_it(runtime, on):
     _settings(runtime, distance="ultra", method="", weeks=16, hours_max=8)
     asked = (runtime.engine, runtime.settings.data_dir, TODAY)
