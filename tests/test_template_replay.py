@@ -180,7 +180,9 @@ def _templates():
     for goal, g in kb["goals"].items():
         for method, m in kb["methods"].items():
             for size in g["sizes"]:
-                keys = m["keys"] if goal == "full" else m["keys"].get(g["sport"], {})
+                keys = (
+                    m["keys"] if goal == "full" else m["keys"].get(goal, m["keys"].get("run", {}))
+                )
                 if size in keys and (goal == "full") == ("week" in m):
                     yield method, goal, size
 

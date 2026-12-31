@@ -778,7 +778,8 @@ def season(
         start = replace(start, week=max(start.week or 0, least * rules["first_long_minutes"]))
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     day = layout(m, rules, start, every["load"])
-    long_race = z.get("long_race", g["long_race"])
+    # A method can have its own race pace in the long run of a goal, else the goal's.
+    long_race = m.get("long_race", {}).get(goal, z.get("long_race", g["long_race"]))
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
     skipped = [[s for s in week if s.get(MISSED)] for week in done]  # asked, and not done
     done = [[as_counted(rules, any_measure, s) for s in week if not s.get(MISSED)] for week in done]

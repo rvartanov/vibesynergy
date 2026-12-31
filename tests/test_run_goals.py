@@ -78,8 +78,44 @@ def _rows(*who):
     return plan_templates.card(*_tools(), _season(*who))
 
 
-def test_the_new_goals_have_a_template():
-    assert {("pyramidal", "5k"), ("pyramidal", "marathon")} <= set(NEW)
+def test_the_running_goals_have_a_template():
+    goals = ("5k", "10k", "half", "marathon")
+    wanted = {(m, g) for m in ("pyramidal", "polarised", "8020") for g in goals}
+    assert set(PAIRS) == wanted - {("pyramidal", "half")}  # that one has the keys of any run
+
+
+def _efforts(method, goal, size):
+    """Per kind of week the minutes of each effort of the runs, warm-up and rest included."""
+    kb, base = _tools()
+    plain = plan_templates.measured(kb, base, "run", plan_templates.FEEL, goal)
+    for w in plan_templates.season(kb, base, method, goal, size)["weeks"]:
+        found: dict[str, float] = {}
+        for s in w["sessions"]:
+            if s["role"] == "strength":
+                continue
+            steps = plan_templates.build(plain, s["template"], s["params"])
+            for step, seconds, times in plan_templates._pieces(steps):
+                name = step.get(plan_templates.EFFORT)
+                found[name] = found.get(name, 0.0) + seconds * times / 60
+        yield w, found
+
+
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
+@pytest.mark.parametrize("size", SIZES)
+def test_each_method_trains_as_it_says(goal, size):
+    """Polarised is easy or hard, 80/20 has no tempo, and both keep race pace of a long race
+    for the last weeks; only pyramidal has most of its hard work at threshold."""
+    for method in ("polarised", "8020"):
+        for w, found in _efforts(method, goal, size):
+            assert "tempo" not in found
+            if method == "polarised":
+                assert "threshold" not in found
+            else:
+                assert "hard" not in found
+            if goal in ("half", "marathon") and w["to_race"] > 7:
+                assert "race" not in found
+            if (method, goal) == ("8020", "10k") and w["kind"] != "race":
+                assert "race" not in found
 
 
 @pytest.mark.parametrize(("method", "goal"), NEW, ids=IDS)

@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the polarised method and 80/20 have a template for the 5 km, the 10 km, the half marathon and the marathon (#1189).
