@@ -58,6 +58,7 @@ from vibesynergy.portal.runsynergy_api import build_runsynergy_router
 from vibesynergy.portal.settings_api import build_settings_router
 from vibesynergy.portal.slow_requests import SlowRequests
 from vibesynergy.portal.speech_api import build_speech_router
+from vibesynergy.portal.start_answers_api import build_start_answers_router
 from vibesynergy.portal.start_api import build_start_router
 from vibesynergy.portal.thresholds_api import build_thresholds_router
 from vibesynergy.portal.tiles import TileError
@@ -379,6 +380,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         app.include_router(build_chat_router(rt), prefix="/api")
         app.include_router(build_chat_files_router(rt), prefix="/api")
         app.include_router(build_speech_router(rt), prefix="/api")
+        app.include_router(build_start_answers_router(rt), prefix="/api")
 
     @app.get("/", include_in_schema=False)
     def index() -> HTMLResponse:

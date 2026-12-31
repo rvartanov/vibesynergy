@@ -171,6 +171,16 @@ def starting_point(value: Any) -> dict[str, Any]:
     return out
 
 
+def said(current: dict[str, Any], sport: str, today: date) -> dict[str, float | None]:
+    """What the athlete says in the settings about where they are in ``sport``. It goes before
+    what was recorded, for as long as it is about the same days as that is."""
+    found = current.get(START) or {}
+    if sport not in found:
+        return {}
+    old = (today - date.fromisoformat(found["day"])).days
+    return dict(found[sport]) if 0 <= old <= pt.RECENT_DAYS else {}
+
+
 # --- the method for a stamp -------------------------------------------------------------------
 
 
@@ -893,13 +903,8 @@ class _Maker:
         return replace(found, quality=min(found.quality, longest)) if found.quality else found
 
     def _said(self, sport: str) -> dict[str, float | None]:
-        """What the athlete says about where they are in ``sport``. It goes before what was
-        recorded, for as long as it is about the same days as that is."""
-        found = self.asked.current.get(START) or {}
-        if sport not in found:
-            return {}
-        old = (self.today - date.fromisoformat(found["day"])).days
-        return dict(found[sport]) if 0 <= old <= pt.RECENT_DAYS else {}
+        """What the athlete says about where they are in ``sport`` (:func:`said`)."""
+        return said(self.asked.current, sport, self.today)
 
     def _athlete(self) -> Any:
         if not self.asked.three:
@@ -1129,7 +1134,7 @@ class _Maker:
                         "week": x.week,
                         "quality": x.quality,
                         # Which of them are the athlete's own answers.
-                        **({"said": sorted(said)} if (said := self._said(sport)) else {}),
+                        **({"said": sorted(own)} if (own := self._said(sport)) else {}),
                     }
                     for sport, x in starts.items()
                 },

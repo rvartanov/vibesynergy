@@ -156,6 +156,36 @@ long run gets fewer repeats. The check then only names what the length cannot re
 Not yet: other races during the season, fixed moments in the week, run-walk sessions for who
 cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
 
+### The wizard's answers
+
+`GET /api/plan/start-answers?sport=` (`query/start_answers.py`) gives every question of the
+wizard a value beforehand, for the owner only (never behind a share link) and only while plan
+templates are switched on. Without `sport` it is that of the builder's settings. It holds codes
+and numbers; the page makes the sentences. Nothing is written.
+
+- Per sport: `longest`, `week` and `quality` in minutes, `thresholds` by name, and `long_days`
+  (Monday is 0; not for a swim). For all: `training_days`, `hours_max`, `strength`, `limits`.
+- Each has a `value`, and in `from` where it comes from:
+
+| `from` | Meaning | Facts with it |
+|---|---|---|
+| `known` | Recorded training, a stored threshold, a setting or a limit | `basis`, the period, the sessions, the date |
+| `estimated` | Worked out from something else, never shown as measured | `basis` (`recordings`, `race`, `threshold`) and what it was worked out from |
+| `answered` | The athlete's own answer, for as long as the plan counts it; no value is "I don't know" | `day`, and `recorded` when that differs a lot |
+| `unknown` | Nothing to go on | No value |
+
+- The longest session and the week are those the plan calculation uses. A sport that was not
+  done is a known zero only when another training was recorded in that period.
+- **Differs a lot** is more than the knowledge base lets that length grow in one step.
+- **Hard work** is estimated from the recordings of the last 30 days against the threshold of
+  that day: the longest time at threshold in one session. Less than makes a session a hard one
+  in the knowledge base counts as none (`seen` holds it). "None" needs recordings that show it;
+  speed alone does not, and a swim has none, so there it stays unknown.
+- **Threshold pace** without a stored one comes from a run marked as a race in the last 12
+  weeks, with the formula of the race predictions. A stored threshold that a device or a formula
+  set is an estimate too. Other thresholds are never worked out here.
+- A setting the athlete never chose is unknown: a default of the builder is no answer.
+
 ## A season that is under way
 
 The season is looked at again from what was really done: the weeks behind the athlete hold their

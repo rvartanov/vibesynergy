@@ -1,0 +1,348 @@
+"""The answers the plan wizard starts with (``query.start_answers``).
+
+All names, dates and data are synthetic."""
+
+from __future__ import annotations
+
+import itertools
+from dataclasses import replace
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from vibesynergy.api.app import create_app
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.model import Stream
+from vibesynergy.portal import prefs, share, start_answers_api
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import (
+    athlete_threshold,
+    limits,
+    plan_templates,
+    race_predictions,
+    start_answers,
+    template_season,
+    thresholds,
+)
+from vibesynergy.runtime import Runtime
+from vibesynergy.store.schema import activity_unified, activity_zone_own
+
+TODAY = date(2027, 1, 6)  # a Wednesday
+MONDAY = date(2027, 1, 4)
+NOTHING = {"value": None, "from": "unknown"}
+SPORTS = {"run": "running", "ride": "cycling", "swim": "swimming"}
+HOST = "server.example.ts.net"
+PATH = "/api/plan/start-answers"
+_IDS = itertools.count(1)
+
+
+@pytest.fixture(autouse=True)
+def on(monkeypatch):
+    monkeypatch.setenv(template_season.ENV, "1")
+
+
+def _did(rt, day: date, sport: str, minutes: float, **more: Any) -> str:
+    """A training without anything of a brand; ``streams``: per column a value a second."""
+    ident, key = f"act-{next(_IDS)}", None
+    begun = datetime.combine(day, time(8), UTC)
+    if streams := more.pop("streams", None):
+        key = f"file-{ident}"
+        seconds = len(next(iter(streams.values())))
+        times = [begun + timedelta(seconds=n) for n in range(seconds)]
+        rt.parquet.write_stream(Stream(key, {"t": times, **streams}))
+    values = {
+        "group_id": ident,
+        "subject_id": 1,
+        "start_utc": begun,
+        "stream_key": key,
+        "local_date": day,
+        "sport": sport,
+        "name": "Training",
+        "elapsed_s": minutes * 60,
+        "moving_s": minutes * 60,
+        "primary_source": "file",
+        "sources": [f"file:{ident}"],
+        "updated_at": utc_now(),
+        **more,
+    }
+    with rt.engine.begin() as conn:
+        conn.execute(activity_unified.insert(), values)
+    return ident
+
+
+def _trained(rt, sport: str = "running") -> None:
+    """Four whole weeks of 40 and 80 minutes."""
+    for week in range(1, 5):
+        for day, minutes in ((1, 40), (5, 80)):
+            _did(rt, MONDAY - timedelta(weeks=week, days=-day), sport, minutes)
+
+
+def _choose(rt, **chosen: Any) -> None:
+    prefs.save(rt.settings.data_dir, {"plan_builder": chosen})
+
+
+def _answers(rt, sport: str | None = "run") -> dict[str, Any]:
+    return start_answers.answers(rt.engine, rt.settings.data_dir, TODAY, sport)
+
+
+def _of(rt, sport: str = "run") -> dict[str, Any]:
+    return _answers(rt, sport)["sports"][sport]
+
+
+def _said(rt, days: int = 0, sport: str = "run", **said: Any) -> None:
+    day = (TODAY - timedelta(days=days)).isoformat()
+    _choose(rt, starting_point={"day": day, sport: said})
+
+
+# --- nothing, and only recordings -------------------------------------------------------------
+
+
+def test_without_any_data_nothing_is_known_and_no_number_is_made_up(runtime):
+    found = _answers(runtime, "triathlon")
+    assert list(found["sports"]) == ["run", "ride", "swim"]
+    for sport in found["sports"].values():
+        assert [sport[k] for k in ("longest", "week", "quality")] == [NOTHING] * 3
+        assert {t["from"] for t in sport["thresholds"].values()} == {"unknown"}
+        assert all(t["value"] is None for t in sport["thresholds"].values())
+        assert sport.get("long_days", NOTHING) == NOTHING
+    for key in ("training_days", "hours_max", "strength", "limits"):
+        assert found[key] == NOTHING
+
+
+@pytest.mark.parametrize("sport", SPORTS)
+def test_recordings_give_what_the_plan_calculation_uses(runtime, sport):
+    _trained(runtime, SPORTS[sport])
+    found, used = _of(runtime, sport), plan_templates.start_of(runtime.engine, TODAY, sport)
+    assert (found["longest"]["value"], found["week"]["value"]) == (used.longest, used.week)
+    assert found["longest"] == {
+        "value": 80,
+        "from": "known",
+        "basis": "recorded",
+        "start": "2026-12-07",
+        "end": "2027-01-06",
+        "sessions": 8,
+        "on": "2026-12-12",
+    }
+    assert found["week"] == {
+        "value": 120,
+        "from": "known",
+        "basis": "recorded",
+        "start": "2026-12-07",
+        "end": "2027-01-03",
+        "sessions": 8,
+        "weeks": 4,
+        "weeks_active": 4,
+    }
+    # Nothing recorded how hard it was.
+    assert found["quality"] == NOTHING
+
+
+def test_a_sport_not_done_next_to_another_is_a_known_zero(runtime):
+    _trained(runtime)
+    swim = _of(runtime, "swim")
+    for key in ("longest", "week", "quality"):
+        assert (swim[key]["value"], swim[key]["from"], swim[key]["sessions"]) == (0, "known", 0)
+
+
+# --- the athlete's own answers ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("days", "counts"), [(0, True), (30, True), (31, False)])
+@pytest.mark.parametrize("sport", SPORTS)
+def test_an_own_answer_counts_for_as_long_as_the_plan_uses_it(runtime, sport, days, counts):
+    _trained(runtime, SPORTS[sport])
+    _said(runtime, days, sport, longest=82)
+    found = _of(runtime, sport)
+    day = (TODAY - timedelta(days=days)).isoformat()
+    own = {"value": 82, "from": "answered", "day": day}  # close to what was recorded
+    assert found["longest"] == own if counts else found["longest"]["value"] == 80
+    assert found["week"]["from"] == "known"
+
+
+@pytest.mark.parametrize("longest", [40, 150])
+def test_an_answer_that_differs_a_lot_has_the_recorded_next_to_it(runtime, longest):
+    _trained(runtime)
+    recorded = _of(runtime)["longest"]
+    _said(runtime, longest=longest)
+    found = _of(runtime)["longest"]
+    assert (found["value"], found["from"], found["recorded"]) == (longest, "answered", recorded)
+
+
+def test_not_known_is_an_answer_too(runtime):
+    _said(runtime, longest=None)
+    own = {"value": None, "from": "answered", "day": TODAY.isoformat()}
+    assert _of(runtime)["longest"] == own
+    _trained(runtime)
+    assert _of(runtime)["longest"]["recorded"]["value"] == 80
+
+
+# --- hard work --------------------------------------------------------------------------------
+
+
+def _set(rt, sport: str, metric: str, value: float) -> None:
+    day = TODAY - timedelta(days=60)
+    thresholds.set_value(rt.engine, sport=sport, metric=metric, value=value, today=day)
+
+
+HARD = {
+    "hr": ("running", "run", "lthr", 160, [130.0] * 2400 + [158.0] * 1200),
+    "speed": ("running", "run", "threshold_pace", 250, [2.8] * 2400 + [4.0] * 1200),
+    "power": ("cycling", "bike", "ftp", 240, [150.0] * 2400 + [240.0] * 1200),
+}
+
+
+@pytest.mark.parametrize("column", HARD)
+def test_hard_work_is_estimated_from_a_recording(runtime, column):
+    name, of, metric, value, stream = HARD[column]
+    _set(runtime, of, metric, value)
+    day = TODAY - timedelta(days=3)
+    _did(runtime, day, name, 60, streams={column: stream})
+    _did(runtime, TODAY - timedelta(days=2), name, 30)
+    found = _of(runtime, "ride" if of == "bike" else of)["quality"]
+    assert found["value"] == pytest.approx(20, abs=1.1)  # power is smoothed
+    assert (found["from"], found["basis"], found["on"]) == (
+        "estimated",
+        "recordings",
+        day.isoformat(),
+    )
+    assert (found["read"], found["sessions"]) == (1, 2)
+
+
+def test_no_hard_work_is_only_said_when_the_recordings_show_it(runtime):
+    _set(runtime, "run", "lthr", 160)
+    day = TODAY - timedelta(days=3)
+    # A minute up a hill is no hard session.
+    _did(runtime, day, "running", 60, streams={"hr": [130.0] * 3540 + [165.0] * 60})
+    found = _of(runtime)["quality"]
+    assert (found["value"], found["from"], found["read"]) == (0, "estimated", 1)
+    assert found["seen"] == pytest.approx(1, abs=0.1)
+    _did(runtime, day, "running", 60)  # and one of which nothing is known
+    assert _of(runtime)["quality"] == NOTHING
+
+
+def test_speed_alone_does_not_say_that_it_was_easy(runtime):
+    _set(runtime, "run", "threshold_pace", 250)
+    _did(runtime, TODAY, "running", 60, streams={"speed": [2.8] * 3600})
+    assert _of(runtime)["quality"] == NOTHING
+
+
+def test_nothing_is_written(runtime):
+    _set(runtime, "run", "lthr", 160)
+    _did(runtime, TODAY, "running", 60, streams={"hr": [158.0] * 3600})
+    assert _of(runtime)["quality"]["value"] > 0
+    with runtime.engine.connect() as conn:
+        assert conn.execute(activity_zone_own.select()).all() == []
+
+
+# --- thresholds -------------------------------------------------------------------------------
+
+
+def test_a_stored_threshold_is_known_with_its_date(runtime):
+    _set(runtime, "swim", "css", 110)
+    css = _of(runtime, "swim")["thresholds"]["css"]
+    assert (css["value"], css["unit"], css["from"]) == (110, "s/100m", "known")
+    assert (css["basis"], css["on"]) == ("threshold", "2026-11-07")
+
+
+@pytest.mark.parametrize("method", ["estimate", "device_auto"])
+def test_a_threshold_nobody_measured_is_an_estimate(runtime, method):
+    row = athlete_threshold.propose_threshold(
+        runtime.engine, sport="bike", metric="ftp", value=230, unit="W", method=method
+    )
+    athlete_threshold.confirm_threshold(runtime.engine, row["id"])
+    ftp = _of(runtime, "ride")["thresholds"]["ftp"]
+    assert (ftp["value"], ftp["from"], ftp["method"]) == (230, "estimated", method)
+
+
+@pytest.mark.parametrize(("metres", "seconds"), [(10000, 2700), (21097.5, 6300), (42195, 14400)])
+def test_a_threshold_pace_is_estimated_from_a_recent_race(runtime, metres, seconds):
+    day = TODAY - timedelta(days=20)
+    race = {"distance_m": metres, "purpose": "race"}
+    ident = _did(runtime, day, "running", seconds / 60, **race)
+    found = _of(runtime)["thresholds"]
+    pace = found["threshold_pace"]
+    assert (pace["from"], pace["basis"], pace["activity"]) == ("estimated", "race", ident)
+    assert (pace["on"], pace["distance_m"], pace["seconds"]) == (day.isoformat(), metres, seconds)
+    # At that pace for an hour, the race predictions give the time of the race again.
+    hour = 3600 / pace["value"] * 1000
+    assert race_predictions.riegel_split(3600, hour, metres) == pytest.approx(seconds, rel=0.002)
+    # A race says nothing certain about heart rate or power.
+    assert found["lthr"]["from"] == found["threshold_power"]["from"] == "unknown"
+    _set(runtime, "run", "threshold_pace", 280)  # what was set goes first
+    pace = _of(runtime)["thresholds"]["threshold_pace"]
+    assert (pace["value"], pace["from"]) == (280, "known")
+
+
+def test_an_old_race_and_a_plain_run_give_no_threshold(runtime):
+    old = TODAY - timedelta(days=race_predictions.WINDOW_DAYS)
+    _did(runtime, old, "running", 45, distance_m=10000, purpose="race")
+    _did(runtime, TODAY, "running", 60, distance_m=10000)
+    assert _of(runtime)["thresholds"]["threshold_pace"]["from"] == "unknown"
+
+
+# --- the week, and what to take into account --------------------------------------------------
+
+
+def test_settings_and_limits_are_known_when_the_athlete_gave_them(runtime):
+    _choose(
+        runtime,
+        sport="triathlon",
+        training_days=[1, 3, 5, 6],
+        hours_max=8,
+        strength=False,
+        preferences={"long_run_days": [6], "long_ride_days": [5]},
+    )
+    limits.add(runtime.engine, "No running for now", author="athlete", today=TODAY)
+    found = _answers(runtime, None)
+    assert found["sport"] == "triathlon"
+
+    def setting(value: Any) -> dict[str, Any]:
+        return {"value": value, "from": "known", "basis": "setting"}
+
+    assert found["training_days"] == setting([1, 3, 5, 6])
+    assert found["hours_max"] == setting(8)
+    assert found["strength"] == setting(False)
+    assert found["sports"]["run"]["long_days"] == setting([6])
+    assert found["sports"]["ride"]["long_days"] == setting([5])
+    assert "long_days" not in found["sports"]["swim"]
+    (limit,) = found["limits"]["value"]
+    assert (limit["text"], limit["in_force"]) == ("No running for now", True)
+    assert found["limits"]["from"] == "known"
+
+
+# --- the address ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def client(runtime, monkeypatch):
+    monkeypatch.setattr(start_answers_api, "today_in", lambda zone=None: TODAY)
+    return TestClient(create_portal_app(runtime), base_url="http://localhost")
+
+
+def test_the_owner_reads_the_answers(runtime, client):
+    _trained(runtime)
+    reply = client.get(PATH, params={"sport": "run"})
+    assert reply.status_code == 200 and reply.json()["data"] == _answers(runtime)
+    assert client.get(PATH, params={"sport": "chess"}).status_code == 400
+
+
+def test_switched_off_the_address_does_not_exist(client, monkeypatch):
+    assert client.get(PATH).status_code == 200
+    monkeypatch.delenv(template_season.ENV)
+    reply, never = client.get(PATH), client.get("/api/plan/never-made")
+    assert (reply.status_code, reply.json()) == (never.status_code, never.json())
+    assert reply.status_code == 404
+
+
+def test_a_share_link_never_gets_them(runtime, client):
+    assert client.get(PATH).status_code == 200
+    rt = Runtime.open(replace(runtime.settings, server={"public_url": f"https://{HOST}"}))
+    try:
+        shared = TestClient(create_app(rt, with_mcp=False), base_url=f"https://{HOST}")
+        code, _ = share.create(rt.engine, "person-a", [share.ALL], can_write=True)
+        assert shared.get(f"/vibesynergy/share/{code}/api/meta").status_code == 200
+        assert shared.get(f"/vibesynergy/share/{code}{PATH}").status_code == 403
+    finally:
+        rt.close()
