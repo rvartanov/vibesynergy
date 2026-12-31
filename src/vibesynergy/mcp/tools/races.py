@@ -244,6 +244,7 @@ def register(kit: ToolKit) -> None:
         preferences: dict[str, Any] | None = None,
         equipment: dict[str, Any] | None = None,
         agreements: dict[str, Any] | None = None,
+        starting_point: dict[str, Any] | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         approval_id: str | None = None,
@@ -317,20 +318,33 @@ def register(kit: ToolKit) -> None:
         removes one, a new value is refused. Keys you pass replace those keys; the others
         stay). The same for the settings no longer used since #339: doubles, strength_place
         and mobility's and core's per_week, minutes, placement and days (echoed unchanged:
-        ignored; a new value: refused). preferences_unused in the reply lists every stored
-        choice no longer used (mobility.per_week and so on). Only what you pass
-        changes. These are the athlete's choices: change them only when he asks. With
-        requested_by_athlete and
-        request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
-        own agent and the primary AI coach change it at once: the season plan is rebuilt
-        from the first affected week as one revision, with a notice that quotes his
-        request, and the replan task fine-tunes it. An advisory AI coach's change, or one
-        without the athlete's request or approval_id, is stored as a proposal (written:
-        false). vibesynergy_plan_preview shows the effect first. A reason is required."""
+        ignored; a new value: refused). starting_point (only while plan templates are switched
+        on, else refused: the athlete's own answers about where they are, for a plan from a
+        template: {"run"|"ride"|"swim": {"week": minutes in a usual week, "longest": minutes of
+        the longest session of the last month, "faster": "never" | "sometimes" | "weekly"}}. A
+        field left out is read from the recordings, null is "I don't know" and means a careful
+        start. The answers replace the earlier ones and count for a month. On a plan that is
+        under way they are only kept, and answers_only in the reply says so; "again": a Monday
+        starts that plan again from there with them, only when the athlete asks for it).
+        preferences_unused in the reply lists every stored choice no longer used
+        (mobility.per_week and so on). Only what you pass changes. These are the athlete's
+        choices: change them only when he asks. With requested_by_athlete and request_ref (his
+        words, or comment:<id> of his comment on a revision) the athlete's own agent and the
+        primary AI coach change it at once: the season plan is rebuilt from the first affected
+        week as one revision, with a notice that quotes his request, and the replan task
+        fine-tunes it. An advisory AI coach's change, or one without the athlete's request or
+        approval_id, is stored as a proposal (written: false). vibesynergy_plan_preview shows
+        the effect first. A reason is required."""
         from mcp.server.mcpserver.exceptions import ToolError
 
         from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import horizon, plan_builder, plan_changes, plan_proposals
+        from vibesynergy.query import (
+            horizon,
+            plan_builder,
+            plan_changes,
+            plan_proposals,
+            template_season,
+        )
 
         if not (reason or "").strip():
             raise ToolError("a reason is required")
@@ -382,6 +396,8 @@ def register(kit: ToolKit) -> None:
                 )
             except ValueError as exc:
                 raise ToolError(str(exc)) from exc
+        if starting_point is not None:
+            given["starting_point"] = _starting_point(engine, starting_point, today())
         given = _without_echoed_settings(given, plan_builder.chosen_settings(rt.settings.data_dir))
         if not given:
             raise ToolError("give at least one setting to change")
@@ -435,9 +451,12 @@ def register(kit: ToolKit) -> None:
             raise ToolError(scope_denied("plan.write"))
         kit_before = stored.get("equipment") or {}
         saved, before, wrote = plan_changes.store_settings(rt.settings.data_dir, checked)
+        only = template_season.answers_only(engine, today(), before, wrote)
         followed = plan_changes.follow(
             rt,
-            settings=saved["changed"],
+            settings=[] if only else saved["changed"],
+            # The undo of a plan made from new answers puts the settings back too (#1189).
+            choice={"before": before, "after": wrote} if starting_point and not only else None,
             author=author,
             today=today(),
             request=request,
@@ -451,6 +470,8 @@ def register(kit: ToolKit) -> None:
             raise ToolError(str(exc)) from exc
         shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
         out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}
+        if only:
+            out["answers_only"] = True  # kept; the plan that is there does not follow from them
         if shown["preferences_unused"]:
             out["preferences_unused"] = shown["preferences_unused"]
         return envelope(out)
@@ -846,6 +867,28 @@ def _shown(settings: dict[str, Any]) -> dict[str, Any]:
         if isinstance(out.get(light), dict):
             out[light] = {k: v for k, v in out[light].items() if k not in plan_builder.UNUSED_LIGHT}
     return {"settings": out, "preferences_unused": unused}
+
+
+def _starting_point(engine: Any, given: dict[str, Any], today: Any) -> dict[str, Any]:
+    """The athlete's answers as the setting holds them: said today, and how often they train
+    faster in minutes of hard work, by the knowledge base."""
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from vibesynergy.query import plan_templates, start_answers
+
+    out: dict[str, Any] = {"day": today.isoformat(), **given}
+    kb = plan_templates.load(engine)
+    for sport in ("run", "ride", "swim"):
+        said = out.get(sport)
+        if not isinstance(said, dict) or "faster" not in said:
+            continue
+        levels = start_answers.faster_levels(kb, sport)
+        often = said["faster"]
+        if often is not None and often not in levels:
+            raise ToolError(f"starting_point.{sport}.faster: one of {', '.join(levels)}")
+        rest = {k: v for k, v in said.items() if k != "faster"}
+        out[sport] = {**rest, "quality": None if often is None else levels[often]}
+    return out
 
 
 def _without_echoed_settings(given: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:

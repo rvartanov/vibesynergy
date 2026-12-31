@@ -208,6 +208,26 @@ the answers it starts with and the functions that keep the outcome or a threshol
   that was not changed is left out, so the plan reads it itself.
 - A threshold is saved at its own button. One worked out from a result is stored as an estimate.
 
+### The form
+
+`js/plan_form.js` (Plan → Build a plan, only with the switch on) puts the wizard between the goal
+and the way the plan is made. `GET /api/plan/form` has the goals and methods, each with a code
+when there is no template for it (`query/plan_start.py`).
+
+- Both ways send the same settings: `builder`, `starting_point` with `again` (the Monday the
+  season starts), the days, the hours and strength. "Directly" goes through the preview and one
+  commit; the AI coach reads the answers in words, with the request not to ask them again.
+- **`again`** makes a plan that began before that Monday start anew from the answers. It counts
+  once: the season that starts there has its own record.
+- **Only answers** (a `starting_point` without `again` on a plan that is under way) are kept and
+  build nothing, so lighter weeks that wait are not stored with them. The preview and the reply
+  have `answers_only`.
+- **Undo** puts the settings back as well, unless they were changed since. The revision keeps
+  them for that and does not show them.
+- The preview has `template`: the start, what the goal asks, the outlook, whether the season is
+  new, and in words why no template fits. The season chart has one place in it
+  (`data-season-chart`), and one at the end of the form.
+
 ## A season that is under way
 
 The season is looked at again from what was really done: the weeks behind the athlete hold their

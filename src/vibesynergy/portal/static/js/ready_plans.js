@@ -38,7 +38,8 @@ function planHtml(plan, picked) {
       <p>${esc(plan.summary)}</p><p class="sub">${esc(t("Sources"))}: ${plan.sources.map(esc).join("; ")}</p></details></li>`;
 }
 
-export async function mountReadyPlans(host, { today = isoToday(), changed } = {}) {
+/** `only`: show just the plan with this id, already chosen (the one plan form, #1189). */
+export async function mountReadyPlans(host, { today = isoToday(), changed, only = null } = {}) {
   const nextMonday = addDays(mondayOf(today), 7);
   // With a race ahead the plan is built around it; without one, or when it cannot be read, from
   // next Monday.
@@ -86,8 +87,8 @@ export async function mountReadyPlans(host, { today = isoToday(), changed } = {}
     try {
       const { data } = await get("plan/ready", { days: picked.days.join(",") || " ", long_day: picked.long_day, start: picked.start, race: picked.race, lang: picked.lang });
       if (now !== asked) return;
-      const chosen = choice().plan; // may have been picked while this was on its way
-      list.innerHTML = data.plans.map((plan) => planHtml(plan, plan.id === chosen && !plan.reason)).join("");
+      const chosen = only || choice().plan; // may have been picked while this was on its way
+      list.innerHTML = data.plans.filter((plan) => !only || plan.id === only).map((plan) => planHtml(plan, plan.id === chosen && !plan.reason)).join("");
     } catch (error) {
       if (now === asked) say(errorText(error));
     }

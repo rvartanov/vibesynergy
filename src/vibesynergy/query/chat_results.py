@@ -469,7 +469,11 @@ def settings_change(
     # The plan settings sent with the form (#433), as he left them: saved with the rest.
     details = answers.get("details")
     if isinstance(details, dict) and isinstance(details.get("settings"), dict):
-        change.update({k: v for k, v in details["settings"].items() if k in functions.DETAIL_KEYS})
+        keys = functions.detail_keys()
+        change.update({k: v for k, v in details["settings"].items() if k in keys})
+        most, least = change.get("hours_max"), change.get("hours_min", stored.get("hours_min"))
+        if most is not None and (least is None or float(least) > float(most)):
+            change["hours_min"] = max(1.0, float(most) - 2)  # the most he has goes first
     return change
 
 

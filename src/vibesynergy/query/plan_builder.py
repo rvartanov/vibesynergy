@@ -6372,6 +6372,8 @@ def _season(
     found["notes"].extend(asked.notes)
     if asked.record is not None:
         found[template_season.RECORD] = asked.record
+    if asked.outlook is not None:
+        found[template_season.NO_OUTLOOK] = asked.outlook
     return found
 
 
@@ -8559,4 +8561,7 @@ def apply(
     out["season"] = {k: season[k] for k in SEASON_KEYS}
     if dry_run:
         out["season"]["glance"] = glance(season)
+        out["season"]["template"] = template_season.shown(
+            season, str(season.get("language") or "nl")
+        )
     return out

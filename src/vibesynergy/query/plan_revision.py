@@ -1025,6 +1025,10 @@ def apply(
 # --- reading, undo and comments ------------------------------------------------------------------
 
 
+# In a cause, for the undo only: the athlete's own words and settings.
+HIDDEN = frozenset({"own", "choice"})
+
+
 def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[str, Any]:
     data = dict(row)
     data["undo"] = undo_check(conn, row, today or utc_now().date())
@@ -1034,7 +1038,7 @@ def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[
     data["counts"] = change_counts(data["changes"])
     if data.get("tuning"):
         data["tuning"] = _said(data["tuning"])
-    data["cause"] = {k: v for k, v in (data.get("cause") or {}).items() if k != "own"}
+    data["cause"] = {k: v for k, v in (data.get("cause") or {}).items() if k not in HIDDEN}
     if not full:
         data.pop("changes")
     data["comments"] = [

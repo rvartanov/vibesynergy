@@ -523,12 +523,42 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
         parts.append(f"methode ({_source('method', answers, form)}): {name} (id {method})")
     details = answers.get("details") or {}
     if details.get("settings"):
-        given = json.dumps(details["settings"], ensure_ascii=False, sort_keys=True)
-        parts.append(f"schema-instellingen ({CHOSEN_NOW}, gelden bij doorvoeren): {given}")
+        rest = {k: v for k, v in details["settings"].items() if k != "starting_point"}
+        if rest:
+            given = json.dumps(rest, ensure_ascii=False, sort_keys=True)
+            parts.append(f"schema-instellingen ({CHOSEN_NOW}, gelden bij doorvoeren): {given}")
+        if point := details["settings"].get("starting_point"):
+            parts.append(_start_words(point))
     if details.get("races"):
         prios = ", ".join(f"{k}: {v or 'geen'}" for k, v in sorted(details["races"].items()))
         parts.append(f"wedstrijdprioriteiten ({CHOSEN_NOW}): {prios}")
     return "; ".join(parts)
+
+
+def _start_words(point: dict[str, Any]) -> str:
+    """The answers of the plan wizard, for the AI coach: what he said counts, and what he left
+    to his recordings is not asked again either."""
+    names = {
+        "week": "gewone week {} minuten",
+        "longest": "langste training van de laatste maand {} minuten",
+        "quality": "hooguit {} minuten zwaar werk in één training",
+    }
+    unknown = {"week": "gewone week", "longest": "langste training", "quality": "zwaar werk"}
+    said = []
+    for sport, answers in point.items():
+        if sport not in SPORT_WORDS or not isinstance(answers, dict):
+            continue
+        words = [
+            names[k].format(f"{v:g}") if v is not None else f"{unknown[k]} weet hij niet"
+            for k, v in answers.items()
+        ]
+        said.append(f"{SPORT_WORDS[sport]}: {', '.join(words)}")
+    again = f"; het schema begint opnieuw op {point['again']}" if point.get("again") else ""
+    return (
+        f"beginpunt ({CHOSEN_NOW}, zijn eigen antwoorden, vraag dit niet opnieuw; wat hier niet "
+        f"staat, klopt zoals het is vastgelegd; weet hij iets niet, begin dan voorzichtig): "
+        f"{'; '.join(said) or 'zoals vastgelegd'}{again}"
+    )
 
 
 def _plan_reasons(
@@ -1552,7 +1582,15 @@ DETAIL_KEYS = (
     "sport_methods",
     "equipment",
 )
+# What the plan form with the wizard (#1189) sends besides, while plan templates are on.
+WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength")
 PRIORITIES = ("A", "B", "C", "")
+
+
+def detail_keys() -> tuple[str, ...]:
+    from vibesynergy.query import template_season
+
+    return (*DETAIL_KEYS, *WIZARD_KEYS) if template_season.enabled() else DETAIL_KEYS
 
 
 def clean_details(raw: Any) -> dict[str, Any]:
@@ -1565,7 +1603,7 @@ def clean_details(raw: Any) -> dict[str, Any]:
         raise FormError("The plan settings are an object with settings and races.")
     settings = raw.get("settings") or {}
     races = raw.get("races") or {}
-    if not isinstance(settings, dict) or set(settings) - set(DETAIL_KEYS):
+    if not isinstance(settings, dict) or set(settings) - set(detail_keys()):
         raise FormError("These plan settings are not part of the form.")
     if not isinstance(races, dict) or any(
         not isinstance(k, str) or v not in PRIORITIES for k, v in races.items()

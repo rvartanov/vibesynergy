@@ -1886,6 +1886,17 @@ when they come near.
 {"strength"|"core"|"mobility": bool}}`. All planned sessions follow as one revision, and every
 later plan does too.
 
+`starting_point` (#1189, only while plan templates are switched on with
+`VIBESYNERGY_PLAN_TEMPLATES`; else it is refused as an unknown setting) holds the athlete's own
+answers about where they are, for a plan from a template: `{"run"|"ride"|"swim": {"week":
+minutes in a usual week, "longest": minutes of the longest session of the last month, "faster":
+"never"|"sometimes"|"weekly"}}`. A field left out is read from the recordings; `null` is "I don't
+know" and means a careful start. What `faster` means in minutes comes from the knowledge base.
+The answers replace the earlier ones and count for a plan that starts within 30 days. On a plan
+that is under way they are only kept: nothing is built and the reply has `answers_only: true`.
+With `"again": "yyyy-mm-dd"` (a Monday) that plan starts again from there with the new answers,
+as one revision whose undo puts the settings back too.
+
 Input is checked at one entry, the same in the portal, chat and MCP, and a refusal names the
 field (in Dutch in the portal when the language is Dutch): the yes-or-no settings (`strength`,
 `tests`, `recent`, `mobility.on`, `core.on`) take a real boolean, 0 or 1, or the words

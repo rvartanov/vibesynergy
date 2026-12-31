@@ -1,0 +1,303 @@
+"""The one plan form while plan templates are switched on (#1189, ``js/plan_form.js``): from the
+goal through the wizard to the plan in the calendar and back, on a plan under way, with a slow or
+failed answer, a double click and a reload. Clean for axe at phone and desktop width and at 200%
+zoom. With the switch off the page is as it was. A throwaway portal with made-up data."""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from browser_helpers import axe_at_top, axe_script, portal_server, require_browser, run_axe
+from tests_helpers import add_race
+
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.core.timeutil import today_in
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import kb_seeds, plan_builder, release_news, template_season
+
+pytestmark = pytest.mark.integration
+
+STAGE = "[data-plan-form] [data-stage='{}']"
+KEY = "sk-ant-api03-SYNTHETIC-one-form-browser-key"
+
+
+@pytest.fixture
+def season(runtime, monkeypatch):
+    """A half marathon and a marathon ahead, and no plan yet; the clock is the real one."""
+    monkeypatch.setenv(template_season.ENV, "1")
+    kb_seeds.sync(runtime.engine, create_only=True)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    release_news.news(runtime.engine)
+    today = today_in(runtime.settings.timezone)
+    sunday = today + timedelta(days=6 - today.weekday())
+    names = {"half": ("Made-up Half", 20, 21.1), "marathon": ("Made-up Marathon", 32, 42.2)}
+    return {
+        key: add_race(
+            runtime.engine, name, sunday + timedelta(weeks=weeks), sport="run", distance_km=km
+        )
+        for key, (name, weeks, km) in names.items()
+    }
+
+
+@pytest.fixture
+def portal(runtime, season):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    opened = []
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+
+        def open_at(width: int = 375, before: Any = None) -> Any:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            opened.append(browser)
+            context = browser.new_context(viewport={"width": width, "height": 800})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            page.set_default_timeout(20000)
+            if before:
+                before(page)
+            page.goto(f"{base}/#/planning/builder")
+            return page
+
+        yield open_at
+        for browser in opened:
+            browser.close()
+
+
+def _clean(page, name: str = "") -> None:
+    violations = (run_axe if page.locator("dialog[open]").count() else axe_at_top)(page)
+    assert not violations, json.dumps(violations, indent=2)
+    wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    assert wide <= 1, "the page scrolls sideways"
+    if name and (folder := os.environ.get("VIBESYNERGY_SCREENSHOTS")):
+        dialog = page.locator("dialog[open]")
+        path = Path(folder) / f"{name}-{page.viewport_size['width']}.png"
+        if dialog.count():
+            dialog.first.evaluate("(d) => { d.style.maxHeight = 'none'; }")
+            dialog.first.screenshot(path=path)
+            dialog.first.evaluate("(d) => { d.style.maxHeight = ''; }")
+        else:
+            page.screenshot(path=path, full_page=True)
+
+
+def _stage(page, name: str) -> Any:
+    found = page.locator(STAGE.format(name))
+    found.wait_for()
+    return found
+
+
+def _through_the_wizard(page) -> None:
+    """Every question with "I don't know" or as it stands, up to the last choice."""
+    _stage(page, "wizard")
+    for _ in range(12):
+        if page.locator(STAGE.format("make")).count():
+            return
+        ask = page.locator("[data-step]")
+        if ask.get_attribute("data-step") == "summary":
+            page.locator("[data-save]").click()
+            _stage(page, "make")
+            return
+        for box in ask.locator("[data-dont]").all():
+            box.check()
+        page.locator("[data-wizard] button[type=submit]").click()
+    raise AssertionError("the wizard has no end")
+
+
+def _under_way(rt, season) -> dict[str, Any]:
+    """A plan from a template for the half marathon that began three weeks ago."""
+    today = today_in(rt.settings.timezone)
+    began = today - timedelta(weeks=3)
+    chosen = {
+        "goal": {"race": season["half"]},
+        "sport": "run",
+        "distance": "half",
+        "type": "road",
+        "method": "pyramidal",
+        "hours_max": 8,
+        "builder": "template",
+        "starting_point": {"day": began.isoformat(), "run": {"longest": 60, "week": 150}},
+    }
+    prefs.save(rt.settings.data_dir, {"plan_builder": chosen})
+    plan_builder.apply(rt.engine, rt.settings.data_dir, began, reason="built", author="athlete")
+    return chosen
+
+
+def _sent(page, path: str) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    page.on(
+        "request",
+        lambda r: found.append(r.post_data_json) if r.method == "POST" and path in r.url else None,
+    )
+    return found
+
+
+@pytest.mark.parametrize("width", [375, 640, 1280])
+def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
+    page = portal(width)
+    goal = _stage(page, "goal")
+    # The goal without a template is grey and says why.
+    marathon = goal.locator(f"input[value='{season['marathon']}']")
+    assert marathon.is_disabled()
+    assert "nog geen schemasjabloon" in goal.inner_text()
+    goal.locator(f"input[value='{season['half']}']").check()
+    assert goal.locator("input[value='pyramidal']").is_checked()
+    _clean(page, "form-1-goal")
+    goal.locator("button[type=submit]").press("Enter")
+    _stage(page, "wizard")
+    _clean(page, "form-2-wizard")
+    _through_the_wizard(page)
+    make = _stage(page, "make")
+    assert page.evaluate("document.activeElement.tagName") == "H2"
+    assert "direct gemaakt" in make.inner_text()  # no AI coach is on
+    _clean(page, "form-3-make")
+    before = prefs.load(runtime.settings.data_dir).get("plan_builder")
+    make.locator("[data-make]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.wait_for()
+    text = preview.inner_text()
+    for said in ("Waar je begint", "Je doel", "De eerste weken"):
+        assert said in text
+    assert preview.locator("[data-season-chart]").count() == 1
+    _clean(page, "form-4-preview")
+    # A look stores nothing.
+    assert prefs.load(runtime.settings.data_dir).get("plan_builder") == before
+    preview.get_by_role("button", name="Zet in kalender").click()
+    done = _stage(page, "done")
+    assert template_season.stored(runtime.engine, "season")["kind"] == "template"
+    assert page.evaluate("document.activeElement.tagName") == "H2"
+    _clean(page, "form-5-done")
+    done.locator("[data-undo]").dblclick()
+    make = _stage(page, "make")
+    page.get_by_text("Ongedaan gemaakt. Je kalender is zoals hij was.").wait_for()
+    assert prefs.load(runtime.settings.data_dir).get("plan_builder") == before
+
+
+def test_going_back_from_the_preview_stores_nothing_and_a_double_click_asks_once(portal, runtime):
+    page = portal()
+    asked = _sent(page, "/functions/plan/settings")
+    _stage(page, "goal").locator("button[type=submit]").dblclick()
+    _through_the_wizard(page)
+    _stage(page, "make").locator("[data-make]").dblclick()
+    page.get_by_role("button", name="Ga terug").click()
+    assert len(asked) == 1
+    assert template_season.stored(runtime.engine, "season") is None
+    assert _stage(page, "make").is_visible()
+
+
+def test_a_plan_under_way_says_that_answers_change_nothing(runtime, portal, season):
+    chosen = _under_way(runtime, season)
+    page = portal()
+    asked = _sent(page, "/functions/plan/settings")
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    make = _stage(page, "make")
+    assert "veranderen er niets aan, tenzij je opnieuw begint" in make.inner_text()
+    _clean(page, "form-6-under-way")
+    make.locator("[data-make]").click()
+    page.locator("dialog.plan-preview-dialog[open] .plan-preview-template").wait_for()
+    assert "in de plaats van je schema" in page.locator("dialog[open]").inner_text()
+    _clean(page, "form-7-again")
+    page.get_by_role("button", name="Ga terug").click()
+    make.locator("input[value='on']").check()
+    make.locator("[data-make]").click()
+    page.wait_for_timeout(1500)
+    again, on = (a["answers"].get("details", {}).get("settings", {}) for a in asked)
+    assert again["starting_point"]["again"] and "starting_point" not in on
+    now = plan_builder.chosen_settings(runtime.settings.data_dir)
+    assert now["starting_point"] == chosen["starting_point"]
+
+
+def test_a_reload_loses_nothing(portal):
+    page = portal()
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _stage(page, "wizard")
+    page.locator("[data-part=h]").first.fill("3")
+    page.locator("[data-wizard] button[type=submit]").click()
+    page.reload()
+    page.locator("[data-plan-form] [data-unsaved-restore] button").first.click()
+    _stage(page, "wizard")
+    page.locator("[data-wizard] [data-back]").click()
+    assert page.locator("[data-part=h]").first.input_value() == "3"
+
+
+def test_a_failed_request_is_said_and_can_be_done_again(portal):
+    broken = {"form": True, "answers": True}
+
+    def fail(name: str):
+        def answer(route):
+            if broken[name]:
+                return route.fulfill(status=500, json={"detail": "Internal Server Error"})
+            return route.continue_()
+
+        return answer
+
+    def before(page):
+        page.route("**/api/plan/form*", fail("form"))
+        page.route("**/api/plan/start-answers*", fail("answers"))
+
+    page = portal(before=before)
+    again = page.locator("[data-plan-form] [data-again]")
+    again.wait_for()
+    broken["form"] = False
+    again.click()
+    goal = _stage(page, "goal")
+    goal.locator("button[type=submit]").click()
+    goal.locator("[data-error]:not(:empty)").wait_for()
+    broken["answers"] = False
+    goal.locator("button[type=submit]").click()
+    _stage(page, "wizard")
+
+
+def test_the_plans_without_a_race_are_a_goal_too(portal):
+    page = portal()
+    goal = _stage(page, "goal")
+    goal.locator("input[value='ready:run-start']").check()
+    ready = page.locator("[data-plan-form] [data-ready-plan]")
+    ready.locator("form, fieldset, button").first.wait_for()
+    assert goal.locator("[data-next]").is_hidden()
+    assert ready.locator("input[value='run-10k']").count() == 0
+    _clean(page, "form-8-without-a-race")
+
+
+def test_with_an_ai_coach_the_answers_go_along(runtime, portal, season):
+    runner_settings.set_api_key(runtime, KEY)
+    runner_settings.save(runtime, {"enabled": True})
+    sent: list[dict[str, Any]] = []
+
+    def before(page):
+        def answer(route):
+            sent.append(route.request.post_data_json)
+            route.fulfill(status=503, json={"detail": "synthetic"})
+
+        page.route(
+            "**/api/chat/messages*",
+            lambda r: answer(r) if r.request.method == "POST" else r.continue_(),
+        )
+
+    page = portal(before=before)
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    make = _stage(page, "make")
+    make.locator("input[value='coach']").check()
+    make.locator("textarea").fill("Made-up wish")
+    _clean(page, "form-9-coach")
+    make.locator("[data-make]").click()
+    page.wait_for_timeout(2500)
+    (message,) = sent
+    answers = message["form"]["answers"]
+    assert answers["goal"] == season["half"] and answers["request"] == "Made-up wish"
+    assert answers["details"]["settings"]["builder"] == "template"
+
+
+def test_switched_off_the_page_is_as_it_was(portal, monkeypatch):
+    monkeypatch.delenv(template_season.ENV)
+    page = portal()
+    page.locator("details[data-ready]").wait_for()
+    page.locator("[data-plan-request] [data-fn-group], [data-plan-request] form").first.wait_for()
+    assert page.locator("[data-plan-form], [data-all-settings]").count() == 0

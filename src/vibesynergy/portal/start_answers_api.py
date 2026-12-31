@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from vibesynergy.core.timeutil import today_in
-from vibesynergy.query import race_predictions, start_answers, template_season
+from vibesynergy.query import plan_start, race_predictions, start_answers, template_season
 from vibesynergy.runtime import Runtime
 
 
@@ -24,6 +24,19 @@ def build_start_answers_router(rt: Runtime) -> APIRouter:
             raise HTTPException(404)
         today = today_in(rt.settings.timezone)
         return {"data": start_answers.answers(rt.engine, rt.settings.data_dir, today, sport)}
+
+    @router.get("/plan/form")
+    def form(lang: str = "nl") -> dict[str, Any]:
+        """The goals and methods of the plan form, with what a plan template lacks for each,
+        and whether an AI coach can take the answers."""
+        from vibesynergy.coach_runner import chat
+
+        if not template_season.enabled():
+            raise HTTPException(404)
+        today = today_in(rt.settings.timezone)
+        lang = "en" if lang == "en" else "nl"
+        found = plan_start.form(rt.engine, rt.settings.data_dir, today, lang)
+        return {"data": {**found, "coach": chat.unavailable(rt)}}
 
     @router.get("/plan/threshold-from-result")
     def from_result(
