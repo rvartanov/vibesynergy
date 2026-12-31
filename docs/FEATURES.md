@@ -29,7 +29,9 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   it up again (or cancels it). Every method turned on or off is mailed to the account's address
   with the source address and device; turning one off asks the password.
 - **Login ran out**: every page and every failed save shows **Log in again**; it brings you
-  back to the same page, with what you typed.
+  back to the same page, with what you typed. The "Check and save" card, the sheet of a
+  starting weight and the sheet of a calendar item or a planned session open again with
+  **Restore**. What you typed stays in that browser tab, only for you, until you save or cancel.
   With a second step on, a reset stores the new password only after that step passed. A new
   password and "log out everywhere" also end every unused login link, reset link and mailed
   code sent before (#310).
@@ -814,6 +816,20 @@ Details: [SOURCES.md](SOURCES.md).
   feel, ending at 30 minutes without a break. After each week Today asks how to go on: to the
   next week, the same week again or a week back. The last two move the rest of the plan along,
   with undo; without an answer the plan goes on.
+- **One form for every plan** (#1189, only while plan templates are switched on with
+  `VIBESYNERGY_PLAN_TEMPLATES`; without it this page is as described above and below): what you
+  train for and the training method first, then a few plain questions about where you are now,
+  then **Make it directly** (without AI) or **With the AI coach**, who gets the same answers.
+  - A goal or method without a plan template is grey with its reason. Ride base and walking and
+    running are goals without a race; the fixed 10 km and half marathon plans make way for the
+    templates. The former form is in the closed row **Another goal, or all plan settings**.
+  - What the app knows is filled in and says where it comes from; an estimate says it is one.
+    With everything known you start at the summary. "I don't know" is always possible and means
+    a careful start.
+  - The preview shows where you start, what your goal asks, whether you get there and the first
+    weeks. **Put in calendar** is one change; **Undo** brings back the plan and the settings.
+  - On a plan that is under way new answers about the start change nothing. The form says so
+    and offers to start again from the next week, or to go on with the plan.
 - **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,
   with "Carry out all drafts together"; a race draft is edited on Races), then
   closed rows with a one-line summary, one open at a time: the latest plan revisions with

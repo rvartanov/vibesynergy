@@ -2084,6 +2084,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             (i["agreements_before"] for i in follows if i.get("agreements_before") is not None),
             None,
         )
+        chosen = [i["choice"] for i in follows if i.get("choice")]
         agreed_to = [i["agreements_after"] for i in follows if i.get("agreements_after")]
         request = " / ".join(words)[: plan_changes.REQUEST_LIMIT] or None
         if equipment_plan.KEY in keys and (races or held_limits or len(keys) > 1):
@@ -2111,6 +2112,9 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             equipment_before=before,
             agreements_before=agreed,
             agreements_after=agreed_to[-1] if agreed_to else None,
+            choice={"before": chosen[0]["before"], "after": chosen[-1]["after"]}
+            if chosen
+            else None,
         )
     _audit(
         rt,

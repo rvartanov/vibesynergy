@@ -11,7 +11,7 @@ import { valueText } from "../src/vibesynergy/portal/static/js/zones_notice.js";
 
 // The thresholds page imports charts, which register a resize listener on load.
 globalThis.window = { addEventListener() {} };
-const { parseValue } = await import("../src/vibesynergy/portal/static/js/pages/zones.js");
+const { parseValue } = await import("../src/vibesynergy/portal/static/js/zones_notice.js");
 
 for (const region of ["nl", "us"]) {
   test(`${region}: cards, gear, strength and predictions use active display units`, () => {

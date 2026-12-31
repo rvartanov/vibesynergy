@@ -118,10 +118,18 @@ async function renderBuilder(view, ctx) {
   }
   const focus = ctx.query?.get("revision") || "";
   document.title = `${t("Build a plan")} · ${t("Plan")} · VibeSynergy`;
+  const loading = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
+  // With plan templates switched on (#1189) there is one form for every plan; the former one,
+  // for goals without a template and for all settings, waits in a closed row.
+  const oneForm = Boolean(ctx.meta?.data?.plan_form);
+  const forms = oneForm
+    ? `<section class="card plan-form" aria-labelledby="plan-builder-title" data-plan-form>${loading}</section>
+    <details class="collapsible card" name="builder-more" data-all-settings><summary><h2>${esc(t("Another goal, or all plan settings"))}</h2></summary><section class="fn-request" data-plan-request>${loading}</section></details>`
+    : `<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>${loading}</section>
+    <details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>`;
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
-    <section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>
-    <details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>
+    ${forms}
     <div data-plan-panel></div><div data-plan-agreements></div>
     <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
@@ -150,14 +158,32 @@ async function renderBuilder(view, ctx) {
     if (ctx.stale() || host.firstChild) return;
     await mountReadyPlans(host, { today: ctx.meta?.data?.today, changed: () => more.then((changes) => changes?.redraw(), () => {}) });
   });
+  if (oneForm) {
+    const { mountPlanForm } = await import("../plan_form.js");
+    if (ctx.stale()) return;
+    await mountPlanForm(view.querySelector("[data-plan-form]"), { changed: () => more.then((changes) => changes?.redraw(), () => {}) });
+    if (ctx.stale()) return;
+    const all = view.querySelector("[data-all-settings]");
+    let asked = false;
+    const load = async () => {
+      if (!all.open || asked) return;
+      asked = true;
+      const { mountRequest } = await import("../chat_function.js");
+      if (!ctx.stale()) await mountRequest(all.querySelector("[data-plan-request]"));
+    };
+    all.addEventListener("toggle", load);
+    await load(); // open already: put back after a reload
+  }
   if (ctx.query?.get("ready")) {
     const { openReady } = await import("../ready_link.js");
     if (ctx.stale()) return;
     openReady(view);
   }
-  const { mountRequest } = await import("../chat_function.js");
-  if (ctx.stale()) return;
-  await mountRequest(view.querySelector("[data-plan-request]"));
+  if (!oneForm) {
+    const { mountRequest } = await import("../chat_function.js");
+    if (ctx.stale()) return;
+    await mountRequest(view.querySelector("[data-plan-request]"));
+  }
   // The page counts as drawn once the form is (a kept scroll place is put back then); the
   // rows below may come a moment later, and a revision the address names gets the focus.
   more.then((changes) => {

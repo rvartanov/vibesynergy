@@ -48,11 +48,15 @@ RUNNING = "running"  # in a season: the days still to come of the week that is r
 ENV = "VIBESYNERGY_PLAN_TEMPLATES"
 SETTING = "builder"  # the builder setting: the plan's own choice
 START = "starting_point"  # the builder setting: what the athlete says about where they are
-SETTINGS = (SETTING, START)  # they do not exist while plan templates are switched off
+AGAIN = "again"  # in those answers: the Monday from which the plan starts again with them
+SHORT_OF_GOAL = "short_of_goal"  # the builder setting: the goal the athlete takes a plan short of
+# They do not exist while plan templates are switched off.
+SETTINGS = (SETTING, START, SHORT_OF_GOAL)
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
+NO_OUTLOOK = "template_outlook"  # in a season of the week calculation: why no template's
 WHY = "outlook"  # in that proposal: what the goal lacked when it was made
 FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
 SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
@@ -60,6 +64,8 @@ OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
 FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
 MEASURED = "measured"  # in a stamp and in a built session: how its workout was made
+CHOICE = "choice"  # kept with a revision: the settings before and after the change that made it
+COACH = "coach"  # in a record (``by``): the AI coach made the plan, from the plan form
 RECORD = "builder"  # in a season and in the cause of the revision that stored it
 
 # Why no template fits, as codes.
@@ -115,6 +121,7 @@ REASONS = (
     NOT_ENOUGH,
     RUNNING_PLAN,
 )
+LATER_WEEKS = 52  # so much later a race is looked at when there is not enough time
 # The template's roles as the builder names them.
 ROLES = {"key": "key1", "css": "key1", "easy": "easy", "strides": "easy"}
 # The measure of a sport needs one of these thresholds (``plan_templates.THRESHOLD``).
@@ -122,6 +129,12 @@ THRESHOLD_SPORT = {"run": "run", "ride": "bike", "swim": "swim"}
 # The fields of the athlete's own starting point, with the most a form takes (input limits).
 MOST_MINUTES = {"longest": 24 * 60, "week": 40 * 60, "quality": 4 * 60}
 
+# And how many sessions a usual week has: the page and the AI coach use it, the season does not.
+SESSIONS = "sessions"
+MOST = {**MOST_MINUTES, SESSIONS: 21}
+OWN_DAYS = "days"  # per field the day it was said, when that is not the day of all answers
+MOST_KEY = 200  # the most characters of the key of a goal
+ESTIMATED = "estimated"  # the fields the athlete did not say: worked out, and let stand
 # Per measure the column of a recording that holds it, and the athlete's threshold for it.
 RECORDED = {
     "run": {"heart_rate": ("hr", "lthr"), "pace": ("speed", "threshold_pace")},
@@ -141,44 +154,99 @@ def setting(value: Any) -> str:
     return str(value)
 
 
+def short_of_goal(value: Any) -> str:
+    """The athlete's choice to have a plan although there is not enough time for the goal,
+    checked: the goal it is about (its key, from the answer that there is not enough time).
+    Another goal or date is another question."""
+    if not isinstance(value, str) or not 0 < len(value) <= MOST_KEY or value.count(":") != 4:
+        raise ValueError(f"plan_builder.{SHORT_OF_GOAL}: the goal of the plan")
+    date.fromisoformat(value.rpartition(":")[2])
+    return value
+
+
 def starting_point(value: Any) -> dict[str, Any]:
     """The athlete's own answers about where they are, checked: ``day`` (when they said it)
     and per sport ``longest`` (their longest session of the last month), ``week`` (a usual
     week) and ``quality`` (the most minutes at or above threshold in one session; 0: none),
     in minutes. A field that is left out is read from what they did; None says that they do
-    not know, and the season then starts with care."""
-    if not isinstance(value, dict) or set(value) - {"day", *THRESHOLD_SPORT}:
+    not know, and the season then starts with care. ``sessions``: how many a usual week has.
+    ``days`` has the day of a field that was said earlier than the others, and ``estimated``
+    names the fields that are an estimate and no answer: the season starts from them too, and
+    nothing says that the athlete said so. ``again``: a Monday; a plan that began before it is
+    made again from there with these answers, instead of going on from its own start."""
+    if not isinstance(value, dict) or set(value) - {"day", AGAIN, *THRESHOLD_SPORT}:
         raise ValueError(f"plan_builder.{START}: a day, and per sport the answers")
     if not isinstance(value.get("day"), str):
         raise ValueError(f"plan_builder.{START}.day: the day of the answers")
     out: dict[str, Any] = {"day": date.fromisoformat(value["day"]).isoformat()}
+    if value.get(AGAIN) is not None:
+        monday = date.fromisoformat(str(value[AGAIN]))
+        if monday.weekday():
+            raise ValueError(f"plan_builder.{START}.{AGAIN}: a Monday")
+        out[AGAIN] = monday.isoformat()
     for sport in THRESHOLD_SPORT:
         if sport not in value:
             continue
         said = value[sport]
-        if not isinstance(said, dict) or set(said) - set(MOST_MINUTES):
-            raise ValueError(f"plan_builder.{START}.{sport}: {', '.join(MOST_MINUTES)}")
-        for key, minutes in said.items():
+        if not isinstance(said, dict) or set(said) - {*MOST, OWN_DAYS, ESTIMATED}:
+            raise ValueError(f"plan_builder.{START}.{sport}: {', '.join(MOST)}")
+        fields = {k: v for k, v in said.items() if k in MOST}
+        for key, minutes in fields.items():
             if minutes is None:
                 continue
             number = isinstance(minutes, (int, float)) and not isinstance(minutes, bool)
-            if not number or not 0 <= minutes <= MOST_MINUTES[key]:  # refuses not-a-number too
-                raise ValueError(
-                    f"plan_builder.{START}.{sport}.{key}: 0 to {MOST_MINUTES[key]} minutes"
-                )
-        if said:
-            out[sport] = {k: None if v is None else float(v) for k, v in said.items()}
+            if not number or not 0 <= minutes <= MOST[key]:  # refuses not-a-number too
+                unit = "" if key == SESSIONS else " minutes"
+                raise ValueError(f"plan_builder.{START}.{sport}.{key}: 0 to {MOST[key]}{unit}")
+        if fields:
+            out[sport] = {
+                **{k: None if v is None else float(v) for k, v in fields.items()},
+                **_about(sport, fields, said),
+            }
+    return out
+
+
+def _about(sport: str, fields: dict[str, Any], said: dict[str, Any]) -> dict[str, Any]:
+    """What an answer says about its fields, checked: their own days, and which are estimates."""
+    days, guessed = said.get(OWN_DAYS) or {}, said.get(ESTIMATED) or []
+    if not isinstance(days, dict) or set(days) - set(fields):
+        raise ValueError(f"plan_builder.{START}.{sport}.{OWN_DAYS}: a day per answer")
+    if not isinstance(guessed, list) or not all(
+        isinstance(k, str) and fields.get(k) is not None for k in guessed
+    ):
+        raise ValueError(f"plan_builder.{START}.{sport}.{ESTIMATED}: the fields that are one")
+    out: dict[str, Any] = {}
+    if days:
+        out[OWN_DAYS] = {k: date.fromisoformat(str(v)).isoformat() for k, v in days.items()}
+    if guessed:
+        out[ESTIMATED] = sorted(set(guessed))
     return out
 
 
 def said(current: dict[str, Any], sport: str, today: date) -> dict[str, float | None]:
     """What the athlete says in the settings about where they are in ``sport``. It goes before
     what was recorded, for as long as it is about the same days as that is."""
+    found = (current.get(START) or {}).get(sport) or {}
+    return {k: found[k] for k in _counting(current, sport, today) if k in MOST_MINUTES}
+
+
+def answered(current: dict[str, Any], sport: str, today: date) -> dict[str, str]:
+    """The fields of ``sport`` that are the athlete's own answer and still count, each with
+    the day it was said. An estimate is none."""
+    guessed = ((current.get(START) or {}).get(sport) or {}).get(ESTIMATED) or ()
+    return {k: d for k, d in _counting(current, sport, today).items() if k not in guessed}
+
+
+def _counting(current: dict[str, Any], sport: str, today: date) -> dict[str, str]:
+    """The fields of ``sport`` in the settings that are recent enough, with their day."""
     found = current.get(START) or {}
-    if sport not in found:
-        return {}
-    old = (today - date.fromisoformat(found["day"])).days
-    return dict(found[sport]) if 0 <= old <= pt.RECENT_DAYS else {}
+    fields = found.get(sport) or {}
+    days = {k: (fields.get(OWN_DAYS) or {}).get(k, found["day"]) for k in fields if k in MOST}
+    return {
+        k: day
+        for k, day in days.items()
+        if 0 <= (today - date.fromisoformat(day)).days <= pt.RECENT_DAYS
+    }
 
 
 # --- the method for a stamp -------------------------------------------------------------------
@@ -258,13 +326,67 @@ def _taken_back(engine: Engine, plan_id: str | None, key: str) -> dict[str, Any]
     return next((r for r in before if r.get("kind") == TEMPLATE and _same_goal(r, key)), None)
 
 
+def choice(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | None:
+    """The settings before and after a change, for the undo of the plan it makes: only for a
+    plan from a template. ``again`` is used up by that plan, so it is no part of them."""
+    if not enabled() or after.get(SETTING) != TEMPLATE:
+        return None
+    return {"before": before, "after": _once(after)}
+
+
+def _once(settings: dict[str, Any]) -> dict[str, Any]:
+    """The settings without ``again``: it counts for one plan."""
+    point = settings.get(START)
+    if not isinstance(point, dict) or AGAIN not in point:
+        return settings
+    return {**settings, START: {k: v for k, v in point.items() if k != AGAIN}}
+
+
+def use_up(data_dir: Any) -> None:
+    """The plan was made: ``again`` in the settings has done its work, whichever way the plan
+    came. A later change goes on with that plan."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+
+    if data_dir is None or not enabled():
+        return
+    with prefs.LOCK:
+        now = plan_builder.chosen_settings(data_dir)
+        if (after := _once(now)) is not now:
+            prefs.save(data_dir, {"plan_builder": after})
+
+
+def made_by_coach(
+    engine: Engine, data_dir: Any, today: date, revision: int, before: dict[str, Any]
+) -> None:
+    """The athlete applied the plan the AI coach made from the plan form: its revision says so,
+    and keeps the settings from ``before``. A later change of a setting then goes on with that
+    plan; without this it would look like no plan of the builder, and a new season would take its
+    place."""
+    from vibesynergy.query import plan_builder, plan_revision
+
+    info = plan_builder.settings(engine, data_dir, today)
+    current = info["settings"]
+    race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
+    kept: dict[str, Any] = {}
+    if undo := choice(before, plan_builder.chosen_settings(data_dir)):
+        kept[CHOICE] = undo
+    weeks = plan_revision.get(engine, revision)["weeks"]
+    if race is not None and weeks:
+        first = min(w["monday"] for w in weeks)
+        kept[RECORD] = {"kind": WEEKS, "by": COACH, "key": _key(current, race), "first": first}
+    if kept:
+        plan_revision.note(engine, revision, kept)
+
+
 def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
     """After the undo of a revision (``plan_revision.revert``): when it took back the choice
     for a template and the plan is one from a template again, the choice comes back too, or
     the next rebuild would undo the undo; and when it was the choosing again, that choice
-    goes. A newer choice stays."""
+    goes. What the plan form chose for the plan (``CHOICE``) goes back with it. A newer choice
+    stays."""
     from vibesynergy.portal import prefs
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_builder, plan_changes
     from vibesynergy.store.schema import plan_revision
 
     if data_dir is None or not enabled():
@@ -275,6 +397,9 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
                 plan_revision.c.id == int(revision)
             )
         ).first()
+    if row and isinstance(kept := (row.cause or {}).get(CHOICE), dict):
+        plan_changes.put_back(data_dir, kept["before"], kept["after"])
+        return True
     made = (row.cause or {}).get(RECORD) if row else None
     if row is None or not isinstance(made, dict):
         return False
@@ -302,12 +427,14 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
 @dataclass(frozen=True)
 class Answer:
     """A season from a template, or why none fits. ``record``: what the revision keeps when
-    the week calculation builds the plan instead. ``notes``: what its season says about it."""
+    the week calculation builds the plan instead. ``notes``: what its season says about it.
+    ``outlook``: of the season that was not made, because the goal is out of its reach."""
 
     season: dict[str, Any] | None = None
     reasons: tuple[str, ...] = ()
     record: dict[str, Any] | None = None
     notes: tuple[dict[str, Any], ...] = ()
+    outlook: dict[str, Any] | None = None
 
 
 @dataclass
@@ -347,6 +474,13 @@ def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
         if g["sport"] == current.get("sport") and g["race"] == current.get("distance"):
             return str(name)
     return None
+
+
+def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
+    """Whether the knowledge base has the key sessions of ``method`` for ``goal``."""
+    keys = (kb["methods"].get(method) or {}).get("keys") or {}
+    g = kb["goals"][goal]
+    return goal in keys or g["sport"] in keys or set(g["sizes"]) <= set(keys)
 
 
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
@@ -396,6 +530,19 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     if asked.weeks > plan_builder.MAX_PLAN_WEEKS:
         out.append(TOO_FAR)
     return out
+
+
+def unfit(engine: Engine, kb: dict[str, Any], info: dict[str, Any], today: date) -> list[str]:
+    """Why no template fits what the builder settings in ``info`` ask, as codes, without
+    making the season."""
+    from vibesynergy.query import plan_builder
+
+    current = info["settings"]
+    race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
+    if race is None or race <= today:
+        return [NO_RACE if race is None else TOO_CLOSE]
+    asked = _read(engine, kb, info, race, next_start(today), _key(current, race), today)
+    return [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
 
 
 def _moments(current: dict[str, Any]) -> list[dict[str, Any]]:
@@ -458,8 +605,7 @@ def _under_way(
     from vibesynergy.store.schema import plan_session as s
 
     if last is not None:
-        begun = date.fromisoformat(str(last["first"])) < start
-        return last if begun and _same_goal(last, key) else None
+        return last if _begun(last, start) and _same_goal(last, key) else None
     with engine.connect() as conn:
         rows = conn.execute(select(s.c.date, s.c.workout).where(s.c.plan_id == plan_id)).all()
     days = [r.date for r in rows if (r.workout or {}).get("layer") == "season"]
@@ -467,6 +613,96 @@ def _under_way(
         return None
     monday = min(days) - timedelta(days=min(days).weekday())
     return {"kind": WEEKS, "key": key, "first": monday.isoformat()}
+
+
+def _waiting(
+    engine: Engine,
+    plan_id: str | None,
+    last: dict[str, Any] | None,
+    race: date,
+    key: str,
+    start: date,
+    own: bool,
+    picked: bool,
+) -> dict[str, Any] | None:
+    """The record of a plan of the week calculation for this goal that has not begun: it keeps
+    its builder at a replan too. Only the athlete moves it to a template: by choosing one now
+    (``picked``), or by a setting (``own``) when no template was chosen as that plan was made."""
+    from vibesynergy.store.schema import plan_session as s
+
+    if last is not None and (last.get("kind") != WEEKS or not _same_goal(last, key)):
+        return None
+    if picked or (own and (last or {}).get("reasons") in (None, [NOT_CHOSEN])):
+        return None
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(s.c.date, s.c.workout).where(s.c.plan_id == plan_id, s.c.date >= start)
+        ).all()
+    days = [r.date for r in rows if (r.workout or {}).get("layer") == "season"]
+    # Without a record the last week of the plan says whether it is for this race.
+    if not days or (last is None and not 0 <= (race - max(days)).days < 7):
+        return None
+    known = {"kind": WEEKS, "key": key, "first": start.isoformat(), "reasons": [RUNNING_PLAN]}
+    return last or known
+
+
+def _begun(record: dict[str, Any], start: date) -> bool:
+    """Whether a plan goes on instead of being made again: it has weeks before ``start``, or the
+    AI coach made it with the athlete."""
+    return record.get("by") == COACH or date.fromisoformat(str(record["first"])) < start
+
+
+def _again(current: dict[str, Any], running: dict[str, Any] | None) -> bool:
+    """Whether the athlete chose to start this plan again, from a Monday after it began. Once
+    it has, the plan begins on that Monday and is simply under way."""
+    monday = (current.get(START) or {}).get(AGAIN)
+    if not monday or not running:
+        return False
+    return running.get("by") == COACH or str(running["first"]) < monday
+
+
+def under_way(
+    engine: Engine, today: date, current: dict[str, Any], race: date
+) -> dict[str, Any] | None:
+    """The record of the plan that is under way for what ``current`` asks: new answers about
+    the start have no effect on it."""
+    from vibesynergy.query import plan_model
+
+    plan_id = plan_model.current_plan_id(engine)
+    last = stored(engine, plan_id)
+    if last is not None and _race_of(last) < today:
+        last = None
+    return _under_way(engine, plan_id, last, _key(current, race), next_start(today))
+
+
+def next_start(today: date) -> date:
+    """The Monday a new season starts."""
+    return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+
+
+def _key(current: dict[str, Any], race: date) -> str:
+    """What a plan is for: the goal, the method and the day of the race."""
+    parts = [current.get(k) for k in ("sport", "distance", "type")]
+    return ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
+
+
+def answers_only(engine: Engine, today: date, before: dict[str, Any], now: dict[str, Any]) -> bool:
+    """Whether a change of the settings only says where the athlete is, and the plan there is
+    does not follow from that: then nothing is built. A plan from a template that has not
+    begun, or that has to start again, does follow from it."""
+    from vibesynergy.query import plan_model
+
+    changed = {k for k in {*before, *now} if before.get(k) != now.get(k)}
+    if changed != {START} or not enabled():
+        return False
+    plan_id = plan_model.current_plan_id(engine)
+    last = stored(engine, plan_id)
+    again = bool((now.get(START) or {}).get(AGAIN))
+    if plan_id is not None and now.get(SETTING) != TEMPLATE:
+        return True
+    if last is None or _race_of(last) < today:
+        return not again
+    return _begun(last, next_start(today)) and not _again(now, last)
 
 
 def in_use(engine: Engine) -> bool:
@@ -506,6 +742,16 @@ def _stays(
     lacks = (outlook or {}).get("reasons") if NOT_ENOUGH in reasons else None
     flag = {"kind": "template_stays", "reasons": reasons, "outlook": lacks, FOR: key}
     return plan_builder.Stays(flag)
+
+
+def _no_time(asked: _Asked, outlook: dict[str, Any], helps: dict[str, Any]) -> Exception:
+    """There is a template for this goal and method, and not enough time to reach the goal:
+    that is the answer, and no plan is made (``plan_builder.Stays``). ``helps``: what works."""
+    from vibesynergy.query import plan_builder
+
+    log.info("not enough time for %s", asked.key)
+    flag = {"kind": "template_no_time", "reasons": [NOT_ENOUGH], "lacks": outlook["reasons"]}
+    return plan_builder.Stays({**flag, "helps": helps, SHORT_OF_GOAL: asked.key})
 
 
 def _worse(rules: dict[str, Any], now: list[dict[str, Any]], then: list[dict[str, Any]]) -> bool:
@@ -674,6 +920,7 @@ def answer(
     partial: bool = False,
     lighter: bool = False,
     own: bool = False,
+    picked: bool = False,
 ) -> Answer:
     """The season from next Monday from a plan template, or why no template fits. A plan
     from a template that is under way is made from its own start with the weeks behind the
@@ -689,6 +936,9 @@ def answer(
     stores them all the same, with what the goal lacks in the notes: the settings are never
     locked, and the choice is then made by the athlete's own change. A template that is
     chosen again after it was taken back goes on from the start it had.
+
+    A new plan for a goal there is not enough time for is not made at all, also not by the
+    week calculation (``_no_time``), unless the athlete chose that (``SHORT_OF_GOAL``).
 
     ``limit``: a limit of the athlete holds at once, so the season is always made: without
     what a template cannot hold, and at worst by the week calculation; its notes say so.
@@ -710,11 +960,10 @@ def answer(
     race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
     if (current.get("goal") or {}).get("none") or race is None or race <= today:
         return Answer(reasons=(NO_RACE,))
-    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+    start = next_start(today)
     if from_day is not None:  # a replan from a later week: the weeks before it stay as stored
         start = max(start, from_day - timedelta(days=from_day.weekday()))
-    parts = [current.get(k) for k in ("sport", "distance", "type")]
-    key = ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
+    key = _key(current, race)
     if partial and made and enabled():
         assert last is not None
         if not _same_goal(last, key):
@@ -722,6 +971,12 @@ def answer(
         running = last
     else:
         running = _under_way(engine, plan_id, last, key, start)
+        if chosen and _again(current, running):
+            running = last = None
+        elif running is None:
+            # Starting again with new answers is a choice for the builder too.
+            picked = picked or bool((current.get(START) or {}).get(AGAIN))
+            running = _waiting(engine, plan_id, last, race, key, start, own, picked)
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
         return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
@@ -750,12 +1005,45 @@ def answer(
         if unfit:
             made_now.season["notes"].append(plan_texts.with_text(note))
         return Answer(season=made_now.season)
+    if made_now is not None and running is None and NOT_ENOUGH in reasons and not limit:
+        assert not isinstance(asked, str) and outlook is not None
+        raise _no_time(asked, outlook, made_now.helps())
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if running is not None and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
     said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
     record = {**kept, "reasons": note["reasons"]}
-    return Answer(reasons=tuple(note["reasons"]), record=record, notes=said)
+    return Answer(None, tuple(note["reasons"]), record, said, outlook)
+
+
+def shown(season: dict[str, Any], language: str) -> dict[str, Any] | None:
+    """What a preview says about a season from a template, or about why there is none: where
+    the athlete starts, what the goal asks (minutes per sport) and the outlook. ``fresh``:
+    it does not go on from an earlier start, so the answers of the athlete count."""
+    from vibesynergy.query import plan_texts
+
+    record = season.get(RECORD)
+    if not isinstance(record, dict) or record.get("reasons") == [NOT_CHOSEN]:
+        return None
+    of_template = record.get("kind") == TEMPLATE
+    outlook = season.get("outlook") if of_template else season.get(NO_OUTLOOK)
+    out: dict[str, Any] = {
+        "kind": record["kind"],
+        "first": record["first"],
+        "fresh": record["first"] == season["start"],
+        "starts": record.get("sports") or {},
+        "asks": season["goal"]["asks"] if of_template else {},
+        "outlook": None,
+        "why": None,
+    }
+    if outlook:
+        text = None
+        if outlook["state"] != "on_course":
+            text = plan_texts.build({"kind": "template_outlook", **outlook}, language)
+        out["outlook"] = {"state": outlook["state"], "text": text}
+    if reasons := [r for r in record.get("reasons") or [] if r != NOT_ENOUGH]:
+        out["why"] = plan_texts.unfit(reasons, language)
+    return out
 
 
 # --- making it --------------------------------------------------------------------------------
@@ -819,6 +1107,7 @@ class _Maker:
         from vibesynergy.query import limits, plan_changes, standing_agreements, workout_method
 
         self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
+        self.data_dir = data_dir
         self.origin, self.plan_id = origin, plan_id
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
@@ -842,6 +1131,7 @@ class _Maker:
         }
         self.shift = float((origin or {}).get("shift") or 0.0)
         self.css = known_now["swim"].get("css") if asked.three else None
+        self.run_pace = known_now["run"].get("threshold_pace")  # seconds per km
         race = kb["goals"][asked.goal]["race"]
         self.methods = {
             sport: pt.measured(kb, self.base, sport, self.measures[sport], race, self.shift)
@@ -906,6 +1196,9 @@ class _Maker:
         """What the athlete says about where they are in ``sport`` (:func:`said`)."""
         return said(self.asked.current, sport, self.today)
 
+    def _own(self, sport: str) -> dict[str, str]:
+        return answered(self.asked.current, sport, self.today)
+
     def _athlete(self) -> Any:
         if not self.asked.three:
             return self._start(self.asked.sports[0])
@@ -944,10 +1237,13 @@ class _Maker:
     # --- the weeks ---
 
     def _safe_first(self, outlook: dict[str, Any]) -> bool:
-        """Whether the season is stored also when it does not reach its goal: after a limit,
-        which holds at once, when the athlete chose the lighter weeks or changes a setting
+        """Whether the season is stored also when it does not reach its goal: for a new plan
+        when the athlete chose that for this goal, and after a limit, which holds at once; for
+        one under way also when the athlete chose the lighter weeks or changes a setting
         after a no to them, and when the plan there is was stored short of its goal already
         and the goal lacks no more than it clearly did then."""
+        if self.origin is None:
+            return self.limit or self.asked.current.get(SHORT_OF_GOAL) == self.asked.key
         if self.limit or self.lighter or self.own:
             return True
         then = (self.origin or {}).get(SHORT)
@@ -978,9 +1274,7 @@ class _Maker:
             if faults:
                 log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
                 why.append(FAULTS)
-            elif lacking and (
-                own is not None or self.origin is None or not self._safe_first(outlook)
-            ):
+            elif lacking and (own is not None or not self._safe_first(outlook)):
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
             else:
@@ -1009,6 +1303,56 @@ class _Maker:
             made[4].append(plan_texts.with_text(flag))
         self._finish(*made)
         return []
+
+    def helps(self) -> dict[str, Any]:
+        """What does work when there is not enough time: from which day a race of this distance
+        has a plan (``from``), and the longest shorter distance that has one on this day
+        (``goal``). Each was really made, with the athlete's days, hours and start."""
+
+        def works(**other: Any) -> bool:
+            asked = replace(self.asked, **other)
+            one = _Maker(self.engine, self.data_dir, self.today, self.kb, asked, None, self.plan_id)
+            return not one.make()
+
+        out: dict[str, Any] = {}
+        race = self.asked.race
+        least, most = 0, LATER_WEEKS
+        if works(race=race + timedelta(weeks=most)):
+            while most - least > 1:  # more weeks are never worse: halve
+                middle = (least + most) // 2
+                if works(race=race + timedelta(weeks=middle)):
+                    most = middle
+                else:
+                    least = middle
+            out["from"] = (race + timedelta(weeks=most)).isoformat()
+        goals, held = self.kb["goals"], self.kb["methods"][self.asked.method].get("keys") or {}
+        mine = goals[self.asked.goal]
+        if not self.asked.three:
+            shorter = [
+                g
+                for g, x in goals.items()
+                if x["sport"] == mine["sport"]
+                and (g in held or x["sport"] in held)
+                and x["enough"]["long"] < mine["enough"]["long"]
+            ]
+            shorter.sort(key=lambda g: -goals[g]["enough"]["long"])
+            out["goal"] = next((g for g in shorter if works(goal=g)), None)
+        return {k: v for k, v in out.items() if v}
+
+    def _far_note(self, weeks: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """What the longest run of the plan is in kilometres, when the goal says that a run
+        under so many of them (``say_under_km``) leaves much of the race new. A plan with a
+        longest run in minutes is as good for a slow runner, and shorter in distance."""
+        under = self.kb["goals"][self.asked.goal].get("say_under_km")
+        if not under:
+            return None
+        long = max(s["minutes"] for w in weeks for s in w["sessions"] if s["role"] == "long")
+        flag = {"kind": "template_outlook", "state": "distance", "reasons": [], "minutes": long}
+        if not self.run_pace:
+            return {**flag, "under": under}
+        low, high = self.kb["measures"]["run"]["easy"]["pace"]
+        km = long * 60 / self.run_pace * (low + high) / 200
+        return {**flag, "km": round(km)} if km < under else None
 
     def _weeks(
         self, found: dict[str, Any], behind: int
@@ -1134,7 +1478,11 @@ class _Maker:
                         "week": x.week,
                         "quality": x.quality,
                         # Which of them are the athlete's own answers.
-                        **({"said": sorted(own)} if (own := self._said(sport)) else {}),
+                        **(
+                            {"said": own}
+                            if (own := sorted(set(self._own(sport)) & set(MOST_MINUTES)))
+                            else {}
+                        ),
                     }
                     for sport, x in starts.items()
                 },
@@ -1149,6 +1497,12 @@ class _Maker:
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":
             notes.append(plan_texts.with_text({"kind": "template_outlook", **outlook}))
+        if (
+            self.origin is None
+            and outlook["state"] != NOT_ENOUGH
+            and (far := self._far_note(weeks))
+        ):
+            notes.append(plan_texts.with_text(far))
         if self.easy_keys:
             flag = {"kind": "template_threshold", "sports": self.easy_keys}
             notes.append(plan_texts.with_text(flag))

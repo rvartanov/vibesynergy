@@ -243,27 +243,202 @@ def test_who_never_ran_can_do_the_five_kilometres():
         assert _state(method, goal, "runs a little", 3, 12) == "on_course"
 
 
+@pytest.mark.parametrize(("method", "goal"), MARATHONS, ids=[p[0] for p in MARATHONS])
+def test_the_taper_of_a_marathon_goes_down_by_its_own_shares(method, goal):
+    """The two weeks before the race week each have their own share of a full week."""
+    kb, base = _tools()
+    shares = kb["goals"][goal]["week_shares"]
+    seasons = [plan_templates.season(kb, base, method, goal, size) for size in SIZES]
+    seasons += [_season(method, goal, "trains", days, 24) for days in (4, 5, 7)]
+    for found in seasons:
+        rows = {r["to_race"]: r["minutes"] for r in plan_templates.card(kb, base, found)}
+        full = max(rows.values())
+        for left in (2, 1):
+            assert rows[left] / full == pytest.approx(shares[f"taper_{left}"], abs=0.12)
+        assert rows[1] <= 0.85 * rows[2]
+
+
+@pytest.mark.parametrize(("method", "goal"), MARATHONS, ids=[p[0] for p in MARATHONS])
+def test_the_last_test_before_a_marathon_leaves_room(method, goal):
+    for days in (3, 4, 5, 7):
+        for weeks in (12, 18, 24, 36):
+            found = _season(method, goal, "trains", days, weeks)
+            tests = [
+                w["to_race"] for w in found["weeks"] for s in w["sessions"] if s["role"] == "test"
+            ]
+            assert min(tests, default=8) >= 8
+
+
+def test_enough_for_a_marathon_is_an_average_week():
+    """The source speaks of an average over a month, with the easier week in it. One full week
+    does not make up for the others."""
+    kb, base = _tools()
+    found = plan_templates.season(kb, base, "pyramidal", "marathon", "small")
+    rows = {r["to_race"]: r["minutes"] for r in plan_templates.card(kb, base, found)}
+    wanted = kb["goals"]["marathon"]["enough"]["average"]
+    assert sum(rows[n] for n in (6, 5, 4, 3)) / 4 >= wanted
+    assert wanted == 40 * 6  # 40 km at 6:00 per km
+    half = {**kb["goals"]["marathon"], "enough": {"long": 150, "average": max(rows.values())}}
+    asks = {**kb, "goals": {**kb["goals"], "marathon": half}}
+    said = plan_templates.outlook(asks, base, found)
+    assert [r["code"] for r in said["reasons"]] == ["average"]
+
+
+@pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
+def test_the_hard_work_builds_up(method, goal):
+    """In the base every key session holds at least what the one before it held; where race
+    pace comes into the long run, key session and long run together do."""
+    kb, base = _tools()
+    for size in SIZES:
+        found = plan_templates.season(kb, base, method, goal, size)
+        rows = plan_templates.card(kb, base, found)
+        keys = [r["key_work"] for r in rows if (r["kind"], r["phase"]) == ("load", "base")]
+        assert keys == sorted(keys), size
+        with_race = [
+            r["work"]
+            for w, r in zip(found["weeks"], rows, strict=True)
+            if r["kind"] == "load" and any(s["template"] == "run_long_race" for s in w["sessions"])
+        ]
+        assert with_race == sorted(with_race), size
+
+
+@pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
+def test_a_recovery_week_is_a_recovery_week_and_no_break(method, goal):
+    """Also for who runs much on few days: around the method's share of the weeks before it."""
+    kb, base = _tools()
+    much = ((150, 550), (110, 420), (90, 300), (60, 180))
+    for longest, week in much:
+        for days in DAYS.values():
+            start = Start(longest=longest, week=week, quality=20, days=days)
+            size = plan_templates.size_for(kb, goal, start)
+            found = plan_templates.season(kb, base, method, goal, size, weeks=20, start=start)
+            before: list[float] = []
+            for r in plan_templates.card(kb, base, found):
+                if r["kind"] == "load":
+                    before.append(r["minutes"])
+                elif r["kind"] == "recovery" and before:
+                    assert 0.55 <= r["minutes"] / max(before[-3:]) <= 0.8, (
+                        week,
+                        days,
+                        r["to_race"],
+                    )
+
+
+def test_the_check_sees_what_is_taken_out_of_a_template():
+    """Race pace out of the long runs, strength at once a week, a taper by the method's own
+    share: each is a fault of the template."""
+    kb, base = _tools()
+    m, g = kb["methods"]["pyramidal"], kb["goals"]["marathon"]
+    once = {k: min(n, 1) for k, n in m["strength"].items()}
+    flat = {k: v for k, v in g["week_shares"].items() if not k.startswith("taper")}
+    sizes = {k: {x: v for x, v in z.items() if x != "long_race"} for k, z in g["sizes"].items()}
+    without = {
+        "a long run without its race pace": {
+            "goals": {"marathon": {**g, "sizes": sizes, "long_race": []}}
+        },
+        "times strength": {"methods": {"pyramidal": {**m, "strength": once}}},
+        "of a full week": {"goals": {"marathon": {**g, "week_shares": flat}}},
+    }
+    for size in SIZES:
+        for words, change in without.items():
+            if (size, words) == ("small", "of a full week"):
+                continue  # rounded to five minutes both tapers of the small size are the same
+            other = {**kb, **{k: {**kb[k], **v} for k, v in change.items()}}
+            made = plan_templates.season(other, base, "pyramidal", "marathon", size)
+            assert any(words in f for f in plan_templates.faults(kb, base, made)), (size, words)
+
+
+@pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
+def test_from_nothing_nothing_fast_comes_first(method, goal):
+    kb, base = _tools()
+    calm = kb["rules"]["easy_weeks_from_nothing"]
+    assert calm == 4
+    for days in DAYS:
+        for weeks in (12, 20, 36):
+            found = _season(method, goal, "never ran", days, weeks)
+            for w in found["weeks"][:calm]:
+                kinds = {s["template"] for s in w["sessions"] if s["role"] != "strength"}
+                assert kinds == {"run_easy", "run_long"}
+            fast = {s["template"] for w in found["weeks"][calm:] for s in w["sessions"]}
+            assert "run_strides" in fast
+    # A plan with strides in those weeks has a fault.
+    rushed = {**kb, "rules": {**kb["rules"], "easy_weeks_from_nothing": 0}}
+    start = Start(longest=0, week=0, quality=0, days=DAYS[3])
+    made = plan_templates.season(rushed, base, method, goal, "small", weeks=20, start=start)
+    assert any("from nothing" in f for f in plan_templates.faults(kb, base, made))
+
+
+@pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
+def test_a_plan_from_nothing_stays_one_after_its_first_week(method, goal):
+    """The start in the plan's record counts: a week of running makes nobody a runner, and a
+    marathon that asked thirty weeks still does."""
+    kb, base = _tools()
+    for weeks in (16, 36):
+        whole = _season(method, goal, "never ran", 5, weeks)
+        zero = Start(longest=0, week=0, quality=0, days=DAYS[5])
+        run = plan_templates.measured(kb, base, "run", plan_templates.FEEL, goal)
+        done = [
+            [
+                {**s, "did": plan_templates._session(run, s)}
+                for s in w["sessions"]
+                if s["role"] != "strength"
+            ]
+            for w in whole["weeks"][:2]
+        ]
+        later = plan_templates.season(
+            kb, base, method, goal, whole["size"], weeks=weeks, start=zero, done=done
+        )
+        before, after = (plan_templates.outlook(kb, base, x) for x in (whole, later))
+        assert before == after
+        assert "from_nothing" in {r["code"] for r in after["reasons"]}
+        assert plan_templates.faults(kb, base, later) == []
+
+
 # --- in the app: the checks of the plan audit -------------------------------------------------
 
 # These read the phases and session table of a method article, or the minutes that the week
-# calculation keeps per week. A template has its own (``plan_templates.faults``).
+# calculation keeps per week. A template has its own, and the tests named here hold those.
 OF_THE_CALCULATION = {
     "_phase_weeks": "the phases are the template's",
-    "_taper": "the taper is the goal's",
-    "_hours": "the title holds the hours the athlete has",
-    "_hours_fields": "the same",
-    "_complete": "the sessions per week are the template's",
-    "_strength_dose": "the same",
-    "_strength_after_key": "the same",
-    "_hard": "the same",
-    "_limits": "the shortest run is the template's",
-    "_long_reaches": "what is enough is the goal's",
-    "_long_reaches_max": "the same",
-    "_long_grows": "the growth is the template's",
-    "_progression": "the ladder is the template's",
-    "_race_practice": "race pace is in run_long_race",
-    "_pacing_consistent": "the easy part of run_long_race has a range; see the test below",
+    "_taper": "test_the_taper_of_a_marathon_goes_down_by_its_own_shares",
+    "_hours": "_the_hours_follow_the_sessions: strength is in the title, not in a sport",
+    "_hours_fields": "the same; the shortest and longest it reads are not the template's",
+    "_complete": "the sessions per week are the template's (plan_templates.faults)",
+    "_strength_dose": "_strength_as_the_method_asks",
+    "_strength_after_key": "strength is on the day of the key session itself",
+    "_hard": "plan_templates.faults",
+    "_progression": "test_the_hard_work_builds_up",
+    "_race_practice": "_race_pace_in_the_last_long_runs: it is in run_long_race, not run_mp",
+    "_pacing_consistent": "it reads the easy part of run_long_race as its hard work; see "
+    "test_easy_running_is_never_as_hard_as_race_pace",
 }
+
+
+def _the_hours_follow_the_sessions(season) -> None:
+    for w in season["weeks"]:
+        minutes = {
+            sport: sum(s["minutes"] for s in w["sessions"] if (s["sport"] == "strength") is strong)
+            for sport, strong in (("run", False), ("strength", True))
+        }
+        assert w["sports"]["run"] == round(minutes["run"] / 60, 2)
+        assert w["hours"] == round(sum(minutes.values()) / 60, 2)
+        assert w["hours_detail"]["counted_min"] == sum(minutes.values())
+
+
+def _strength_as_the_method_asks(kb, method, season) -> None:
+    asked = kb["methods"][method]["strength"]
+    for w in season["weeks"]:
+        kind = f"load_{w['phase']}" if w["phase"] in ("base", "build") else w["phase"]
+        kind = w["kind"] if w["kind"] in ("recovery", "taper", "race") else kind
+        held = sum(s["sport"] == "strength" for s in w["sessions"])
+        assert held == asked[kind], (w["start"], w["phase"], w["kind"])
+
+
+def _race_pace_in_the_last_long_runs(kb, goal, season) -> None:
+    loads = [w for w in season["weeks"] if w["kind"] == "load"]  # the peak week too
+    asked = kb["goals"][goal]["long_race"]
+    for w in loads[len(loads) - len(asked) :]:
+        assert "run_long_race" in {s["template"] for s in w["sessions"]}, w["start"]
 
 
 @pytest.fixture(scope="module")
@@ -301,8 +476,20 @@ def test_the_plan_audit_finds_nothing(installed, monkeypatch, method, goal):
     checks = {f.__name__: f for f in plan_invariants.SEASON_CHECKS}
     assert set(OF_THE_CALCULATION) <= set(checks)
     for name, check in checks.items():
-        if name not in OF_THE_CALCULATION:
-            assert check(context, case, season, plan, kb) == [], name
+        if name in OF_THE_CALCULATION:
+            continue
+        found = check(context, case, season, plan, kb)
+        if name == "_limits":  # the short easy runs of the race week are the template's
+            week = season["weeks"][-1]["start"]
+            found = [f for f in found if not (f.where >= week and "run easy 20 min" in f.seen)]
+        if name == "_long_grows":  # the peak week is shorter on purpose (``peak_share``)
+            peak = {w["start"] for w in season["weeks"] if w["phase"] == "peak"}
+            found = [f for f in found if f.where not in peak]
+        assert found == [], name
+    own = _tools()[0]
+    _the_hours_follow_the_sessions(season)
+    _strength_as_the_method_asks(own, method, season)
+    _race_pace_in_the_last_long_runs(own, goal, season)
 
 
 @pytest.mark.parametrize("goal", sorted({goal for _, goal in PAIRS}))

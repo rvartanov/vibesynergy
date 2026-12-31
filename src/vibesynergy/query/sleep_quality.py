@@ -61,7 +61,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.timeutil import Window, utc_now
-from vibesynergy.core.user_datetime import format_user_time
+from vibesynergy.core.user_datetime import format_user_clock, format_user_local_time_hhmm
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import measurement
 from vibesynergy.store.schema import checkin, raw_item, sleep_check, sleep_session, sleep_stage
@@ -215,13 +215,14 @@ def _minutes_from_noon(moment: float, zone: ZoneInfo) -> float:
 
 
 def _clock(moment: float, zone: ZoneInfo) -> str:
-    return format_user_time(datetime.fromtimestamp(moment, zone))
+    """The local clock time as stored, "HH:MM"; ``reason_text`` writes it as the user reads it."""
+    return format_user_local_time_hhmm(datetime.fromtimestamp(moment, zone))
 
 
 def _clock_from_noon(minutes: float) -> str:
-    """A usual bed or wake time, in the user's clock notation like ``_clock``."""
+    """A usual bed or wake time, stored like ``_clock``."""
     total = round(minutes + 12 * 60) % (24 * 60)
-    return format_user_time(datetime(2000, 1, 1, total // 60, total % 60))
+    return format_user_local_time_hhmm(datetime(2000, 1, 1, total // 60, total % 60))
 
 
 def worst(states) -> str:
@@ -923,8 +924,15 @@ def _hm(seconds: float, tr: Translator) -> str:
     return tr("{m} min", m=minutes)
 
 
+# The values of a reason that are a clock time.
+_CLOCKS = ("from", "to", "start", "end", "bed", "wake")
+
+
 def reason_text(reason: dict[str, Any], tr: Translator = ENGLISH) -> str:
     values = dict(reason.get("values") or {})
+    for name in _CLOCKS:
+        if name in values:
+            values[name] = format_user_clock(values[name])
     if "stage" in values:
         values["stage"] = tr(values["stage"])
     for name, seconds in (values.pop("seconds", None) or {}).items():

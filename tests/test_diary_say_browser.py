@@ -218,3 +218,50 @@ def test_by_keyboard_the_box_opens_the_card(diary_page):
     page.keyboard.press("Enter")
     page.locator(f"{CARD} [data-say-kind]").first.wait_for()
     assert page.evaluate("() => document.activeElement?.id") == "diary-card-title"
+
+
+KEPT = "() => sessionStorage.getItem('vs:draft:local:diary-say')"
+
+
+def _card_of_yesterday(page) -> None:
+    page.locator("#diary-text").fill("Synthetic late dinner")
+    page.locator(f"{BOX} [type=submit]").click()
+    page.locator(f"{CARD} .say-more > summary").click()
+    page.locator(f"{CARD} [data-tag-choice=travel]").click()
+    page.locator(f"{CARD} [name=note_date]").fill(BEFORE.isoformat())
+
+
+@pytest.mark.parametrize("diary_page", ["off", "note"], indirect=True)
+def test_the_card_comes_back_after_a_reload(diary_page):
+    """The Diary's card has no calendar fields; the rest comes back all the same (#1177)."""
+    page = diary_page
+    _card_of_yesterday(page)
+    page.reload()
+    page.locator("[data-unsaved-yes]").click()
+    page.locator(f"{CARD} [data-tag=travel][aria-pressed=true]").wait_for()
+    assert page.locator(f"{CARD} [name=note_date]").input_value() == BEFORE.isoformat()
+    assert page.locator("#diary-text").input_value() == "Synthetic late dinner"
+    page.locator(f"{CARD} [type=submit]").click()
+    page.locator(CARD).wait_for(state="detached")
+    saved = journal.notes(page.rt.engine, Window(BEFORE, BEFORE))
+    assert "travel" in next(n["tags"] for n in saved if n["text"] == "Synthetic late dinner")
+    assert page.evaluate(KEPT) is None
+
+
+def test_a_card_that_cannot_be_restored_stays_kept(diary_page):
+    page = diary_page
+    _card_of_yesterday(page)
+    page.evaluate("""() => {
+      const key = 'vs:draft:local:diary-say';
+      const kept = JSON.parse(sessionStorage.getItem(key));
+      kept.value['diary-card'].tags = null;  // fails halfway
+      sessionStorage.setItem(key, JSON.stringify(kept));
+    }""")
+    before = json.loads(page.evaluate(KEPT))["value"]
+    page.reload()
+    page.locator("[data-unsaved-yes]").click()
+    page.locator(BOX).get_by_text("This part could not load right now.").wait_for()
+    assert page.locator(CARD).count() == 0  # no half-filled card
+    assert json.loads(page.evaluate(KEPT))["value"] == before
+    page.reload()
+    page.locator("[data-unsaved-yes]").wait_for()

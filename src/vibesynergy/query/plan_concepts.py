@@ -1427,7 +1427,10 @@ def _refuse_half(
     if data_dir is None:
         return
     try:
-        season = plan_builder.draft(engine, data_dir, today)
+        try:
+            season = plan_builder.draft(engine, data_dir, today)
+        except plan_builder.Stays:  # no plan from a template: the goal asks its length all the same
+            season = plan_builder._season_weeks(engine, data_dir, today)  # pyright: ignore[reportPrivateUsage]
     except ValueError:  # no race: the goal asks no length
         return
     race_week = _monday(date.fromisoformat(season["race_date"]))

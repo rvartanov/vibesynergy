@@ -170,7 +170,15 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **A long race asks weeks, not only length.** A goal can have a least number of weeks, for who
   runs already and for who starts from nothing (`least_weeks`), and its own line between tight and
   not enough (`tight_share`). Under either there is no template, whatever the growth rules allow.
-  The marathon has both. Its longest run has a limit in time, the same for every pace.
+  The marathon has both. What is enough can be the fullest week (`minutes`) or, when the source
+  speaks of one, an average over some weeks before the race (`average`, `average_weeks`). The
+  marathon's longest run has a limit in time, the same for every pace; when that is under half the
+  distance at the athlete's own pace, a note with the plan says how far it is and what that means.
+- **From nothing, running starts slowly.** The first weeks (`easy_weeks_from_nothing`) hold no
+  strides or other fast work. The outlook says that the plan is for who can run 20 minutes
+  without stopping, and names the ready-made plan of walking and running for who cannot. How a
+  running plan began stays with it (`sports` in its record): after the first week it is still
+  judged as a plan from nothing.
 - **A taper of several weeks goes down step by step**: a goal can give each week before the race
   its own share (`taper_2`, `taper_1`), for the week and for the long run.
 - **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
@@ -192,8 +200,8 @@ wizard a value beforehand, for the owner only (never behind a share link) and on
 templates are switched on. Without `sport` it is that of the builder's settings. It holds codes
 and numbers; the page makes the sentences. Nothing is written.
 
-- Per sport: `longest`, `week` and `quality` in minutes, `thresholds` by name, and `long_days`
-  (Monday is 0; not for a swim). For all: `training_days`, `hours_max`, `strength`, `limits`.
+- Per sport: `longest`, `week` and `quality` in minutes, `sessions` (how many a usual week has),
+  `thresholds` by name, and `long_days` (Monday is 0; not for a swim). For all: `training_days`, `hours_max`, `strength`, `limits`.
 - Each has a `value`, and in `from` where it comes from:
 
 | `from` | Meaning | Facts with it |
@@ -214,6 +222,70 @@ and numbers; the page makes the sentences. Nothing is written.
   weeks, with the formula of the race predictions. A stored threshold that a device or a formula
   set is an estimate too. Other thresholds are never worked out here.
 - A setting the athlete never chose is unknown: a default of the builder is no answer.
+- **How often faster.** The wizard asks never, now and then or every week (`often`). `faster`
+  has what each means in minutes at threshold in one session, from the knowledge base: now and
+  then is what makes a session a hard one (`hard_threshold_minutes`), every week the hard work a
+  week may begin with (`hard_first_minutes`). Every week is only estimated when each of the last
+  four weeks had such a session.
+- `steps` has per length how much it may grow in one step, so the page can compare an answer that
+  is changed with what was recorded, by the same rule.
+- `GET /api/plan/threshold-from-result?metres=&seconds=` gives the threshold pace a run points to,
+  an estimate by the formula of the race predictions. `GET /api/plan/threshold-from-test` does so
+  for a ride (`watts`, the mean power over the test) and a swim (`long_s` and `short_s`), worked out
+  as from a recorded test. `result` per sport says what that test asks in the knowledge base; null
+  when it has none.
+- An answer in `starting_point` can say two things about its fields, per sport: `days`, the day of
+  a field that was said earlier than the others, by which it gets old; and `estimated`, the fields
+  that are an estimate the athlete let stand. The season starts from an estimate too, but nothing
+  calls it the athlete's own answer, and the next time it is worked out again. `sessions` helps the
+  athlete choose their days and tells the AI coach; the season does not read it.
+
+### The wizard
+
+`js/plan_wizard.js` stands on its own: no account, no archive and no request. The page hands it
+the answers it starts with and the functions that keep the outcome or a threshold.
+
+- It asks only what is unknown, one question a screen; with every answer known it opens on the
+  summary, where each line can be changed. A missing threshold, long day or strength choice alone
+  is no reason to ask: the summary shows it.
+- "I don't know" (or an empty field) is an answer: the season then starts with care.
+- The outcome holds the athlete's own answers, an earlier one with its own day, and the estimates
+  they let stand, marked as such. A recorded length that was not changed is left out, so the plan
+  reads it itself. A setting that was cleared is null.
+- An estimate becomes the athlete's own answer when they change it, or open its line and keep it.
+  Keeping it, or giving the same answer, keeps the minutes that were seen.
+- What is typed is kept from the first key on, per question, so a reload, a new login or
+  "Previous" loses nothing. "Cancel" leaves the answer as it was.
+- A threshold is saved at its own button. One worked out from a result is stored as an estimate.
+  A ride or a swim has that only where the knowledge base has a test for it.
+
+### The form
+
+`js/plan_form.js` (Plan → Build a plan, only with the switch on) puts the wizard between the goal
+and the way the plan is made. `GET /api/plan/form` has the goals and methods, each with a code
+when there is no template for it (`query/plan_start.py`).
+
+- Both ways send the same settings: `builder`, `starting_point` with `again` (the Monday the
+  season starts), the days, the hours and strength. "Directly" goes through the preview and one
+  commit; the AI coach reads the answers in words, with the request not to ask them again.
+- Only what the athlete changed goes along: `long_days` per sport (put over the day preferences as
+  they are when it is saved) and `cleared`, the settings they took back.
+- On a plan under way nothing is chosen beforehand between starting again and going on.
+- **`again`** makes a plan that began before that Monday start anew from the answers. It counts
+  once: the build that follows takes it out of the settings, and so does applying the AI coach's
+  plan. That plan leaves a record too (`by: coach`), so a later change of a setting goes on with it
+  by the week calculation and no new season takes its place.
+- **Only answers** (a `starting_point` without `again` on a plan that is under way) are kept and
+  build nothing, so lighter weeks that wait are not stored with them. The preview and the reply
+  have `answers_only`.
+- **Undo** puts the settings back as well, unless they were changed since, also after going on with
+  a plan and for the plan of the AI coach. The revision keeps them for that; no page, feed or tool
+  shows them.
+- The preview has `template`: the start, what the goal asks, the outlook, whether the season is
+  new, and in words why no template fits. `first_weeks` has the sessions of the first weeks of a new
+  season, and `unchanged` says that carrying it out would store nothing: then only "Go back" is
+  there. When only settings change, the button keeps those and says nothing of the calendar. The season chart has one place in it
+  (`data-season-chart`), and one at the end of the form.
 
 ## A season that is under way
 
@@ -359,8 +431,16 @@ plan template made; any other run keeps such a step without a target, as before.
 - **When in doubt no template.** Another goal, method or road type than there is a template for,
   another race of the athlete, an event or a fixed moment in the season, race blocks, own
   agreements about exercises, mobility or core, equipment that is not there, another rhythm or
-  taper than the template's, a calm start, too few hours for the smallest size, a template with
-  faults or one that does not reach the goal: each has a code and none is half supported.
+  taper than the template's, a calm start, too few hours for the smallest size or a template with
+  faults: each has a code and none is half supported.
+- **Not enough time is an answer.** When there is a template for the goal and the method and the
+  season does not reach the goal, no plan is made, not by the week calculation either: that one
+  would fill the same weeks with harder work and not say so. The athlete reads what is lacking and
+  what does work: from which day a race of this distance has a plan, and the longest shorter
+  distance that has one on this day. Both were really made with the athlete's own days, hours and
+  start. The athlete can choose a plan that stays short of the goal: the setting `short_of_goal`
+  holds the goal it is about (the refusal has it), so another goal or date asks again. The notes
+  of that plan say what the goal lacks.
 - **A workout remembers how it was made.** Its stamp holds the sport, the measure, the race and
   the shift of race pace. `method_for` gives the workout method for a stamp, and everything that
   builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
@@ -402,7 +482,9 @@ plan template made; any other run keeps such a step without a target, as before.
   the next whole rebuild goes to the week calculation and says so in the record. Choosing it
   again goes on with the template from the start it had, with the weeks behind as they were
   done; when a template cannot make the rest of the season, the choice is refused with the
-  reason. A plan the week calculation made from its first week keeps that builder. Undoing
+  reason. A plan the week calculation made keeps that builder, also at a replan before its first week:
+  only the athlete moves one that has not begun to a template, by choosing the template after it
+  was made. Undoing
   either revision gives both back, the plan and the choice. Taking it back is the builder setting
   set to nothing (`null`), and like any other setting it is refused when the plan it leads to
   would not hold the goal.
