@@ -26,13 +26,17 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 ### Sprint, Olympic and half triathlon
 The structure is that of the full triathlon. What differs per distance, and how sure it is:
 
-- **Key sessions** follow Friel's intervals per distance: short repeats of about 3 minutes for the sprint, 6 to 8 minutes around the threshold for the Olympic distance, 12 to 20 minutes below it for the half. The number of repeats grows week by week. A coach's method, not a trial.
-- **Race pace on the bike** (half 70 to 80, Olympic 80 to 90, sprint 90 to 100% of FTP) is Friel's, taken from secondary sources: thin. The heart rate next to it is our conversion.
+- **Key sessions**: in the build the length of the repeats follows Friel's intervals per distance: 3 minutes for the sprint, for the Olympic distance 6 minutes running and 8 on the bike, for the half 12 minutes running and 20 on the bike. Their number grows. A coach's method, not a trial. Different from his: the small sprint does the 3 minutes at the threshold and not above it, since that size is for beginners. A week with little room gets fewer or shorter repeats. The base, the peak week and the taper are our judgement.
+- **Fast on the bike** (106 to 120% of FTP, for the repeats of 3 minutes) is Coggan's VO2max level.
+- **Race pace on the bike** is 70 to 80% of FTP for the half, 80 to 90 for the Olympic distance and 90 to 100 for the sprint. We found no table of Friel's own, only two secondary sources, and they contradict each other: Tri247 gives these three, a reprint from The Power Meter Handbook gives 90 to 104% for the Olympic distance and the sprint together. For the half they agree (70 to 80%). We choose the lower one: it is given per distance, a recreational athlete takes longer over 40 km than a fast one, and riding too hard costs the run after it more than riding too easily. The heart rate next to it is our conversion.
+- **How heavy race pace counts** (85, 93 and 99 for half, Olympic and sprint, with the threshold at 100) is our own judgement, held against those percentages.
 - **Race pace on the run** lies below that of the same distance without a ride, and further below it after a longer ride. How much is judgement: little is known for recreational triathletes.
 - **Hours, half**: fourteen recreational triathletes trained 12 to 13 hours a week for 13 weeks (Sellés-Pérez 2019). The large size comes near that. The smaller sizes are judgement, held against race times of a bit over five hours.
 - **Hours, Olympic**: nine recreational triathletes trained about 6 hours a week in the last weeks and close to 9 over the year (Falk Neto 2021), with 2 swims, 3 rides and 3 runs a week. The sizes lie around that. They also did less than half of it easily; the study advises more easy work, and so does this plan. A small group.
 - **Hours, sprint**: we found no study of what recreational athletes need. Judgement, scaled from the Olympic distance: the least certain numbers here.
 - **What is enough** is judgement: the ride and the run close to or above the time they take in the race, the race distance swum without a stop, and two long bricks. For the sprint and the Olympic distance the ride and run are longer than in the race, because there endurance also comes from the week as a whole.
+- **Days**: the smallest sizes ask four days, the sprint too. Three days hold two swims, rides and runs only by leaving out the long run or the easy ride, and leave no day for strength. Who chooses three days therefore reads what is missing. The middle half also fits five days: the third swim then makes room for strength, mostly once a week. Judgement.
+- **Long day, half**: from 150 minutes of riding or 90 minutes of running; for the full distance that is 210 and 120. A weekend holds one at most, so no long run follows a long ride with race pace. Our own choice.
 - **Bricks**: a run right after the ride with race pace in both. Our own choice, from `evidence-brick-training`; the studies of longer programmes are few and small. When a week must be lighter the key session gets shorter first and the brick with race pace stays.
 - **Taper**: two weeks for the half and the Olympic distance, one for the sprint. Studies support up to three weeks (`evidence-tapering`); the length per distance is a choice.
 - From the Olympic distance down race pace lies around the threshold. So for all three it counts as hard work that may only grow slowly.
@@ -44,6 +48,8 @@ Sources:
 - Falk Neto JH et al. Sports 2021;9:94. doi:10.3390/sports9070094
 - Etxebarria N, Mujika I, Pyne DB. Sports 2019;7:101. doi:10.3390/sports7050101
 - Friel J. The Triathlete's Training Bible (2016), and his article on interval workouts for triathlon (2011, updated 2024).
+- Coggan AR. Power Training Levels, TrainingPeaks. And: Allen H, Coggan A. Training and Racing with a Power Meter.
+- Friel on race power, second hand: Tri247; The Power Meter Handbook (2012), reprint.
 
 ## Shape
 - `[efforts]`: what each effort counts for. `[measures.<sport>.<effort>]`: the target per measure.

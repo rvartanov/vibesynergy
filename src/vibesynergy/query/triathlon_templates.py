@@ -81,6 +81,12 @@ def _rules(kb: dict[str, Any], sport: str) -> dict[str, Any]:
     return {**kb["rules"], **kb["rules"]["by_sport"][sport]}
 
 
+def _goal_rules(kb: dict[str, Any], g: dict[str, Any]) -> dict[str, Any]:
+    """The rules of every template, with what the distance says itself (``rules``): from how
+    long a ride or run is a long day follows the length of the race."""
+    return {**kb["rules"], **g.get("rules", {})}
+
+
 def _least_swim(made: dict[str, Method], g: dict[str, Any], css: float | None) -> int:
     """The minutes this swimmer needs for the shortest swim there is."""
     drills, sets = g["technique_steps"][0]
@@ -135,7 +141,7 @@ class _Season:
             self.week = self.m["week"][size]
         except KeyError as exc:
             raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
-        self.kb, self.rules = kb, kb["rules"]
+        self.kb, self.rules = kb, _goal_rules(kb, self.g)
         self.template = athlete is None
         self.methods = methods(kb, base, self.g["race"])
         self.athlete = athlete.known(kb) if athlete else Athlete()
@@ -239,17 +245,19 @@ class _Season:
     def long(self, sport: str, left: int, kind: str) -> int:
         """The long ride or run of a week, before the two are weighed against each other."""
         if kind in ("load", "peak"):
-            top = float(self.z[sport][1])
-            # Who is there already does not ride and run at the top for months.
-            start = min(self.first[sport], top * self.g["start_share_max"])
-            wanted = start * (top / start) ** self.share(sport, left)
+            wanted = self.wanted(sport, left)
         else:
             shares = self.g["long_shares"].get(
                 "recovery" if kind == "recovery" else f"taper_{left}"
             )
             if shares is None:
                 return 0
-            wanted = self.longs[sport].holds * shares[0 if sport == "ride" else 1]
+            # A share of what this season reached, not of what the athlete once did: else the
+            # lighter week of who is far ahead is the heaviest of them all.
+            weeks = [x for x in self.work if x > left] or self.work[:1]
+            reached = max(self.wanted(sport, weeks[-1]), self._needed(sport, weeks[-1]))
+            wanted = min(self.longs[sport].holds, reached)
+            wanted *= shares[0 if sport == "ride" else 1]
             wanted = max(wanted, self.z["easy_minutes"][sport][0])
         wanted = plan_templates._round(wanted, self.rules["round_minutes"])
         if kind in ("load", "peak"):
@@ -261,6 +269,13 @@ class _Season:
         if most + self.rules["round_minutes"] <= wanted:
             self.behind.add(sport)
         return self.floor(min(wanted, most))
+
+    def wanted(self, sport: str, left: int) -> float:
+        """What the season has for the long ride or run of a load week."""
+        top = float(self.z[sport][1])
+        # Who is there already does not ride and run at the top for months.
+        start = min(self.first[sport], top * self.g["start_share_max"])
+        return start * (top / start) ** self.share(sport, left)
 
     def _room(self, sport: str) -> float:
         """The most a long ride or run may be to leave a place for the shortest easy one beside
@@ -405,7 +420,17 @@ class _Season:
         known = [r for r in rungs if self._swim(r) <= self.cap("swim") + 1e-6]
         at = self.work.index(left) if left in self.work else 0
         behind = sum(self._swim(r) < self.first["swim"] for r in rungs[:-1])
-        wanted = behind + at * (len(rungs) - behind) // len(self.work)
+        path = [behind + n * (len(rungs) - behind) // len(self.work) for n in range(len(self.work))]
+        wanted = path[at]
+        # A short season steps over rungs. When that leaves too few swims without a stop, the
+        # last weeks hold them.
+        times, metres = self.g["enough"]["continuous"]
+        whole = [r[0] == "swim_continuous" and 100 * r[1] >= metres for r in rungs]
+        last = [n for n, x in zip(path, self.work, strict=True) if x <= self.rules["enough_weeks"]]
+        if at >= len(self.work) - times and sum(whole[n] for n in last) < times:
+            ready = [r for r, far in zip(rungs, whole, strict=True) if far and r in known]
+            if ready:
+                return ([r for r in ready if rungs.index(r) <= wanted] or ready[:1])[-1]
         found = known[min(wanted, len(known) - 1)] if known else ["swim_technique"]
         entry, least = rungs[wanted], self._swim(found) if known else 0
         # A step too large is made smaller, or the swims would stay at the step before it.
@@ -766,7 +791,8 @@ class _Season:
             free = [d for d in days if d not in taken]
             day = next((d for d in free if used[d] < 2 and (used[d] or len(+used) < 6)), None)
             if day is None:
-                less = [s for s in out if s["role"] == "easy" and s["rank"] >= 8]
+                over = m["strength_over"]
+                less = [s for s in out if s["role"] == "easy" and s["rank"] >= over[s["sport"]]]
                 less = [s for s in less if s["day"] in free]
                 if not less:
                     break
@@ -987,7 +1013,8 @@ def season(
 
 def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dict[str, Any]]:
     """The season in numbers, a row per week, in total and per sport."""
-    rules, g = kb["rules"], kb["goals"][template["goal"]]
+    g = kb["goals"][template["goal"]]
+    rules = _goal_rules(kb, g)
     size, own = g["sizes"][template["size"]], template["start"] or Athlete()
     made = methods(kb, base, template["race"])
     m = method_for(kb, template["method"], template["goal"])
@@ -1159,6 +1186,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
                     out.append(f"{name}: no key session")
             if week["dropped"]:
                 out.append(f"{name}: a session without a day")
+    out += _heavy_recovery(m, template, rows)
     heavy = [
         7 * n + d for n, r in enumerate(rows) for d in sorted({*r["hard_days"], *r["long_days"]})
     ]
@@ -1181,6 +1209,29 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         if _long_bricks(g, rows) != g[BRICK]["count"][1]:
             out.append(f"{_long_bricks(g, rows)} long bricks")
         out += [f"not enough: {r['code']}" for r in outlook(kb, base, template)["reasons"]]
+    return out
+
+
+def _heavy_recovery(
+    m: dict[str, Any], template: dict[str, Any], rows: list[dict[str, Any]]
+) -> list[str]:
+    """The recovery weeks to come that ask more than every load week around them: in all, or
+    of the longest ride or run. Weeks a limit takes days out of say nothing about it."""
+    out = []
+    lengths = {
+        "week": lambda r: r["minutes"],
+        **{f"longest {s}": lambda r, s=s: r["sports"][s]["longest"] for s in ("ride", "run")},
+    }
+    for n, (week, row) in enumerate(zip(template["weeks"], rows, strict=True)):
+        if week["past"] or row["kind"] != "recovery":
+            continue
+        near = slice(max(n - m["recovery_every"] + 1, 0), n + m["recovery_every"])
+        if any(w["off"] for w in template["weeks"][near]):
+            continue
+        around = [r for r in rows[near] if r["kind"] in ("load", "peak")]
+        for name, of in lengths.items():
+            if around and of(row) > max(of(r) for r in around) + 1e-6:
+                out.append(f"{row['to_race']} weeks to go: a recovery week with the most {name}")
     return out
 
 

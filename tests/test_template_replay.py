@@ -121,18 +121,6 @@ def test_an_irregular_athlete_never_gets_a_jump(who, seed):
                 max(asked, worth), rules["week_growth"], rules["week_step_minutes"]
             )
             most = max(did * 1.2 + 45, step, least, _left(whole, n))
-            if who is OLYMPIC:  # between 70% and 90% of a lighter week lifts towards the plan
-                laid = [
-                    w.planned * max(whole[max(i - 3, 0) : i + 1]) / whole[i]
-                    for i, w in enumerate(last, n - 4)
-                    if w.season["weeks"][i]["kind"] == "recovery"
-                    and rules["held_share"] * w.planned < w.minutes
-                ]
-                lift = max(laid, default=0.0)
-                most = max(
-                    most,
-                    plan_templates.safe(lift, rules["week_growth"], rules["week_step_minutes"]),
-                )
             assert week.planned <= most + 1
 
 
@@ -142,7 +130,7 @@ def test_a_week_follows_on_what_was_really_done(who, seed):
     """However the weeks before are read, the coming one is no more than a step above the most
     that counts as done in the last four, or than a month without training leaves."""
     names, _, start = who
-    player, three = replay.Replay(*_tools(), names), who is TRIATHLETE
+    player, three = replay.Replay(*_tools(), names), who in (TRIATHLETE, OLYMPIC)
     rules = _tools()[0]["rules"]
     rules = {**rules, **(rules["by_sport"]["together"] if three else {})}
     begin = sum(x.week or 0 for x in start.sports.values()) if three else start.week or 0
@@ -222,8 +210,9 @@ def _templates():
     for goal, g in kb["goals"].items():
         for method, m in kb["methods"].items():
             for size in g["sizes"]:
-                keys = m["keys"] if goal == "full" else m["keys"].get(g["sport"], {})
-                if size in keys and (goal == "full") == ("week" in m):
+                three = g["sport"] == "triathlon"
+                keys = m["keys"] if three else m["keys"].get(g["sport"], {})
+                if size in keys and three == isinstance(m["basis"], dict):
                     yield method, goal, size
 
 
@@ -236,7 +225,7 @@ def _shown(week):
 def test_a_plan_done_as_laid_out_stays_the_plan(names, who):
     """Any template, done for some weeks exactly as it was laid out, gives the same plan for
     the weeks to come: and given back as it came out, it comes out the same once more."""
-    three = names[1] == "full"
+    three = _tools()[0]["goals"][names[1]]["sport"] == "triathlon"
     start = None if who == "template" else Athlete() if three else Start()
     player = replay.Replay(*_tools(), names)
     whole = player.look(None, start, [])

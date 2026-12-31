@@ -312,14 +312,19 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
 - **A hard day adds up over the sports.** Ten hard minutes on the bike and ten in running shoes on
   one day are one hard day.
 - **Two sessions a day at most**, strength included, never the same sport twice, and one day a week
-  without training. Without room for strength the least important easy session makes way.
+  without training. Without room for strength the least important easy session makes way
+  (`strength_over`, per sport from which rank).
 - **One technique, four triathlons.** The sprint, the Olympic distance and the half are made as
   the full distance is. The goal says its lengths, bricks, taper and what is enough; what the
   method does differently for it (weeks, build, key sessions) stands in
   `[methods.<method>.by_goal.<goal>]` of the article. A race pace well above easy (`hard_race`)
   counts for how fast hard work may grow. When a week must be lighter the brick with race pace
   stays and the key session gets shorter first (`before_key`), as the order of importance says;
-  the full distance does not do that yet. The super sprint has no template yet.
+  the full distance does not do that yet. A distance can have its own `rules`: the half has a
+  shorter long day. The super sprint has no template yet.
+- **A recovery week is a share of the season.** Its long ride and run are a share of what the
+  season reached by then, never of what an athlete who is further once did, and the check
+  refuses a recovery week that asks more than every load week around it.
 - **One swim grows until there is room for two.** For a slow swimmer two of the shortest swims
   can be more than the week may hold. Then the one that stays takes the room there is, before
   hard work, so the week grows to two swims.

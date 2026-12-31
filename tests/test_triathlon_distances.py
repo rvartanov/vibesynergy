@@ -3,6 +3,8 @@ technique of the full distance with the values of each distance."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from vibesynergy.query import (
@@ -245,3 +247,120 @@ def test_the_brick_stays_when_the_week_must_be_lighter(kb, base, goal):
     rows = triathlon_templates.card(kb, base, found)
     assert triathlon_templates.faults(kb, base, found) == []
     assert sum(r["brick"] for r in rows) == 2
+
+
+@pytest.mark.parametrize("goal", GOALS)
+@pytest.mark.parametrize("weeks", [12, 20])
+def test_a_recovery_week_of_who_is_far_ahead_is_a_lighter_one(kb, base, goal, weeks):
+    """Its long ride and run are a share of what the season reached, not of what the athlete
+    once did: a start of 200 minutes on the bike in a season that goes to 75."""
+    found = _own(kb, base, goal, weeks, Athlete(sports=STARTS["experienced"], days=WEEK[4]))
+    rows = triathlon_templates.card(kb, base, found)
+    for n, row in enumerate(rows):
+        if row["kind"] == "recovery":
+            load = [r for r in rows[max(n - 3, 0) : n + 4] if r["kind"] == "load"]
+            assert row["minutes"] < max(r["minutes"] for r in load)
+            for sport in ("ride", "run"):
+                most = max(r["sports"][sport]["longest"] for r in load)
+                assert row["sports"][sport]["longest"] <= most
+
+
+def test_the_check_sees_a_recovery_week_that_is_the_heaviest(kb, base):
+    found = _own(kb, base, "sprint_tri", 20, Athlete(sports=STARTS["experienced"], days=WEEK[4]))
+    assert triathlon_templates.faults(kb, base, found) == []
+    week = next(w for w in found["weeks"] if w["kind"] == "recovery")
+    ride = next(s for s in week["sessions"] if s["sport"] == "ride" and s["role"] == "long")
+    ride["params"] = {**ride["params"], "minutes": 130}
+    said = triathlon_templates.faults(kb, base, found)
+    assert f"{week['to_race']} weeks to go: a recovery week with the most longest ride" in said
+
+
+@pytest.mark.parametrize("days", [5, 7])
+@pytest.mark.parametrize("weeks", [8, 10])
+def test_more_swimming_never_reads_worse_in_a_short_season(kb, base, days, weeks):
+    """A longer first swim steps over other rungs; the last weeks hold the swims without a stop
+    that the goal asks all the same."""
+    found = []
+    for longest, week in ((25, 40), (40, 80), (60, 150)):
+        sports = {**STARTS["regular"], "swim": Start(longest=longest, week=week, quality=10)}
+        own = _own(kb, base, "olympic_tri", weeks, Athlete(sports=sports, days=WEEK[days], css=130))
+        found.append(RANK.index(triathlon_templates.outlook(kb, base, own)["state"]))
+    assert found == sorted(found) and found[0] == RANK.index("on_course")
+
+
+def test_a_size_asks_a_week_with_room_for_an_easy_session_beside_the_long_one(kb):
+    """Who once rode or ran as long as the size starts with, and does no more than that in a
+    week, has no place for the easy one beside it: the smaller size."""
+    for goal in GOALS:
+        size = kb["goals"][goal]["sizes"]["middle"]
+        enough = {
+            "swim": Start(longest=60, week=400),
+            **{
+                s: Start(longest=size[s][0], week=size[s][0] + size["easy_minutes"][s][0])
+                for s in ("ride", "run")
+            },
+        }
+        assert triathlon_templates.size_for(kb, goal, Athlete(sports=enough)) == "middle"
+        for sport in ("ride", "run"):
+            only = replace(enough[sport], week=enough[sport].longest)
+            own = Athlete(sports={**enough, sport: only})
+            assert triathlon_templates.size_for(kb, goal, own) == "small", (goal, sport)
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        ("mon", "wed", "thu", "sat", "sun"),
+        ("tue", "wed", "thu", "sat", "sun"),
+        ("mon", "tue", "thu", "fri", "sun"),
+        ("mon", "tue", "wed", "thu", "fri"),
+    ],
+)
+@pytest.mark.parametrize("weeks", [12, 20])
+def test_the_middle_half_is_whole_on_five_days(kb, base, days, weeks):
+    athlete = Athlete(sports=STARTS["experienced"], days=days, css=110)
+    found = _own(kb, base, "half_tri", weeks, athlete)
+    assert found["size"] == "middle"
+    assert triathlon_templates.faults(kb, base, found) == []
+    assert triathlon_templates.outlook(kb, base, found)["state"] == "on_course"
+    for week in found["weeks"]:
+        if week["kind"] == "load":
+            assert any(s["role"] == STRENGTH for s in week["sessions"]), week["to_race"]
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_half_has_one_long_day_in_a_weekend(seasons, size):
+    """A day after a long ride with race pace holds no long run: the limits are those of the
+    half, and shorter than those of the full distance."""
+    _, rows = seasons["half_tri", size]
+    longest = [(r["sports"]["ride"]["longest"], r["sports"]["run"]["longest"]) for r in rows]
+    assert all(ride < 150 or run < 90 for ride, run in longest)
+    assert max(ride for ride, _ in longest) >= 180 and max(run for _, run in longest) >= 90
+    assert all(len(r["long_days"]) <= 1 for r in rows)
+
+
+# Friel's intervals per distance: the length of a repeat in minutes and the most repeats.
+FRIEL = {
+    "sprint_tri": {"ride": (3, 6), "run": (3, 5)},
+    "olympic_tri": {"ride": (8, 6), "run": (6, 6)},
+    "half_tri": {"ride": (20, 5), "run": (12, 6)},
+}
+
+
+@pytest.mark.parametrize("goal", GOALS)
+def test_the_key_sessions_of_the_build_follow_the_source(kb, goal):
+    keys = triathlon_templates.method_for(kb, "friel", goal)["keys"]
+    for size in SIZES:
+        for sport, (length, most) in FRIEL[goal].items():
+            for _, reps, minutes in keys[size][sport]["build"]:
+                assert minutes == length and 2 <= reps <= most, (size, sport)
+
+
+@pytest.mark.parametrize("goal", GOALS)
+def test_the_fewest_days_of_the_smallest_size_are_enough(kb, base, goal):
+    """`days_min` says what works: a plan that is on course for who trains already."""
+    days = WEEK[4]
+    assert kb["goals"][goal]["sizes"]["small"]["days_min"] == len(days)
+    athlete = Athlete(sports=STARTS["regular"], days=days, css=110)
+    found = triathlon_templates.season(kb, base, "friel", goal, "small", athlete=athlete)
+    assert triathlon_templates.outlook(kb, base, found)["state"] == "on_course"
