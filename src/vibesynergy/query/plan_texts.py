@@ -444,6 +444,8 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
             out.append(tr("longest ride {reached} of {wanted} minutes", **values))
         elif code == "minutes":
             out.append(tr("fullest week {reached} of {wanted} minutes", **values))
+        elif code == "average":
+            out.append(tr("average week {reached} of {wanted} minutes", **values))
         elif code == "weeks":
             out.append(tr("{reached} of at least {wanted} weeks to the race", **values))
         elif code == "bricks":
@@ -559,19 +561,86 @@ def _template_replaced(flag: dict[str, Any], tr: i18n.Translator) -> str:
     )
 
 
+def _first_steps(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
+    """For who starts running from nothing: what the first week asks, and the ready-made plan
+    of walking and running for who cannot do that yet."""
+    from vibesynergy.query import ready_plans
+
+    minutes = next(
+        (r["minutes"] for r in reasons if r["code"] == "from_nothing" and "minutes" in r), 0
+    )
+    if not minutes:
+        return ""
+    return " " + tr(
+        "This plan is for you if you can run {n} minutes without stopping. Not yet? Take the "
+        'ready-made plan "{plan}" first.',
+        n=minutes,
+        plan=ready_plans.load()["run-start"]["name"][tr.lang],
+    )
+
+
+KM = {"5k": "5 km", "10k": "10 km"}  # the distances that have no name of their own
+
+
+def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """There is not enough time for the goal, so no plan was made: why, and what works."""
+    helps = flag["helps"]
+    works = []
+    if helps.get("from"):
+        works.append(
+            tr(
+                "this distance from {date}",
+                date=format_user_date(date.fromisoformat(helps["from"])),
+            )
+        )
+    if helps.get("goal"):
+        works.append(
+            tr(
+                "{distance} on this day",
+                distance=KM.get(helps["goal"]) or _in_sentence(DISTANCE, helps["goal"], tr),
+            )
+        )
+    out = tr(
+        "There is not enough time for this goal, so no plan was made: {lacks}.",
+        lacks=_template_lacks(flag["lacks"], tr),
+    )
+    if works:
+        out += " " + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
+    return (
+        out
+        + " "
+        + tr("You can also choose a plan that stays short of this goal.")
+        + _first_steps(flag["lacks"], tr)
+    )
+
+
 def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if flag["state"] == "distance":
+        if "km" in flag:
+            return tr(
+                "Your longest run is {minutes} minutes, about {km} km at your pace: the rest of "
+                "the race will be new to you. Start slowly and plan short walking breaks.",
+                minutes=flag["minutes"],
+                km=flag["km"],
+            )
+        return tr(
+            "Your longest run is {minutes} minutes. Is that less than {km} km for you, then much "
+            "of the race will be new to you: start slowly and plan short walking breaks.",
+            minutes=flag["minutes"],
+            km=flag["under"],
+        )
     lacks = _template_lacks(flag["reasons"], tr)
     if flag["state"] == "tight":
         return tr(
             "It is tight for your goal: {lacks}. You can follow this plan; a later race gives "
             "more room.",
             lacks=lacks,
-        )
+        ) + _first_steps(flag["reasons"], tr)
     return tr(
         "There is not enough time left for your goal: {lacks}. What helps: a later race or "
         "another goal.",
         lacks=lacks,
-    )
+    ) + _first_steps(flag["reasons"], tr)
 
 
 def _template_note(flag: dict[str, Any], tr: i18n.Translator) -> str:
@@ -1107,6 +1176,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_lighter_limit": _template_lighter_limit,
     "template_lighter_own": _template_lighter_own,
     "template_replaced": _template_replaced,
+    "template_no_time": _template_no_time,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,

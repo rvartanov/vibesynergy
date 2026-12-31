@@ -333,7 +333,8 @@ def test_a_short_season_is_whole_and_says_what_it_misses(goal, size):
         assert all(f.startswith(named) for f in faults), (weeks, faults)
         # Who runs enough for the goal already is on course without any weeks to build.
         first = kb["goals"][goal]["sizes"][size]["week_minutes"][0]
-        there = first > 2 * kb["goals"][goal]["enough"]["minutes"]
+        enough = kb["goals"][goal]["enough"]
+        there = first > 2 * enough.get("minutes", enough.get("average"))
         assert weeks > 2 or there or _state(names, found) != "on_course"
 
 

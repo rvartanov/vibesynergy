@@ -306,8 +306,9 @@ class InputError(Refusal):
 
 class Stays(InputError):
     """The plan under way was made from a plan template and cannot be made again from one with
-    what changed (``template_season``): nothing is stored. ``flag`` holds why, as a flag of
-    ``plan_texts``; ``said`` is its sentence in a language."""
+    what changed, or there is not enough time for a new plan from one (``template_season``):
+    nothing is stored. ``flag`` holds why, as a flag of ``plan_texts``; ``said`` is its
+    sentence in a language."""
 
     code = "template_stays"
 
@@ -543,6 +544,13 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             answers = None if item is None else template_season.starting_point(item)
             if answers is not None or removals:
                 out[key] = answers
+        elif key == "short_of_goal" and _templates():
+            from vibesynergy.query import template_season
+
+            # The goal the athlete wants a plan for that stays short of it; None takes it back.
+            goal = None if item is None else template_season.short_of_goal(item)
+            if goal is not None or removals:
+                out[key] = goal
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):
@@ -6348,6 +6356,7 @@ def _season(
     partial: bool = False,
     lighter: bool = False,
     own: bool = False,
+    picked: bool = False,
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
@@ -6360,11 +6369,20 @@ def _season(
     the season, or the reasons why no template fits, and then the weeks are calculated here.
     ``limit``: a limit of the athlete asks for this build; ``partial``: only a part of it is
     stored; ``lighter``: the athlete chose the weeks that follow on what was done, also when
-    the goal is then out of reach; ``own``: the athlete asks for it by a setting."""
+    the goal is then out of reach; ``own``: the athlete asks for it by a setting;
+    ``picked``: that setting is the builder itself."""
     from vibesynergy.query import template_season
 
     asked = template_season.answer(
-        engine, data_dir, today, from_day, limit=limit, partial=partial, lighter=lighter, own=own
+        engine,
+        data_dir,
+        today,
+        from_day,
+        limit=limit,
+        partial=partial,
+        lighter=lighter,
+        own=own,
+        picked=picked,
     )
     if asked.season is not None:
         return asked.season
@@ -8445,6 +8463,8 @@ def apply(
     lighter = lighter and not partial and template_season.in_use(engine)
     kinds = (cause or {}).get("kinds") or [(cause or {}).get("kind")]
     own = "settings" in kinds and not partial
+    items = (cause or {}).get("items") or ()
+    picked = own and any(template_season.SETTING in (i.get("settings") or ()) for i in items)
     offers = not dry_run and not partial and template_season.enabled()
     try:
         season = _season(
@@ -8456,6 +8476,7 @@ def apply(
             partial=partial,
             lighter=lighter,
             own=own,
+            picked=picked,
         )
     except Stays as exc:
         # The plan stays for another reason: nothing changed, so a proposal that waits does.

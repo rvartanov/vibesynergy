@@ -158,7 +158,15 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **A long race asks weeks, not only length.** A goal can have a least number of weeks, for who
   runs already and for who starts from nothing (`least_weeks`), and its own line between tight and
   not enough (`tight_share`). Under either there is no template, whatever the growth rules allow.
-  The marathon has both. Its longest run has a limit in time, the same for every pace.
+  The marathon has both. What is enough can be the fullest week (`minutes`) or, when the source
+  speaks of one, an average over some weeks before the race (`average`, `average_weeks`). The
+  marathon's longest run has a limit in time, the same for every pace; when that is under half the
+  distance at the athlete's own pace, a note with the plan says how far it is and what that means.
+- **From nothing, running starts slowly.** The first weeks (`easy_weeks_from_nothing`) hold no
+  strides or other fast work. The outlook says that the plan is for who can run 20 minutes
+  without stopping, and names the ready-made plan of walking and running for who cannot. How a
+  running plan began stays with it (`sports` in its record): after the first week it is still
+  judged as a plan from nothing.
 - **A taper of several weeks goes down step by step**: a goal can give each week before the race
   its own share (`taper_2`, `taper_1`), for the week and for the long run.
 - **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
@@ -383,8 +391,16 @@ plan template made; any other run keeps such a step without a target, as before.
 - **When in doubt no template.** Another goal, method or road type than there is a template for,
   another race of the athlete, an event or a fixed moment in the season, race blocks, own
   agreements about exercises, mobility or core, equipment that is not there, another rhythm or
-  taper than the template's, a calm start, too few hours for the smallest size, a template with
-  faults or one that does not reach the goal: each has a code and none is half supported.
+  taper than the template's, a calm start, too few hours for the smallest size or a template with
+  faults: each has a code and none is half supported.
+- **Not enough time is an answer.** When there is a template for the goal and the method and the
+  season does not reach the goal, no plan is made, not by the week calculation either: that one
+  would fill the same weeks with harder work and not say so. The athlete reads what is lacking and
+  what does work: from which day a race of this distance has a plan, and the longest shorter
+  distance that has one on this day. Both were really made with the athlete's own days, hours and
+  start. The athlete can choose a plan that stays short of the goal: the setting `short_of_goal`
+  holds the goal it is about (the refusal has it), so another goal or date asks again. The notes
+  of that plan say what the goal lacks.
 - **A workout remembers how it was made.** Its stamp holds the sport, the measure, the race and
   the shift of race pace. `method_for` gives the workout method for a stamp, and everything that
   builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
@@ -426,7 +442,9 @@ plan template made; any other run keeps such a step without a target, as before.
   the next whole rebuild goes to the week calculation and says so in the record. Choosing it
   again goes on with the template from the start it had, with the weeks behind as they were
   done; when a template cannot make the rest of the season, the choice is refused with the
-  reason. A plan the week calculation made from its first week keeps that builder. Undoing
+  reason. A plan the week calculation made keeps that builder, also at a replan before its first week:
+  only the athlete moves one that has not begun to a template, by choosing the template after it
+  was made. Undoing
   either revision gives both back, the plan and the choice. Taking it back is the builder setting
   set to nothing (`null`), and like any other setting it is refused when the plan it leads to
   would not hold the goal.
