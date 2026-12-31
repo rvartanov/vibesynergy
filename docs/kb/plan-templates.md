@@ -30,8 +30,10 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Marathon, minste weken: 12 voor wie al loopt, het kortste onder die 92 schema's; 30 voor wie bij nul begint, de lengte van een schema voor wie nog weinig of niet loopt (Higdon, Novice Supreme). Praktijk, geen onderzoek.
 - Gepolariseerd (Seiler): rustig of echt hard, met één harde sessie per week in de basis en twee in de opbouw. Bij recreatieve lopers was het verschil met drempeltraining op de 10 km klein en niet zeker: 5,0 tegen 3,6 % (Muñoz 2014, doi:10.1123/ijspp.2012-0350). In een andere proef gaf het evenveel winst, voor 17 % meer tijd (Festa 2019, doi:10.3389/fspor.2019.00070). Na 16 weken won bij goed getrainde lopers piramidaal en daarna gepolariseerd het meest op de 5 km (Filipas 2022, doi:10.1111/sms.14101).
 - Gepolariseerd voor de marathon: bij 120 recreatieve lopers leverde het 11,3 minuten op tegen 8,7 voor piramidaal; beginners hadden meer aan piramidaal (Qin 2025, doi:10.1038/s41598-025-25369-7). Dat is één studie. Topmarathonlopers trainen vooral piramidaal (Casado 2022, doi:10.1123/ijspp.2021-0435). Racetempo staat daarom alleen in de laatste lange lopen en de taper.
+- Gepolariseerd en racetempo: racetempo van de 10 km (99 tot 102 % van de drempel) ligt tussen rustig en hard, en staat daarom alleen in de raceweek. De lange intervallen, net erboven, zijn dan het racespecifieke werk. Racetempo van de 5 km ligt ruim boven de drempel en is dus gewoon hard. Voor de halve marathon en de marathon is een klein deel van het harde werk racetempo, alleen in de laatste lange lopen en de taper: dat is de uitzondering op de methode, want wie nooit op racetempo liep, kent het op de racedag niet.
 - Lange intervallen (101 tot 104 % van de drempel): 4 keer 8 minuten rond 90 % van de maximale hartslag gaf meer winst dan 4 keer 4 of 4 keer 16 minuten (Seiler 2013, doi:10.1111/j.1600-0838.2011.01351.x). Dat waren 35 fietsers; de omrekening naar looptempo is van ons.
 - 80/20 (Fitzgerald, *80/20 Running*, 2014): 80 % van de tijd rustig, de rest op of boven de drempel, zonder tempo ertussen. De regel komt uit het boek en het onderzoek hierboven; de sessies en hun volgorde zijn van ons en komen niet uit een verkocht schema. Racetempo van de 10 km ligt net op de drempel, een gebied dat de methode mijdt, en staat daarom alleen in de raceweek. Racetempo van de halve marathon en de marathon staat in de laatste lange lopen: zonder dat is de voorbereiding niet compleet.
+- 80/20 naast piramidaal voor de marathon: herstelweken, taper en racetempo in de laatste lange lopen zijn gelijk, want die vraagt de afstand. Het harde werk verschilt. Piramidaal begint de basis met tempo en blijft in de opbouw op de drempel. 80/20 heeft geen tempo, begint op de drempel en gaat in de opbouw naar korte snelle herhalingen. Zo is hooguit een derde van de belastingsweken hetzelfde. Dat dit verschil je sneller maakt, is niet onderzocht.
 - Hooguit 10 % langer per keer: een loop die meer dan 10 % langer was dan de langste van de laatste 30 dagen ging samen met meer blessures (Schuster Brandt Frandsen 2025, doi:10.1136/bjsports-2024-109380).
 - Hele triatlon: lange combinaties volgens `evidence-brick-training` (BRICK-2), eten oefenen volgens `evidence-long-course-fuelling-pacing`. Racetempo op de fiets (65 tot 75 % van FTP) komt uit `workout-method`. De uren, de lengtes, het om en om van lange rit en lange loop en wat genoeg is, zijn praktijk en oordeel.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
@@ -958,6 +960,8 @@ marathon = [[2, 10], [2, 18]]
 # In een lang seizoen staat er ook een test 20 weken voor de race, 12 weken voor de volgende.
 [methods.polarised.goal_tests]
 10k = [20, 8]
+# Pas als de harde minuten lang genoeg zijn voor een test van een half uur.
+marathon = [20, 12]
 [methods.polarised.instead]
 run_vo2 = ["run_long_intervals", 3, 5]
 run_long_intervals = ["run_vo2", 5, 3]
@@ -984,19 +988,19 @@ second = [["run_vo2", 5, 3], ["run_vo2", 6, 3], ["run_vo2", 5, 4]]
 peak = ["run_race_blocks", 5, 4]
 [methods.polarised.keys.10k.small]
 base = [["run_vo2", 3, 2], ["run_vo2", 3, 3], ["run_vo2", 4, 3]]
-build = [["run_long_intervals", 3, 5], ["run_long_intervals", 4, 5], ["run_race_blocks", 4, 5], ["run_race_blocks", 5, 5]]
+build = [["run_long_intervals", 3, 5], ["run_long_intervals", 4, 5], ["run_long_intervals", 4, 5], ["run_long_intervals", 4, 6]]
 second = []
-peak = ["run_race_blocks", 4, 5]
+peak = ["run_vo2", 4, 3]
 [methods.polarised.keys.10k.middle]
 base = [["run_vo2", 5, 3], ["run_vo2", 6, 3], ["run_long_intervals", 4, 6], ["run_long_intervals", 4, 7]]
-build = [["run_long_intervals", 4, 7], ["run_long_intervals", 4, 8], ["run_race_blocks", 5, 5], ["run_race_blocks", 6, 5]]
+build = [["run_long_intervals", 4, 7], ["run_long_intervals", 4, 8], ["run_long_intervals", 6, 5], ["run_long_intervals", 4, 8]]
 second = [["run_vo2", 5, 3], ["run_vo2", 5, 3], ["run_vo2", 6, 3]]
-peak = ["run_race_blocks", 5, 5]
+peak = ["run_vo2", 5, 3]
 [methods.polarised.keys.10k.large]
 base = [["run_vo2", 5, 3], ["run_vo2", 6, 3], ["run_long_intervals", 4, 7], ["run_long_intervals", 4, 8], ["run_long_intervals", 5, 8]]
-build = [["run_long_intervals", 4, 8], ["run_long_intervals", 5, 8], ["run_race_blocks", 6, 5], ["run_race_blocks", 7, 5]]
+build = [["run_long_intervals", 4, 8], ["run_long_intervals", 5, 8], ["run_long_intervals", 6, 6], ["run_long_intervals", 5, 8]]
 second = [["run_vo2", 5, 3], ["run_vo2", 6, 3], ["run_vo2", 5, 4]]
-peak = ["run_race_blocks", 5, 5]
+peak = ["run_vo2", 5, 4]
 [methods.polarised.keys.half.small]
 base = [["run_vo2", 3, 3], ["run_vo2", 4, 3], ["run_long_intervals", 3, 5], ["run_long_intervals", 3, 6], ["run_long_intervals", 4, 5]]
 build = [["run_long_intervals", 4, 5], ["run_long_intervals", 4, 6], ["run_long_intervals", 4, 6], ["run_long_intervals", 3, 8]]
@@ -1115,19 +1119,19 @@ second = [["run_threshold", 4, 7], ["run_threshold", 4, 8]]
 peak = ["run_vo2", 5, 4]
 [methods.8020.keys.marathon.small]
 base = [["run_threshold", 2, 8], ["run_threshold", 3, 6], ["run_threshold", 3, 7], ["run_threshold", 3, 8]]
-build = [["run_threshold", 3, 7], ["run_threshold", 3, 7], ["run_threshold", 3, 6]]
+build = [["run_threshold", 3, 6], ["run_vo2", 4, 3], ["run_vo2", 5, 3]]
 second = []
-peak = ["run_threshold", 3, 5]
+peak = ["run_vo2", 4, 3]
 [methods.8020.keys.marathon.middle]
 base = [["run_threshold", 3, 7], ["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_threshold", 4, 8], ["run_threshold", 3, 11]]
-build = [["run_threshold", 3, 9], ["run_threshold", 4, 7], ["run_threshold", 4, 7]]
+build = [["run_threshold", 4, 7], ["run_vo2", 5, 3], ["run_vo2", 6, 3]]
 second = []
-peak = ["run_threshold", 3, 7]
+peak = ["run_vo2", 5, 3]
 [methods.8020.keys.marathon.large]
 base = [["run_threshold", 4, 8], ["run_threshold", 3, 12], ["run_threshold", 4, 10], ["run_threshold", 3, 14]]
-build = [["run_threshold", 4, 8], ["run_threshold", 3, 11], ["run_threshold", 4, 9]]
+build = [["run_threshold", 4, 8], ["run_vo2", 6, 4], ["run_vo2", 5, 4]]
 second = []
-peak = ["run_threshold", 3, 8]
+peak = ["run_vo2", 5, 3]
 
 # Friel, voor een seizoen met drie sporten.
 [methods.friel]

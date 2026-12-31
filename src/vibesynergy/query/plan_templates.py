@@ -777,8 +777,7 @@ def season(
         start = replace(start, week=max(start.week or 0, least * rules["first_long_minutes"]))
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     day = layout(m, rules, start, every["load"])
-    # A method can have its own race pace in the long run of a goal, else the goal's.
-    long_race = m.get("long_race", {}).get(goal, z.get("long_race", g["long_race"]))
+    long_race = _long_race(kb, method, goal, size)
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
     skipped = [[s for s in week if s.get(MISSED)] for week in done]  # asked, and not done
     done = [[as_counted(rules, any_measure, s) for s in week if not s.get(MISSED)] for week in done]
@@ -1405,17 +1404,18 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     return out
 
 
-def _long_race(kb: dict[str, Any], template: dict[str, Any]) -> list[list[int]]:
-    """The race pace a template asks in its last long runs, the last one before the taper last."""
-    g = kb["goals"][template["goal"]]
-    return g["sizes"][template["size"]].get("long_race", g["long_race"])
+def _long_race(kb: dict[str, Any], method: str, goal: str, size: str) -> list[list[int]]:
+    """The race pace a template asks in its last long runs, the last one before the taper last:
+    the method's own for the goal, else that of the size or the goal."""
+    g, own = kb["goals"][goal], kb["methods"][method].get("long_race", {})
+    return own.get(goal, g["sizes"][size].get("long_race", g["long_race"]))
 
 
 def _lacking(kb: dict[str, Any], template: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
     """What the knowledge base asks of a template at its own length and is not in it: race pace
     in the long runs, the strength of every week, and the taper."""
     m, g, out = kb["methods"][template["method"]], kb["goals"][template["goal"]], []
-    asked = _long_race(kb, template)
+    asked = _long_race(kb, template["method"], template["goal"], template["size"])
     before = [w for w in template["weeks"] if w["kind"] in ("load", "peak")]
     for blocks, week in zip(asked, before[-len(asked) :] if asked else [], strict=True):
         long = next((s["params"] for s in week["sessions"] if s["role"] == "long"), {})

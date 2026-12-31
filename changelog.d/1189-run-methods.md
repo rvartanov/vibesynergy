@@ -1,1 +1,1 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the polarised method and 80/20 have a template for the 5 km, the 10 km, the half marathon and the marathon (#1189).
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the polarised method and 80/20 have a template for the 5 km, the 10 km, the half marathon and the marathon. Race pace of the 10 km is only in the race week of these two, and the marathon differs per method in its hard work (#1189).
