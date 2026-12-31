@@ -41,7 +41,11 @@ from vibesynergy.query.workout_method import EFFORT, Method
 log = logging.getLogger(__name__)
 
 #: What an easy session of a sport is: its long one and any other.
-CALM = {"run": ("run_long", "run_easy"), "ride": ("ride_long", "ride_endurance")}
+CALM = {
+    "run": ("run_long", "run_easy"),
+    "ride": ("ride_long", "ride_endurance"),
+    "swim": ("swim_long", "swim_technique"),
+}
 ROW = "row"  # with a session of a week behind: the stored row it was read from
 RUNNING = "running"  # in a season: the days still to come of the week that is running
 
@@ -476,6 +480,12 @@ def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
     return None
 
 
+def _farthest(goal: dict[str, Any]) -> float:
+    """The longest session a goal asks: minutes, and for a swim goal metres without a stop."""
+    enough = goal["enough"]
+    return float(enough["long"] if "long" in enough else enough["continuous"])
+
+
 def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
     """Whether the knowledge base has the key sessions of ``method`` for ``goal``."""
     g = kb["goals"][goal]
@@ -517,8 +527,8 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
         if (current.get(name) or {}).get("on"):
             out.append(code)
     kit = current.get("equipment") or {}
-    # Everything else has a stand-in; without any pool one of the three sports has no training.
-    if asked.three and kit.get("off"):
+    # Everything else has a stand-in; without any pool there is no swim training at all.
+    if "swim" in asked.sports and kit.get("off"):
         from vibesynergy.query import equipment, workout_method
 
         if equipment.lacks_pool(replace(workout_method.load(engine), equipment=kit)):
@@ -1194,7 +1204,7 @@ class _Maker:
             before = _goal_then(engine, asked, plan_id)
         if self.goal_s != before:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
-        self.css = known_now["swim"].get("css") if asked.three else None
+        self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
         self.run_pace = known_now["run"].get("threshold_pace")  # seconds per km
         race = kb["goals"][asked.goal]["race"]
         self.methods = {
@@ -1280,6 +1290,7 @@ class _Maker:
         chosen: dict[str, Any] = {
             "off": off | self._no_pool() if sport == "swim" else off,
             "long_day": self.long_days.get(sport, ""),
+            "css": self.css if sport == "swim" else None,
         }
         if sport == "swim" and self.swim_days:
             chosen["days"] = self.swim_days
@@ -1459,9 +1470,9 @@ class _Maker:
                 for g, x in goals.items()
                 if x["sport"] == mine["sport"]
                 and has_template(self.kb, g, self.asked.method)
-                and x["enough"]["long"] < mine["enough"]["long"]
+                and _farthest(x) < _farthest(mine)
             ]
-            shorter.sort(key=lambda g: -goals[g]["enough"]["long"])
+            shorter.sort(key=lambda g: -_farthest(goals[g]))
             out["goal"] = next((g for g in shorter if works(goal=g)), None)
         return {k: v for k, v in out.items() if v}
 
@@ -1559,6 +1570,8 @@ class _Maker:
         sport = "strength" if strength else s.get("sport") or self.asked.sports[0]
         method = self.base if strength else self.methods[sport]
         n, ident, params = pt.DAYS.index(s["day"]), s["template"], s["params"]
+        if not strength:
+            params = pt.in_metres(self.plain[sport], ident, params, self.css)
         # A test of power on a day without a power meter: an easy ride of the same length.
         stand_in = workout_library.without_power(ident, params, method, monday + timedelta(days=n))
         ident, params = stand_in or (ident, params)
@@ -1704,7 +1717,12 @@ class _Maker:
         share = pt.tight_share(self.kb, self.asked.goal)
         if self.asked.three:
             return {sport: enough[sport] * share for sport in ("ride", "run")}
-        return {self.asked.sports[0]: enough["long"] * share}
+        sport = self.asked.sports[0]
+        if "continuous" in enough:  # metres: the time this swimmer needs for that session
+            return {
+                sport: pt.whole_minutes(self.plain[sport], enough["continuous"] * share, self.css)
+            }
+        return {sport: enough["long"] * share}
 
     def _pair(self) -> dict[str, Any] | None:
         """The long bricks the goal asks, as ``brick_pairs`` counts them."""
@@ -2001,7 +2019,7 @@ class _Maker:
             ident = tt.PLAIN_RIDE
         elif s["template"] == tt.RACE_RUN:
             ident = tt.PLAIN_RUN
-        elif sport == "swim":
+        elif sport == "swim" and self.asked.three:
             drills, sets = self.kb["goals"][self.asked.goal]["technique_steps"][0]
             ident, role, params = tt.EASY[sport], "easy", {"drills": drills, "sets": sets}
         else:
@@ -2213,7 +2231,9 @@ class _Maker:
             return self._bounds[known]
         table = pt.targets(self.kb, session["sport"], measure, race, self.shift)
         try:
-            built = pt.build(self.plain[session["sport"]], session["template"], session["params"])
+            built = pt.build(
+                self.plain[session["sport"]], session["template"], session["params"], self.css
+            )
             names = {step.get(EFFORT) for step, _, _ in pt._pieces(built)}  # pyright: ignore[reportPrivateUsage]
         except (ValueError, KeyError, TypeError, LookupError):
             names = set()  # not a workout of the template

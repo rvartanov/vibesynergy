@@ -107,6 +107,10 @@ another method's triathlon season, – shown grey with the reason.
 | Pyramidal | | | yes |
 | Friel | | | yes |
 
+| Method | Swim 750 m | Swim 1500 m | Swim 3800 m | Swim 5 km |
+|---|---|---|---|---|
+| CSS | yes | yes | yes | yes |
+
 Every other pair is served by the week calculation. These running methods have no template yet:
 
 | Method | Why not |
@@ -135,6 +139,20 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   with the week calculation: their terrain asks more than the profile of the road.
 
 `tests/test_ride_goals.py` measures the share of each zone against what the method says.
+
+**Swimming** goes through that code too, and adds one thing: metres.
+
+- A swim goal is written in metres (`in_metres`), because a distance asks metres. The season is
+  made in minutes, because growth and time are. `for_swimmer` turns the goal into minutes for
+  the athlete's own CSS, or for 2:00 per 100 m without one.
+- A long or easy swim is a number of minutes in the season and a real workout in the plan: the
+  most metres this swimmer swims in that time, from the sizes in `[swim_time.fits]`
+  (`in_metres`). So a slower swimmer gets fewer metres and never a longer session than planned.
+- What is enough is the longest swim without a stop, in metres, next to the week.
+- Every session works by swim pace and by feel. Heart rate is no measure for a swim here.
+- In the build the long swim goes without a rest. Without a pool there is no swim template.
+
+`tests/test_swim_goals.py` holds these for swimmers from 1:20 to 3:20 per 100 m.
 
 ### What changes against the current offer
 

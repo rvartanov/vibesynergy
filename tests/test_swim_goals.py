@@ -1,0 +1,346 @@
+"""The swim goals with the CSS method: from somebody who never swims to an experienced
+swimmer, fast and slow, on three to seven days, with 6 to 36 weeks to the race."""
+
+from __future__ import annotations
+
+from functools import cache
+from itertools import pairwise
+
+import pytest
+import template_replay as replay
+from test_run_goals import OF_THE_CALCULATION
+
+from vibesynergy import i18n
+from vibesynergy.query import (
+    plan_audit,
+    plan_invariants,
+    plan_templates,
+    plan_texts,
+    template_season,
+    thresholds,
+    workout_library,
+    workout_method,
+    workout_model,
+)
+from vibesynergy.query.plan_templates import Start
+
+SIZES = ("small", "middle", "large")
+WEEKS = (6, 9, 12, 16, 24, 36)
+DAYS = {
+    3: ("tue", "thu", "sat"),
+    4: ("tue", "thu", "sat", "sun"),
+    5: ("tue", "wed", "fri", "sat", "sun"),
+    7: plan_templates.DAYS,
+}
+# Longest swim, usual week and hard minutes in one session.
+SWIMMERS = {
+    "never swims": (0, 0, 0),
+    "swims a little": (10, 20, 0),
+    "swims weekly": (40, 100, 0),
+    "trains": (60, 180, 15),
+    "experienced": (120, 480, 35),
+    "one long swim": (120, 60, 0),
+}
+# The metres without a rest that a race asks.
+GOALS = {"750m": 750, "1500m": 1500, "3800m": 3000, "5k_swim": 3800}
+PACES = (80, 120, 200)  # seconds per 100 m
+LIMITS: dict[str, tuple[int, ...]] = {"none": (), "a week": (3,), "four weeks": (7, 6, 5, 4)}
+ORDER = ["not_enough", "tight", "on_course"]
+EVERY = pytest.mark.parametrize("goal", list(GOALS))
+
+
+@cache
+def _tools():
+    return plan_templates.load(), workout_method.load(None)
+
+
+@cache
+def _plain(goal):
+    race = _tools()[0]["goals"][goal]["race"]
+    return plan_templates.measured(*_tools(), "swim", plan_templates.FEEL, race)
+
+
+@cache
+def _season(goal, swimmer, days, weeks, css=120, limit="none"):
+    kb, base = _tools()
+    longest, week, quality = SWIMMERS[swimmer]
+    off = frozenset((left, d) for left in LIMITS[limit] for d in plan_templates.DAYS)
+    start = Start(longest=longest, week=week, quality=quality, days=DAYS[days], off=off, css=css)
+    size = plan_templates.size_for(kb, goal, start)
+    return plan_templates.season(kb, base, "css", goal, size, weeks=weeks, start=start)
+
+
+@cache
+def _template(goal, size):
+    return plan_templates.season(*_tools(), "css", goal, size)
+
+
+def _state(*who) -> str:
+    return plan_templates.outlook(*_tools(), _season(*who))["state"]
+
+
+def _swims(week):
+    return [s for s in week["sessions"] if s["role"] != "strength"]
+
+
+def test_the_swim_goals_have_a_template():
+    kb = _tools()[0]
+    goals = [goal for goal, g in kb["goals"].items() if g["sport"] == "swim"]
+    assert goals == list(GOALS)
+    for goal in goals:
+        found = {m for m in kb["methods"] if template_season.has_template(kb, goal, m)}
+        assert found == {"css"}
+    # A distance can be a race in two sports.
+    for sport, goal in (("run", "5k"), ("swim", "5k_swim")):
+        assert template_season._goal(kb, {"sport": sport, "distance": "5k"}) == goal
+        assert template_season.has_template(kb, goal, "css") == (sport == "swim")
+
+
+@EVERY
+def test_every_size_is_whole_and_without_a_fault(goal):
+    kb, base = _tools()
+    for size in SIZES:
+        found = _template(goal, size)
+        assert plan_templates.faults(kb, base, found) == [], size
+        assert plan_templates.outlook(kb, base, found)["state"] == "on_course", size
+        rows = plan_templates.card(kb, base, found)
+        assert min(r["easy_share"] for r in rows) >= kb["methods"]["css"]["easy_share_week"]
+        assert max(r["continuous"] for r in rows) >= GOALS[goal], size
+
+
+@EVERY
+@pytest.mark.parametrize("size", SIZES)
+def test_the_weeks_are_those_of_the_method(goal, size):
+    """Mostly easy, the threshold in every load week of the base, race pace in the build, a
+    long swim every week, and a test every 8 weeks in a recovery week."""
+    kb, base = _tools()
+    found = _template(goal, size)
+    for phase, key in (("base", "swim_css"), ("build", "swim_race")):
+        weeks = [w for w in found["weeks"] if (w["kind"], w["phase"]) == ("load", phase)]
+        assert weeks
+        held = [plan_templates._session(_plain(goal), s) for w in weeks for s in _swims(w)]
+        easy = 1 - sum(x["work"] for x in held) / sum(x["minutes"] for x in held)
+        assert 0.72 <= easy <= 0.9, phase
+        for w in weeks:
+            assert key in {s["template"] for s in _swims(w)}, w["to_race"]
+            assert sum(s["role"] == "long" for s in _swims(w)) == 1, w["to_race"]
+            assert "swim_technique" in {s["template"] for s in _swims(w)}, w["to_race"]
+    rows = plan_templates.card(kb, base, found)
+    keys = [r["key_work"] for r in rows if (r["kind"], r["phase"]) == ("load", "base")]
+    assert keys == sorted(keys)
+    tests = [
+        w["to_race"]
+        for w in found["weeks"]
+        if "swim_css_test" in {s["template"] for s in _swims(w)}
+    ]
+    assert tests
+    assert all(w["kind"] == "recovery" for w in found["weeks"] if w["to_race"] in tests)
+    assert all(a - b == 8 for a, b in pairwise(tests))
+
+
+@EVERY
+@pytest.mark.parametrize("swimmer", list(SWIMMERS))
+def test_no_start_breaks_a_rule(goal, swimmer):
+    """The plan holds for whoever starts, or the outlook says that there is not enough time.
+    More weeks never make the outlook worse, and a recovery week is one and no break."""
+    kb, base = _tools()
+    for days, on in DAYS.items():
+        seen = []
+        for weeks in WEEKS:
+            found = _season(goal, swimmer, days, weeks)
+            assert plan_templates.faults(kb, base, found) == [], (days, weeks)
+            assert {s["day"] for w in found["weeks"] for s in w["sessions"]} <= set(on)
+            seen.append(ORDER.index(_state(goal, swimmer, days, weeks)))
+            before: list[float] = []
+            for r in plan_templates.card(kb, base, found):
+                if r["kind"] == "load":
+                    before.append(r["minutes"])
+                elif r["kind"] == "recovery" and before:
+                    share, most = r["minutes"] / max(before[-3:]), max(before[-3:])
+                    # A week of two or three of the shortest swims has nothing smaller to give.
+                    low, high = (0.55, 0.8) if most >= 150 else (0.5, 0.95)
+                    assert low <= share <= high, (days, weeks, r["to_race"])
+        assert seen == sorted(seen), (days, seen)
+
+
+@EVERY
+@pytest.mark.parametrize("css", PACES)
+def test_a_fast_and_a_slow_swimmer_get_their_own_metres(goal, css):
+    """The same rules at every pace. A slower swimmer swims fewer metres and no more time in
+    a session than the season gives it."""
+    kb, base = _tools()
+    for swimmer, days, weeks in (
+        ("never swims", 3, 24),
+        ("swims weekly", 3, 16),
+        ("trains", 4, 12),
+        ("experienced", 5, 20),
+    ):
+        found = _season(goal, swimmer, days, weeks, css)
+        assert plan_templates.faults(kb, base, found) == [], swimmer
+        for s in (s for w in found["weeks"] for s in _swims(w) if "minutes" in s["params"]):
+            made = plan_templates.in_metres(_plain(goal), s["template"], s["params"], css)
+            assert "minutes" not in made
+            held = plan_templates._session(_plain(goal), {**s, "params": made}, css)
+            assert held == plan_templates._session(_plain(goal), s, css)
+            shortest = 0.26 * css  # minutes: 200 m to begin, two times 200 m, 200 m to end
+            assert held["minutes"] <= max(s["params"]["minutes"], shortest) + 1e-6
+    params = {"minutes": 60}
+    fast, slow = (plan_templates.in_metres(_plain(goal), "swim_long", params, c) for c in (80, 200))
+    assert fast["reps"] * fast["metres"] > slow["reps"] * slow["metres"]
+
+
+@EVERY
+@pytest.mark.parametrize("limit", [x for x in LIMITS if LIMITS[x]])
+def test_a_limit_takes_its_weeks_and_breaks_no_rule(goal, limit):
+    kb, base = _tools()
+    for swimmer in ("never swims", "trains", "experienced"):
+        for days, weeks in ((3, 16), (5, 20), (7, 12)):
+            found = _season(goal, swimmer, days, weeks, 120, limit)
+            assert plan_templates.faults(kb, base, found) == [], (swimmer, days, weeks)
+            assert not any(_swims(w) for w in found["weeks"] if w["to_race"] in LIMITS[limit])
+
+
+@EVERY
+def test_every_workout_works_by_pace_and_by_feel(goal):
+    """Every step has a swim zone as its pace, and says how it feels."""
+    kb, base = _tools()
+    race = kb["goals"][goal]["race"]
+    by = plan_templates.measured(kb, base, "swim", "pace", race)
+    different = {
+        (s["template"], *sorted(s["params"].items())): s
+        for size in SIZES
+        for w in _template(goal, size)["weeks"]
+        for s in _swims(w)
+    }
+    hard = set()
+    for s in different.values():
+        params = plan_templates.in_metres(by, s["template"], s["params"])
+        made = workout_library.render(s["template"], "en", by, **params)
+        plain = workout_library.render(s["template"], "en", _plain(goal), **params)
+        assert made["seconds"] == plain["seconds"]
+        if s["role"] != "key":
+            continue
+        for step, _, _ in plan_templates._pieces(workout_model.parse_intervals(made["text"]).steps):
+            if (step.get("target") or {}).get("low"):
+                hard.add(s["template"])
+        assert "RPE" in made["text"] or s["template"] == "swim_css_test", s["template"]
+    assert hard >= {"swim_css", "swim_race"}
+
+
+@EVERY
+def test_what_lacks_is_said_in_metres(goal):
+    """The longest swim without a rest counts, and from nothing that takes its time."""
+    kb, base = _tools()
+    assert _state(goal, "never swims", 4, 6) == "not_enough"
+    assert _state(goal, "never swims", 4, 36) != "not_enough"
+    assert _state(goal, "experienced", 5, 9) == "on_course"
+    said = plan_templates.outlook(kb, base, _season(goal, "never swims", 4, 6))["reasons"]
+    lack = next(r for r in said if r["code"] == "whole_swim")
+    assert lack["reached"] < lack["wanted"] == GOALS[goal]
+    words = plan_texts._template_lacks(said, i18n.translator("en"))
+    assert f"of {GOALS[goal]} metres" in words.replace(",", "")
+    assert "run" not in words.lower()
+
+
+def test_the_check_sees_that_the_long_swim_is_gone():
+    """No swim without a rest: the goal is not reached, however long the sets are."""
+    kb, base = _tools()
+    for goal in GOALS:
+        found = _template(goal, "middle")
+        weeks = [
+            {
+                **w,
+                "sessions": [
+                    {**s, "template": "swim_long"} if s["template"] == "swim_continuous" else s
+                    for s in w["sessions"]
+                ],
+            }
+            for w in found["weeks"]
+        ]
+        said = plan_templates.outlook(kb, base, {**found, "weeks": weeks})
+        assert said["state"] == "not_enough"
+
+
+@EVERY
+def test_from_nothing_nothing_hard_comes_first(goal):
+    calm = _tools()[0]["rules"]["easy_weeks_from_nothing"]
+    for days in DAYS:
+        for weeks in (12, 24, 36):
+            for w in _season(goal, "never swims", days, weeks)["weeks"][:calm]:
+                assert {s["template"] for s in _swims(w)} <= {"swim_technique", "swim_long"}
+
+
+@EVERY
+def test_a_little_swimming_never_reads_worse_than_none(goal):
+    kb, base = _tools()
+
+    def state(longest, week, weeks):
+        start = Start(longest=longest, week=week, quality=0, days=DAYS[3])
+        size = plan_templates.size_for(kb, goal, start)
+        made = plan_templates.season(kb, base, "css", goal, size, weeks=weeks, start=start)
+        return ORDER.index(plan_templates.outlook(kb, base, made)["state"])
+
+    for weeks in (8, 12, 18, 20, 24, 36):
+        none, *little = [state(*s, weeks) for s in ((0, 0), (5, 5), (10, 20), (25, 50))]
+        assert min(little) >= none, (weeks, none, little)
+
+
+@EVERY
+@pytest.mark.parametrize("css", [95, 170])
+def test_who_swims_now_and_then_gets_a_plan_that_follows(goal, css):
+    """Looked at again every week, also with sessions left out: no rule breaks, and who does
+    everything reaches at least what who misses a third reaches."""
+    kb, base = _tools()
+    start = Start(longest=60, week=180, quality=15, days=DAYS[4], css=css)
+    names = ("css", goal, plan_templates.size_for(kb, goal, start))
+    player = replay.Replay(kb, base, names)
+    whole = player.run(16, start, replay.everything)
+    assert whole[-1].state == "on_course"
+    for seed in range(3):
+        found = player.run(16, start, replay.now_and_then(seed, 0.67))
+        assert [f for w in found for f in w.faults] == [], seed
+        assert ORDER.index(found[-1].state) <= ORDER.index(whole[-1].state)
+        assert sum(w.planned for w in found) <= sum(w.planned for w in whole) + 1e-6
+
+
+# --- in the app: the checks of the plan audit -------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def installed():
+    with plan_audit.fresh_install() as rt:
+        thresholds.set_value(
+            rt.engine, sport="swim", metric="css", value=110, today=plan_audit.TODAY
+        )
+        yield rt
+
+
+class _Case(plan_audit.Case):
+    def settings(self):
+        said = {"longest": 60, "week": 180, "quality": 15}
+        day = plan_audit.TODAY.isoformat()
+        return {
+            **super().settings(),
+            "builder": "template",
+            "starting_point": {"day": day, "swim": said},
+        }
+
+
+@EVERY
+def test_the_plan_audit_finds_nothing(installed, monkeypatch, goal):
+    monkeypatch.setenv(template_season.ENV, "1")
+    context = plan_invariants.Context.load(installed.engine)
+    distance = goal.removesuffix("_swim")
+    case = _Case(method="css", sport="swim", distance=distance, weeks=20, hours=(2, 8), recent=True)
+    season, refused, error = plan_audit.build(installed, case)
+    assert season is not None, (refused, error)
+    record = season[template_season.RECORD]
+    assert (record["kind"], record["goal"]) == ("template", goal)
+    swims = [s for w in season["weeks"] for s in w["sessions"] if s["sport"] == "swim"]
+    assert not any("minutes" in s["template"]["params"] for s in swims)
+    case = context.resolved(case)
+    plan = context.plan(case)
+    kb = context.season_kb(plan)
+    for check in plan_invariants.SEASON_CHECKS:
+        if check.__name__ not in OF_THE_CALCULATION:
+            assert check(context, case, season, plan, kb) == [], check.__name__

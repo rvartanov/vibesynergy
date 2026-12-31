@@ -43,6 +43,12 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Racevermogen op de fiets: tijdrit 95 tot 100, wegwedstrijd 85 tot 95 en gran fondo 72 tot 80 % van FTP. De eerste twee volgen Coggans intensiteit per soort rit, uit de tweede hand; de gran fondo is oordeel, net onder zijn 75 tot 85 % omdat de dag langer duurt. Hoe zwaar het telt (99, 94 en 84) is ons oordeel.
 - Piramidaal en Friel voor de gran fondo: minstens 80 % rustig en één sleutelsessie per week. Piramidaal gaat van tempo naar drempel; Friel begint met kracht op de fiets en tempo, dan sweetspot, dan lange blokken rond de drempel. De volgorde per week is van ons.
 - Wat genoeg is voor een fietsrace is oordeel: 90 minuten en 4 uur per week voor een tijdrit, 2,5 en 5,5 uur voor een wegwedstrijd, 4 en 7 uur voor een gran fondo. Schema's voor een rit van 160 km hebben een langste rit van 4 tot 6 uur. Van niets duurt het minstens 12 weken tot een wegwedstrijd en 16 tot een gran fondo.
+- Zwemmen met CSS: elke week één sessie op de zwemdrempel, een lange zwem en techniek, om de 8 weken een test (`method-css`, Swim Smooth). Vanaf vier dagen komt er een tweede sleutelsessie bij; die is in de basis rustiger dan de drempel. Dat er twee zijn, is ons oordeel.
+- Herhalingen van 5 minuten net onder de zwemdrempel hielden zwemmers vol, net erboven maar ongeveer 20 minuten (Dekerle). Daarom is een drempelsessie hooguit 1800 m, en de tweede korter. Ook bij oudere zwemmers ligt CSS dicht bij de drempel (Rizzato 2018).
+- Verdeling: de beste openwaterzwemmers zwemmen ongeveer 77 % rustig, 18 % middel en 5 % hard (Baldassarre 2019). Onze schema's zitten op 74 tot 87 % rustig. Bij recreatieve zwemmers is hier weinig onderzoek naar; bij masters hielp meer omvang op 400 en 2000 m en meer intensiteit op de drempel en 100 m (Pugliese 2015).
+- Racetempo zwemmen is oordeel: 750 m net sneller dan CSS, 1500 m op CSS, 3800 m en 5 km daaronder (zone 3). Hoe zwaar het telt (103, 100, 90 en 88) ook.
+- Wat genoeg is voor een zwemrace is oordeel: 750 en 1500 m één keer zonder rust, voor 3800 m 3000 en voor 5 km 3800 m zonder rust. Per week 3, 4,5, 7 en 8,5 km. Van niets duurt het minstens 20 weken tot 3800 m en 24 tot 5 km.
+- Hartslag stuurt een zwemtraining slecht: hartslag en bedoelde inspanning zijn in het water niet uitwisselbaar (Sixsmith 2023). Zonder CSS gaat het op gevoel.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
 - Tempo voor de halve marathon (95 tot 98 % van het tempo dat je een uur volhoudt): uitgerekend met de formules van Daniels en Gilbert, voor lopers van ongeveer 1:18 tot 2:20 uur.
 - Drempel op hartslag: Friel. Vermogen: interpretatie van de vijf zones in `workout-method`. Overige grenzen: interpretatie.
@@ -74,6 +80,10 @@ Bronnen:
 - Etxebarria N, Mujika I, Pyne DB. Sports 2019;7:101. doi:10.3390/sports7050101
 - Friel J. The Triathlete's Training Bible (2016), en zijn artikel over intervaltraining voor triatlon (2011, bijgewerkt in 2024).
 - Coggan AR. Power Training Levels, TrainingPeaks. En: Allen H, Coggan A. Training and Racing with a Power Meter.
+- Baldassarre R e.a. 2019. doi:10.1123/ijspp.2017-0845
+- Dekerle J. doi:10.1123/ijspp.2015-0429. Rizzato A 2018. doi:10.23736/S0022-4707.17.07570-3
+- Pugliese L 2015. doi:10.1123/ijspp.2014-0171. Sixsmith H 2023. doi:10.1123/ijspp.2023-0009
+- Newsome P, Young A. Swim Smooth (Wiley, 2012).
 - Friel over racevermogen, uit de tweede hand: Tri247; The Power Meter Handbook (2012), overdruk.
 
 ## Vorm
@@ -791,7 +801,7 @@ second_week_share = 0.9
 # zwemmer de langste die in de minuten past.
 [swim_time]
 of_css = 1.28
-least_metres = 700
+least_metres = 760
 [swim_time.fits]
 swim_technique = { params = ["drills", "sets"], sizes = [[2, 1], [2, 2], [4, 2], [4, 3], [4, 4], [6, 4], [6, 5], [6, 6], [8, 6], [8, 7], [8, 8], [8, 9], [8, 10], [8, 11], [8, 12], [8, 13], [8, 14], [8, 15], [8, 16], [8, 18], [8, 20]] }
 swim_long = { params = ["reps", "metres"], sizes = [[2, 200], [3, 200], [4, 200], [5, 200], [6, 200], [3, 300], [4, 300], [5, 300], [6, 300], [4, 400], [5, 400], [6, 400], [7, 400], [8, 400], [9, 400], [10, 400], [11, 400]] }
@@ -1354,21 +1364,21 @@ long_from = 1100
 long_to = 1500
 week_metres = [2700, 4500]
 sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
-easy_metres = { load = [700, 1800], recovery = [700, 1350], peak = [700, 1800], taper = [700, 1350], race = [700, 1000] }
+easy_metres = { load = [700, 1800], recovery = [700, 1800], peak = [700, 1800], taper = [700, 1350], race = [700, 1000] }
 [goals.750m.sizes.middle]
 days_min = 4
 long_from = 1500
 long_to = 2200
 week_metres = [4500, 7000]
 sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
-easy_metres = { load = [800, 2000], recovery = [700, 1500], peak = [800, 2000], taper = [700, 1500], race = [700, 1000] }
+easy_metres = { load = [800, 2000], recovery = [700, 2000], peak = [800, 2000], taper = [700, 1500], race = [700, 1000] }
 [goals.750m.sizes.large]
 days_min = 5
 long_from = 1900
 long_to = 2700
 week_metres = [6500, 10000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
-easy_metres = { load = [900, 2200], recovery = [700, 1650], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
+easy_metres = { load = [900, 2200], recovery = [700, 2200], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
 
 [goals.1500m]
 sport = "swim"
@@ -1390,21 +1400,21 @@ long_from = 1300
 long_to = 2200
 week_metres = [3300, 5700]
 sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
-easy_metres = { load = [700, 2000], recovery = [700, 1500], peak = [700, 2000], taper = [700, 1500], race = [700, 1000] }
+easy_metres = { load = [700, 2000], recovery = [700, 2000], peak = [700, 2000], taper = [700, 1500], race = [700, 1000] }
 [goals.1500m.sizes.middle]
 days_min = 4
 long_from = 1700
 long_to = 2700
 week_metres = [5200, 8500]
 sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
-easy_metres = { load = [900, 2200], recovery = [700, 1650], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
+easy_metres = { load = [900, 2200], recovery = [700, 2200], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
 [goals.1500m.sizes.large]
 days_min = 5
 long_from = 2200
 long_to = 3300
 week_metres = [7500, 12000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
-easy_metres = { load = [1000, 2500], recovery = [700, 1875], peak = [1000, 2500], taper = [700, 1875], race = [700, 1000] }
+easy_metres = { load = [1000, 2500], recovery = [700, 2500], peak = [1000, 2500], taper = [700, 1875], race = [700, 1000] }
 
 [goals.3800m]
 sport = "swim"
@@ -1428,21 +1438,21 @@ long_from = 1900
 long_to = 3700
 week_metres = [4500, 8300]
 sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
-easy_metres = { load = [800, 2500], recovery = [700, 1875], peak = [800, 2500], taper = [700, 1875], race = [700, 1000] }
+easy_metres = { load = [800, 2500], recovery = [700, 2500], peak = [800, 2500], taper = [700, 1875], race = [700, 1000] }
 [goals.3800m.sizes.middle]
 days_min = 4
 long_from = 2400
 long_to = 4300
 week_metres = [6800, 12000]
 sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
-easy_metres = { load = [1000, 2800], recovery = [700, 2100], peak = [1000, 2800], taper = [700, 2100], race = [700, 1000] }
+easy_metres = { load = [1000, 2800], recovery = [700, 2800], peak = [1000, 2800], taper = [700, 2100], race = [700, 1000] }
 [goals.3800m.sizes.large]
 days_min = 5
 long_from = 3000
 long_to = 4700
 week_metres = [10000, 16000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
-easy_metres = { load = [1200, 3200], recovery = [700, 2400], peak = [1200, 3200], taper = [700, 2400], race = [700, 1000] }
+easy_metres = { load = [1200, 3200], recovery = [700, 3200], peak = [1200, 3200], taper = [700, 2400], race = [700, 1000] }
 
 [goals.5k_swim]
 sport = "swim"
@@ -1467,21 +1477,21 @@ long_from = 2300
 long_to = 4500
 week_metres = [5300, 10000]
 sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
-easy_metres = { load = [900, 2800], recovery = [700, 2100], peak = [900, 2800], taper = [700, 2100], race = [700, 1000] }
+easy_metres = { load = [900, 2800], recovery = [700, 2800], peak = [900, 2800], taper = [700, 2100], race = [700, 1000] }
 [goals.5k_swim.sizes.middle]
 days_min = 4
 long_from = 3000
 long_to = 5200
 week_metres = [8300, 14500]
 sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
-easy_metres = { load = [1100, 3200], recovery = [700, 2400], peak = [1100, 3200], taper = [700, 2400], race = [700, 1000] }
+easy_metres = { load = [1100, 3200], recovery = [700, 3200], peak = [1100, 3200], taper = [700, 2400], race = [700, 1000] }
 [goals.5k_swim.sizes.large]
 days_min = 5
 long_from = 3600
 long_to = 5500
 week_metres = [12000, 19000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
-easy_metres = { load = [1300, 3600], recovery = [700, 2700], peak = [1300, 3600], taper = [700, 2700], race = [700, 1000] }
+easy_metres = { load = [1300, 3600], recovery = [700, 3600], peak = [1300, 3600], taper = [700, 2700], race = [700, 1000] }
 
 # Hoe de methode traint.
 [methods.pyramidal]
