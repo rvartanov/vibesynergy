@@ -2605,6 +2605,30 @@ def week_rows(
     return notes, targets
 
 
+def layer_row(s: dict[str, Any], icu_id: str | None = None) -> dict[str, Any]:
+    """A planned session as the plan layer gives it."""
+    return {
+        "id": s["id"],
+        "date": s["date"],
+        "name": s["name"],
+        "type": s["sport"],
+        "slot": s["slot"],
+        "description": session_text(s),
+        # The steps as data, for the structure check against the laps (#116).
+        "steps": (s["workout"] or {}).get("steps") or [],
+        "duration_s": s["duration_s"],
+        "distance_m": s["distance_m"],
+        "external_id": s["id"],
+        "icu_id": icu_id,
+    }
+
+
+def sessions_between(engine: Engine, plan_id: str, start: date, end: date) -> list[dict[str, Any]]:
+    """The stored rows of the planned sessions between ``start`` and ``end``."""
+    with engine.connect() as conn:
+        return _planned_sessions(conn, plan_id, start, end)
+
+
 def plan_layer(engine: Engine, plan_id: str, start: date, end: date) -> dict[str, Any]:
     """The model's sessions, week notes and week targets between ``start`` and ``end``: the
     plan layer the calendar merge in ``plan.plan`` reads.
@@ -2631,23 +2655,7 @@ def plan_layer(engine: Engine, plan_id: str, start: date, end: date) -> dict[str
         ).scalar()
     notes, targets = week_rows(engine, plan_id, start - timedelta(days=start.weekday()), end)
     return {
-        "workouts": [
-            {
-                "id": s["id"],
-                "date": s["date"],
-                "name": s["name"],
-                "type": s["sport"],
-                "slot": s["slot"],
-                "description": session_text(s),
-                # The steps as data, for the structure check against the laps (#116).
-                "steps": (s["workout"] or {}).get("steps") or [],
-                "duration_s": s["duration_s"],
-                "distance_m": s["distance_m"],
-                "external_id": s["id"],
-                "icu_id": links.get(s["id"]),
-            }
-            for s in sessions
-        ],
+        "workouts": [layer_row(s, links.get(s["id"])) for s in sessions],
         "notes": notes,
         "targets": targets,
         "plan_start": plan_start,
@@ -2748,8 +2756,7 @@ def first_week(engine: Engine, plan_id: str) -> date | None:
 
 def session_steps(engine: Engine, plan_id: str, start: date, end: date) -> dict[str, list]:
     """The steps of each planned session between ``start`` and ``end``, by session id."""
-    with engine.connect() as conn:
-        sessions = _planned_sessions(conn, plan_id, start, end)
+    sessions = sessions_between(engine, plan_id, start, end)
     return {s["id"]: (s["workout"] or {}).get("steps") or [] for s in sessions}
 
 

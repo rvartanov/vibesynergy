@@ -17,6 +17,7 @@
 // The former Plan against done address (#/zones/plan, #424 Form's second page) opens Plan →
 // Progress (pages/planning.js).
 import { dropForm, formKey, inPlace, keepForms } from "../dirty_forms.js";
+import { mountSeasonChart } from "../season_chart_load.js";
 import { mountBests } from "../bests_block.js";
 import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
@@ -201,6 +202,11 @@ function formFiltersHtml(choices, period) {
   </form>`;
 }
 
+// The season beside the form chart (#1191): the whole plan, whatever period the page shows.
+const seasonCardHtml = () => `<section class="card" aria-labelledby="form-season"><h2 id="form-season">${esc(t("Your season in weeks"))}</h2>
+    <p class="sub">${esc(t("The whole season, whatever period and filters you chose above."))}</p>
+    <div data-season-host></div></section>`;
+
 async function renderForm(view, { query, meta, stale, go = toAddress }) {
   document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
   const today = meta?.data?.today || isoToday();
@@ -236,13 +242,16 @@ async function renderForm(view, { query, meta, stale, go = toAddress }) {
   const data = training.data;
   const fitness = own ? form.data.fitness : data.load;
   const projection = own ? form.data.projection : null;
+  const shared = Boolean(meta?.data?.share); // a link shows the form, not the plan behind it
   const body = view.querySelector("[data-form-body]");
   body.innerHTML = `${formHtml(fitness, projection, { note: loadNote(data.load) })}
+    ${shared ? "" : seasonCardHtml()}
     ${volumeCardHtml(data)}
     ${zonesCardHtml(data.zone_kinds || { hr: data.zones }, choices.sport)}
     <p class="sub">${esc(t("Best efforts, race predictions, VO2max and the power curve are under Performance."))} <a href="#/zones/bests">${esc(t("Performance"))}</a></p>`;
   mountForm(body, fitness, projection);
   mountVolume(body, data);
+  if (!shared) mountSeasonChart(body.querySelector("[data-season-host]"), { calendar: true, line: true }, stale);
   bindZoneKind(body, choices.sport, data.zone_kinds || { hr: data.zones });
 }
 

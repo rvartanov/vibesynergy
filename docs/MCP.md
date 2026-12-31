@@ -2286,7 +2286,7 @@ Monday to Sunday, planned against what was done.
   goal, null mid-week when the sessions carry no distance),
   `done_distance_m`, and `distance_state` (ahead/on_track/behind, the share of the week-on-track
   threshold) with `behind_m`), `sessions` (each planned workout with `planned`
-  and `actual` duration/distance/load (the planned load from the session's own steps),
+  and `actual` duration/distance/load (the planned load as the projection counts it),
   `match` paired/day_sport, `compliance` (time done against time planned), `rpe`/`feel`; activities outside the plan have status `extra`), `counts`
   and `totals` (time, and the same distance fields summed over the sports with a distance
   goal). A training you give (kind coaching) counts for a plan workout of that sport
@@ -2297,8 +2297,9 @@ Plan against done per Monday-to-Sunday week and per training phase, the numbers 
 Training → Form → Plan against done page shows (`query/planning.py`, built on `week_progress`).
 - Params: `start`, `end` (dates; their Mondays count) or `weeks` (default 12, at most 52,
   ending with this week).
-- Returns: `weeks` (per week `goal_s`, `done_s`, `done_pct`, `planned_load` (from the
-  planned sessions' own steps) and `done_load` (VibeSynergy's own load of the activities),
+- Returns: `weeks` (per week `goal_s`, `done_s`, `done_pct`, `planned_load` (of the
+  workouts that are not optional, as the projection counts them) and `done_load`
+  (VibeSynergy's own load; a session recorded twice counts once, as in the fitness),
   status `counts`, `sessions_done_pct` (done of the planned workouts
   whose day passed), `compliance_avg` (time done against time planned, of the planned
   workouts that were done),
@@ -2323,8 +2324,9 @@ through VibeSynergy's model (`fitness_model.project`) from today's values.
 - Returns: `rows` (`date`, `load`, `ctl`, `atl`, `tsb`, `form_pct`, `form_zone`), `races`
   (each upcoming race with its projected values on race day), `basis` (sessions counted
   from their steps and intensity (`planned_load`), sessions without steps counted at the
-  athlete's own recent load per hour for that kind of session, weeks with only a weekly
-  target spread over their days, the overall rate used),
+  athlete's own recent load per hour for that kind of session, weeks without a workout to
+  count: what is left of their target spread over their days, the overall rate used; optional
+  workouts are left out),
   `assumptions` and `label: "projection"`. It follows the plan as soon as it changes.
 
 #### `vibesynergy_model_run_write` *(scope `coach.write`)*

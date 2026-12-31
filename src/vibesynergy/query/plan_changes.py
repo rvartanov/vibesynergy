@@ -787,9 +787,12 @@ def preview(
     edits: list[dict[str, Any]],
     *,
     horizon_end: date | None = None,
+    drawn: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
-    the edits applied in memory. Nothing is written."""
+    the edits applied in memory. Nothing is written. ``drawn`` takes what the season chart
+    draws the plan before and after from (``season_chart.compare``), beside the answer: the
+    token is made from the answer alone."""
     from vibesynergy.query import (
         horizon,
         plan_builder,
@@ -888,6 +891,22 @@ def preview(
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
+    current = plan_model.current_plan_id(engine)
+    days = [w["monday"] for w in changes["weeks"]]
+    if drawn is not None and (current or days):  # else there is no plan to draw
+        drawn.update(
+            changes=changes,
+            settings=now,
+            races_before=before_races,
+            races_after=after_races,
+            plan_id=current or "new",
+            new_plan=None
+            if current
+            else {
+                "start": date.fromisoformat(min(days)),
+                "end": date.fromisoformat(max(days)) + timedelta(days=6),
+            },
+        )
     out["start_point"] = (done.get("season") or {}).get("start_point")
     template = (done.get("season") or {}).get("template")
     if template is not None:  # only with a plan template chosen
@@ -943,21 +962,30 @@ def token(engine: Engine, data_dir: Any, today: date, inputs: Any, found: dict[s
 
 
 def preview_with_token(
-    engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]
+    engine: Engine,
+    data_dir: Any,
+    today: date,
+    edits: list[dict[str, Any]],
+    drawn: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """``preview`` and its ``token``."""
-    found = preview(engine, data_dir, today, edits)
+    found = preview(engine, data_dir, today, edits, drawn=drawn)
     return {**found, "token": token(engine, data_dir, today, edits, found)}
 
 
 def stale(
-    engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]], seen: str | None
+    engine: Engine,
+    data_dir: Any,
+    today: date,
+    edits: list[dict[str, Any]],
+    seen: str | None,
+    drawn: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """None when the preview the athlete saw (``seen``, its token) is still what the edits
     would do (or no token was sent); else the new preview with its token."""
     if not seen:
         return None
-    now = preview_with_token(engine, data_dir, today, edits)
+    now = preview_with_token(engine, data_dir, today, edits, drawn)
     return None if now["token"] == seen else now
 
 
@@ -1606,6 +1634,7 @@ def commit(
         equipment_plan,
         plan_model,
         race_events,
+        season_chart,
         standing_agreements,
         template_season,
     )
@@ -1615,8 +1644,10 @@ def commit(
     check_choices(engine, rt.settings.data_dir, today, checked)
     if when is not None and when not in WHEN:
         raise ChangeError(f"when is one of {', '.join(WHEN)}")
-    fresh = stale(engine, rt.settings.data_dir, today, edits, seen)
+    drawn: dict[str, Any] = {}
+    fresh = stale(engine, rt.settings.data_dir, today, edits, seen, drawn)
     if fresh is not None:
+        fresh["chart"] = season_chart.of_preview(rt, today, drawn)
         return {"changed": True, "saved": [], "revision": None, "preview": fresh}
     running = replan.running(rt)
     if running is not None and when is None:

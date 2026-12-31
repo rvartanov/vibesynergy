@@ -252,7 +252,9 @@ def test_the_projection_uses_the_steps_of_the_model(runtime, monkeypatch) -> Non
     overview = {"races": [], "weeks": [{"end": "2026-11-08"}]}
     fitness = {"rows": [["2026-11-02", 10.0, 20.0, 20.0]], "current": {}}
     planning.projection(runtime.engine, None, TUESDAY, overview=overview, fitness=fitness)
-    assert [[s.get("duration_s") or s.get("times") for s in steps] for steps in seen] == [
+    # Monday's session first: whether this week has a session to count decides if its target does.
+    assert len(seen) == 3
+    assert [[s.get("duration_s") or s.get("times") for s in steps] for steps in seen[1:]] == [
         [2400],
         [4],
     ]
