@@ -470,7 +470,8 @@ class _Asked:
 def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
     """The template's goal for the plan's sport and distance."""
     for name, g in kb["goals"].items():
-        if g["sport"] == current.get("sport") and g["race"] == current.get("distance"):
+        distance = g.get("distance", g["race"])  # a distance can be in two sports
+        if g["sport"] == current.get("sport") and distance == current.get("distance"):
             return str(name)
     return None
 

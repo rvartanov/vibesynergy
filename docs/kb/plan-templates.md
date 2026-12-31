@@ -170,6 +170,17 @@ counts = "threshold"
 load = 94
 [efforts.race.at.gran_fondo]
 load = 84
+# De zwemraces: hoe korter, hoe verder boven de zwemdrempel (CSS). Oordeel.
+[efforts.race.at.750m]
+load = 103
+counts = "threshold"
+[efforts.race.at.1500m]
+load = 100
+counts = "threshold"
+[efforts.race.at.3800m]
+load = 90
+[efforts.race.at.5k_swim]
+load = 88
 [efforts.sweetspot]
 load = 94
 above_easy = true
@@ -339,6 +350,28 @@ own = true
 own = true
 [measures.swim.threshold]
 own = true
+[measures.swim.tempo]
+own = true
+# Racetempo als zwemzone, waaruit ook de tijd volgt: 5 is tot 3 % sneller dan CSS, 4 is tot 6 %
+# langzamer, 3 is 6 tot 14 % langzamer.
+[measures.swim.race]
+own = true
+[measures.swim.race.750m]
+pace_zone = [5]
+rpe = [7, 8]
+cue = { nl = "Zwaar: iets sneller dan CSS", en = "Hard: a little faster than CSS" }
+[measures.swim.race.1500m]
+pace_zone = [4]
+rpe = [7, 8]
+cue = { nl = "Zwaar: op of net onder CSS-tempo", en = "Hard: at or just below CSS pace" }
+[measures.swim.race.3800m]
+pace_zone = [3]
+rpe = [5, 6]
+cue = { nl = "Middel: het tempo van je race", en = "Moderate: the pace of your race" }
+[measures.swim.race.5k_swim]
+pace_zone = [3]
+rpe = [5, 6]
+cue = { nl = "Middel: het tempo van je race", en = "Moderate: the pace of your race" }
 [measures.swim.test]
 own = true
 
@@ -467,6 +500,16 @@ cooldown = "easy"
 warmup = "easy"
 work = "easy"
 cooldown = "easy"
+[steps.swim_steady]
+warmup = "easy"
+work = "tempo"
+rest = "recovery"
+cooldown = "easy"
+[steps.swim_race]
+warmup = "easy"
+work = "race"
+rest = "recovery"
+cooldown = "easy"
 [steps.swim_css]
 warmup = "easy"
 work = "threshold"
@@ -491,6 +534,17 @@ load = "moderate"
 params = { minutes = 180 }
 easier = "ride_endurance"
 steps = { warmup = { minutes = 15 }, work = { min_minutes = 10 }, cooldown = { minutes = 10 } }
+[workouts.swim_race]
+sport = "swim"
+structure = "swim_sets"
+name = { nl = "Zwemmen racetempo {reps}x{metres}", en = "Swim race pace {reps}x{metres}" }
+purpose = { nl = "Het tempo van je race leren zwemmen.", en = "Learning to swim the pace of your race." }
+cue = { nl = "Racetempo, elke herhaling even snel, met korte rust.", en = "Race pace, every repeat equally fast, with short rest." }
+phases = ["build", "peak", "taper"]
+load = "hard"
+params = { reps = 5, metres = 200 }
+easier = "swim_long"
+steps = { warmup = { metres = 400, pace_zone = [1], cue = { nl = "Licht", en = "Easy" } }, work = {}, rest = { seconds = 20 }, cooldown = { metres = 200, pace_zone = [1], cue = { nl = "Licht", en = "Easy" } } }
 [workouts.ride_long_race]
 sport = "ride"
 structure = "long_blocks"
@@ -723,6 +777,25 @@ week_growth = 0.20
 week_step_minutes = 30
 first_long_minutes = 25
 first_week_minutes = 40
+# Voor een schema met alleen zwemmen. Zwemmen op drempel telt vanaf 20 minuten als zware dag.
+hard_threshold_minutes = 20
+hard_race_minutes = 30
+test_minutes = 15
+long_week_share = 0.55
+recovery_of_weeks = true
+second_week_share = 0.9
+
+# Hoe het schema van een zwemmer van meters naar minuten gaat. Een week zwemmen met inzwemmen, rust
+# en rustige meters duurt zoveel keer het CSS-tempo; uitgerekend met deze workouts. `least_metres`:
+# de kortste zwemtraining. `fits`: de lengtes waarin een training komt; het schema kiest per
+# zwemmer de langste die in de minuten past.
+[swim_time]
+of_css = 1.28
+least_metres = 700
+[swim_time.fits]
+swim_technique = { params = ["drills", "sets"], sizes = [[2, 1], [2, 2], [4, 2], [4, 3], [4, 4], [6, 4], [6, 5], [6, 6], [8, 6], [8, 7], [8, 8], [8, 9], [8, 10], [8, 11], [8, 12], [8, 13], [8, 14], [8, 15], [8, 16], [8, 18], [8, 20]] }
+swim_long = { params = ["reps", "metres"], sizes = [[2, 200], [3, 200], [4, 200], [5, 200], [6, 200], [3, 300], [4, 300], [5, 300], [6, 300], [4, 400], [5, 400], [6, 400], [7, 400], [8, 400], [9, 400], [10, 400], [11, 400]] }
+swim_continuous = { params = ["hundreds"], sizes = [[4], [5], [6], [7], [8], [9], [10], [11], [12], [13], [14], [15], [16], [17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30], [31], [32], [33], [34], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50]] }
 
 # Wat het doel vraagt.
 [goals.half]
@@ -1258,6 +1331,157 @@ week_minutes = [540, 735]
 long_race = [[2, 25], [3, 20], [3, 25], [3, 25]]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
 easy_minutes = { load = [60, 120], recovery = [30, 120], peak = [60, 120], taper = [45, 90], race = [30, 60] }
+
+# De zwemraces, in meters: zie `[swim_time]`. `continuous`: de langste zwem zonder te stoppen. Oordeel,
+# naast de raceafstand en wat zwemmers trainen.
+[goals.750m]
+sport = "swim"
+race = "750m"
+in_metres = true
+weeks = 12
+taper_weeks = 2
+long_race = []
+taper_keys = [["swim_race", 6, 100], ["swim_race", 4, 100]]
+[goals.750m.long]
+peak_share = 0.85
+taper_share = 0.6
+[goals.750m.enough]
+continuous = 750
+week_metres = 3000
+[goals.750m.sizes.small]
+days_min = 3
+long_from = 1100
+long_to = 1500
+week_metres = [2700, 4500]
+sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
+easy_metres = { load = [700, 1800], recovery = [700, 1350], peak = [700, 1800], taper = [700, 1350], race = [700, 1000] }
+[goals.750m.sizes.middle]
+days_min = 4
+long_from = 1500
+long_to = 2200
+week_metres = [4500, 7000]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
+easy_metres = { load = [800, 2000], recovery = [700, 1500], peak = [800, 2000], taper = [700, 1500], race = [700, 1000] }
+[goals.750m.sizes.large]
+days_min = 5
+long_from = 1900
+long_to = 2700
+week_metres = [6500, 10000]
+sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
+easy_metres = { load = [900, 2200], recovery = [700, 1650], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
+
+[goals.1500m]
+sport = "swim"
+race = "1500m"
+in_metres = true
+weeks = 12
+taper_weeks = 2
+long_race = []
+taper_keys = [["swim_race", 6, 100], ["swim_race", 4, 100]]
+[goals.1500m.long]
+peak_share = 0.85
+taper_share = 0.6
+[goals.1500m.enough]
+continuous = 1500
+week_metres = 4500
+[goals.1500m.sizes.small]
+days_min = 3
+long_from = 1300
+long_to = 2200
+week_metres = [3300, 5700]
+sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
+easy_metres = { load = [700, 2000], recovery = [700, 1500], peak = [700, 2000], taper = [700, 1500], race = [700, 1000] }
+[goals.1500m.sizes.middle]
+days_min = 4
+long_from = 1700
+long_to = 2700
+week_metres = [5200, 8500]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
+easy_metres = { load = [900, 2200], recovery = [700, 1650], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
+[goals.1500m.sizes.large]
+days_min = 5
+long_from = 2200
+long_to = 3300
+week_metres = [7500, 12000]
+sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
+easy_metres = { load = [1000, 2500], recovery = [700, 1875], peak = [1000, 2500], taper = [700, 1875], race = [700, 1000] }
+
+[goals.3800m]
+sport = "swim"
+race = "3800m"
+in_metres = true
+weeks = 16
+taper_weeks = 2
+long_race = []
+taper_keys = [["swim_race", 3, 300], ["swim_race", 3, 200]]
+# Wie nooit zwemt. Oordeel.
+least_weeks = { nothing = 20 }
+[goals.3800m.long]
+peak_share = 0.85
+taper_share = 0.6
+[goals.3800m.enough]
+continuous = 3000
+week_metres = 7000
+[goals.3800m.sizes.small]
+days_min = 3
+long_from = 1900
+long_to = 3700
+week_metres = [4500, 8300]
+sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
+easy_metres = { load = [800, 2500], recovery = [700, 1875], peak = [800, 2500], taper = [700, 1875], race = [700, 1000] }
+[goals.3800m.sizes.middle]
+days_min = 4
+long_from = 2400
+long_to = 4300
+week_metres = [6800, 12000]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
+easy_metres = { load = [1000, 2800], recovery = [700, 2100], peak = [1000, 2800], taper = [700, 2100], race = [700, 1000] }
+[goals.3800m.sizes.large]
+days_min = 5
+long_from = 3000
+long_to = 4700
+week_metres = [10000, 16000]
+sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
+easy_metres = { load = [1200, 3200], recovery = [700, 2400], peak = [1200, 3200], taper = [700, 2400], race = [700, 1000] }
+
+[goals.5k_swim]
+sport = "swim"
+race = "5k_swim"
+distance = "5k"
+in_metres = true
+weeks = 16
+taper_weeks = 2
+long_race = []
+taper_keys = [["swim_race", 3, 400], ["swim_race", 3, 200]]
+# Wie nooit zwemt. Oordeel.
+least_weeks = { nothing = 24 }
+[goals.5k_swim.long]
+peak_share = 0.85
+taper_share = 0.6
+[goals.5k_swim.enough]
+continuous = 3800
+week_metres = 8500
+[goals.5k_swim.sizes.small]
+days_min = 3
+long_from = 2300
+long_to = 4500
+week_metres = [5300, 10000]
+sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
+easy_metres = { load = [900, 2800], recovery = [700, 2100], peak = [900, 2800], taper = [700, 2100], race = [700, 1000] }
+[goals.5k_swim.sizes.middle]
+days_min = 4
+long_from = 3000
+long_to = 5200
+week_metres = [8300, 14500]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
+easy_metres = { load = [1100, 3200], recovery = [700, 2400], peak = [1100, 3200], taper = [700, 2400], race = [700, 1000] }
+[goals.5k_swim.sizes.large]
+days_min = 5
+long_from = 3600
+long_to = 5500
+week_metres = [12000, 19000]
+sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
+easy_metres = { load = [1300, 3600], recovery = [700, 2700], peak = [1300, 3600], taper = [700, 2700], race = [700, 1000] }
 
 # Hoe de methode traint.
 [methods.pyramidal]
@@ -1916,4 +2140,102 @@ second_base = [["ride_tempo", 2, 20], ["ride_tempo", 3, 15], ["ride_tempo", 3, 1
 build = [["ride_threshold", 3, 20], ["ride_threshold", 4, 15], ["ride_threshold", 3, 20], ["ride_threshold", 3, 20]]
 second = [["ride_vo2", 6, 4], ["ride_vo2", 6, 5]]
 peak = ["ride_threshold", 3, 12]
+
+# CSS (Swim Smooth): alles rond de zwemdrempel. Per week een drempelsessie, een lange zwem en
+# techniek, en vanaf vier dagen een tweede sleutelsessie: rustiger dan de drempel in de basis, op de
+# drempel in de opbouw. Dan komt ook het racetempo.
+[methods.css]
+basis = ["pace"]
+weeks = 12
+build_weeks = 5
+peak_weeks = 0
+recovery_every = 4
+easy_share_phase = 70
+easy_share_week = 65
+hard_days_max = 2
+recovery_long_share = 0.7
+long_race_share = 0.5
+test_share_max = 0.25
+week_shares = { recovery = 0.7, taper = 0.6, race = 0.35 }
+intro_weeks = 0
+# Elke 8 weken een CSS-test (6 tot 8 bij Swim Smooth).
+tests = [36, 28, 20, 12, 4]
+strength = { load_base = 1, load_build = 1, recovery = 1, peak = 1, taper = 0, race = 0 }
+strength_templates = { start = ["strength_aa"], base = ["strength_mt_a", "strength_mt_b"], build = ["strength_sm"], peak = ["strength_sm"] }
+strength_start_weeks = 3
+[methods.css.week]
+long = "sat"
+key = "tue"
+second = "thu"
+easy = ["thu", "sun", "wed", "fri", "mon"]
+[methods.css.instead]
+swim_css = ["swim_steady", 3, 300]
+swim_race = ["swim_css", 6, 100]
+swim_css_test = ["swim_technique"]
+[methods.css.swaps]
+same_work = 0.12
+longest_block = 2.1
+swim_css = [[6, 100], [8, 100], [4, 200], [10, 100], [5, 200], [12, 100], [6, 200], [4, 300], [14, 100], [7, 200], [8, 200], [16, 100], [4, 400], [9, 200], [6, 300]]
+swim_steady = [[3, 300], [2, 400], [4, 300], [3, 400], [5, 300], [4, 400], [5, 400], [6, 400], [4, 600]]
+swim_race = [[8, 100], [4, 200], [10, 100], [5, 200], [6, 200], [4, 300], [3, 400], [4, 400], [5, 300], [3, 500], [3, 600], [4, 500], [3, 800], [4, 600]]
+[methods.css.keys.750m.small]
+base = [["swim_css", 5, 100], ["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
+second_base = []
+build = [["swim_race", 8, 50], ["swim_race", 6, 100], ["swim_race", 7, 100], ["swim_race", 8, 100]]
+second = []
+[methods.css.keys.750m.middle]
+base = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 9, 100], ["swim_css", 10, 100]]
+second_base = [["swim_steady", 2, 300], ["swim_steady", 3, 300], ["swim_steady", 2, 400], ["swim_steady", 3, 400]]
+build = [["swim_race", 7, 100], ["swim_race", 8, 100], ["swim_race", 9, 100], ["swim_race", 10, 100]]
+second = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 4, 200], ["swim_css", 4, 200]]
+[methods.css.keys.750m.large]
+base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 12, 100]]
+second_base = [["swim_steady", 3, 300], ["swim_steady", 3, 400], ["swim_steady", 3, 400], ["swim_steady", 4, 400]]
+build = [["swim_race", 8, 100], ["swim_race", 10, 100], ["swim_race", 12, 100], ["swim_race", 12, 100]]
+second = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 6, 200]]
+[methods.css.keys.1500m.small]
+base = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100], ["swim_css", 5, 200]]
+second_base = []
+build = [["swim_race", 8, 100], ["swim_race", 5, 200], ["swim_race", 4, 300], ["swim_race", 3, 400]]
+second = []
+[methods.css.keys.1500m.middle]
+base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200]]
+second_base = [["swim_steady", 2, 400], ["swim_steady", 3, 300], ["swim_steady", 3, 300], ["swim_steady", 3, 400]]
+build = [["swim_race", 5, 200], ["swim_race", 4, 300], ["swim_race", 4, 400], ["swim_race", 4, 400]]
+second = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 8, 100], ["swim_css", 10, 100]]
+[methods.css.keys.1500m.large]
+base = [["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200]]
+second_base = [["swim_steady", 3, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 5, 400]]
+build = [["swim_race", 6, 200], ["swim_race", 5, 300], ["swim_race", 4, 400], ["swim_race", 5, 400]]
+second = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 10, 100], ["swim_css", 12, 100]]
+[methods.css.keys.3800m.small]
+base = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 5, 200], ["swim_css", 6, 200]]
+second_base = []
+build = [["swim_race", 3, 400], ["swim_race", 4, 400], ["swim_race", 3, 600], ["swim_race", 3, 600]]
+second = []
+[methods.css.keys.3800m.middle]
+base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200]]
+second_base = [["swim_steady", 3, 300], ["swim_steady", 3, 300], ["swim_steady", 3, 400], ["swim_steady", 3, 400], ["swim_steady", 3, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400]]
+build = [["swim_race", 3, 500], ["swim_race", 3, 600], ["swim_race", 4, 500], ["swim_race", 3, 800]]
+second = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 10, 100], ["swim_css", 6, 200]]
+[methods.css.keys.3800m.large]
+base = [["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200], ["swim_css", 9, 200]]
+second_base = [["swim_steady", 3, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 5, 400], ["swim_steady", 5, 400], ["swim_steady", 5, 400]]
+build = [["swim_race", 3, 600], ["swim_race", 4, 600], ["swim_race", 3, 800], ["swim_race", 3, 1000]]
+second = [["swim_css", 10, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 6, 200]]
+[methods.css.keys.5k_swim.small]
+base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 5, 200], ["swim_css", 6, 200], ["swim_css", 7, 200]]
+second_base = []
+build = [["swim_race", 4, 400], ["swim_race", 3, 600], ["swim_race", 4, 500], ["swim_race", 3, 800]]
+second = []
+[methods.css.keys.5k_swim.middle]
+base = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200]]
+second_base = [["swim_steady", 3, 400], ["swim_steady", 3, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 5, 400], ["swim_steady", 5, 400]]
+build = [["swim_race", 3, 600], ["swim_race", 4, 600], ["swim_race", 3, 800], ["swim_race", 3, 1000]]
+second = [["swim_css", 8, 100], ["swim_css", 8, 100], ["swim_css", 6, 200], ["swim_css", 6, 200]]
+[methods.css.keys.5k_swim.large]
+base = [["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200], ["swim_css", 9, 200]]
+second_base = [["swim_steady", 4, 400], ["swim_steady", 5, 400], ["swim_steady", 5, 400], ["swim_steady", 5, 400], ["swim_steady", 6, 400], ["swim_steady", 6, 400], ["swim_steady", 6, 400]]
+build = [["swim_race", 4, 600], ["swim_race", 3, 800], ["swim_race", 4, 800], ["swim_race", 3, 1000]]
+second = [["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 6, 200], ["swim_css", 7, 200]]
 ```
