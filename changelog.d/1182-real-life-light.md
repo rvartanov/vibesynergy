@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): mobility and core sessions come next to the training of a plan from a template, on the days the method gives them (#1182).

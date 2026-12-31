@@ -640,8 +640,6 @@ UNFIT: dict[str, dict[str, Any]] = {
     template_season.SPORT_METHODS: {"sport_methods": {"run": "pyramidal"}},
     template_season.ROAD_TYPE: {"type": "trail"},
     template_season.RACE_BLOCKS: {"race_blocks": {"made-up-race": "finish"}},
-    template_season.MOBILITY: {"mobility": {"on": True}},
-    template_season.CORE: {"core": {"on": True}},
     template_season.EQUIPMENT: {**FULL, "equipment": {"off": ["pool"]}},
     template_season.RHYTHM: {"rhythm": "2:1"},
     template_season.TAPER: {"taper_weeks": 3},
@@ -1008,10 +1006,10 @@ def test_a_plan_of_the_week_calculation_stays_with_it(runtime, on):
 def test_a_plan_that_has_not_begun_moves_to_a_template_only_by_choice(runtime, on, seeded):
     """What stood in the way is gone: the plan of the week calculation stays what it is at a
     replan and after another setting, and moves when the template is chosen again."""
-    _settings(runtime, mobility={"on": True}, **RUN_10K)
+    _settings(runtime, calm_start=True, **RUN_10K)
     _apply(runtime)
-    assert _record(runtime)["reasons"] == [template_season.MOBILITY]
-    _choose(runtime, mobility=None)
+    assert _record(runtime)["reasons"] == [template_season.CALM_START]
+    _choose(runtime, calm_start=None)
     own = {"cause": {"kind": "settings"}}
     for more in ({}, own):
         _apply(runtime, **more)
@@ -1286,7 +1284,7 @@ def test_a_limit_a_template_cannot_follow_at_all(runtime, on, seeded, monkeypatc
 
 
 SETTINGS_REFUSED: dict[str, tuple[dict[str, Any], str]] = {
-    "mobility": ({"mobility": {"on": True}}, "mobility sessions"),
+    "recent": ({"recent": False}, "a plan that does not build on your recent training"),
     "calm_start": ({"calm_start": True}, "a calm start"),
 }
 

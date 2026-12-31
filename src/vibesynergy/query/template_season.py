@@ -83,8 +83,6 @@ RACE_AFTER = "race_after"
 FIXED_MOMENTS = "fixed_moments"
 EVENTS = "events"
 RACE_BLOCKS = "race_blocks"
-MOBILITY = "mobility"
-CORE = "core"
 EQUIPMENT = "equipment"
 RHYTHM = "rhythm"
 TAPER = "taper_weeks"
@@ -108,8 +106,6 @@ REASONS = (
     FIXED_MOMENTS,
     EVENTS,
     RACE_BLOCKS,
-    MOBILITY,
-    CORE,
     EQUIPMENT,
     RHYTHM,
     TAPER,
@@ -508,9 +504,6 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
         out.append(FIXED_MOMENTS)
     if own_races.event_rows(engine, asked.start, end):
         out.append(EVENTS)
-    for name, code in (("mobility", MOBILITY), ("core", CORE)):
-        if (current.get(name) or {}).get("on"):
-            out.append(code)
     kit = current.get("equipment") or {}
     # Everything else has a stand-in; without any pool one of the three sports has no training.
     if asked.three and kit.get("off"):
@@ -1463,7 +1456,7 @@ class _Maker:
         under = self.kb["goals"][self.asked.goal].get("say_under_km")
         if not under:
             return None
-        long = max(s["minutes"] for w in weeks for s in w["sessions"] if s["role"] == "long")
+        long = max(s["minutes"] for w in weeks for s in w["sessions"] if s.get("role") == "long")
         flag = {"kind": "template_outlook", "state": "distance", "reasons": [], "minutes": long}
         if not self.run_pace:
             return {**flag, "under": under}
@@ -1475,9 +1468,10 @@ class _Maker:
         self, found: dict[str, Any], behind: int
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """The weeks from the first Monday that is built, in the builder's shape."""
-        from vibesynergy.query import limits, plan_builder, plan_week_hours
+        from vibesynergy.query import limits, plan_builder, plan_week_hours, template_life
 
         covers = plan_week_hours.covers_of(self.asked.current)
+        light = template_life.Light(self.asked.current, self.base)
         counts: dict[str, dict[str, int]] = {}
         out = []
         for n, week in enumerate(found["weeks"]):
@@ -1486,6 +1480,7 @@ class _Maker:
             monday = self.first + timedelta(days=7 * n)
             sessions = [self._session(monday, s) for s in week["sessions"]]
             sessions = [s for s in sessions if date.fromisoformat(s["date"]) < self.asked.race]
+            sessions = light.add(monday, sessions, {self.asked.race})
             sessions, counted, _cut = limits.apply_week(
                 sessions, self.limits, self.base, Methods(self.engine, self.kb)
             )
@@ -1493,7 +1488,7 @@ class _Maker:
                 mine = counts.setdefault(ident, {"dropped": 0, "changed": 0})
                 for key, value in numbers.items():
                     mine[key] = mine.get(key, 0) + value
-            sessions.sort(key=lambda s: (s["date"], s["sport"] == "strength", s["role"] == "brick"))
+            sessions.sort(key=_order)
             # The swims of the days without a pool: stored, so they can come back with it.
             no_pool = [
                 self._session(monday, s)
@@ -1540,7 +1535,7 @@ class _Maker:
                 }
             )
         notes = [plan_builder.goal_note(self.asked.current, None, None)]
-        return out, notes + limits.season_notes(self.limits, counts)
+        return out, notes + light.notes() + limits.season_notes(self.limits, counts)
 
     def _session(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
         """One session of the template as the builder writes it."""
@@ -1999,7 +1994,7 @@ class _Maker:
             and r["id"] not in self._stays
         }
         kept = [
-            {"sport": family(r["sport"]) or "strength", "minutes": (r["duration_s"] or 0) / 60}
+            {"sport": _kind(r), "minutes": (r["duration_s"] or 0) / 60}
             for r in rows
             if r["id"] not in gone
         ]
@@ -2239,6 +2234,23 @@ class _Maker:
             ("work", "strides", "metres", "threshold", "race", "above", "pace"), 0.0
         )
         return {"minutes": minutes, "load": load, **rest}
+
+
+def _order(s: dict[str, Any]) -> tuple[Any, ...]:
+    """The order of a day: the training, a brick after its ride, then strength, then mobility
+    and core."""
+    place = {"strength": 1, "mobility": 2, "core": 3}.get(s["sport"], 0)
+    return s["date"], place, s.get("role") == tt.BRICK
+
+
+def _kind(row: dict[str, Any]) -> str:
+    """What a stored session is, as the hours of a week count it."""
+    from vibesynergy.query.plan import family
+    from vibesynergy.query.plan_builder import slot_head
+    from vibesynergy.query.plan_week_hours import NON_COUNTING_SPORTS
+
+    slot = slot_head(row["slot"])
+    return slot if slot in NON_COUNTING_SPORTS else family(row["sport"]) or "strength"
 
 
 def _above(
