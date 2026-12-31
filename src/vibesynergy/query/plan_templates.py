@@ -620,6 +620,16 @@ def _this_week(
     return {**day, "key": key, "second": second, "easy": easy, "strength": strong}
 
 
+def _longer_runs(
+    wanted: float, long: int, runs: int, on_days: int, top: int, to: int
+) -> tuple[int, int]:
+    """How often to run in a recovery week of ``wanted`` minutes and how long an easy run may
+    be, when the usual number of runs of at most ``top`` minutes does not hold it."""
+    while runs < on_days and top + (runs - 1) * long < wanted:
+        runs += 1
+    return runs, max(top, min(_round(wanted / min(on_days, runs), to), long))
+
+
 def _before_race(
     day: dict[str, Any], before: int | None, race_day: str, rules: dict[str, Any]
 ) -> str | None:
@@ -809,7 +819,8 @@ def season(
     weekly = _Growth(first, high, loads - template, _recent(rules, "week", start.week))
     weekly.done = -int(template)  # the template's first week is its own start
     intro = 0 if start.quality else m["intro_weeks"]
-    calm = _calm_weeks(rules) if nothing else 0
+    easy_first = _calm_weeks(rules) if nothing else 0
+    ran: list[bool] = []  # per week: was there any running
     hard_work = _hard_work(rules, None if template else start.quality or 0)
     tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
     ladder = {
@@ -824,6 +835,7 @@ def season(
     before: int | None = None  # the last hard or long day of the week before
     for left, kind, phase in kinds:
         to, room = rules["round_minutes"], weekly.recent.most()
+        calm = sum(ran) < easy_first
         back = longs.recent.broken or weekly.recent.broken
         if back:
             intro = max(intro, m["intro_weeks"])
@@ -854,12 +866,10 @@ def season(
             limit = _week_limit(any_measure, first_plan["weeks"][len(out)])
             long = min(long, int(limit["long"]))
             room = limit["minutes"] if room is None else min(room, limit["minutes"])
-        now: dict[str, Any] = {
-            **_this_week(day, left, before, start.race_day, rules),
-            "runs": every[kind],
-        }
+        now = _this_week(day, left, before, start.race_day, rules)
+        now["runs"] = every[kind]
         if calm:  # not one fast step before easy running holds
-            now = {**now, "easy": [d for d in (now["key"], *now["easy"]) if d], "key": None}
+            now.update(easy=[d for d in (now["key"], *now["easy"]) if d], key=None)
         blocks = long_race[work.index(left)] if left in work and not intro else None
         if not _has_room(day["long"], left, before, start.race_day, rules):
             blocks, long = None, min(long, rules["long_day_run_minutes"] - to)
@@ -876,20 +886,15 @@ def season(
             # Who runs much, or on few days, runs longer each time, or this is hardly a week;
             # its share is that of the weeks as they came out, which can be smaller than asked.
             wanted = min(wanted, max(full[-3:], default=wanted) * shares[kind])
-            on_days, runs = min(len(day["days"]), every["load"]), every[kind]
-            while runs < on_days and top + (runs - 1) * long < wanted:
-                runs += 1
-            now = {**now, "runs": runs}
-            top = max(top, min(_round(wanted / min(on_days, runs), to), long))
+            on_days = min(len(day["days"]), every["load"])
+            now["runs"], top = _longer_runs(wanted, long, every[kind], on_days, top, to)
         most = min(cap, rules["long_day_run_minutes"] - to)  # only the long session is a long day
         top = min(top, int((most + 1e-6) / to) * to)
         role, entry, on = "easy", None, now["key"]
         if kind == "race":
-            on = _before_race(day, before, start.race_day, rules)
+            on = None if calm else _before_race(day, before, start.race_day, rules)
         easy_only = on is None and kind != "race"
-        if calm:
-            on = None
-        elif easy_only:  # no day has the room for a hard session: strides fit everywhere
+        if easy_only and not calm:  # no day has the room for a hard session: strides fit everywhere
             on = next(iter(now["easy"]), None)
         if intro or easy_only:
             pass  # first some weeks with only strides, whatever kind of week it is
@@ -1063,7 +1068,7 @@ def season(
             seconds += 4 in ranks
             if any(x["strides"] for x in found):
                 intro = max(intro - 1, 0)
-        calm -= bool(calm and any(x["minutes"] for x in found))
+        ran.append(any(x["minutes"] for x in found))
         out.append(
             {
                 "to_race": left,
