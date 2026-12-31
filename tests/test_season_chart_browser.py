@@ -202,7 +202,14 @@ def test_today_reads_it_when_the_tile_opens(portal) -> None:
     tile.locator(CHART).wait_for(timeout=20000)
     assert sum("/season-chart?" in url for url in asked) == 1
     assert tile.locator("[data-sc-week]").count() == 8
-    _checked(page, "Today")
+
+    def opened() -> None:  # the tile may come back open, as it was left
+        tile.wait_for(timeout=20000)
+        if not tile.evaluate("(d) => d.open"):
+            tile.locator("> summary").click()
+        tile.locator(CHART).wait_for(timeout=20000)
+
+    _checked(page, "Today", opened)
 
 
 def test_preview_has_the_plan_as_it_is_beside_the_new_one(portal) -> None:
