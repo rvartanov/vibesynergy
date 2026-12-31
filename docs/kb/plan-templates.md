@@ -610,7 +610,7 @@ race = "10k"
 weeks = 14
 taper_weeks = 1
 # Een test voor de opbouw begint; daarna gaat de aandacht naar het racetempo.
-tests = [20, 8]
+tests = [8]
 long_race = []
 taper_keys = [["run_race_blocks", 3, 4]]
 week_shares = { peak = 0.8, race = 0.4 }
@@ -937,6 +937,9 @@ easy = ["wed", "sat", "fri", "thu", "mon"]
 [methods.polarised.long_race]
 half = [[2, 10]]
 marathon = [[2, 10], [2, 18]]
+# In een lang seizoen staat er ook een test 20 weken voor de race, 12 weken voor de volgende.
+[methods.polarised.goal_tests]
+10k = [20, 8]
 [methods.polarised.instead]
 run_vo2 = ["run_long_intervals", 3, 5]
 run_long_intervals = ["run_vo2", 5, 3]
@@ -1036,6 +1039,9 @@ long = "sun"
 key = "tue"
 second = "fri"
 easy = ["wed", "sat", "fri", "thu", "mon"]
+# In een lang seizoen staat er ook een test 20 weken voor de race, 12 weken voor de volgende.
+[methods.8020.goal_tests]
+10k = [20, 8]
 [methods.8020.instead]
 run_vo2 = ["run_threshold", 3, 7]
 run_test = ["run_strides"]

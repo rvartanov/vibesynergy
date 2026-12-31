@@ -802,7 +802,7 @@ def season(
     weekly.done = -int(template)  # the template's first week is its own start
     intro = 0 if start.quality else m["intro_weeks"]
     hard_work = _hard_work(rules, None if template else start.quality or 0)
-    tests = g.get("tests", m["tests"])
+    tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
     ladder = {
         "base": _Ladder(_entry(keys["base"], start.quality), per_phase["base"] - intro, m, start),
         "build": _Ladder(keys["build"], per_phase["build"], m, start),

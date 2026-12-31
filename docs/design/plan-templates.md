@@ -108,8 +108,8 @@ Every other pair is served by the week calculation. These running methods have n
 | Norwegian | Its core is two threshold sessions on one day, steered by lactate. A template holds one run a day, and the research is on elite runners |
 | MAF | Its heart rate ceiling comes from age (180 minus age) and not from a threshold. That formula is not tested in research, and the method leaves no race pace |
 
-A method can have its own race pace in the long run of a goal (`long_race`). Else it takes the
-goal's. `tests/test_run_goals.py` holds the running
+A method can have its own race pace in the long run of a goal (`long_race`) and its own test
+weeks (`goal_tests`). Else it takes the goal's. `tests/test_run_goals.py` holds the running
 pairs to the same rules: from somebody who never ran to an experienced runner, 3 to 7 days and
 6 to 40 weeks.
 
