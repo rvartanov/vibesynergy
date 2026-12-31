@@ -672,7 +672,16 @@ def test_without_a_power_meter_the_ride_goes_by_heart_rate(runtime, on):
     rides = [r for r in _rows(runtime) if r["sport"] == "Ride"]
     assert rides and all(template_season.MEASURED in _stamp(r) for r in rides)
     assert not [r for r in rides if _stamp(r)["id"] == "ride_ftp_test"]
-    assert not [r for r in rides if "% LTHR" not in r["description"]]
+    steps = [
+        step
+        for r in rides
+        for step, _, _ in plan_templates._pieces(
+            workout_model.parse_intervals(plan_model.session_text(r)).steps
+        )
+    ]
+    kinds = {(step.get("target") or {}).get("type") for step in steps}
+    assert plan_templates.TARGET["heart_rate"] in kinds
+    assert plan_templates.TARGET["power"] not in kinds
     assert [r for r in rides if (_stamp(r).get("instead_of") or {}).get("id") == "ride_ftp_test"]
     _same_again(runtime)
 

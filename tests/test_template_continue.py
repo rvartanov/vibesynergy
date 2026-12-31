@@ -421,7 +421,7 @@ def test_a_small_start_grows_with_more_than_one_run_a_week(weeks, now, days):
     rows = _loads(names, found)
     assert _faults(names, found) == []
     assert all(r["sessions"] >= 2 for r in rows)
-    assert rows[0]["minutes"] <= 60
+    assert rows[0]["minutes"] <= 70  # the first steps, as for who does nothing yet
     assert max(r["minutes"] for r in rows) >= (90 if days != ("sat", "sun") else 60)
 
 

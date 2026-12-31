@@ -885,21 +885,22 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 
 
 # The seasons of these athletes as the rule before this one built them: growth in ordinary
-# weeks is not this rule's business.
+# weeks is not this rule's business. Eight of them changed on purpose since (#1182): who does less
+# than the first steps starts with those, and a long session leaves room for a second one.
 BEFORE = {
     "run": (
-        "c32199434f b56d35c415 21ae1f5f89 9b1d8f23f5 fe19aed0c2 a5a56e3566 a9c7fea34e 64ea9c7133 "
+        "9dd1df967c b56d35c415 21ae1f5f89 9b1d8f23f5 fe19aed0c2 a5a56e3566 a9c7fea34e 64ea9c7133 "
         "240863647b bd05b716da 51a1867a3f 762010cae3 228220c76f dbac667f3f 52a0ce2ff6 3497cf58d1 "
-        "4d7c8901c9 6cde2aaf74 7d11a4b49d f716621646 64a8e4da30 c8f6f28661 64b57d4a76 63693d5ba9 "
+        "4d7c8901c9 381fc8a12a 7d11a4b49d f716621646 64a8e4da30 c8f6f28661 64b57d4a76 63693d5ba9 "
         "ca96d7436c bc6c387c18 a33e122047 58c26afc26 3c29d1496e 780c01a670 97464536a1 25ddb6ae66 "
-        "270b59abac cc8347c426 35a89b6bdf 5e96e51c09 9787b6a652 5faaed0a5d 52d0adea21 de26add517 "
-        "0ff53ea1fa 0d8ede99f1 8677403a24 2718da5475 f51ca77c8d dda50092da 26a965bdc1 0454917fd3 "
-        "fc6766a241 a273466748 6514bd2be8 a1876b8367 cf65b642e2 72997384ef d7b5d72a0e 9b93909f67 "
+        "270b59abac cc8347c426 35a89b6bdf 5e96e51c09 9787b6a652 5faaed0a5d 52d0adea21 9c3186817e "
+        "208a2b00fe 0d8ede99f1 8677403a24 2718da5475 f51ca77c8d dda50092da 26a965bdc1 0454917fd3 "
+        "fc6766a241 5f64c04ca8 6514bd2be8 a1876b8367 cf65b642e2 72997384ef d7b5d72a0e 9b93909f67 "
         "0c00bdcaa5 25eb244ca2 f526543997 f656fd4f8f"
     ),
     "full": (
-        "1f78c28a85 587c1a23e6 d8f45c38d2 9450371f04 86ca3c9b45 f005bf9e35 55a81fdb8e 00a380cc75 "
-        "1dffc8fa5e 23e32a8ec4 bd3c297258 f1ec9efcc4"
+        "b194a0bf89 587c1a23e6 d8f45c38d2 a9436cf582 86ca3c9b45 f005bf9e35 55a81fdb8e 00a380cc75 "
+        "75063d0a19 23e32a8ec4 bd3c297258 f1ec9efcc4"
     ),
 }
 
