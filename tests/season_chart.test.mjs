@@ -95,6 +95,12 @@ test("done is filled, a week to come is planned, and a plan so far is an outline
   assert.doesNotMatch(cols[3].split("</div>")[0], /sc-stack|sc-outline|sc-unknown/, "a week without a plan is empty");
 });
 
+test("a run of taper weeks has its narrow mark at the start only", () => {
+  const html = seasonChartHtml({ today: monday(0), weeks: [0, 1, 2].map((n) => week(n, { kind: n ? "taper" : "load", planned: { run: row(3600, 9000, 50) } })) });
+  assert.equal(html.split("sc-mark is-taper").length - 1, 2);
+  assert.equal(html.split("sc-mark is-taper is-again").length - 1, 1);
+});
+
 test("this week is the plan until something is done in it", () => {
   const plan = { run: row(3600, 10000, 50) };
   const fresh = seasonChartHtml({ today: monday(0), weeks: [week(0, { planned: plan })] });
