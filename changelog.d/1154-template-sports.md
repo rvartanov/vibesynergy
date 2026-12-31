@@ -1,1 +1,0 @@
-- Groundwork for plan templates: a 10 km season, also for beginners on three days a week, and a full triathlon season in three sizes that starts where you are in each sport. Plans in the app do not use them yet.

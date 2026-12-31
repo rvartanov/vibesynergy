@@ -1,2 +1,0 @@
-- Groundwork for plan templates: a whole half marathon season put together from the knowledge base and checked, with every workout by pace, heart rate, power or feel. Plans in the app do not use it yet.
-- A run workout by power now gets its power target on a Garmin watch, from your own run power threshold.

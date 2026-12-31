@@ -1,5 +1,0 @@
-- Plan → Build a plan: without a race and without an AI coach the button is off and says why, with a link to the ready-made plans (#1179).
-- In your first four weeks of training there is no load ratio, no "training load is rising fast" and no form zone yet; one sentence says so (#1179).
-- A typed number with a thousands separator (5.000 in a Dutch region) is read as thousands; where it can mean two things, the app asks which (#1179).
-- When your login has run out, every page and every failed save shows **Log in again**; it brings you back to the same page with what you typed (#1177).
-- Quick add: Save is off after saving until you change something, so nothing is stored twice (#1178).

@@ -13,6 +13,46 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.51 – 31-12-2026
+
+- Groundwork for plan templates: a whole half marathon season put together from the knowledge base and checked, with every workout by pace, heart rate, power or feel. Plans in the app do not use it yet.
+- A run workout by power now gets its power target on a Garmin watch, from your own run power threshold.
+- Groundwork for plan templates: the half marathon season now comes in three sizes and starts from what you really ran, on your own days, around limits and wishes, and says whether there is enough time. A goal time is judged as within reach, realistic, ambitious or too far. Plans in the app do not use it yet.
+- Groundwork for plan templates: a 10 km season, also for beginners on three days a week, and a full triathlon season in three sizes that starts where you are in each sport. Plans in the app do not use them yet.
+- Groundwork for plan templates: a season follows what you really did. After an illness it builds up again step by step, no week is heavier than in the plan as it started, a recovery week stays a recovery week, one skipped session weighs as one session, and who does the plan, or 90% of it, keeps it as it was; between 70% and 90% the plan grows evenly less, without a cliff, and a month away does not send a long run back to the first steps. Plans in the app do not use it yet.
+- Groundwork for plan templates: no hard session or strength less than 48 hours before a race, a long run that fits the goal and the week, and only what was really done counts. Plans in the app do not use it yet.
+- Groundwork for plan templates: a new plan for a 10 km, a half marathon or a full-distance triathlon can be made from a plan template. It is switched off (`VIBESYNERGY_PLAN_TEMPLATES`), so plans are built as before (#1157).
+- Groundwork for plan templates: the proposal of lighter weeks stays in step with your plan. It is brought up to date or taken back when it no longer fits, a no is remembered for the plan and its goal, and a setting you change yourself always rebuilds the plan, also while the proposal waits; the preview of such a change says that it stores the lighter weeks (#1157).
+- Clearer texts for your week, today and your training (#1170). More done than planned so far reads "Ahead of schedule", a week that is over says what you did of its plan, and a day whose workout is done says so. Plan phases, hours and speed read in your language, a workout's steps no longer show code, and a workout's page speaks of your linked services instead of naming ones you may not have.
+- Today → Diary opens fast over a long period: it shows the newest month first, and **Load more** adds the month before it, until the whole period is there (#1171).
+- One name for one thing in Dutch, and clearer texts in Settings (#1173). Your training plan is "schema" and VibeSynergy's own calendar "kalender" on every screen; the menu keeps its names. The sources of a ready-made plan, a new threshold and what a coach task reads first are in words instead of codes, and Settings says what is missing when you save an empty passphrase or token.
+- Clearer texts at the start: the plan preview without a race says what to choose, the plan builder no longer speaks of an AI coach when none is on, and Progress says on which day your plan starts. The texts of limits, race priority, sport and equipment are shorter and plainer (#1174).
+- Health → Recovery & sleep has "All time" and long periods of your own again: over more than a year it shows averages per week, and says so; a shorter period shows each day as before. Sleep over a long period also loads faster, for your AI apps too (#1175).
+- Complaints, Workouts and an activity's texts show what the AI coach saves after you closed the chat, also when its answer ends later; a field you are typing in is left alone.
+- The Form page opens quickly after new data: its figures are worked out in the background after a sync.
+- A shared AI coach page names who wrote a message in plain words and no longer speaks to you as the owner.
+- The advice of the day names a complaint in your language ("Kuit links" instead of "Left calf").
+- A share link for only the calendar or only the diary opens on that content instead of an empty start page, and a shared plan no longer shows the Build a plan tab; its changes and downloads are under Races.
+- Back closes an open window (quick add, the chat, a calendar item) instead of changing the page behind it. With unsaved input it stays open and asks first.
+- When the server cannot be reached the app stays open, says so and goes on by itself once the connection is back. A save without a connection says that nothing was saved, or that it is not certain; the offline page opens the same page again.
+- Calendar: when you move the start of a new item, its end moves along until you set the end yourself, also past midnight; a refusal now scrolls into view and gets the focus (#1178).
+- Calendar: with a region that starts the week on Sunday, the week view's title and its mini calendar name the week that is shown, the plan's Monday to Sunday; the month still starts on Sunday (#1178).
+- With the 12-hour clock, the week view, the chosen day, bedtimes and their charts, the day's time line, the AI coach's tasks and the changes listed in a chat write their times as 7:30 PM too (#1178).
+- Calendar: an item past midnight shows its real end, and its remainder stands on the next day in the day and week view; its hours count once, on the day it starts (#1178).
+- Just after midnight a new race or calendar item, the plan builder and the other date fields start on today, not on yesterday (#1178).
+- Plan → Build a plan: without a race and without an AI coach the button is off and says why, with a link to the ready-made plans (#1179).
+- In your first four weeks of training there is no load ratio, no "training load is rising fast" and no form zone yet; one sentence says so (#1179).
+- A typed number with a thousands separator (5.000 in a Dutch region) is read as thousands; where it can mean two things, the app asks which (#1179).
+- When your login has run out, every page and every failed save shows **Log in again**; it brings you back to the same page with what you typed (#1177).
+- Quick add: Save is off after saving until you change something, so nothing is stored twice (#1178).
+- Looking for unusual days over several years is much faster, with the same result (#1179).
+- The knowledge base pages open faster: a text is checked again only when it, or something it refers to, has changed (#1179).
+- A model from a gateway that puts the thinking level in the name (`model/medium`) works again: VibeSynergy no longer sends a second level with it, sees that it reads images, and offers each model once in the list, with the levels the gateway lists (#1181).
+- An answer that breaks off with an error halfway now says so instead of ending as if it were complete, for services that speak the OpenAI format (#1181).
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the longest session never asks more than follows on the longest one you did, after missed weeks the rest of the current week gets lighter too, and choosing the template again goes on with your plan or says why it cannot (#1186).
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a proposal of lighter weeks that belongs to another plan is refused in your own language, and the preview says so when your key sessions look easy next to your threshold, which may then be set too high (#1187).
+- Around midnight a link to a day opens the right page: the calendar for a day to come, by your own date (#1187).
+
 ## 0.1.0-beta.0.50 – 30-12-2026
 
 - Never run before? Under Build a plan there is a 14-week plan that starts with walking and running and ends at 30 minutes of running without a break. After each week you choose: on, again or a week back (#1163).

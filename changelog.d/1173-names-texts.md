@@ -1,1 +1,0 @@
-- One name for one thing in Dutch, and clearer texts in Settings (#1173). Your training plan is "schema" and VibeSynergy's own calendar "kalender" on every screen; the menu keeps its names. The sources of a ready-made plan, a new threshold and what a coach task reads first are in words instead of codes, and Settings says what is missing when you save an empty passphrase or token.

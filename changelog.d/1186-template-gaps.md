@@ -1,1 +1,0 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the longest session never asks more than follows on the longest one you did, after missed weeks the rest of the current week gets lighter too, and choosing the template again goes on with your plan or says why it cannot (#1186).

@@ -1,4 +1,0 @@
-- Complaints, Workouts and an activity's texts show what the AI coach saves after you closed the chat, also when its answer ends later; a field you are typing in is left alone.
-- The Form page opens quickly after new data: its figures are worked out in the background after a sync.
-- A shared AI coach page names who wrote a message in plain words and no longer speaks to you as the owner.
-- The advice of the day names a complaint in your language ("Kuit links" instead of "Left calf").
