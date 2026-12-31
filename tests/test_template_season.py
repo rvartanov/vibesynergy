@@ -32,6 +32,7 @@ from vibesynergy.query import (
     plan_templates,
     plan_texts,
     race_events,
+    standing_agreements,
     template_match,
     template_season,
     thresholds,
@@ -674,6 +675,13 @@ def test_an_own_agreement_about_exercises_is_held(runtime, on):
     held = [str(r["workout"]) for r in _rows(runtime) if _stamp(r)["id"] == "strength_aa"]
     assert held and all(other in x for x in held)
     _same_again(runtime)
+    # The session says what gave way, so ending the agreement brings the old exercise back.
+    stamps = [s for s in map(_stamp, _rows(runtime)) if s["id"] == "strength_aa"]
+    assert all([x["by"] for x in s["agreed"]] == ["made-up"] for s in stamps)
+    standing_agreements.save(runtime, {"stop": "made-up"}, TODAY)
+    back = [str(r["workout"]) for r in _rows(runtime) if _stamp(r)["id"] == "strength_aa"]
+    assert len(back) == len(held)
+    assert all(other not in x and lines[0]["code"] in x for x in back)
 
 
 def test_without_a_power_meter_the_ride_goes_by_heart_rate(runtime, on):
@@ -799,6 +807,35 @@ def test_race_pace_follows_a_goal_time_the_athlete_changes(runtime, on, tenth):
     _apply(runtime, LATER, whole=True)
     fast = _record(runtime)
     assert slow["shift"] < fast["shift"] and fast["first"] == slow["first"]
+
+
+@pytest.mark.parametrize("goal", ["0:52:00", "0:46:30", None])
+def test_a_plan_of_before_the_goal_time_keeps_its_pace(runtime, on, tenth, goal):
+    """A record that holds no goal time is of a plan whose race pace followed none: looking
+    again changes nothing. When the athlete then changes the goal time, race pace follows."""
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, None)
+    _apply(runtime)
+    with runtime.engine.begin() as conn:  # as the version before stored it
+        race = conn.execute(select(calendar_item.c.id)).scalar_one()
+        conn.execute(update(calendar_item).values(goal_time=goal))
+        for ident, cause in conn.execute(select(revision_table.c.id, revision_table.c.cause)):
+            made = {k: v for k, v in cause["builder"].items() if k != "goal_time"}
+            conn.execute(
+                update(revision_table)
+                .where(revision_table.c.id == ident)
+                .values(cause={**cause, "builder": made})
+            )
+    assert "goal_time" not in _record(runtime) and _record(runtime)["shift"] == 0
+    before = _plan(runtime)
+    assert _apply(runtime, LATER, whole=True)["revision"] is None and _plan(runtime) == before
+    race_events.change(
+        runtime.engine, race, {"goal_time": "0:49:30"}, reason="made up", author="portal"
+    )
+    _apply(runtime, LATER, whole=True)
+    assert _record(runtime)["shift"] != 0 and _record(runtime)["goal_time"] == 2970
 
 
 def test_a_race_of_the_athlete_in_between_or_after(runtime, on):

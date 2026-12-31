@@ -162,7 +162,8 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   place of a recent one. A goal too far from the method's race pace does not set the pace of the
   sessions, and that is said. For a running plan the goal time of the race is read when the plan
   is made; a plan under way keeps the race pace it started with until the athlete changes the
-  goal time. One sentence with the plan says when the goal time is easy (slower than the slow
+  goal time. A plan stored before race pace followed a goal time keeps its pace in the same way.
+  One sentence with the plan says when the goal time is easy (slower than the slow
   end of what the athlete can do now), ambitious or not realistic (faster than the normal
   scenario).
 
@@ -242,9 +243,13 @@ again from scratch: that would forget the recovery weeks and shrink after every 
   can make a week lighter and not heavier, whether the athlete did more, skipped one kind of
   session or missed weeks. A season that is held as planned is therefore the season from the
   start, week for week.
-- **A longest session follows on what was really done.** The rule for what was done gives at
-  most the normal step, or `after_gap_step`, above the longest of the last `long_window_weeks`
-  weeks, whatever the shorter sessions of the weekends between held. The lift stays within that
+- **A week and a longest session follow on what was really done.** The rule for what was done
+  gives at most the normal step, or `after_gap_step`, above the most of the last
+  `long_window_weeks` weeks (the week per sport and for all together, and the longest session),
+  whatever the shorter sessions of the weekends between held. A recovery week that was done
+  counts as the load weeks before it for what the athlete holds, and gives no more room than
+  that: without the bound, three weeks done for 60% and a full recovery week read as a full load
+  week, and the week after could be half as heavy again as any of them. The lift stays within that
   bound too: the twin counts what was asked and not what was done, so without it a week after
   sessions done between `held_share` and `done_share` could ask up to an hour more of a long
   ride than follows on the longest one done. What was done is what counts of it (`done_share`

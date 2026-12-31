@@ -55,7 +55,7 @@ BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
 WHY = "outlook"  # in that proposal: what the goal lacked when it was made
 FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
-GOAL_TIME = "goal_time"  # in the record: the goal time race pace follows, in seconds
+GOAL_TIME = "goal_time"  # in the record: the goal time race pace follows, in seconds, or None
 SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
 OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
@@ -781,16 +781,52 @@ def _never(asked: _Asked, kb: dict[str, Any]) -> frozenset[str]:
     return frozenset({"run_test", *named})
 
 
-def _goal_seconds(asked: _Asked) -> float | None:
-    """The athlete's goal time for the race of the plan."""
+def _seconds_of(said: Any) -> float | None:
     from vibesynergy.query import plan_builder
 
+    minutes = plan_builder.race_minutes({"goal_time": str(said)}, {}) if said else None
+    return 60 * minutes if minutes else None
+
+
+def _goal_seconds(asked: _Asked) -> float | None:
+    """The athlete's goal time for the race of the plan."""
     for r in asked.upcoming:
-        said = str((r.get("extra") or {}).get("goal_time") or "")
+        said = (r.get("extra") or {}).get("goal_time")
         if r["date"] == asked.race and said:
-            minutes = plan_builder.race_minutes({"goal_time": said}, {})
-            return 60 * minutes if minutes else None
+            return _seconds_of(said)
     return None
+
+
+def _goal_then(engine: Engine, asked: _Asked, plan_id: str | None) -> float | None:
+    """The goal time at the moment the plan was stored, for a record that does not hold it
+    (made before race pace followed one): the goal time of now, unless the athlete changed it
+    since; then what it was before the first such change."""
+    from vibesynergy.query import race_events
+    from vibesynergy.store.schema import audit_log
+    from vibesynergy.store.schema import plan_revision as table
+
+    names = [f"race:{r['id']}" for r in asked.upcoming if r["date"] == asked.race and r.get("id")]
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(table.c.cause, table.c.created_at)
+            .where(table.c.plan_id == plan_id, table.c.status == "applied")
+            .order_by(table.c.id.desc())
+        )
+        made = next((at for cause, at in rows if isinstance((cause or {}).get(RECORD), dict)), None)
+        changes = conn.execute(
+            select(audit_log.c.detail)
+            .where(
+                audit_log.c.actor == race_events.ACTOR,
+                audit_log.c.target.in_(names),
+                audit_log.c.at > made,
+            )
+            .order_by(audit_log.c.id)
+        ).scalars()
+        for detail in changes if made else ():
+            was, now = ((detail or {}).get(k) or {} for k in ("before", "after"))
+            if was and now and was.get("goal_time") != now.get("goal_time"):
+                return _seconds_of(was.get("goal_time"))
+    return _goal_seconds(asked)
 
 
 def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]) -> str:
@@ -857,7 +893,10 @@ class _Maker:
         self.goal_s = _goal_seconds(asked)
         self.goal_time = self._goal_time(known_now["run"].get("threshold_pace"))
         self.shift = float((origin or {}).get("shift") or 0.0)
-        if self.goal_s != (origin or {}).get(GOAL_TIME):  # new, or changed by the athlete
+        before = (origin or {}).get(GOAL_TIME)
+        if origin and GOAL_TIME not in origin:
+            before = _goal_then(engine, asked, plan_id)
+        if self.goal_s != before:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
         self.css = known_now["swim"].get("css") if asked.three else None
         race = kb["goals"][asked.goal]["race"]
@@ -1161,7 +1200,7 @@ class _Maker:
 
     def _session(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
         """One session of the template as the builder writes it."""
-        from vibesynergy.query import plan_builder, workout_library
+        from vibesynergy.query import equipment, plan_builder, workout_library
 
         strength = s["role"] == pt.STRENGTH
         sport = "strength" if strength else s.get("sport") or self.asked.sports[0]
@@ -1175,6 +1214,8 @@ class _Maker:
         )
         role = "key2" if s["role"] == "key" and s["rank"] == 4 else ROLES.get(s["role"], s["role"])
         out = {**done, "role": "easy" if stand_in else role}
+        if strength and method.agreements:  # with what gave way to them, so it can come back
+            out = equipment.refit([out], method)[0]
         if stand_in:
             out["instead_of"] = {"id": s["template"], "params": s["params"]}
         if not strength:
@@ -1240,9 +1281,7 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        record = {k: v for k, v in record.items() if k not in (SHORT, GOAL_TIME)}
-        if self.goal_s is not None:
-            record[GOAL_TIME] = self.goal_s
+        record = {k: v for k, v in record.items() if k != SHORT} | {GOAL_TIME: self.goal_s}
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
         wanted = self._asks()
