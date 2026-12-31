@@ -907,7 +907,7 @@ class _Maker:
         now, when it is more than training is likely to bring, and when race pace in the
         sessions is not that of the goal for another reason."""
         found = self.goal_time
-        if found is None or not found["now"]:
+        if found is None or self.goal_s is None or not found["now"]:
             return None
         if self.goal_s > found["now"]["slow"]:
             said = "easy"
