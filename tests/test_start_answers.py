@@ -20,10 +20,12 @@ from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import (
     athlete_threshold,
     limits,
+    plan_builder,
     plan_templates,
     race_predictions,
     start_answers,
     template_season,
+    threshold_tests,
     thresholds,
 )
 from vibesynergy.runtime import Runtime
@@ -135,6 +137,7 @@ def test_recordings_give_what_the_plan_calculation_uses(runtime, sport):
         "weeks": 4,
         "weeks_active": 4,
     }
+    assert (found["sessions"]["value"], found["sessions"]["from"]) == (2, "known")
     # Nothing recorded how hard it was.
     assert found["quality"] == NOTHING
 
@@ -159,6 +162,47 @@ def test_an_own_answer_counts_for_as_long_as_the_plan_uses_it(runtime, sport, da
     own = {"value": 82, "from": "answered", "day": day}  # close to what was recorded
     assert found["longest"] == own if counts else found["longest"]["value"] == 80
     assert found["week"]["from"] == "known"
+
+
+def test_an_answer_gets_old_by_its_own_day(runtime):
+    _trained(runtime)
+    early, late = ((TODAY - timedelta(days=n)).isoformat() for n in (30, 31))
+    for day, counts in ((early, True), (late, False)):
+        said = {"longest": 82, "week": 240, "sessions": 5}
+        own = {"days": {"longest": day, "sessions": day}}
+        _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": {**said, **own}})
+        found = _of(runtime)
+        assert (found["longest"]["from"] == "answered") is counts
+        assert (found["sessions"]["value"] == 5) is counts
+        assert found["longest"].get("day") == (day if counts else None)
+        assert found["week"]["day"] == TODAY.isoformat()
+        chosen = plan_builder.chosen_settings(runtime.settings.data_dir)
+        assert ("longest" in template_season.said(chosen, "run", TODAY)) is counts
+
+
+def test_an_estimate_that_was_kept_is_no_answer_of_the_athlete(runtime):
+    _said(runtime, week=240, quality=25, estimated=["quality"])
+    chosen = plan_builder.chosen_settings(runtime.settings.data_dir)
+    # The season starts from it; nobody is told that the athlete said so.
+    assert template_season.said(chosen, "run", TODAY) == {"week": 240, "quality": 25}
+    assert set(template_season.answered(chosen, "run", TODAY)) == {"week"}
+    assert _of(runtime)["quality"] == NOTHING and _of(runtime)["week"]["from"] == "answered"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"week": 60, "days": {"longest": "2027-01-01"}},
+        {"week": 60, "days": {"week": "soon"}},
+        {"week": 60, "estimated": ["longest"]},
+        {"week": None, "estimated": ["week"]},
+        {"week": 60, "estimated": "week"},
+        {"sessions": 22},
+    ],
+)
+def test_what_an_answer_says_about_itself_is_checked(said):
+    with pytest.raises(ValueError):
+        template_season.starting_point({"day": TODAY.isoformat(), "run": said})
 
 
 @pytest.mark.parametrize("longest", [40, 150])
@@ -208,6 +252,32 @@ def test_hard_work_is_estimated_from_a_recording(runtime, column):
         day.isoformat(),
     )
     assert (found["read"], found["sessions"]) == (1, 2)
+
+
+def test_every_week_is_only_said_when_each_week_had_hard_work(runtime):
+    _set(runtime, "run", "lthr", 160)
+    for week in range(3):
+        day = TODAY - timedelta(weeks=week, days=1)
+        _did(runtime, day, "running", 60, streams={"hr": [130.0] * 2400 + [158.0] * 1200})
+        assert _of(runtime)["quality"]["often"] == "sometimes"
+    _did(runtime, TODAY - timedelta(days=22), "running", 60, streams={"hr": [158.0] * 3600})
+    assert _of(runtime)["quality"]["often"] == "weekly"
+
+
+def test_how_often_means_the_minutes_of_the_knowledge_base(runtime, monkeypatch):
+    rules = plan_templates.load(None)["rules"]
+    levels = {s: found["faster"] for s, found in _answers(runtime, "triathlon")["sports"].items()}
+    sometimes, weekly = rules["hard_threshold_minutes"], rules["hard_first_minutes"]
+    assert levels["run"] == {"never": 0, "sometimes": sometimes, "weekly": weekly}
+    assert levels["ride"]["weekly"] == rules["by_sport"]["ride"]["hard_first_minutes"] > weekly
+    changed = plan_templates.load(None)
+    changed["rules"] = {**rules, "hard_first_minutes": 26}
+    monkeypatch.setattr(plan_templates, "load", lambda engine: changed)
+    assert _of(runtime)["faster"]["weekly"] == 26
+    # And back: the minutes that were stored are the same answer again.
+    for often, minutes in _of(runtime)["faster"].items():
+        _said(runtime, quality=minutes)
+        assert _of(runtime)["quality"]["often"] == often
 
 
 def test_no_hard_work_is_only_said_when_the_recordings_show_it(runtime):
@@ -328,10 +398,53 @@ def test_the_owner_reads_the_answers(runtime, client):
     assert client.get(PATH, params={"sport": "chess"}).status_code == 400
 
 
-def test_switched_off_the_address_does_not_exist(client, monkeypatch):
-    assert client.get(PATH).status_code == 200
+RESULT = "/api/plan/threshold-from-result"
+
+
+def test_a_result_gives_an_estimate_of_the_threshold_pace(runtime, client):
+    def pace(metres: float, seconds: float) -> Any:
+        reply = client.get(RESULT, params={"metres": metres, "seconds": seconds})
+        return reply.json()["data"]["pace_s_per_km"] if reply.status_code == 200 else None
+
+    _did(runtime, TODAY, "running", 45, distance_m=10000.0, purpose="race")
+    race = race_predictions.threshold_from_race(runtime.engine, TODAY)
+    assert race is not None and pace(10000, 2700) == round(race["pace_s_per_km"], 1)
+    assert pace(400, 90) is None  # far too short to say anything about an hour
+    assert pace(10000, 0) is None
+
+
+TEST = "/api/plan/threshold-from-test"
+
+
+def test_a_test_ride_and_two_swims_give_what_a_recorded_test_gives(runtime, client):
+    def found(**asked: Any) -> Any:
+        reply = client.get(TEST, params=asked)
+        assert reply.status_code == 200
+        return reply.json()["data"]["value"]
+
+    proto = threshold_tests.protocol(runtime.engine)
+    sports = _answers(runtime, "triathlon")["sports"]
+    assert sports["ride"]["result"] == {"minutes": proto["ftp_minutes"]}
+    swims = {"long_m": proto["css_long_m"], "short_m": proto["css_short_m"]}
+    assert sports["swim"]["result"] == swims and sports["run"]["result"] == {}
+    assert found(sport="ride", watts=250) == round(250 * proto["ftp_factor"])
+    laps = [
+        {"index": 1, "distance_m": swims["long_m"], "seconds": 450},
+        {"index": 2, "distance_m": swims["short_m"], "seconds": 210},
+    ]
+    assert found(sport="swim", long_s=450, short_s=210) == threshold_tests.css(laps, proto)["value"]
+    assert found(sport="swim", long_s=200, short_s=210) is None
+    assert found(sport="swim", long_s=450) is None and found(sport="ride", watts=1) is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [PATH, f"{RESULT}?metres=10000&seconds=2700", f"{TEST}?sport=ride&watts=250"],
+)
+def test_switched_off_the_address_does_not_exist(client, monkeypatch, path):
+    assert client.get(path).status_code == 200
     monkeypatch.delenv(template_season.ENV)
-    reply, never = client.get(PATH), client.get("/api/plan/never-made")
+    reply, never = client.get(path), client.get("/api/plan/never-made")
     assert (reply.status_code, reply.json()) == (never.status_code, never.json())
     assert reply.status_code == 404
 

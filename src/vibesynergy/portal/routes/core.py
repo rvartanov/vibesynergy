@@ -93,7 +93,7 @@ def register(kit: PortalKit) -> None:
         behind a share link also what it shows (title, pages, whether it may write)."""
         from vibesynergy.coach_runner import chat
         from vibesynergy.coach_runner import settings as runner_settings
-        from vibesynergy.query import workout_reading
+        from vibesynergy.query import template_season, workout_reading
 
         status = views.sync_status(engine)
         link = request.scope.get("vibesynergy_share")
@@ -117,6 +117,8 @@ def register(kit: PortalKit) -> None:
                 "athlete": athlete_key,
                 # A workout in plain words; the athlete's own values never behind a share link.
                 "workout_reading": workout_reading.reading(engine, shared=bool(link)),
+                # The one plan form (#1189), for the owner and only while templates are on.
+                **({"plan_form": True} if template_season.enabled() and not link else {}),
             }
         )
 

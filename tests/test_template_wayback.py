@@ -689,17 +689,20 @@ def test_a_month_away_does_not_start_with_the_first_steps(name):
         w for w in season["weeks"][at + rules["long_window_weeks"] :] if w["kind"] == "load"
     )
     gap = season["weeks"].index(back) - at  # with a recovery week in between a little longer
-    for sport in player.sports:
-        key = f"{sport} longest"
+
+    def sizes(key):
         held = [_sizes(player, week, who[2])[key] for week in first["weeks"][:at]]
-        was, now = max(held), _sizes(player, back, who[2])[key]
-        share = max(_share(rules, gap + ago) * x for ago, x in enumerate(reversed(held)))
+        left = max(_share(rules, gap + ago) * x for ago, x in enumerate(reversed(held)))
+        return max(held), left, _sizes(player, back, who[2])[key]
+
+    _, left, now = sizes("minutes")
+    week_is_full = now >= 0.9 * left  # then a longest session may have to give way to the week
+    for sport in player.sports:
+        was, left, now = sizes(f"{sport} longest")
         most = rules["after_break_share"] * was
-        assert share - 2 * rules["round_minutes"] <= now <= most + rules["round_minutes"], (
-            sport,
-            was,
-            now,
-        )
+        assert now <= most + rules["round_minutes"], (sport, was, now)
+        near = 4 if week_is_full else 2
+        assert now >= left - near * rules["round_minutes"], (sport, left, now)
 
 
 @pytest.mark.parametrize("name", list(WHO))

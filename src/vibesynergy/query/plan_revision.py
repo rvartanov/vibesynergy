@@ -1010,7 +1010,7 @@ def apply(
             change={
                 "action": "revision",
                 "revision": ident,
-                "cause": cause,
+                "cause": _public(cause),
                 "flags": found,
                 "weeks": summary,
                 "counts": counts,
@@ -1025,6 +1025,15 @@ def apply(
 # --- reading, undo and comments ------------------------------------------------------------------
 
 
+# Kept in a stored cause for the undo and the plan builder only; no reader gets them.
+HIDDEN = frozenset({"own", "choice", "builder"})
+
+
+def _public(cause: dict[str, Any] | None) -> dict[str, Any]:
+    """A revision's cause as every reader gets it."""
+    return {k: v for k, v in (cause or {}).items() if k not in HIDDEN}
+
+
 def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[str, Any]:
     data = dict(row)
     data["undo"] = undo_check(conn, row, today or utc_now().date())
@@ -1034,7 +1043,7 @@ def _row(conn: Any, row: Any, *, full: bool, today: date | None = None) -> dict[
     data["counts"] = change_counts(data["changes"])
     if data.get("tuning"):
         data["tuning"] = _said(data["tuning"])
-    data["cause"] = {k: v for k, v in (data.get("cause") or {}).items() if k != "own"}
+    data["cause"] = _public(data.get("cause"))
     if not full:
         data.pop("changes")
     data["comments"] = [
@@ -1476,7 +1485,7 @@ def applied_since(engine: Engine, since: Any) -> list[dict[str, Any]]:
             .where(plan_revision.c.created_at > since)
             .order_by(plan_revision.c.id)
         ).mappings()
-        return [dict(r) for r in rows]
+        return [{**r, "cause": _public(r["cause"])} for r in rows]
 
 
 # --- the AI coach's fine-tuning and the comments it read (#229, phase 3) -----------------------
@@ -1577,6 +1586,14 @@ def _first_before(cause: dict[str, Any] | None, key: str = "equipment") -> dict[
     """The choice from before the revision, when it has one already."""
     kit = (cause or {}).get(key) or {}
     return {"before": kit["before"]} if "before" in kit else {}
+
+
+def note(engine: Engine, revision_id: int, kept: dict[str, Any]) -> None:
+    """Keep ``kept`` in the cause of a revision that stands, as one of ``HIDDEN``."""
+    where = (plan_revision.c.id == int(revision_id), plan_revision.c.status == APPLIED)
+    with engine.begin() as conn:
+        cause = conn.execute(select(plan_revision.c.cause).where(*where)).scalar()
+        conn.execute(update(plan_revision).where(*where).values(cause={**(cause or {}), **kept}))
 
 
 def note_agreements(engine: Engine, revision_id: int, agreements: dict[str, Any]) -> None:
