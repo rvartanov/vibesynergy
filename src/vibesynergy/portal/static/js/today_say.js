@@ -184,8 +184,9 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
     return inPlace(host, `${id}-card`);
   }
 
+  let restoring = false; // a card that is half filled in does not replace what was kept
   function keepCard() {
-    if (!card) return;
+    if (!card || restoring) return;
     const { form: cf, kind, planned, manual, tenseTouched, touched } = card;
     keepForm(keep, cardKey(), {
       kind,
@@ -201,22 +202,39 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
   }
 
   async function restoreCard(kept) {
-    drawCard(await sportsLoaded, kept);
+    restoring = true;
+    try {
+      drawCard(await sportsLoaded, kept);
+      fillCard(kept);
+    } catch {
+      // What was kept stays, and is offered again the next time this page opens.
+      card = null;
+      cardHost.innerHTML = "";
+      box.say(t("This part could not load right now."));
+      return;
+    } finally {
+      restoring = false;
+    }
+    keepCard();
+  }
+
+  // A page may leave out kinds, the calendar fields, the tags to pick or the date: what this
+  // card does not have is passed over.
+  function fillCard(kept) {
     const { form: cf } = card;
     card.tenseTouched = kept.tenseTouched;
     card.touched = new Set(kept.touched);
+    fillForm(cf, kept.values);
     for (const [tag, on, byAi] of kept.tags) {
       addTag(tag, byAi);
       cf.querySelector(`[data-tag="${CSS.escape(tag)}"]`).setAttribute("aria-pressed", String(on));
     }
     for (const name of kept.marks) mark(name);
     setTense(kept.planned, kept.tenseMark);
-    fillForm(cf, kept.values);
     // What was filled in is seen, also in a closed row.
     for (const row of cf.querySelectorAll("details")) {
       row.open = [...row.querySelectorAll("[name]")].some((el) => (el.type === "checkbox" ? el.checked : el.value));
     }
-    keepCard();
   }
 
   function close(focus) {
@@ -251,7 +269,7 @@ export function mountSay(host, { choices, today, ai, pattern, onSaved, id = "say
   function setTense(planned, byAi) {
     card.planned = planned;
     const slot = card.form.querySelector("[data-say-tense-mark]");
-    slot.innerHTML = byAi ? aiMark() : "";
+    if (slot) slot.innerHTML = byAi ? aiMark() : ""; // a card without the calendar kinds has none
     showParts();
   }
 
