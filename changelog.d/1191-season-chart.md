@@ -2,3 +2,4 @@
 - The projection of your fitness counts only what is left of a week's target: nothing once all workouts of that week are done, and one hour when you did three of four. It leaves optional workouts out, as the week bar does, and no longer depends on the period chosen on Training → Form (#1191).
 - Plan against done, as your AI coach reads it, counts the load of a session that was recorded twice once, and knows the planned load of strength workouts (#1191).
 - The volume chart has the same colour per sport as the rest of the app (#1191).
+- After a dialog closes, the page stays where it is instead of jumping to where it was when the dialog opened (#1191).

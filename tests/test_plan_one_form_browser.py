@@ -303,7 +303,11 @@ def test_going_on_with_a_plan_says_so_and_its_undo_takes_the_settings_back(runti
     preview.get_by_role("button", name="Zet in kalender").click()
     done = _stage(page, "done")
     assert "hetzelfde schema" in done.inner_text() and "Het begint op" not in done.inner_text()
-    done.locator("[data-sc-plot]").wait_for()  # the page is whole before it is measured
+    done.locator("[data-sc-plot]").wait_for()
+    # The dialog's entry leaves the history a moment later; the page stays at its heading.
+    page.wait_for_function("() => !history.state?.vibesynergyDialog")
+    page.wait_for_timeout(300)
+    assert page.evaluate("[scrollY, history.scrollRestoration]") == [0, "auto"]
     _clean(page, "form-7-gone-on")
     assert plan_builder.chosen_settings(runtime.settings.data_dir)["hours_max"] == 5
     done.locator("[data-undo]").click()
