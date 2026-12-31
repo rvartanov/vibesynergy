@@ -215,9 +215,10 @@ class _Level:
 
     ``always``: the first step is there for who never did it (hard work). ``near``: the
     coming week is also no more than a step above the most that was really done in the last
-    weeks (a longest session), whatever the weeks before those held; that is never less than
-    what a month without the sport leaves. ``grid``: what a gap leaves is rounded to this,
-    to the nearest, so a missed week does not cost a round step more than its share.
+    weeks (a week, a longest session), whatever the weeks before those held and whatever a
+    lighter week counted for; that is never less than what a month without the sport leaves.
+    ``grid``: what a gap leaves is rounded to this, to the nearest, so a missed week does not
+    cost a round step more than its share.
 
     Who did most of a week but not nearly all of it is between two athletes: the one this
     level follows, and the one who did all that was asked in every week that was mostly
@@ -275,13 +276,13 @@ class _Level:
         # No more than a step above what the plan laid out in the last weeks; a missed one
         # counts for nothing there.
         step = safe(max(self.meant[-self.rules["long_window_weeks"] :]), self.growth, self.step)
-        # The twin did what was asked, the athlete did not: a longest session stays within
-        # what follows on the longest one that was really done, however much was asked.
+        # The twin did what was asked, the athlete did not: what may follow stays within a step
+        # of the most that was really done, however much was asked.
         return max(own, min(own + self.lift * (other - own), step, self._near()))
 
     def _near(self) -> float:
-        """The most a longest session may be after the longest one that was really done in the
-        last weeks; without a bound for the other lengths."""
+        """The most a week or a longest session may be after the most that was really done in
+        the last weeks; without a bound for the hard minutes."""
         if not self.near:
             return math.inf
         r, top = self.rules, max(self.levels)
@@ -381,9 +382,8 @@ def from_nothing(start: Start | None) -> bool:
 
 def _recent(rules: dict[str, Any], what: str, start: float | None) -> _Level:
     growth, step = rules[f"{what}_growth"], rules[f"{what}_step_minutes"]
-    long = what == "long"
-    grid = rules["round_minutes"] if long else 0
-    return _Level(start, growth, step, rules, rules[f"first_{what}_minutes"], near=long, grid=grid)
+    grid = rules["round_minutes"] if what == "long" else 0
+    return _Level(start, growth, step, rules, rules[f"first_{what}_minutes"], near=True, grid=grid)
 
 
 def _hard_work(rules: dict[str, Any], start: float | None) -> _Level:

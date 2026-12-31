@@ -232,21 +232,38 @@ def test_what_counts_of_a_week_rises_evenly():
     assert plan_templates.counted(rules, 50, 0) == 50  # besides the plan
 
 
-def test_a_longest_session_follows_on_what_was_really_done():
+@pytest.mark.parametrize("what", ["long", "week"])
+def test_a_length_follows_on_what_was_really_done(what):
     """The long run of every other weekend, never done, and the shorter one of the weekends
     between always: the shorter ones do not make the long one safe. The coming one is no more
-    than a step above the longest of the last weeks."""
+    than a step above the longest of the last weeks. A week is held to the same."""
     rules = _rules()
-    long, week = _level(100, "long"), _level(100, "week")
+    level = _level(100, what)
     for n in range(6):
         asked = 50 if n % 2 else 100
-        for level in (long, week):
-            level.add(50 if n % 2 else 0, level.asks(asked), asked)
-    step = max(plan_templates.safe(50, long.growth, long.step), 50 + rules["after_gap_step"] * 100)
-    assert long.most() == pytest.approx(step)
-    assert week.most() > step  # only a longest session is held to it
-    long.add(step, long.asks(100), step)
-    assert step < long.most() <= step + rules["after_gap_step"] * 100 + 1e-9
+        level.add(50 if n % 2 else 0, level.asks(asked), asked)
+    step = max(
+        plan_templates.safe(50, level.growth, level.step), 50 + rules["after_gap_step"] * 100
+    )
+    assert level.most() == pytest.approx(step)
+    level.add(step, level.asks(100), step)
+    assert step < level.most() <= step + rules["after_gap_step"] * 100 + 1e-9
+
+
+@pytest.mark.parametrize("share", [0.5, 0.75, 0.88])
+def test_a_lighter_week_that_was_done_is_no_full_week(share):
+    """After three weeks done for a share, a recovery week done as it was asked holds what
+    the season reached; but the week after it is no more than a step above what was really
+    done. Who did everything goes on with the season."""
+    rules, now, all_done = _rules(), _level(400), _level(400)
+    for asked in (400, 440, 480, 260):
+        now.add(asked if asked == 260 else share * asked, now.asks(asked), asked)
+        all_done.add(asked, all_done.asks(asked), asked)
+    did = max(share * 480, 260)
+    top = max(now.levels)
+    step = max(plan_templates.safe(did, now.growth, now.step), did + rules["after_gap_step"] * top)
+    assert now.most() <= max(step, rules["after_break_share"] * top) + 1e-9
+    assert all_done.most() == pytest.approx(480 * (1 + rules["week_growth"]))
 
 
 def test_a_month_without_it_starts_again():
@@ -313,8 +330,8 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         return max(min(found, close(t)), first if hard else min(first, top))
 
     def close(t: dict[str, Any]) -> float:
-        """What follows on the longest session that was really done."""
-        if not long:
+        """What follows on the week or the longest session that was really done."""
+        if hard:
             return float("inf")
         top, last = max(t["good"]), max(t["real"][-rules["long_window_weeks"] :])
         near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
