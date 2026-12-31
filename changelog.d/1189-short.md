@@ -1,1 +1,4 @@
 - Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): when there is not enough time for your goal, the form shows why and lets you choose: a later race, a shorter distance (for a triathlon too), learning to run first, or a plan that stays short of the goal, which keeps saying so. Each method has one line that says what sets it apart (#1189).
+- Still behind that switch: when your calendar or settings hold something a plan template cannot take into account, such as a second race, no plan is made that passes over your answers; you choose to leave it out or to have your plan worked out the former way. The AI coach gets your request after the same check whether there is enough time (#1189).
+- The distance you choose for a triathlon counts, also when the name of the race says another one (#1189).
+- Dutch texts say "wedstrijd" everywhere (#1189).

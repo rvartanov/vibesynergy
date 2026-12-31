@@ -181,6 +181,7 @@ test("who does nothing in a usual week is not asked for the longest, faster work
   // Taken back with it, and an answer given after it stays.
   assert.deepEqual(fromNothing(NONE_YET, all, { ...all, "week.run": 60 }, steps), { "week.run": 60 });
   assert.deepEqual(fromNothing(NONE_YET, all, { ...all, "longest.run": 20 }, steps)["longest.run"], 20);
+  assert.deepEqual(fromNothing(NONE_YET, all, { ...all, "longest.run": 20, "week.run": 60 }, steps), { "week.run": 60, "longest.run": 20 });
   assert.deepEqual(leftSteps(NONE_YET, { "week.run": 60 }, steps), steps);
 });
 

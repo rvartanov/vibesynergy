@@ -285,6 +285,7 @@ function bodyHtml(s) {
   const unknown = missingText(s.data, s.metric);
   // A plan the athlete took short of its goal keeps saying so.
   return `<p class="sc-say">${esc(say)}</p>${s.data.short ? `<p class="sc-short">${esc(s.data.short)}</p>` : ""}
+    ${s.opts.plain && s.metric === "load" ? `<p class="sub">${esc(t("Load is how long and how hard together: an easy hour counts for less than a hard one."))}</p>` : ""}
     ${s.opts.tools === false ? "" : toolsHtml(s)}
     ${plotHtml(s)}
     ${stepsHtml(s)}
@@ -303,13 +304,14 @@ function bodyHtml(s) {
  * - `calendar`: the overview links to the week in the calendar (only where there is one).
  * - `loadFitness`: async () => data with `fitness` per week; gives the switch for the line.
  * - `open`: the week of `around` is open at once, without its workouts: the page shows them.
+ * - `plain`: for who starts out: hours first, and the load with a word of explanation.
  * - `tools`: false leaves out the choice of load, hours and distance (the small tile).
  */
-export function seasonChartHtml(data, { view = "season", around = "", calendar = false, loadFitness = null, open = false, tools = true, label = "" } = {}) {
+export function seasonChartHtml(data, { view = "season", around = "", calendar = false, loadFitness = null, open = false, tools = true, plain = false, label = "" } = {}) {
   if (!data?.weeks?.length) return "";
   const id = nextId++;
   const s = {
-    data, opts: { view, calendar, loadFitness, tools }, metric: firstMetric(data, tools ? kept() : ""), pick: -1, now: currentIndex(data),
+    data, opts: { view, calendar, loadFitness, tools, plain }, metric: firstMetric(data, (tools ? kept() : "") || (plain ? "hours" : "")), pick: -1, now: currentIndex(data),
     around: around ? data.weeks.findIndex((w) => w.start === around) : currentIndex(data), fitness: false,
     own: "", // the week whose workouts the page itself shows
     fresh: view === "compare" && !data.weeks.some((w) => w.was) && !data.has_plan,

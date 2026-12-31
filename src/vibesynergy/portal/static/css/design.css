@@ -2080,6 +2080,10 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .wizard-ask .day-chips { margin: 0; }
 .wizard-ask .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
 .wizard-ask p:empty { display: none; }
+.wizard-sport { border-bottom: 1px solid var(--border); }
+.wizard-sport > summary { padding: var(--space-3) 0; min-height: var(--control); font-weight: 600; cursor: pointer; }
+.wizard-sport > summary > span { font-weight: 400; color: var(--muted); }
+.wizard-sport > div { display: grid; gap: var(--space-3); padding-bottom: var(--space-3); }
 .wizard-time { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .wizard-time label { display: grid; gap: 4px; font-size: 14px; }
 .wizard-time input { width: 6rem; }

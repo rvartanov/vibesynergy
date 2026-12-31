@@ -311,6 +311,17 @@ when there is no template for it (`query/plan_start.py`).
   shows these as choices, none before the others, and makes nothing by itself. A later day or a
   shorter distance opens the race sheet with that filled in: the athlete looks and saves, and the
   form goes on with the same answers. "Make a plan anyway" sends `short_of_goal` along.
+- **When something else keeps a template from being used** the preview has `stays.blocked`: what,
+  in words, and `leave_out`, the setting that leaves it out (none when a plan cannot do without,
+  such as too few hours). The form offers that, or the week calculation knowingly (`builder` taken
+  back, and the answers about the start with it). A plan under way that goes on is not replaced.
+- **The AI coach** gets the request after the same check of the time, with the same choices. What
+  a template cannot hold is no obstacle there: the coach plans around it. "Make a plan anyway"
+  tells the coach that the athlete knows the plan stays short.
+- **The first method** of a goal is the one the knowledge base recommends for it (`first_choice`
+  in `[goals.*]`), unless the athlete chose another or has a plan for that goal.
+- **For who starts out** the season chart begins with hours in the form, and says what load is
+  when it is chosen. With several sports the thresholds are folded per sport, one open at a time.
 - The walk and run plan opens below the goals with the training days that were answered. The
   answers stay for when the athlete comes back to the race. The preview of a plan that starts from
   nothing has the same button (`template.first_steps`).
@@ -488,6 +499,13 @@ plan template made; any other run keeps such a step without a target, as before.
   or core, a triathlon without any pool, another rhythm or taper than the template's, a calm
   start, too few hours for the smallest size or a template with faults: each has a code and none
   is half supported.
+- **What stands in the way is the athlete's choice.** A new plan with answers about the start
+  (`starting_point`) for a goal and method with a template is not handed to the week calculation
+  when something else does not fit: that one does not know the answers. The athlete leaves it out
+  or takes the template back. `leave_out` holds the goal it is about and the codes; another goal,
+  date or method, or something new, asks again. It stays in the settings, so a later rebuild of
+  the plan goes on with it, and the notes of the plan name what it does not count on. A race, an
+  event or a fixed moment stays in the calendar; a setting stays as it is.
 - **Not enough time is an answer.** When there is a template for the goal and the method and the
   season does not reach the goal, no plan is made, not by the week calculation either: that one
   would fill the same weeks with harder work and not say so. The athlete reads what is lacking and

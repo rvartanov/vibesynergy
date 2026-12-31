@@ -199,6 +199,36 @@ def test_a_triathlon_asks_the_three_sports_in_one_question(portal, width):
     for _ in range(2):
         page.locator("button[type=submit]").click()
     _clean(page, "wizard-triathlon-threshold")
+    # One sport at a time; the names of the sports fit on one screen.
+    fields = page.locator("[data-threshold] input")
+    assert not [f for f in fields.all() if f.is_visible()]
+    folds = page.locator("[data-sport-fold]")
+    folds.nth(0).locator("summary").first.press("Enter")
+    fields.first.wait_for()
+    fields.first.fill("9:99")
+    folds.nth(1).locator("summary").first.click()
+    fields.first.wait_for(state="hidden")
+    # What was typed and not saved opens its sport again.
+    page.locator("button[type=submit]").click()
+    fields.first.wait_for()
+    assert page.evaluate("document.activeElement.id") == fields.first.get_attribute("id")
+    _clean(page, "wizard-triathlon-threshold-open")
+    fields.first.fill("150" if "lthr" in str(fields.first.get_attribute("id")) else "5:00")
+    folds.nth(0).locator("[data-keep]").first.click()
+    page.wait_for_function("() => window.thresholds.length === 1")
+    said = folds.nth(0).locator("[data-known]").inner_text()
+    assert said != folds.nth(1).locator("[data-known]").inner_text()
+
+
+def test_a_usual_week_changed_on_the_summary_takes_back_what_went_with_nothing(portal):
+    page = portal(375)
+    nothing = {"week.run": 0, "longest.run": 0, "faster.run": "never"}
+    _mount(page, _start("run"), {"given": nothing, "at": "summary", "asking": False})
+    page.locator("[data-change=week]").click()
+    page.locator("[data-part=h]").fill("1")
+    page.locator("button[type=submit]").click()
+    assert _step(page) == "summary"
+    assert page.evaluate("kept.given") == {"week.run": 60}
 
 
 def test_a_wrong_answer_is_said_at_its_field_and_nothing_goes_on(portal):
@@ -288,6 +318,7 @@ def test_a_result_of_the_test_gives_a_threshold_for_a_ride_and_a_swim(portal):
     start["sports"]["ride"]["result"] = {"minutes": 20}
     start["sports"]["swim"]["result"] = {"long_m": 400, "short_m": 200}
     _mount(page, start, {"given": {}, "at": "threshold", "asking": True})
+    page.locator("[data-sport-fold=ride] > summary").click()
     ride = page.locator("[data-result=ride]")
     ride.locator("summary").click()
     ride.locator("[data-work]").click()
@@ -299,6 +330,7 @@ def test_a_result_of_the_test_gives_a_threshold_for_a_ride_and_a_swim(portal):
     page.locator("[data-threshold='threshold.ride.ftp'] [data-keep]").click()
     page.wait_for_function("() => window.thresholds.length === 1")
     assert page.evaluate("thresholds[0].method") == "estimate"
+    page.locator("[data-sport-fold=swim] > summary").click()
     swim = page.locator("[data-result=swim]")
     swim.locator("summary").click()
     for part, value in (("long-m", 7), ("long-s", 30), ("short-m", 3), ("short-s", 30)):

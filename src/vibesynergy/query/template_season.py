@@ -50,8 +50,11 @@ SETTING = "builder"  # the builder setting: the plan's own choice
 START = "starting_point"  # the builder setting: what the athlete says about where they are
 AGAIN = "again"  # in those answers: the Monday from which the plan starts again with them
 SHORT_OF_GOAL = "short_of_goal"  # the builder setting: the goal the athlete takes a plan short of
+# The builder setting: what the athlete leaves out of the plan for one goal (``goal``: its key),
+# because a template cannot hold it (``what``: codes of ``LEAVABLE``).
+LEAVE_OUT = "leave_out"
 # They do not exist while plan templates are switched off.
-SETTINGS = (SETTING, START, SHORT_OF_GOAL)
+SETTINGS = (SETTING, START, SHORT_OF_GOAL, LEAVE_OUT)
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
@@ -120,6 +123,10 @@ REASONS = (
     NOT_ENOUGH,
     RUNNING_PLAN,
 )
+# What stays in the calendar when a plan leaves it out, and the settings a plan can go without.
+IN_CALENDAR = (RACE_BETWEEN, RACE_AFTER, FIXED_MOMENTS, EVENTS)
+UNUSED = (SPORT_METHODS, RACE_BLOCKS, MOBILITY, CORE, RHYTHM, TAPER, RECENT, CALM_START)
+LEAVABLE = (*IN_CALENDAR, *UNUSED)
 LATER_WEEKS = 52  # so much later a race is looked at when there is not enough time
 # The template's roles as the builder names them.
 ROLES = {"key": "key1", "css": "key1", "easy": "easy", "strides": "easy"}
@@ -157,10 +164,29 @@ def short_of_goal(value: Any) -> str:
     """The athlete's choice to have a plan although there is not enough time for the goal,
     checked: the goal it is about (its key, from the answer that there is not enough time).
     Another goal or date is another question."""
+    return _goal_key(value, SHORT_OF_GOAL)
+
+
+def _goal_key(value: Any, name: str) -> str:
     if not isinstance(value, str) or not 0 < len(value) <= MOST_KEY or value.count(":") != 4:
-        raise ValueError(f"plan_builder.{SHORT_OF_GOAL}: the goal of the plan")
+        raise ValueError(f"plan_builder.{name}: the goal of the plan")
     date.fromisoformat(value.rpartition(":")[2])
     return value
+
+
+def leave_out(value: Any) -> dict[str, Any]:
+    """What the athlete leaves out of the plan for one goal, checked."""
+    if not isinstance(value, dict) or set(value) != {"goal", "what"}:
+        raise ValueError(f"plan_builder.{LEAVE_OUT}: a goal and what to leave out of its plan")
+    what = value["what"]
+    if not isinstance(what, list) or not what or not all(w in LEAVABLE for w in what):
+        raise ValueError(f"plan_builder.{LEAVE_OUT}.what: some of {', '.join(LEAVABLE)}")
+    return {"goal": _goal_key(value["goal"], LEAVE_OUT), "what": sorted(set(what))}
+
+
+def _left_out(current: dict[str, Any], key: str) -> set[str]:
+    chosen = current.get(LEAVE_OUT) or {}
+    return set(chosen["what"]) if chosen.get("goal") == key else set()
 
 
 def starting_point(value: Any) -> dict[str, Any]:
@@ -754,12 +780,44 @@ def _stays(
 
     if again:
         log.info("no template again: %s", ", ".join(reasons))
-        return plan_builder.Stays({"kind": "template_stays", "reasons": reasons, "again": True})
+        return plan_builder.Stays(
+            {"kind": "template_stays", "reasons": reasons, "again": True, FOR: key}
+        )
 
     log.info("the plan from a template stays: %s", ", ".join(reasons))
     lacks = (outlook or {}).get("reasons") if NOT_ENOUGH in reasons else None
     flag = {"kind": "template_stays", "reasons": reasons, "outlook": lacks, FOR: key}
     return plan_builder.Stays(flag)
+
+
+def _blocked(asked: _Asked, reasons: list[str]) -> Exception:
+    """There is a template for this goal and method, and something else keeps it from being
+    used. The week calculation does not know the athlete's answers about the start, so it does
+    not take over by itself: the athlete leaves that out (``LEAVE_OUT``) or chooses it."""
+    from vibesynergy.query import plan_builder
+
+    log.info("no template for %s until the athlete chooses: %s", asked.key, ", ".join(reasons))
+    flag = {"kind": "template_blocked", "reasons": reasons, FOR: asked.key}
+    return plan_builder.Stays(flag)
+
+
+def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
+    """What a page shows when something keeps a template from being used, None for any other
+    plan that stays: each in words, and the setting that leaves all of it out when a plan can
+    do without (``leave_out``). ``calendar``: some of it stays in the calendar; ``settings``:
+    some of it is a setting."""
+    from vibesynergy.query import plan_texts
+
+    reasons = flag["reasons"]
+    if flag.get("kind") not in ("template_blocked", "template_stays") or flag.get("outlook"):
+        return None
+    can = flag.get(FOR) and all(r in LEAVABLE for r in reasons)
+    return {
+        "what": [plan_texts.unfit([r], language) for r in reasons],
+        "leave_out": {"goal": flag[FOR], "what": sorted(reasons)} if can else None,
+        "calendar": any(r in IN_CALENDAR for r in reasons),
+        "settings": any(r in UNUSED for r in reasons),
+    }
 
 
 def _no_time(asked: _Asked, outlook: dict[str, Any], helps: dict[str, Any]) -> Exception:
@@ -999,6 +1057,10 @@ def answer(
     locked, and the choice is then made by the athlete's own change. A template that is
     chosen again after it was taken back goes on from the start it had.
 
+    A new plan with answers about the start (``START``) that a template cannot hold is not made
+    by the week calculation either, which does not know them (``_blocked``): the athlete leaves
+    that out (``LEAVE_OUT``) or takes the template back.
+
     A new plan for a goal there is not enough time for is not made at all, also not by the
     week calculation (``_no_time``), unless the athlete chose that (``SHORT_OF_GOAL``).
 
@@ -1062,13 +1124,16 @@ def answer(
         raise plan_builder.too_close()
     unfit = [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
     reasons = unfit
-    if not isinstance(asked, str) and (not unfit or (limit and running is not None)):
+    waits = [code for code in unfit if code not in _left_out(current, key)]
+    if not isinstance(asked, str) and (not waits or (limit and running is not None)):
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
         made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
         made_now.own = own and running is not None and _asked(engine, key)
         made_now.agreed = agreed
         reasons, outlook = made_now.make(), made_now.outlook
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
+    if unfit and not waits:
+        note["chosen"] = True
     if made_now is not None and not reasons:
         if unfit:
             made_now.season["notes"].append(plan_texts.with_text(note))
@@ -1076,6 +1141,14 @@ def answer(
     if made_now is not None and running is None and NOT_ENOUGH in reasons and not limit:
         assert not isinstance(asked, str) and outlook is not None
         raise _no_time(asked, outlook, made_now.helps())
+    answered = running is None and not limit and bool(current.get(START))
+    if (
+        answered
+        and not isinstance(asked, str)
+        and has_template(kb, asked.goal, asked.method)
+        and not {GOAL, ROAD_TYPE, TOO_FAR} & set(reasons)
+    ):
+        raise _blocked(asked, reasons)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if running is not None and (partial or not limit):
         raise _stays(reasons, outlook, key, again)

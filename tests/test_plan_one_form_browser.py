@@ -238,14 +238,29 @@ def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(r
     goal = _stage(page, "goal")
     assert goal.locator(f"input[value='{late}']").is_disabled()
     text = goal.inner_text()
-    assert "nog geen schemasjabloon" in text and "een andere race na je hoofdrace" in text
+    assert "nog geen schemasjabloon" in text and "een andere wedstrijd na je hoofdwedstrijd" in text
     _clean(page, "form-0-grey")
     goal.locator("button[type=submit]").click()
     _through_the_wizard(page)
     _stage(page, "make").locator("[data-make]").click()
+    blocked = _stage(page, "blocked")
+    assert page.evaluate("document.activeElement.tagName") == "H2"
+    assert "een andere wedstrijd na je hoofdwedstrijd" in blocked.inner_text()
+    _clean(page, "form-13-blocked")
+    assert plan_model.current_plan_id(runtime.engine) is None
+    # Knowingly the former way: the preview comes, and nothing says it follows the answers.
+    blocked.locator("[data-former]").click()
     preview = page.locator("dialog.plan-preview-dialog[open]")
-    preview.wait_for()
-    assert "volgen je antwoorden over je beginpunt niet" in preview.inner_text()
+    preview.locator("[data-preview-apply]").wait_for()
+    assert "Waar je begint" not in preview.inner_text()
+    preview.get_by_role("button", name="Terug").click()
+    blocked.locator("[data-leave]").click()
+    preview.locator(".plan-preview-template").wait_for()
+    assert "uit je schema weggelaten" in preview.inner_text()
+    _clean(page, "form-14-left-out")
+    preview.get_by_role("button", name="Zet in kalender").click()
+    _stage(page, "done")
+    assert _made_by(runtime) == "template"
 
 
 def _too_soon(rt, season, weeks: int = 6) -> None:
@@ -480,9 +495,10 @@ def test_the_plans_without_a_race_are_a_goal_too(portal):
     _clean(page, "form-8-without-a-race")
 
 
-def test_with_an_ai_coach_the_answers_go_along(runtime, portal, season):
-    runner_settings.set_api_key(runtime, KEY)
-    runner_settings.save(runtime, {"enabled": True})
+def _with_a_coach(rt) -> tuple[list[dict[str, Any]], Any]:
+    """An AI coach that is on; the messages the page sends it, and what catches them."""
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
     sent: list[dict[str, Any]] = []
 
     def before(page):
@@ -495,6 +511,33 @@ def test_with_an_ai_coach_the_answers_go_along(runtime, portal, season):
             lambda r: answer(r) if r.request.method == "POST" else r.continue_(),
         )
 
+    return sent, before
+
+
+def test_the_ai_coach_gets_no_request_before_the_athlete_knows_the_time(runtime, portal, season):
+    _too_soon(runtime, season)
+    # A race after it does not stand in the way of the coach, and does not hide the question.
+    later = today_in(runtime.settings.timezone) + timedelta(weeks=12)
+    add_race(runtime.engine, "Made-up Later", later, "C", sport="run", distance_m=10 * 1000)
+    sent, before = _with_a_coach(runtime)
+    page = portal(before=before)
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    make = _stage(page, "make")
+    make.locator("input[value='coach']").check()
+    make.locator("[data-make]").click()
+    short = _stage(page, "short")
+    assert not sent
+    short.locator("[data-anyway]").click()
+    page.wait_for_timeout(2500)
+    (message,) = sent
+    settings = message["form"]["answers"]["details"]["settings"]
+    assert settings["short_of_goal"].startswith("run:half:") and settings["builder"] == "template"
+    assert plan_model.current_plan_id(runtime.engine) is None
+
+
+def test_with_an_ai_coach_the_answers_go_along(runtime, portal, season):
+    sent, before = _with_a_coach(runtime)
     page = portal(before=before)
     _stage(page, "goal").locator("button[type=submit]").click()
     _through_the_wizard(page)
@@ -503,7 +546,7 @@ def test_with_an_ai_coach_the_answers_go_along(runtime, portal, season):
     make.locator("textarea").fill("Made-up wish")
     _clean(page, "form-9-coach")
     make.locator("[data-make]").click()
-    page.wait_for_timeout(2500)
+    page.wait_for_timeout(5000)
     (message,) = sent
     answers = message["form"]["answers"]
     assert answers["goal"] == season["half"] and answers["request"] == "Made-up wish"

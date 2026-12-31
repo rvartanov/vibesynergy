@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstPick, goalsHtml, makeHtml, methodsHtml, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
+import { blockedHtml, firstPick, goalsHtml, makeHtml, methodsHtml, pickMethod, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
 import { bodyHtml, SEASON_CHART, templateHtml } from "../src/vibesynergy/portal/static/js/plan_preview.js";
 
 // Made-up races.
@@ -28,6 +28,27 @@ test("a goal or method without a template is grey, with the reason; plans withou
   const methods = methodsHtml(DATA, PICKED);
   assert.match(methods, /value="pyramidal" aria-describedby="plan-method-pyramidal" checked>.*id="plan-method-pyramidal">Mostly easy, some work around your threshold.*<details name="plan-methods"><summary>Other methods \(1\).*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method".*<\/details>/s);
   assert.match(methodsHtml({ ...DATA, goals: [race("a", { lacks: "core sessions" })] }, PICKED), /cannot: core sessions/);
+});
+
+test("a goal begins with the method that is recommended first, not the first of the list", () => {
+  const both = [{ id: "p", name: "P", reason: null }, { id: "best", name: "Best", reason: null }, { id: "no", name: "No", reason: "method" }];
+  const goal = race("a", { methods: both, method: "best" });
+  assert.equal(pickMethod({ goal: "b", method: "p" }, goal), "best");
+  assert.equal(pickMethod({ goal: "a", method: "p" }, goal), "p", "the plan he has");
+  assert.equal(pickMethod({ goal: "b", method: null }, goal, "p"), "p", "his own choice here");
+  assert.equal(pickMethod({ goal: "b", method: null }, goal, "no"), "best");
+  assert.equal(pickMethod({ goal: "b", method: null }, { ...goal, method: "no" }), "p");
+});
+
+test("what a plan cannot take into account is the athlete's choice", () => {
+  const leave = { goal: "run:half:road:pyramidal:2027-06-06", what: ["race_after"] };
+  const stays = { blocked: { what: ["another <race>"], leave_out: leave, calendar: true, settings: false } };
+  const html = blockedHtml(DATA, PICKED, stays);
+  assert.match(html, /<li>another &lt;race&gt;<\/li>.*nothing is made yet.*stays in your calendar.*data-leave.*does not follow your answers.*data-former/s);
+  assert.ok(!/Your setting stays/.test(html) && !/btn primary/.test(html));
+  // A plan that goes on is not replaced; without a way to leave it out that is not offered.
+  assert.ok(!/data-former/.test(blockedHtml(DATA, PICKED, stays, { goOn: true })));
+  assert.ok(!/data-leave/.test(blockedHtml(DATA, PICKED, { blocked: { ...stays.blocked, leave_out: null } })));
 });
 
 const NO_TIME = {
@@ -106,6 +127,9 @@ test("the preview says where you start, the outlook and the first weeks, with on
   assert.match(html, /The first weeks.*<h4>Week 1<\/h4><ul class="plain wv-items"><li class="wv-item"[^>]*data-sport="run".*<svg.*Easy run.*45 min/s);
   assert.ok(!/<li[^>]*>(?:(?!<\/li>).)*<ul/s.test(html.slice(html.indexOf("The first weeks"), html.indexOf("<details"))));
   assert.equal(html.split(SEASON_CHART).length, 2);
+  // The length once: behind the day, not in the name too.
+  const named = [{ ...FIRST[0], sessions: [{ ...FIRST[0].sessions[0], name: "Easy run 45 min" }] }];
+  assert.equal(bodyHtml({ ...PREVIEW, first_weeks: named, template: template() }).match(/45 min/g).length, 1);
   assert.match(html, /longest run of at least 1 h 36 min/);
   assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.95 }, template: template() }), /start with 2 hours/);
   assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.02 }, template: template() }), /start with 1 hour a week/);

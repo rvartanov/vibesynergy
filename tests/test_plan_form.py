@@ -264,6 +264,85 @@ def test_a_small_change_after_the_plan_of_the_coach_goes_on_with_that_plan(runti
     assert _record(runtime)["kind"] == "template"
 
 
+# --- something keeps a template from being used ---------------------------------------------
+
+
+def _with_a_later_race(rt, **more: Any) -> dict[str, Any]:
+    """A half marathon with answers about the start, and a race after it."""
+    race = _settings(rt, plan=False, **{**HALF, "starting_point": _said(TODAY), **more})
+    add_race(rt.engine, "Made-up Later", race + timedelta(weeks=2), "C", sport="run")
+    return _look(rt, TODAY, tests=False)
+
+
+def test_a_season_a_template_cannot_hold_waits_for_the_athlete(runtime):
+    seen = _with_a_later_race(runtime)
+    blocked = seen["stays"]["blocked"]
+    assert seen["error"] and not seen.get("weeks")
+    assert blocked["what"] == ["een andere wedstrijd na je hoofdwedstrijd"]
+    assert blocked["leave_out"]["what"] == [template_season.RACE_AFTER]
+    assert blocked["calendar"] and not blocked["settings"]
+    with pytest.raises(plan_builder.Stays):
+        _commit(runtime, TODAY, tests=False)
+    assert plan_model.current_plan_id(runtime.engine) is None
+
+    # Left out: the plan follows the answers, and says what it does not count on.
+    leave = blocked["leave_out"]
+    without = _look(runtime, TODAY, leave_out=leave)
+    assert without["template"]["kind"] == "template" and without["first_weeks"]
+    assert any("uit je schema weggelaten" in w["text"] for w in without["warnings"])
+    # Or knowingly as it was worked out before.
+    former = _look(runtime, TODAY, builder=None)
+    assert former["weeks"] and (former.get("template") or {}).get("kind") != "template"
+
+    _commit(runtime, TODAY, leave_out=leave)
+    assert template_season.stored(runtime.engine, plan_model.current_plan_id(runtime.engine))
+    # A later change of a setting goes on with that choice.
+    assert not _look(runtime, TODAY, training_days=[0, 2, 4, 6]).get("stays")
+
+
+def test_what_is_left_out_counts_for_that_goal_and_those_things_only(runtime):
+    leave = _with_a_later_race(runtime)["stays"]["blocked"]["leave_out"]
+    more = _look(runtime, TODAY, leave_out=leave, core={"on": True})
+    blocked = more["stays"]["blocked"]
+    assert blocked["leave_out"]["what"] == sorted(
+        [template_season.CORE, template_season.RACE_AFTER]
+    )
+    assert blocked["settings"]
+    other = _look(runtime, TODAY, leave_out=leave, method="polarised")
+    assert other["stays"]["blocked"]["leave_out"]["goal"] != leave["goal"]
+    checked = plan_builder.validate({"leave_out": leave})
+    assert checked == {"leave_out": leave}
+    assert plan_builder.validate({"leave_out": None}, removals=True) == {"leave_out": None}
+    for wrong in (
+        5,
+        {},
+        {**leave, "what": []},
+        {**leave, "what": ["hours"]},
+        {**leave, "goal": "x"},
+    ):
+        with pytest.raises(ValueError):
+            plan_builder.validate({"leave_out": wrong})
+
+
+def test_too_little_time_is_asked_after_what_is_left_out(runtime):
+    leave = _with_a_later_race(runtime, weeks=6)["stays"]["blocked"]["leave_out"]
+    assert _look(runtime, TODAY, leave_out=leave)["stays"]["no_time"]
+
+
+def test_what_a_plan_cannot_go_without_has_no_way_to_leave_it_out(runtime):
+    seen = _with_a_later_race(runtime, hours_min=1, hours_max=1.5)
+    leave = seen["stays"]["blocked"]["leave_out"]
+    blocked = _look(runtime, TODAY, leave_out=leave)["stays"]["blocked"]
+    assert blocked["leave_out"] is None and "minder uren per week" in blocked["what"][0]
+
+
+def test_the_ai_coach_hears_that_the_athlete_knows_there_is_too_little_time(runtime):
+    key = _no_time(runtime)["stays"]["short_of_goal"]
+    details = functions.clean_details({"settings": {"short_of_goal": key}})
+    said = functions.plan_describe({"details": details}, {"options": {}})
+    assert "te weinig tijd voor dit doel" in said and key not in said
+
+
 # --- not enough time for the goal --------------------------------------------------------------
 
 
@@ -304,7 +383,7 @@ def test_a_plan_short_of_the_goal_keeps_saying_so(runtime):
     assert seen["template"]["outlook"]["state"] == "not_enough" and seen["first_weeks"]
     assert chart() is None
     _commit(runtime, TODAY, short_of_goal=stays["short_of_goal"])
-    assert "haalt je doel niet: " in str(chart()) and "weken tot de race" in str(chart())
+    assert "haalt je doel niet: " in str(chart()) and "weken tot de wedstrijd" in str(chart())
     _settings(runtime, plan=False, **HALF)
     _apply(runtime)
     assert chart() is None
@@ -313,7 +392,7 @@ def test_a_plan_short_of_the_goal_keeps_saying_so(runtime):
 def test_without_enough_time_the_page_gets_what_does_work(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
     found = _no_time(runtime)["stays"]["no_time"]
-    assert any("weken tot de race" in x for x in found["lacks"]) and "shorter" not in found
+    assert any("weken tot de wedstrijd" in x for x in found["lacks"]) and "shorter" not in found
     assert found["first_steps"]["plan"] == "run-start" and found["first_steps"]["minutes"] > 0
     assert date.fromisoformat(found["from"]) > MONDAY + timedelta(weeks=6)
     fit = _said(TODAY, longest=100, week=350, quality=25)
@@ -406,10 +485,10 @@ def test_the_preview_of_a_first_plan_says_where_you_start_and_the_outlook(runtim
 
 def test_the_preview_says_why_no_template_fits(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _settings(runtime, plan=False, **HALF)
+    _settings(runtime, plan=False, **{**HALF, "distance": "ultra", "method": ""})
     said = _said(TODAY, MONDAY, longest=60)
     seen = _look(runtime, TODAY, core={"on": True}, starting_point=said)
-    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "coretrainingen"
+    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "deze afstand"
 
 
 def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):
@@ -456,6 +535,19 @@ def _race(rt, name: str, weeks: int, **more: Any) -> str:
 def _goals(rt, today: date = TODAY) -> dict[str, dict[str, Any]]:
     found = plan_start.form(rt.engine, rt.settings.data_dir, today, "en")
     return {g["name"]: g for g in found["goals"]}
+
+
+def test_each_goal_begins_with_the_method_recommended_first(runtime):
+    kb_seeds.sync(runtime.engine, create_only=True)
+    _race(runtime, "Made-up Ten", 20, sport="run", distance_m=10 * 1000)
+    metres = {"swim": 1500, "ride": 40000, "run": 10000}
+    legs = [{"sport": s, "distance_m": m, "goal_time": None} for s, m in metres.items()]
+    more = {"sport": "multisport", "format": "triathlon", "distance_m": 51500, "legs": legs}
+    _race(runtime, "Half Made-up Lake", 24, **more)  # its distance counts, not its name
+    goals = _goals(runtime)
+    assert goals["Made-up Ten"]["method"] == "pyramidal"
+    assert goals["Half Made-up Lake"]["method"] == "friel"
+    assert goals["Half Made-up Lake"]["distance"] == "olympic"
 
 
 def test_a_goal_without_a_template_says_why(runtime):

@@ -461,7 +461,9 @@ export function templateHtml(data) {
 function firstWeeksHtml(data) {
   const weeks = data.first_weeks || [];
   if (!weeks.length) return "";
-  const row = (s) => itemHtml({ kind: "workout", plan: true, sport: sportKey(s.sport), title: s.name || sportLabel(s.sport), when: shortDay(s.date), seconds: s.seconds }, { canEdit: false });
+  // The length stands behind the day already.
+  const short = (s) => (s.seconds ? (s.name || "").replace(/\s+\d+\s*(?:min|['′])$/u, "") : s.name);
+  const row = (s) => itemHtml({ kind: "workout", plan: true, sport: sportKey(s.sport), title: short(s) || sportLabel(s.sport), when: shortDay(s.date), seconds: s.seconds }, { canEdit: false });
   const name = (week) => weekName(data.weeks.find((w) => w.monday === week.monday) || week);
   return `<h3>${esc(t("The first weeks"))}</h3>${weeks.map((w) => `<h4>${esc(name(w))}</h4><ul class="plain wv-items">${w.sessions.map(row).join("")}</ul>`).join("")}`;
 }
@@ -486,7 +488,7 @@ function firstPlanHtml(data) {
 // The plan as weeks, the plan as it is next to the new one (#1191). The chart comes with the
 // first preview (fetchPreview): many pages load this module and never show one.
 let seasonChart = null;
-const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare" }) : "");
+const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare", plain: Boolean(data.template) }) : "");
 
 export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);

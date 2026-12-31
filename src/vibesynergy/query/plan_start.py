@@ -1,7 +1,7 @@
 """What the plan form asks first (#1189): the goals and, per goal, the training methods, each
 with whether there is a plan template for it and else why not. Codes; the page makes the
-sentences. ``lacks`` are the athlete's settings a template cannot hold, in words: the plan is
-then made by the week calculation, which does not read the answers about the start.
+sentences. ``lacks`` is what a template cannot hold, in words: the athlete chooses what
+happens with it before a plan is made. ``method``: the one the knowledge base puts first.
 
 ``under_way``: the plan there is goes on for that goal and method, so new answers about the
 start have no effect on it unless it starts again. Nothing is written."""
@@ -49,6 +49,7 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
             "distance": follows.get("distance"),
             "reason": None if goal else ts.GOAL,
             "lacks": None,
+            "method": None,
             "methods": [],
         }
         goals.append(row)
@@ -75,7 +76,10 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
                     },
                 }
             )
-        first = next((m["id"] for m in row["methods"] if m["reason"] is None), None)
+        fits = [m["id"] for m in row["methods"] if m["reason"] is None]
+        # The knowledge base says which one suits most athletes for this goal.
+        best = kb["goals"][goal].get("first_choice")
+        first = row["method"] = best if best in fits else next(iter(fits), None)
         if first is None:
             row["reason"] = ts.METHOD
             continue

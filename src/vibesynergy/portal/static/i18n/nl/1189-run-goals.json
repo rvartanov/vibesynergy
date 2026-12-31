@@ -1,5 +1,5 @@
 {
- "{reached} of at least {wanted} weeks to the race": "{reached} van minstens {wanted} weken tot de race",
+ "{reached} of at least {wanted} weeks to the race": "{reached} van minstens {wanted} weken tot de wedstrijd",
  "average week {reached} of {wanted} minutes": "gemiddelde week {reached} van {wanted} minuten",
  "This plan is for you if you can run {n} minutes without stopping. Not yet? Take the ready-made plan \"{plan}\" first.": "Dit schema is voor je als je {n} minuten achter elkaar kunt lopen. Lukt dat nog niet? Neem dan eerst het kant-en-klare schema \"{plan}\".",
  "There is not enough time for this goal, so no plan was made: {lacks}.": "Er is te weinig tijd voor dit doel, dus er is geen schema gemaakt: {lacks}.",
@@ -7,6 +7,6 @@
  "{distance} on this day": "{distance} op deze dag",
  "What does work: {what}.": "Wat wel kan: {what}.",
  "You can also choose a plan that stays short of this goal.": "Je kunt ook kiezen voor een schema dat dit doel niet haalt.",
- "Your longest run is {minutes} minutes, about {km} km at your pace: the rest of the race will be new to you. Start slowly and plan short walking breaks.": "Je langste loop is {minutes} minuten, ongeveer {km} km in jouw tempo: de rest van de race is nieuw voor je. Begin rustig en plan korte wandelpauzes.",
- "Your longest run is {minutes} minutes. Is that less than {km} km for you, then much of the race will be new to you: start slowly and plan short walking breaks.": "Je langste loop is {minutes} minuten. Is dat voor jou minder dan {km} km, dan is een groot deel van de race nieuw voor je: begin rustig en plan korte wandelpauzes."
+ "Your longest run is {minutes} minutes, about {km} km at your pace: the rest of the race will be new to you. Start slowly and plan short walking breaks.": "Je langste loop is {minutes} minuten, ongeveer {km} km in jouw tempo: de rest van de wedstrijd is nieuw voor je. Begin rustig en plan korte wandelpauzes.",
+ "Your longest run is {minutes} minutes. Is that less than {km} km for you, then much of the race will be new to you: start slowly and plan short walking breaks.": "Je langste loop is {minutes} minuten. Is dat voor jou minder dan {km} km, dan is een groot deel van de wedstrijd nieuw voor je: begin rustig en plan korte wandelpauzes."
 }

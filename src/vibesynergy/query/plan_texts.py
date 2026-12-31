@@ -425,6 +425,7 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
         "taper_weeks": tr("another length of the taper"),
         "recent": tr("a plan that does not build on your recent training"),
         "calm_start": tr("a calm start"),
+        "hours": tr("fewer hours a week than the smallest plan of this method asks"),
         "faults": tr("these training days and limits together"),
         "not_enough": tr("a season this far from your goal"),
     }
@@ -470,7 +471,7 @@ def _each_lack(reasons: list[dict[str, Any]], tr: i18n.Translator) -> list[str]:
         elif code == "race_day":
             out.append(tr("a limit on the day of the race"))
         elif code == "no_key":
-            out.append(tr("too few key sessions in the last weeks"))
+            out.append(tr("too few harder workouts in the last weeks"))
         elif code == "from_nothing" and r.get("sport"):
             out.append(tr("{sport} from nothing", sport=sport_word(r["sport"], tr)))
         elif code == "from_nothing":
@@ -736,8 +737,21 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
     ) + _first_steps(flag["reasons"], tr)
 
 
+def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    return tr(
+        "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
+        "take the template back: your weeks are then calculated without your answers about "
+        "where you start.",
+        what=_template_unfit(flag["reasons"], tr),
+    )
+
+
 def _template_note(flag: dict[str, Any], tr: i18n.Translator) -> str:
     what = _template_unfit(flag["reasons"], tr)
+    if flag.get("chosen"):
+        return tr(
+            "You left this out of your plan: {what}. The weeks do not count on it.", what=what
+        )
     if flag.get("weeks"):
         return tr(
             "Your plan was made again because of your limit. The plan template could "
@@ -1270,6 +1284,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_lighter_own": _template_lighter_own,
     "template_replaced": _template_replaced,
     "template_no_time": _template_no_time,
+    "template_blocked": _template_blocked,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,
