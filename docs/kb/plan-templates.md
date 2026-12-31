@@ -423,12 +423,13 @@ week_step_minutes = 15
 # erna laat daar weer dit deel van over: wat lang geleden is, zegt steeds minder. Oordeel.
 after_break_share = 0.5
 # Wat een gemiste week overlaat van wat iemand aankon: dit deel van wat het een, twee of drie
-# weken geleden was; van langer geleden `after_break_share` per maand. Daarna elke week zoveel meer, als
-# deel van het hoogste dat het was. Voor de week (per sport en samen) en de langste sessie geeft
-# deze regel hooguit de gewone stap of deze stap boven het meeste dat in de laatste
-# `long_window_weeks` weken echt is gedaan, en die grens is nooit lager dan wat de tijd ervoor overlaat; het optillen tussen `held_share`
-# en `done_share` blijft daar ook onder. Wat een gemiste week van de langste sessie overlaat,
-# wordt afgerond op de dichtstbijzijnde `round_minutes`. Oordeel.
+# weken geleden was; van langer geleden `after_break_share` per maand. Daarna elke week zoveel
+# meer, als deel van het hoogste dat het was. Voor de week (per sport en samen) en de langste
+# sessie geeft deze regel hooguit de gewone stap of deze stap boven het meeste dat in de laatste
+# `long_window_weeks` weken echt is gedaan, en die grens is nooit lager dan wat de tijd ervoor
+# overlaat; het optillen tussen `held_share` en `done_share` blijft daar ook onder. Wat een
+# gemiste week van de langste sessie overlaat, wordt afgerond op de dichtstbijzijnde
+# `round_minutes`. Oordeel.
 after_gap_shares = [0.75, 0.65, 0.55]
 after_gap_step = 0.15
 # Wie minstens dit deel van een week deed, houdt voor die week wat bereikt was, zonder stap

@@ -1027,7 +1027,7 @@ def _goal_then(engine: Engine, asked: _Asked, plan_id: str | None) -> float | No
     from vibesynergy.store.schema import audit_log
     from vibesynergy.store.schema import plan_revision as table
 
-    names = [f"race:{r['id']}" for r in asked.upcoming if r["date"] == asked.race and r.get("id")]
+    names = [f"race:{r['source_id']}" for r in asked.upcoming if r["date"] == asked.race]
     with engine.connect() as conn:
         rows = conn.execute(
             select(table.c.cause, table.c.created_at)
