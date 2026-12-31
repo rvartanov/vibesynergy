@@ -360,7 +360,7 @@ def _most(rules: dict[str, Any], what: str, start: float, weeks: list[tuple[floa
         top, last = max(t["good"]), max(t["real"][-rules["long_window_weeks"] :])
         near = max(last * (1 + growth), last + step, last + rules["after_gap_step"] * top)
         old = list(reversed(t["real"]))[window:]
-        return max(near, *(_share(rules, n) * x for n, x in enumerate(old, window)))
+        return max([near, *(_share(rules, n) * x for n, x in enumerate(old, window))])
 
     def add(t: dict[str, Any], done: float, at: float, laid: float, room: float) -> None:
         t["real"].append(done)
