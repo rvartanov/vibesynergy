@@ -69,6 +69,7 @@ FULL: dict[str, Any] = {
     "hours_max": 16,
 }
 THREE_DAYS: dict[str, Any] = {"training_days": [1, 3, 6]}
+OLYMPIC: dict[str, Any] = {**FULL, "weeks": 16, "distance": "olympic", "hours_max": 9}
 CASES = {"10k": RUN_10K, "half": HALF, "full": FULL}
 # The other goals go through the app once; their seasons are swept in test_run_goals.
 FIRST_PLANS = {**CASES, "5k": {"weeks": 12, "distance": "5k"}, "marathon": MARATHON}
@@ -494,6 +495,19 @@ def test_switched_off_the_answers_do_not_exist(runtime, on, monkeypatch):
 
 
 # --- a whole plan from a template -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("weeks", [12, 16, 20])
+@pytest.mark.parametrize("distance", ["sprint", "olympic", "middle"])
+def test_every_triathlon_has_a_template(runtime, on, distance, weeks):
+    """The distance of the setting finds its goal, and the plan is stored whole."""
+    _settings(runtime, **{**FULL, "distance": distance, "weeks": weeks, "hours_max": 14})
+    _swims_rides_and_runs(runtime)
+    assert _apply(runtime)["counts"]["weeks"] == weeks
+    assert _made_by_template(runtime) == {True}
+    made = [_stamp(r).get(template_season.MEASURED) for r in _rows(runtime)]
+    assert {x["race"] for x in made if x} == {distance}
+    _same_again(runtime)
 
 
 @pytest.mark.parametrize("case", list(CASES))

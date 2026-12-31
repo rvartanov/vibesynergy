@@ -939,6 +939,8 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 # than the first steps starts with those, and a long session leaves room for a second one.
 # For running with the recovery weeks as they are for who runs much or on few days (#1189), and
 # with four days as the usual week of a small half marathon plan.
+# Two more (#1189): the first recovery week of who once rode far longer than the season goes is
+# a share of the season.
 BEFORE = {
     "run": (
         "41ba20af5d 0032409621 5b0109035c debf85b48b 9e0fa92908 d27c4114d8 a9c7fea34e 64ea9c7133 "
@@ -951,8 +953,8 @@ BEFORE = {
         "b114be9fe2 25eb244ca2 c2bd13c237 de2fe5386f"
     ),
     "full": (
-        "b194a0bf89 587c1a23e6 d8f45c38d2 a9436cf582 86ca3c9b45 f005bf9e35 55a81fdb8e 00a380cc75 "
-        "75063d0a19 23e32a8ec4 bd3c297258 f1ec9efcc4"
+        "b194a0bf89 587c1a23e6 d8f45c38d2 a9436cf582 86ca3c9b45 b80e045d8c 55a81fdb8e 00a380cc75 "
+        "421c02740e 23e32a8ec4 bd3c297258 f1ec9efcc4"
     ),
 }
 
