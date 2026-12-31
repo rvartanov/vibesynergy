@@ -94,7 +94,7 @@ function monthsHtml(weeks) {
   const step = Math.max(1, Math.ceil(starts.length / 12));
   const small = Math.max(1, Math.ceil(starts.length / 6));
   return starts.filter((_, i) => i % step === 0).map(([d, i], k) => {
-    const january = d.slice(5, 7) === "01";
+    const january = d.startsWith("-01", 4);
     const end = (weeks.length - i) / weeks.length < 0.1; // no room to its right
     return `<span class="${(k * step) % small ? "is-minor" : ""}${end ? " is-end" : ""}" style="grid-column:${i + 1}">${esc(january && weeks.length > 12 ? d.slice(0, 4) : monthName(d, "short"))}</span>`;
   }).join("");

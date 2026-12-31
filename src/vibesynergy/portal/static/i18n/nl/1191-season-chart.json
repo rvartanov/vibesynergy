@@ -63,5 +63,6 @@
  "The season could not be loaded.": "Het seizoen kon niet worden geladen.",
  "Your season in weeks": "Je seizoen in weken",
  "The whole season, whatever period and filters you chose above.": "Het hele seizoen, los van de periode en filters hierboven.",
- "This week in your season": "Deze week in je seizoen"
+ "This week in your season": "Deze week in je seizoen",
+ "before and after are 0 to 26 weeks": "before en after zijn 0 tot en met 26 weken"
 }
