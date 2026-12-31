@@ -174,23 +174,20 @@ def test_calendar_week_shows_the_week_in_its_season(portal) -> None:
 def test_another_target_draws_the_season_again(portal, season) -> None:
     """The hours line of the week changes the target: the chart below follows."""
     page, base = portal
-    page.goto(f"{base}/#/schedule?view=week")
+    today = _today(season)
+    monday = today + timedelta(days=7 - today.weekday())  # the plan's first whole week
+    with season.engine.connect() as conn:
+        n = conn.scalar(select(plan_week.c.n).where(plan_week.c.monday == monday))
+    plan_model.set_week(
+        season.engine,
+        week=n,
+        targets={"run": {"time_s": 36000}},
+        reason="test",
+        author="athlete",
+    )
+    page.goto(f"{base}/#/schedule?view=week&date={monday}")
     page.locator(CHART).wait_for(timeout=20000)
     target = page.locator("[data-hours-choice=target]")
-    if not target.count():
-        today = _today(season)
-        monday = today - timedelta(days=today.weekday())
-        with season.engine.connect() as conn:
-            n = conn.scalar(select(plan_week.c.n).where(plan_week.c.monday == monday))
-        plan_model.set_week(
-            season.engine,
-            week=n,
-            targets={"run": {"time_s": 36000}},
-            reason="test",
-            author="athlete",
-        )
-        page.reload()
-        page.locator(CHART).wait_for(timeout=20000)
     hours = "() => document.querySelectorAll('.sc-facts tbody tr')[1].cells[1].textContent"
     before = page.evaluate(hours)
     target.first.click()

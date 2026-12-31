@@ -52,10 +52,10 @@ def week_progress(
     plan: dict[str, Any] | None = None,
     raw=None,
     include_calendar: bool = True,
-    counts: SessionLoads | None = None,
+    load_of: SessionLoads | None = None,
 ) -> dict[str, Any]:
     """The week starting ``monday`` against the plan. ``plan`` is a ``plan.plan`` result
-    that covers this week (and, for the next-week line, the week after). ``counts``
+    that covers this week (and, for the next-week line, the week after). ``load_of``
     (``planning.session_loads``): the planned load is what the projection and the season
     chart count, also of a workout without steps; without it such a load stays unknown."""
     from vibesynergy.query import plan_model
@@ -92,7 +92,7 @@ def week_progress(
 
     used: set[str] = set()
     sessions: list[dict[str, Any]] = []
-    loads = _planned_loads(engine, planned, today, counts)
+    loads = _planned_loads(engine, planned, today, load_of)
     for item in planned:
         session = _planned_session(item, today, by_id, paired, icu, effort)
         if item.get("session_id") in loads:
@@ -166,7 +166,7 @@ def _season(found: dict[str, Any] | None, day: date) -> dict[str, Any] | None:
 
 
 def _planned_loads(
-    engine: Engine, sessions: list[dict], today: date, counts: SessionLoads | None
+    engine: Engine, sessions: list[dict], today: date, load_of: SessionLoads | None
 ) -> dict[str, float]:
     """Planned load per session id, from the session's own steps (``planned_load``), in the
     units of the own load. Not intervals.icu's estimate: that is its copy's figure."""
@@ -185,8 +185,8 @@ def _planned_loads(
     out: dict[str, float] = {}
     for item in wanted:
         steps = steps_of.get(item["session_id"]) or []
-        if counts is not None:
-            found = counts.of_item(item, steps)
+        if load_of is not None:
+            found = load_of.of_item(item, steps)
         else:
             found = planned_load.planned_load(
                 steps, plan_q.family(item.get("sport")) or "other", inputs

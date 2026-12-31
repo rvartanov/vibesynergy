@@ -94,7 +94,7 @@ def plan_vs_done(
     monday = first
     while monday <= last:
         progress = week_progress.week_progress(
-            engine, monday, today, plan=plan, raw=raw, counts=counts
+            engine, monday, today, plan=plan, raw=raw, load_of=counts
         )
         rows.append(_week_row(progress, phase_of.get(str(monday)), today))
         monday += timedelta(days=7)
