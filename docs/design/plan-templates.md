@@ -472,9 +472,9 @@ plan template made; any other run keeps such a step without a target, as before.
   or the reasons why no template fits; then the week calculation builds the plan. The size is the
   biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
   goes the one route of check and store.
-- **When in doubt no template.** Another goal, method or road type than there is a template for,
+- **When in doubt no template.** Another goal or method than there is a template for,
   another main (A) race before the goal, race blocks, a
-  triathlon without any pool, another rhythm or taper than the template's, a calm
+  triathlon without any pool, a rhythm without recovery weeks, a calm
   start, too few hours for the smallest size or a template with faults: each has a code and none
   is half supported.
 - **Not enough time is an answer.** When there is a template for the goal and the method and the
@@ -526,6 +526,18 @@ plan template made; any other run keeps such a step without a target, as before.
     calculation builds the plan.
   - Added, moved or taken out under way, both change the plan at the next rebuild, from the week
     after the running one. A moment new in the running week changes nothing in that week.
+- **The athlete's rhythm and taper** (`plan_templates.adapted`). A chosen rhythm or taper changes
+  those values of the template and nothing else, within what the season method has.
+  - *Rhythm* 2:1 gives a recovery week every third week. After a change under way the weeks behind
+    keep the rhythm they were stored with, so none of them reads as half done.
+  - *Taper*: its weeks count the race week. A shorter one leaves out the first weeks of the
+    template's taper. A longer one starts earlier: a running week more has the key session of the
+    template's first taper week, a triathlon week more that of the peak, and a share of a full
+    week as in `[races.A] taper_shares`.
+  - When a new season reaches its goal with the template's own values and not with the chosen
+    ones, the reason is `rhythm` or `taper_weeks`, and the week calculation builds the plan.
+- **A trail race** has the season of its distance, as in the week calculation. A goal time for it
+  does not move race pace: the predictions are for the road.
 - **Agreements and equipment are held.** Agreements about exercises, exercises without the
   equipment for them, swim drills and the length of the pool work as in any plan: the workout is
   written with what the athlete wants and has. Without a power meter the ride takes the next

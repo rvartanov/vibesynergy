@@ -385,7 +385,7 @@ def test_a_goal_without_a_template_says_why(runtime):
     _race(runtime, "Made-up Trail", 31, sport="trail", distance_m=21.1 * 1000)
     goals = _goals(runtime)
     assert goals["Made-up Ultra"]["reason"] == "goal"
-    assert goals["Made-up Trail"]["reason"] == "road_type"
+    assert goals["Made-up Trail"]["reason"] is None  # as on the road
     # A main race before it is no reason to grey a goal, but the form says it beforehand.
     assert goals["Made-up Half"]["reason"] is None
     assert "another race before your main race" in goals["Made-up Half"]["lacks"]

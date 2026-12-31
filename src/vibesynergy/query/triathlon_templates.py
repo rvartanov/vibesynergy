@@ -413,7 +413,9 @@ class _Season:
             elif kind == "peak":
                 entry = self.m["keys"]["peak"][sport]
             else:
-                entry = self.m["keys"]["taper"]["race" if kind == "race" else f"taper_{left}"]
+                own = self.m["keys"]["taper"]  # a longer taper goes on with the peak's
+                name = "race" if kind == "race" else f"taper_{left}"
+                entry = own.get(name) or self.m["keys"]["peak"][sport]
             kept = "key"
         elif role == "css" and not self.intro["swim"]:
             rungs = self.keys["css"]

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import tomllib
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from itertools import pairwise
@@ -185,8 +185,44 @@ def safe(recent: float, growth: float, step: float) -> float:
     return max(recent * (1 + growth), recent + step)
 
 
+def adapted(
+    kb: dict[str, Any],
+    method: str,
+    goal: str,
+    every: int | None = None,
+    taper: int | None = None,
+    shares: Sequence[float] = (),
+    rested: Mapping[int, bool] | None = None,
+) -> dict[str, Any]:
+    """The knowledge base with the rhythm and the taper the athlete chose for this method and
+    goal. ``every``: a recovery week every so many weeks. ``taper``: its weeks, the race week
+    included. A shorter one leaves out the first weeks of the template's own; each week more
+    comes before them, with the key session and the long one of the first there was and the
+    share of a full week in ``shares`` (the season method's, the first week first).
+    ``rested``: per week behind, in weeks to the race, whether it was a recovery week."""
+    m, g = dict(kb["methods"][method]), dict(kb["goals"][goal])
+    if every:
+        m["recovery_every"] = every
+    if rested:
+        m["rested"] = dict(rested)
+    own = int(g["taper_weeks"])
+    if taper and taper != own:
+        g["taper_weeks"] = taper
+        if keys := g.get("taper_keys"):
+            g["taper_keys"] = [keys[0]] * (taper - own) + keys[max(own - taper, 0) :]
+        extra = {f"taper_{left}": taper - 1 - left for left in range(own, taper)}
+        more = {k: shares[n] for k, n in extra.items() if n < len(shares)}
+        g["week_shares"] = {**more, **g.get("week_shares", {})}
+        if long := g.get("long_shares"):
+            first = long.get(f"taper_{own - 1}", long["recovery"])
+            g["long_shares"] = {**dict.fromkeys(extra, first), **long}
+    methods, goals = {**kb["methods"], method: m}, {**kb["goals"], goal: g}
+    return {**kb, "methods": methods, "goals": goals}
+
+
 def _kinds(m: dict[str, Any], taper_weeks: int, weeks: int) -> list[tuple[int, str, str]]:
     """(weeks to the race, kind, phase) from the first week to the race week."""
+    was = m.get("rested", {})  # the weeks behind keep the rhythm they had
     peak_from = taper_weeks + m["peak_weeks"]
     build_from = peak_from + m["build_weeks"]
     out = []
@@ -200,6 +236,7 @@ def _kinds(m: dict[str, Any], taper_weeks: int, weeks: int) -> list[tuple[int, s
             out.append((left, "peak", "peak"))
         else:
             rest = left % m["recovery_every"] == 0 and left != weeks - 1
+            rest = was.get(left, rest and not was.get(left + 1))
             out.append((left, "recovery" if rest else "load", phase))
     return out
 

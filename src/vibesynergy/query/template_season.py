@@ -78,7 +78,7 @@ TOO_FAR = "too_far"
 GOAL = "goal"
 METHOD = "method"
 SPORT_METHODS = "sport_methods"
-ROAD_TYPE = "road_type"
+ROAD_TYPE = "road_type"  # only in records of before: a trail race has a template too
 RACE_BETWEEN = "race_between"
 FIXED_MOMENTS = "fixed_moments"
 EVENTS = "events"
@@ -486,8 +486,6 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     current, out = asked.current, []
     if current.get("custom"):
         out.append(GOAL)
-    if current.get("type") not in (None, "road"):
-        out.append(ROAD_TYPE)
     if current.get("sport_methods"):
         out.append(SPORT_METHODS)
     if current.get("race_blocks") or current.get("block_sports"):
@@ -504,11 +502,8 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
 
         if equipment.lacks_pool(replace(workout_method.load(engine), equipment=kit)):
             out.append(EQUIPMENT)
-    g = kb["goals"][asked.goal]
-    if "rhythm" in asked.chosen and current.get("rhythm") != _rhythm(kb, asked.method):
+    if _chosen(engine, asked)["every"] == 0:
         out.append(RHYTHM)
-    if "taper_weeks" in asked.chosen and current.get("taper_weeks") != g["taper_weeks"]:
-        out.append(TAPER)
     if current.get("recent") is False:
         out.append(RECENT)
     if current.get("calm_start"):
@@ -531,9 +526,27 @@ def unfit(engine: Engine, kb: dict[str, Any], info: dict[str, Any], today: date)
     return [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
 
 
-def _rhythm(kb: dict[str, Any], method: str) -> str:
-    """The method's own rhythm, as the builder setting names it."""
-    return f"{int(kb['methods'][method]['recovery_every']) - 1}:1"
+def _chosen(engine: Engine, asked: _Asked) -> dict[str, Any]:
+    """The rhythm and the taper the athlete chose, within what the season method has, as the
+    week calculation reads them (``plan_builder._segments``): ``every`` so many weeks a
+    recovery week (0: a rhythm that has none), ``taper`` its weeks, and the ``shares`` of a
+    full week in a taper. None for what is not chosen: that is the template's own."""
+    from vibesynergy.query import plan_methods, workout_method
+
+    current, out = asked.current, {"every": None, "taper": None, "shares": ()}
+    if not asked.chosen & {"rhythm", "taper_weeks"}:
+        return out
+    plan, _notes = plan_methods.season_plan(engine, current, workout_method.load(engine))
+    if "rhythm" in asked.chosen and (rhythm := current.get("rhythm")):
+        rhythm = plan.rhythm_for(rhythm) if plan is not None else rhythm
+        out["every"] = plan_methods.CYCLE.get(rhythm, 0)
+    if "taper_weeks" in asked.chosen and (taper := current.get("taper_weeks")):
+        rule = (plan.races().get("A") or {}) if plan is not None else {}
+        most = rule.get("taper_weeks")
+        if isinstance(most, dict) and {"min", "max"} <= set(most):
+            taper = min(max(int(taper), int(most["min"])), int(most["max"]))
+        out |= {"taper": int(taper), "shares": tuple(rule.get("taper_shares") or ())}
+    return out
 
 
 def _read(
@@ -1184,6 +1197,8 @@ class _Maker:
         # The method as the athlete can carry it out, as a later rebuild of a workout has it.
         own = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
         self.base: Method = replace(own, lang=self.lang)
+        self.own_kb, kb = kb, self._as_chosen(kb)  # the template's own rhythm and taper
+        self.kb = kb
         self.limits = limits.active_rows(engine)
         self.season: dict[str, Any] = {}
         self.first = date.fromisoformat(str(origin["first"])) if origin else asked.start
@@ -1244,13 +1259,44 @@ class _Maker:
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
 
+    def _as_chosen(self, kb: dict[str, Any]) -> dict[str, Any]:
+        """The knowledge base with the rhythm and taper the athlete chose. After another
+        choice under way the weeks behind keep the rhythm they were stored with."""
+        from vibesynergy.store.schema import plan_week as w
+
+        asked, chosen = self.asked, _chosen(self.engine, self.asked)
+        own = kb["methods"][asked.method]["recovery_every"]
+        every = chosen["every"] or own
+        record = self.origin or {}
+        was = record.get(RHYTHM) or {}
+        if record and was.get("every", own) != every:
+            first = date.fromisoformat(str(record["first"]))
+            with self.engine.connect() as conn:
+                rows = conn.execute(
+                    select(w.c.monday, w.c.kind)
+                    .where(w.c.plan_id == self.plan_id, w.c.monday >= first)
+                    .where(w.c.monday < asked.start)
+                ).all()
+            was = {"behind": {r.monday.isoformat(): r.kind == "recovery" for r in rows}}
+        behind = was.get("behind") or {}
+        self.rhythm = {"every": every, **({"behind": behind} if behind else {})}
+        if every == own and not behind:
+            self.rhythm = None
+        if self.rhythm is None and not chosen["taper"]:
+            return kb
+        monday = asked.race - timedelta(days=asked.race.weekday())
+        rested = {(monday - date.fromisoformat(d)).days // 7: rest for d, rest in behind.items()}
+        names = (asked.method, asked.goal)
+        return pt.adapted(kb, *names, every, chosen["taper"], chosen["shares"], rested)
+
     def _goal_time(self, threshold_pace: float | None) -> dict[str, Any] | None:
         """The judgement on the athlete's goal time (``goal_time.assess``); None without one,
-        and for a triathlon, for which there is no prediction."""
+        and for a triathlon or a trail race, for which there is no prediction."""
         from vibesynergy.query import goal_time, race_predictions
 
         asked = self.asked
-        if self.goal_s is None or asked.sports != ("run",):
+        trail = asked.current.get("type") == "trail"
+        if self.goal_s is None or asked.sports != ("run",) or trail:
             return None
         return goal_time.assess(
             self.kb,
@@ -1378,13 +1424,13 @@ class _Maker:
         fits = (self.origin or {}).get("size") or module.size_for(self.kb, self.asked.goal, athlete)
         return order[: order.index(fits) + 1][::-1]
 
-    def _template(self, size: str, athlete: Any, done: pt.Past) -> dict[str, Any]:
-        names = (self.asked.method, self.asked.goal, size)
+    def _template(
+        self, size: str, athlete: Any, done: pt.Past, kb: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        kb, names = kb or self.kb, (self.asked.method, self.asked.goal, size)
         if self.asked.three:
-            return tt.season(
-                self.kb, self.base, *names, weeks=self.total, athlete=athlete, done=done
-            )
-        return pt.season(self.kb, self.base, *names, weeks=self.total, start=athlete, done=done)
+            return tt.season(kb, self.base, *names, weeks=self.total, athlete=athlete, done=done)
+        return pt.season(kb, self.base, *names, weeks=self.total, start=athlete, done=done)
 
     # --- the weeks ---
 
@@ -1464,7 +1510,8 @@ class _Maker:
 
     def _in_the_way(self, size: str, athlete: Any) -> str | None:
         """What keeps a new season from its goal, when it does reach it without that: the
-        fixed moments, the events or the other races of the athlete."""
+        fixed moments, the events or the other races of the athlete, or a rhythm or taper
+        other than the template's."""
         module: Any = tt if self.asked.three else pt
         mine, none = self.events, template_events.NONE
         without: list[tuple[str, dict[str, Any]]] = []
@@ -1477,10 +1524,13 @@ class _Maker:
                 (RACE_BETWEEN, {"races": ()}),
                 (RACE_BETWEEN, {"races": (), "events": none}),
             ]
-        for code, less in without:
-            found = self._template(size, replace(athlete, **less), [])
-            outlook = module.outlook(self.kb, self.base, found)
-            if outlook["state"] != NOT_ENOUGH and not module.faults(self.kb, self.base, found):
+        found = [(code, self.kb, replace(athlete, **less)) for code, less in without]
+        if self.kb is not self.own_kb:
+            found.append((RHYTHM if self.rhythm else TAPER, self.own_kb, athlete))
+        for code, kb, who in found:
+            season = self._template(size, who, [], kb)
+            outlook = module.outlook(kb, self.base, season)
+            if outlook["state"] != NOT_ENOUGH and not module.faults(kb, self.base, season):
                 return code
         return None
 
@@ -1491,7 +1541,8 @@ class _Maker:
 
         def works(**other: Any) -> bool:
             asked = replace(self.asked, **other)
-            one = _Maker(self.engine, self.data_dir, self.today, self.kb, asked, None, self.plan_id)
+            about = (self.engine, self.data_dir, self.today, self.own_kb)
+            one = _Maker(*about, asked, None, self.plan_id)
             return not one.make()
 
         out: dict[str, Any] = {}
@@ -1721,7 +1772,10 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        record = {k: v for k, v in record.items() if k != SHORT} | {GOAL_TIME: self.goal_s}
+        record = {k: v for k, v in record.items() if k not in (SHORT, RHYTHM)}
+        record |= {GOAL_TIME: self.goal_s}
+        if self.rhythm:
+            record[RHYTHM] = self.rhythm
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
         wanted = self._asks()
