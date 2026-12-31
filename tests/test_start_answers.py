@@ -168,7 +168,9 @@ def test_an_answer_gets_old_by_its_own_day(runtime):
     _trained(runtime)
     early, late = ((TODAY - timedelta(days=n)).isoformat() for n in (30, 31))
     for day, counts in ((early, True), (late, False)):
-        _said(runtime, longest=82, week=240, sessions=5, days={"longest": day, "sessions": day})
+        said = {"longest": 82, "week": 240, "sessions": 5}
+        own = {"days": {"longest": day, "sessions": day}}
+        _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": {**said, **own}})
         found = _of(runtime)
         assert (found["longest"]["from"] == "answered") is counts
         assert (found["sessions"]["value"] == 5) is counts
