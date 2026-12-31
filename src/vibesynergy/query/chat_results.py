@@ -329,7 +329,7 @@ def apply(
     )
     if out.get("revision"):
         plan_model.mirror_soon(rt.jobs)
-    saved = save_choices(rt, concept, today=today)
+    saved = save_choices(rt, concept, today=today, revision=out.get("revision"))
     _end_everywhere(rt.engine, concept_id, session_id, own_session)
     return {
         "revision": out.get("revision"),
@@ -399,7 +399,7 @@ def settings_change(
     (``plan_builder.race_settings``), so a saved goal is never refused against an older
     stored sport (#417). Applying the form unchanged leaves his settings as they were."""
     from vibesynergy.coach_runner import functions
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_builder, plan_preferences
 
     change: dict[str, Any] = {}
     goal = answers.get("goal")
@@ -468,8 +468,18 @@ def settings_change(
         change["method"] = str(method)
     # The plan settings sent with the form (#433), as he left them: saved with the rest.
     details = answers.get("details")
-    if isinstance(details, dict) and isinstance(details.get("settings"), dict):
-        change.update({k: v for k, v in details["settings"].items() if k in functions.DETAIL_KEYS})
+    if isinstance(details, dict) and set(details) & {"settings", *functions.WIZARD_DETAILS}:
+        keys = functions.detail_keys()
+        change.update({k: v for k, v in (details.get("settings") or {}).items() if k in keys})
+        # Only what he changed: his other days stay as they are now (#1189).
+        if isinstance(details.get("long_days"), dict):
+            days_now = plan_preferences.active(stored.get("preferences") or {})
+            wished = {f"long_{s}_days": d for s, d in details["long_days"].items()}
+            change["preferences"] = {**days_now, **wished}
+        change.update({k: None for k in details.get("cleared") or () if k in stored})
+        most, least = change.get("hours_max"), change.get("hours_min", stored.get("hours_min"))
+        if most is not None and (least is None or float(least) > float(most)):
+            change["hours_min"] = max(1.0, float(most) - 2)  # the most he has goes first
     return change
 
 
@@ -480,16 +490,22 @@ def own_races(engine: Engine, today: date) -> dict[str, dict[str, Any]]:
     return {r["source_id"]: r for r in races.rows(engine, today, since=today)}
 
 
-def save_choices(rt, concept: dict[str, Any], *, today: date) -> list[str]:
+def save_choices(
+    rt, concept: dict[str, Any], *, today: date, revision: int | None = None
+) -> list[str]:
     """Write the choices he made for this concept into the builder settings (no revision
-    follows: the concept just applied is the plan). Returns the keys saved."""
-    from vibesynergy.query import plan_builder
+    follows: the concept just applied, as ``revision``, is the plan). Returns the keys saved."""
+    from vibesynergy.query import plan_builder, template_season
 
     answers = form_answers(rt.engine, concept)
-    change = settings_change(
-        answers, plan_builder.chosen_settings(rt.settings.data_dir), own_races(rt.engine, today)
-    )
+    data_dir = rt.settings.data_dir
+    before = plan_builder.chosen_settings(data_dir)
+    change = settings_change(answers, before, own_races(rt.engine, today))
     saved = save_change(rt, change, today=today, coach_chooses=_coach_chooses(answers))
+    if template_season.START in saved:  # from the plan form with the wizard: a plan of its own
+        template_season.use_up(data_dir)
+        if revision:
+            template_season.made_by_coach(rt.engine, data_dir, today, revision, before)
     return saved + save_priorities(rt, answers)
 
 

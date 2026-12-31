@@ -48,11 +48,13 @@ RUNNING = "running"  # in a season: the days still to come of the week that is r
 ENV = "VIBESYNERGY_PLAN_TEMPLATES"
 SETTING = "builder"  # the builder setting: the plan's own choice
 START = "starting_point"  # the builder setting: what the athlete says about where they are
+AGAIN = "again"  # in those answers: the Monday from which the plan starts again with them
 SETTINGS = (SETTING, START)  # they do not exist while plan templates are switched off
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
+NO_OUTLOOK = "template_outlook"  # in a season of the week calculation: why no template's
 WHY = "outlook"  # in that proposal: what the goal lacked when it was made
 FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
 SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
@@ -60,6 +62,8 @@ OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
 FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
 MEASURED = "measured"  # in a stamp and in a built session: how its workout was made
+CHOICE = "choice"  # kept with a revision: the settings before and after the change that made it
+COACH = "coach"  # in a record (``by``): the AI coach made the plan, from the plan form
 RECORD = "builder"  # in a season and in the cause of the revision that stored it
 
 # Why no template fits, as codes.
@@ -154,12 +158,18 @@ def starting_point(value: Any) -> dict[str, Any]:
     not know, and the season then starts with care. ``sessions``: how many a usual week has.
     ``days`` has the day of a field that was said earlier than the others, and ``estimated``
     names the fields that are an estimate and no answer: the season starts from them too, and
-    nothing says that the athlete said so."""
-    if not isinstance(value, dict) or set(value) - {"day", *THRESHOLD_SPORT}:
+    nothing says that the athlete said so. ``again``: a Monday; a plan that began before it is
+    made again from there with these answers, instead of going on from its own start."""
+    if not isinstance(value, dict) or set(value) - {"day", AGAIN, *THRESHOLD_SPORT}:
         raise ValueError(f"plan_builder.{START}: a day, and per sport the answers")
     if not isinstance(value.get("day"), str):
         raise ValueError(f"plan_builder.{START}.day: the day of the answers")
     out: dict[str, Any] = {"day": date.fromisoformat(value["day"]).isoformat()}
+    if value.get(AGAIN) is not None:
+        monday = date.fromisoformat(str(value[AGAIN]))
+        if monday.weekday():
+            raise ValueError(f"plan_builder.{START}.{AGAIN}: a Monday")
+        out[AGAIN] = monday.isoformat()
     for sport in THRESHOLD_SPORT:
         if sport not in value:
             continue
@@ -302,13 +312,67 @@ def _taken_back(engine: Engine, plan_id: str | None, key: str) -> dict[str, Any]
     return next((r for r in before if r.get("kind") == TEMPLATE and _same_goal(r, key)), None)
 
 
+def choice(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | None:
+    """The settings before and after a change, for the undo of the plan it makes: only for a
+    plan from a template. ``again`` is used up by that plan, so it is no part of them."""
+    if not enabled() or after.get(SETTING) != TEMPLATE:
+        return None
+    return {"before": before, "after": _once(after)}
+
+
+def _once(settings: dict[str, Any]) -> dict[str, Any]:
+    """The settings without ``again``: it counts for one plan."""
+    point = settings.get(START)
+    if not isinstance(point, dict) or AGAIN not in point:
+        return settings
+    return {**settings, START: {k: v for k, v in point.items() if k != AGAIN}}
+
+
+def use_up(data_dir: Any) -> None:
+    """The plan was made: ``again`` in the settings has done its work, whichever way the plan
+    came. A later change goes on with that plan."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+
+    if data_dir is None or not enabled():
+        return
+    with prefs.LOCK:
+        now = plan_builder.chosen_settings(data_dir)
+        if (after := _once(now)) is not now:
+            prefs.save(data_dir, {"plan_builder": after})
+
+
+def made_by_coach(
+    engine: Engine, data_dir: Any, today: date, revision: int, before: dict[str, Any]
+) -> None:
+    """The athlete applied the plan the AI coach made from the plan form: its revision says so,
+    and keeps the settings from ``before``. A later change of a setting then goes on with that
+    plan; without this it would look like no plan of the builder, and a new season would take its
+    place."""
+    from vibesynergy.query import plan_builder, plan_revision
+
+    info = plan_builder.settings(engine, data_dir, today)
+    current = info["settings"]
+    race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
+    kept: dict[str, Any] = {}
+    if undo := choice(before, plan_builder.chosen_settings(data_dir)):
+        kept[CHOICE] = undo
+    weeks = plan_revision.get(engine, revision)["weeks"]
+    if race is not None and weeks:
+        first = min(w["monday"] for w in weeks)
+        kept[RECORD] = {"kind": WEEKS, "by": COACH, "key": _key(current, race), "first": first}
+    if kept:
+        plan_revision.note(engine, revision, kept)
+
+
 def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
     """After the undo of a revision (``plan_revision.revert``): when it took back the choice
     for a template and the plan is one from a template again, the choice comes back too, or
     the next rebuild would undo the undo; and when it was the choosing again, that choice
-    goes. A newer choice stays."""
+    goes. What the plan form chose for the plan (``CHOICE``) goes back with it. A newer choice
+    stays."""
     from vibesynergy.portal import prefs
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_builder, plan_changes
     from vibesynergy.store.schema import plan_revision
 
     if data_dir is None or not enabled():
@@ -319,6 +383,9 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
                 plan_revision.c.id == int(revision)
             )
         ).first()
+    if row and isinstance(kept := (row.cause or {}).get(CHOICE), dict):
+        plan_changes.put_back(data_dir, kept["before"], kept["after"])
+        return True
     made = (row.cause or {}).get(RECORD) if row else None
     if row is None or not isinstance(made, dict):
         return False
@@ -346,12 +413,14 @@ def restore(engine: Engine, data_dir: Any, revision: int) -> bool:
 @dataclass(frozen=True)
 class Answer:
     """A season from a template, or why none fits. ``record``: what the revision keeps when
-    the week calculation builds the plan instead. ``notes``: what its season says about it."""
+    the week calculation builds the plan instead. ``notes``: what its season says about it.
+    ``outlook``: of the season that was not made, because the goal is out of its reach."""
 
     season: dict[str, Any] | None = None
     reasons: tuple[str, ...] = ()
     record: dict[str, Any] | None = None
     notes: tuple[dict[str, Any], ...] = ()
+    outlook: dict[str, Any] | None = None
 
 
 @dataclass
@@ -391,6 +460,13 @@ def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
         if g["sport"] == current.get("sport") and g["race"] == current.get("distance"):
             return str(name)
     return None
+
+
+def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
+    """Whether the knowledge base has the key sessions of ``method`` for ``goal``."""
+    keys = (kb["methods"].get(method) or {}).get("keys") or {}
+    g = kb["goals"][goal]
+    return goal in keys or g["sport"] in keys or set(g["sizes"]) <= set(keys)
 
 
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
@@ -440,6 +516,19 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     if asked.weeks > plan_builder.MAX_PLAN_WEEKS:
         out.append(TOO_FAR)
     return out
+
+
+def unfit(engine: Engine, kb: dict[str, Any], info: dict[str, Any], today: date) -> list[str]:
+    """Why no template fits what the builder settings in ``info`` ask, as codes, without
+    making the season."""
+    from vibesynergy.query import plan_builder
+
+    current = info["settings"]
+    race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
+    if race is None or race <= today:
+        return [NO_RACE if race is None else TOO_CLOSE]
+    asked = _read(engine, kb, info, race, next_start(today), _key(current, race), today)
+    return [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
 
 
 def _moments(current: dict[str, Any]) -> list[dict[str, Any]]:
@@ -502,8 +591,7 @@ def _under_way(
     from vibesynergy.store.schema import plan_session as s
 
     if last is not None:
-        begun = date.fromisoformat(str(last["first"])) < start
-        return last if begun and _same_goal(last, key) else None
+        return last if _begun(last, start) and _same_goal(last, key) else None
     with engine.connect() as conn:
         rows = conn.execute(select(s.c.date, s.c.workout).where(s.c.plan_id == plan_id)).all()
     days = [r.date for r in rows if (r.workout or {}).get("layer") == "season"]
@@ -511,6 +599,65 @@ def _under_way(
         return None
     monday = min(days) - timedelta(days=min(days).weekday())
     return {"kind": WEEKS, "key": key, "first": monday.isoformat()}
+
+
+def _begun(record: dict[str, Any], start: date) -> bool:
+    """Whether a plan goes on instead of being made again: it has weeks before ``start``, or the
+    AI coach made it with the athlete."""
+    return record.get("by") == COACH or date.fromisoformat(str(record["first"])) < start
+
+
+def _again(current: dict[str, Any], running: dict[str, Any] | None) -> bool:
+    """Whether the athlete chose to start this plan again, from a Monday after it began. Once
+    it has, the plan begins on that Monday and is simply under way."""
+    monday = (current.get(START) or {}).get(AGAIN)
+    if not monday or not running:
+        return False
+    return running.get("by") == COACH or str(running["first"]) < monday
+
+
+def under_way(
+    engine: Engine, today: date, current: dict[str, Any], race: date
+) -> dict[str, Any] | None:
+    """The record of the plan that is under way for what ``current`` asks: new answers about
+    the start have no effect on it."""
+    from vibesynergy.query import plan_model
+
+    plan_id = plan_model.current_plan_id(engine)
+    last = stored(engine, plan_id)
+    if last is not None and _race_of(last) < today:
+        last = None
+    return _under_way(engine, plan_id, last, _key(current, race), next_start(today))
+
+
+def next_start(today: date) -> date:
+    """The Monday a new season starts."""
+    return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+
+
+def _key(current: dict[str, Any], race: date) -> str:
+    """What a plan is for: the goal, the method and the day of the race."""
+    parts = [current.get(k) for k in ("sport", "distance", "type")]
+    return ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
+
+
+def answers_only(engine: Engine, today: date, before: dict[str, Any], now: dict[str, Any]) -> bool:
+    """Whether a change of the settings only says where the athlete is, and the plan there is
+    does not follow from that: then nothing is built. A plan from a template that has not
+    begun, or that has to start again, does follow from it."""
+    from vibesynergy.query import plan_model
+
+    changed = {k for k in {*before, *now} if before.get(k) != now.get(k)}
+    if changed != {START} or not enabled():
+        return False
+    plan_id = plan_model.current_plan_id(engine)
+    last = stored(engine, plan_id)
+    again = bool((now.get(START) or {}).get(AGAIN))
+    if plan_id is not None and now.get(SETTING) != TEMPLATE:
+        return True
+    if last is None or _race_of(last) < today:
+        return not again
+    return _begun(last, next_start(today)) and not _again(now, last)
 
 
 def in_use(engine: Engine) -> bool:
@@ -754,11 +901,10 @@ def answer(
     race = plan_builder._race_date(current, info["races"])  # pyright: ignore[reportPrivateUsage]
     if (current.get("goal") or {}).get("none") or race is None or race <= today:
         return Answer(reasons=(NO_RACE,))
-    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+    start = next_start(today)
     if from_day is not None:  # a replan from a later week: the weeks before it stay as stored
         start = max(start, from_day - timedelta(days=from_day.weekday()))
-    parts = [current.get(k) for k in ("sport", "distance", "type")]
-    key = ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
+    key = _key(current, race)
     if partial and made and enabled():
         assert last is not None
         if not _same_goal(last, key):
@@ -766,6 +912,8 @@ def answer(
         running = last
     else:
         running = _under_way(engine, plan_id, last, key, start)
+        if chosen and _again(current, running):
+            running = last = None
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
         return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
@@ -799,7 +947,37 @@ def answer(
         raise _stays(reasons, outlook, key, again)
     said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
     record = {**kept, "reasons": note["reasons"]}
-    return Answer(reasons=tuple(note["reasons"]), record=record, notes=said)
+    return Answer(None, tuple(note["reasons"]), record, said, outlook)
+
+
+def shown(season: dict[str, Any], language: str) -> dict[str, Any] | None:
+    """What a preview says about a season from a template, or about why there is none: where
+    the athlete starts, what the goal asks (minutes per sport) and the outlook. ``fresh``:
+    it does not go on from an earlier start, so the answers of the athlete count."""
+    from vibesynergy.query import plan_texts
+
+    record = season.get(RECORD)
+    if not isinstance(record, dict) or record.get("reasons") == [NOT_CHOSEN]:
+        return None
+    of_template = record.get("kind") == TEMPLATE
+    outlook = season.get("outlook") if of_template else season.get(NO_OUTLOOK)
+    out: dict[str, Any] = {
+        "kind": record["kind"],
+        "first": record["first"],
+        "fresh": record["first"] == season["start"],
+        "starts": record.get("sports") or {},
+        "asks": season["goal"]["asks"] if of_template else {},
+        "outlook": None,
+        "why": None,
+    }
+    if outlook:
+        text = None
+        if outlook["state"] != "on_course":
+            text = plan_texts.build({"kind": "template_outlook", **outlook}, language)
+        out["outlook"] = {"state": outlook["state"], "text": text}
+    if reasons := [r for r in record.get("reasons") or [] if r != NOT_ENOUGH]:
+        out["why"] = plan_texts.unfit(reasons, language)
+    return out
 
 
 # --- making it --------------------------------------------------------------------------------

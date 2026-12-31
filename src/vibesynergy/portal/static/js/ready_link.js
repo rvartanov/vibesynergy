@@ -11,6 +11,12 @@ export function noRaceHtml() {
 
 /** Open the ready-made plans on this page; false when they are not on it (follow the link). */
 export function openReady(root = document) {
+  const goal = root.querySelector("[data-plan-form] input[data-ready-goal]"); // the one plan form
+  if (goal) {
+    goal.click();
+    goal.focus();
+    return true;
+  }
   const part = root.querySelector("details[data-ready]");
   if (!part) return false;
   part.open = true;
