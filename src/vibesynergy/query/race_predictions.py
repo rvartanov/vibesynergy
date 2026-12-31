@@ -48,6 +48,7 @@ RIEGEL = 1.06
 LONG = 1.08  # beyond the half marathon
 HALF = 21097.5
 MAX_STRETCH = 4.5
+HOUR = 3600.0  # threshold pace is the pace of about an hour
 
 
 def riegel_split(seconds: float, from_m: float, to_m: float) -> float:
@@ -107,6 +108,29 @@ def predict(efforts: list[dict[str, Any]], today: date) -> dict[str, Any]:
     return {"predictions": rows}
 
 
+def threshold_from_race(engine: Engine, on: date) -> dict[str, Any] | None:
+    """The threshold pace (s/km) the marked races of the last 12 weeks point to: the pace of
+    the distance Riegel gives for one hour, from the fastest of them as in :func:`predict`.
+    None without a race near enough to that distance."""
+    window = Window(on - timedelta(days=WINDOW_DAYS - 1), on)
+    options = []
+    for race in _races(engine, window):
+        half = riegel_split(race["seconds"], race["distance_m"], HALF)
+        metres = HALF * (HOUR / half) ** (1 / (RIEGEL if half >= HOUR else LONG))
+        ratio = metres / race["distance_m"]
+        if max(ratio, 1 / ratio) <= MAX_STRETCH:
+            options.append((metres, ratio, race))
+    if not options:
+        return None
+    metres, ratio, race = max(options, key=lambda o: o[0])
+    age = (on - date.fromisoformat(race["date"])).days
+    return {
+        "pace_s_per_km": HOUR / metres * 1000,
+        "certainty": certainty(ratio, age),
+        **{k: race[k] for k in ("distance_m", "seconds", "date", "activity")},
+    }
+
+
 def _threshold(engine: Engine, on: date) -> dict[str, Any] | None:
     """One hour at the run threshold pace valid on ``on`` (s/km), as an effort."""
     from vibesynergy.query import training
@@ -119,8 +143,8 @@ def _threshold(engine: Engine, on: date) -> dict[str, Any] | None:
         return None
     return {
         "kind": "threshold",
-        "distance_m": 3600 / float(pace) * 1000,
-        "seconds": 3600.0,
+        "distance_m": HOUR / float(pace) * 1000,
+        "seconds": HOUR,
         "date": str(set_on or on),
         "pace_s_per_km": float(pace),
     }

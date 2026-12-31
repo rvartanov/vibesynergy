@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the questions about where you start come with an answer filled in from your training, thresholds and settings, and say whether it is known or estimated (#1189).
