@@ -890,6 +890,8 @@ def season(
             now["runs"], top = _longer_runs(wanted, long, every[kind], on_days, top, to)
         most = min(cap, rules["long_day_run_minutes"] - to)  # only the long session is a long day
         top = min(top, int((most + 1e-6) / to) * to)
+        if calm and long:  # the long run is the longest, or an easy one sets how far to go next
+            top = min(top, max(low, long))
         role, entry, on = "easy", None, now["key"]
         if kind == "race":
             on = None if calm else _before_race(day, before, start.race_day, rules)
