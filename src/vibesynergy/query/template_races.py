@@ -22,7 +22,8 @@ WEEK = len(DAYS)
 #: The sports of a race with more than one.
 SPORTS = {"triathlon": ("swim", "ride", "run"), "duathlon": ("run", "ride")}
 PRIORITIES = ("B", "C")
-GAVE = "gave"  # in a week: its sessions that made way for a race
+GAVE = "gave"  # in a week: its sessions that made way for a race, an event or a moment
+WHY = "why"  # with one of those: for what
 AS_LONG = "as_long"  # with one of those: the race is the long session of the week
 
 
@@ -48,8 +49,28 @@ class Race:
 
 
 @dataclass(frozen=True)
+class Moment:
+    """A fixed moment of the athlete on one day (``template_events``)."""
+
+    day: int  # from the Monday of the goal's week
+    sport: str  # of the plan, or "" for another training
+    minutes: float
+    load: str = "moderate"
+    stays: bool = False  # a key or long session of its sport may stay on its day
+    alone: bool = False  # and never does: the method has no two sessions on one day
+    counts: bool = True  # whether its minutes count toward those of the week
+    kind: str = ""  # what it counts as besides a sport: strength, mobility or core
+    long: bool = False  # as long as a long day of its sport
+
+    @property
+    def heavy(self) -> bool:
+        """Whether it asks the room of a hard day around it."""
+        return self.long or self.load == "hard"
+
+
+@dataclass(frozen=True)
 class Week:
-    """What the races mean for one week."""
+    """What the races mean for one week, and the events and fixed moments."""
 
     shut: frozenset[str] = frozenset()  # a race day: no training
     calm: frozenset[str] = frozenset()  # no hard work and no long session
@@ -58,10 +79,45 @@ class Week:
     no_test: frozenset[str] = frozenset()
     races: tuple[Race, ...] = ()  # in this week
     after_long: float | None = None  # the week after a long race: its long session at most this
+    away: frozenset[str] = frozenset()  # an event: no training, and it is missed
+    quiet: frozenset[str] = frozenset()  # no key session or test, right after an event
+    moments: tuple[Moment, ...] = ()  # in this week
+    calm_for: str = "recovery"  # what the calm days of a week without a race are for
 
     @property
     def closed(self) -> frozenset[str]:
-        return self.shut | self.calm
+        """The days without a key session or a test."""
+        return self.no_long | self.quiet
+
+    @property
+    def no_long(self) -> frozenset[str]:
+        return self.shut | self.calm | self.away
+
+    @property
+    def gives(self) -> bool:
+        """Whether a session of this week can have to make way."""
+        return bool(self.races or self.away or self.quiet or self.moments or self.calm)
+
+    def busy(self, sport: str) -> frozenset[str]:
+        """The days a moment of ``sport`` has, where a key or long session of it is only when
+        no other day has room."""
+        found = [m for m in self.moments if m.sport == sport and (m.alone or not m.stays)]
+        return frozenset(DAYS[m.day % WEEK] for m in found)
+
+    def alone(self, sport: str) -> frozenset[str]:
+        """The days a moment of ``sport`` has for itself."""
+        found = [m for m in self.moments if m.sport == sport and m.alone]
+        return frozenset(DAYS[m.day % WEEK] for m in found)
+
+    @property
+    def why(self) -> str:
+        """What a session of this week makes way for, when nothing else says so."""
+        if self.races:
+            return "race"
+        return "off" if self.away else "fixed" if self.moments else self.calm_for
+
+    def counts_as(self, kind: str) -> list[Moment]:
+        return [m for m in self.moments if m.kind == kind]
 
     @property
     def stays(self) -> bool:
@@ -88,19 +144,24 @@ class Week:
         return min((r.own_most for r in self.races if r.own), default=1.0)
 
     def long(self, sport: str, minutes: float) -> float:
-        """What is left of a long session: nothing when a race of its sport is as long."""
+        """What is left of a long session: nothing when a race or a moment of its sport is as
+        long."""
         if any(r.sports == (sport,) and r.minutes >= minutes for r in self.races):
+            return 0.0
+        if any(m.sport == sport and m.minutes >= minutes for m in self.moments):
             return 0.0
         return minutes * min((r.long for r in self.races), default=1.0)
 
     def takes_key(self, sport: str) -> bool:
-        """Whether a race is this week's key session of ``sport``."""
-        return any(r.priority == "C" and sport in r.sports for r in self.races)
+        """Whether a race or a hard moment is this week's key session of ``sport``."""
+        hard = any(m.sport == sport and m.load == "hard" for m in self.moments)
+        return hard or any(r.priority == "C" and sport in r.sports for r in self.races)
 
     @property
     def trained(self) -> bool:
-        """Whether a race is a training of this week: hard work like a key session."""
-        return any(r.priority == "C" and r.sports for r in self.races)
+        """Whether a race or a moment is hard work like a key session in this week."""
+        hard = any(m.sport and m.load == "hard" for m in self.moments)
+        return hard or any(r.priority == "C" and r.sports for r in self.races)
 
     def held(self, sport: str) -> int:
         """How many races of this week hold ``sport``."""
@@ -233,13 +294,19 @@ def faults(near: Week, sizes: Iterable[tuple[dict[str, Any], dict[str, float], b
     out = []
     for s, x, long in sizes:
         name = f"a {s['role']} on {s['day']}"
+        if s["role"] == "fixed":
+            continue  # the athlete's own
         if s["day"] in near.shut:
             out.append(f"{name}, a race day")
+        elif s["day"] in near.away:
+            out.append(f"{name}, a day away")
+        elif s["day"] in near.quiet and s["role"] in ("key", "test"):
+            out.append(f"{name}, right after an event")
         elif s["role"] == "strength":
             if s["day"] in near.no_strength:
-                out.append(f"{name}, too near a race")
+                out.append(f"{name}, too near a race or a hard day")
         elif (
             s["day"] in near.calm and (long or x.get("work") or s["role"] in ("key", "test"))
         ) or (s["role"] == "test" and s["day"] in near.no_test):
-            out.append(f"{name}, too near a race")
+            out.append(f"{name}, too near a race or a hard day")
     return out

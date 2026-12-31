@@ -33,8 +33,8 @@ from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_templates as pt
+from vibesynergy.query import template_events, template_races
 from vibesynergy.query import template_match as tm
-from vibesynergy.query import template_races
 from vibesynergy.query import triathlon_templates as tt
 from vibesynergy.query.stream_spans import MAX_GAP_S
 from vibesynergy.query.workout_method import EFFORT, Method
@@ -482,7 +482,6 @@ def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     """What the first version cannot place properly, so no template is used."""
     from vibesynergy.query import plan_builder
-    from vibesynergy.query import races as own_races
 
     current, out = asked.current, []
     if current.get("custom"):
@@ -498,13 +497,6 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     same = [r for r in asked.upcoming if r["date"] == asked.race]
     if any(r["priority"] == "A" for r in before) or len(same) > 1:
         out.append(RACE_BETWEEN)
-    end = asked.last + timedelta(days=6)
-    if any(
-        asked.start <= date.fromisoformat(str(m["date"])[:10]) <= end for m in _moments(current)
-    ):
-        out.append(FIXED_MOMENTS)
-    if own_races.event_rows(engine, asked.start, end):
-        out.append(EVENTS)
     kit = current.get("equipment") or {}
     # Everything else has a stand-in; without any pool one of the three sports has no training.
     if asked.three and kit.get("off"):
@@ -537,10 +529,6 @@ def unfit(engine: Engine, kb: dict[str, Any], info: dict[str, Any], today: date)
         return [NO_RACE if race is None else TOO_CLOSE]
     asked = _read(engine, kb, info, race, next_start(today), _key(current, race), today)
     return [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
-
-
-def _moments(current: dict[str, Any]) -> list[dict[str, Any]]:
-    return [m for m in current.get("fixed") or [] if isinstance(m, dict) and m.get("date")]
 
 
 def _rhythm(kb: dict[str, Any], method: str) -> str:
@@ -1241,6 +1229,18 @@ class _Maker:
         self.races, self.race_notes = template_life.races(
             engine, current, self.base, asked.between, asked.race, self.first, kb["rules"]
         )
+        self.events, self.moments = template_life.events(
+            engine,
+            current,
+            self.base,
+            kb,
+            asked.goal,
+            asked.race,
+            self.first,
+            today,
+            {r["date"] for r in asked.between},
+            lambda sport, day: sport in limits.paused_sports(self.limits, day),
+        )
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
 
@@ -1312,6 +1312,7 @@ class _Maker:
                 "strength": self.strength,
                 "race_day": self.race_day,
                 "races": self.races,
+                "events": self.events,
             }
         if was is not None:
             return pt.Start(
@@ -1359,6 +1360,7 @@ class _Maker:
             race_day=self.race_day,
             css=self.css,
             races=self.races,
+            events=self.events,
         )
 
     def _sizes(self, athlete: Any) -> list[str]:
@@ -1425,8 +1427,8 @@ class _Maker:
                 log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
                 why.append(FAULTS)
             elif lacking and (own is not None or not self._safe_first(outlook)):
-                if self.origin is None and self.races and self._reached_without(size, athlete):
-                    return [RACE_BETWEEN]  # there is time enough: the other races take it
+                if self.origin is None and (taken := self._in_the_way(size, athlete)):
+                    return [taken]  # there is time enough: the rest of the season takes it
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
             else:
@@ -1456,12 +1458,27 @@ class _Maker:
         self._finish(*made)
         return []
 
-    def _reached_without(self, size: str, athlete: Any) -> bool:
-        """Whether a new season reaches its goal when the athlete has no other race."""
+    def _in_the_way(self, size: str, athlete: Any) -> str | None:
+        """What keeps a new season from its goal, when it does reach it without that: the
+        fixed moments, the events or the other races of the athlete."""
         module: Any = tt if self.asked.three else pt
-        found = self._template(size, replace(athlete, races=()), [])
-        outlook = module.outlook(self.kb, self.base, found)
-        return not module.faults(self.kb, self.base, found) and outlook["state"] != NOT_ENOUGH
+        mine, none = self.events, template_events.NONE
+        without: list[tuple[str, dict[str, Any]]] = []
+        if mine.moments:
+            without.append((FIXED_MOMENTS, {"events": replace(mine, moments=())}))
+        if mine.off or mine.quiet or mine.hard:
+            without.append((EVENTS, {"events": none}))
+        if self.races:
+            without += [
+                (RACE_BETWEEN, {"races": ()}),
+                (RACE_BETWEEN, {"races": (), "events": none}),
+            ]
+        for code, less in without:
+            found = self._template(size, replace(athlete, **less), [])
+            outlook = module.outlook(self.kb, self.base, found)
+            if outlook["state"] != NOT_ENOUGH and not module.faults(self.kb, self.base, found):
+                return code
+        return None
 
     def helps(self) -> dict[str, Any]:
         """What does work when there is not enough time: from which day a race of this distance
@@ -1528,9 +1545,21 @@ class _Maker:
             if n < behind:
                 continue
             monday = self.first + timedelta(days=7 * n)
-            sessions = [self._session(monday, s) for s in week["sessions"]]
+            sunday = monday + timedelta(days=6)
+            sessions = [
+                self._session(monday, s)
+                for s in week["sessions"]
+                if s["role"] != template_events.FIXED
+            ]
             sessions = [s for s in sessions if date.fromisoformat(s["date"]) < self.asked.race]
-            sessions = light.add(monday, sessions, race_days)
+            own = [x for x in self.moments if monday <= x[0] <= sunday]
+            sessions += [
+                plan_builder._moment_session(row, day.isoformat(), self.base)  # pyright: ignore[reportPrivateUsage]
+                for day, _, row in own
+            ]
+            near = template_events.week(found["start"], week["to_race"])
+            away = {monday + timedelta(days=pt.DAYS.index(d)) for d in near.away}
+            sessions = light.add(monday, sessions, race_days | away, [x[:2] for x in own])
             sessions, counted, _cut = limits.apply_week(
                 sessions, self.limits, self.base, Methods(self.engine, self.kb)
             )
@@ -1556,8 +1585,6 @@ class _Maker:
                 s["minutes"] for s in sessions if plan_week_hours.counts(s, (), covers)
             )
             hours = round(counted_min / 60, 2)
-            sunday = monday + timedelta(days=6)
-            near = template_races.week(self.races, week["to_race"])
             out.append(
                 {
                     "start": monday.isoformat(),
@@ -1592,12 +1619,16 @@ class _Maker:
         return out, notes + light.notes() + limits.season_notes(self.limits, counts)
 
     def _gave(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
-        """A session that made way for a race, as the week calculation names one."""
+        """A session that made way for a race, an event or a fixed moment, as the week
+        calculation names one."""
         from vibesynergy.query import plan_builder
 
         done = {**self._session(monday, s), "role": ROLES.get(s["role"], s["role"])}
-        kind = "race_long" if s.get(template_races.AS_LONG) else "race_dropped"
-        return plan_builder._problem(done, kind, "race")  # pyright: ignore[reportPrivateUsage]
+        why = str(s.get(template_races.WHY) or "race")
+        kind = "race_dropped" if why == "race" else "dropped"
+        if s.get(template_races.AS_LONG):
+            kind = "race_long" if why == "race" else "fixed_long"
+        return plan_builder._problem(done, kind, why)  # pyright: ignore[reportPrivateUsage]
 
     def _session(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
         """One session of the template as the builder writes it."""
@@ -1893,7 +1924,7 @@ class _Maker:
     @cached_property
     def _stays(self) -> set[str]:
         """The stored sessions that a rebuild leaves as they are (``plan_builder.merge``):
-        agreed with the athlete, or written by hand."""
+        agreed with the athlete, a fixed moment, or written by hand."""
         from vibesynergy.query import chat_approval, plan_builder, workout_method
 
         assert self.plan_id is not None
@@ -1906,6 +1937,7 @@ class _Maker:
             for r in self.rows
             if r["version"] in agreed
             or r["id"] in asked
+            or _is_moment(r)
             or plan_builder._hand_made(self.engine, r, methods)  # pyright: ignore[reportPrivateUsage]
         }
 
@@ -1938,7 +1970,8 @@ class _Maker:
                 for s in held
                 if pt._demanding(self.kb["rules"], s["did"])  # pyright: ignore[reportPrivateUsage]
             ]
-            pool = sorted((s for s in pool if self._open(s)), key=lambda s: s["rank"])
+            pool = [s for s in pool if self._open(s) and s["role"] != template_events.FIXED]
+            pool.sort(key=lambda s: s["rank"])
             new = self._no_longer(pool[: len(open_)], open_)
             new = self._calmer(new, work, hard)
             found[sport] = new
@@ -2303,6 +2336,12 @@ def _order(s: dict[str, Any]) -> tuple[Any, ...]:
     and core."""
     place = {"strength": 1, "mobility": 2, "core": 3}.get(s["sport"], 0)
     return s["date"], place, s.get("role") == tt.BRICK
+
+
+def _is_moment(row: dict[str, Any]) -> bool:
+    """Whether a stored session is a fixed moment: the athlete's own, whatever the plan does."""
+    stamp = (row.get("workout") or {}).get("template")
+    return isinstance(stamp, dict) and stamp.get("id") == template_events.FIXED
 
 
 def _kind(row: dict[str, Any]) -> str:

@@ -84,6 +84,8 @@ PROBLEM = {
     "race_shortened": "The {what} is shorter in a race week, as the knowledge base says.",
     "race_long": "The {what} is dropped: the race of that week is at least as long and is "
     "the long session.",
+    "fixed_long": "The {what} is dropped: the fixed moment of that week is at least as long and "
+    "is the long session.",
     "race_crowded": "A B race's week holds more than its hours or a normal day; the knowledge "
     "base does not say which sessions go first, so they stay. Skip one if it is too much.",
     "optional": "A short easy session is optional: otherwise there are too many days in a row "
