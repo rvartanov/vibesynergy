@@ -316,7 +316,9 @@ class _Season:
                     less = found[sport] * (self.g["other_share"] if sport != first else 1)
                     # What is still short needs no shortening: it is behind, and grows on.
                     short = found[sport] < self.z[sport][0] or sport in self.behind
-                    less = found[sport] if short else max(less, self.z[sport][0])
+                    least = self.g.get("other_least", {}).get(sport, 0)  # short enough beside it
+                    less = min(found[sport], max(less, self.z[sport][0], least))
+                    less = found[sport] if short else less
                     most = limit[sport] - self.rules["round_minutes"]
                     found[sport] = min(self.floor(less), most)
         return found
@@ -706,6 +708,8 @@ class _Season:
             gone = least(twice or rest)
             if gone["sport"] == "swim" and gone["template"] != EASY["swim"]:
                 return self._shorter(sessions, gone)  # an easier swim before no swim
+            if gone["role"] == "key" and self.g[BRICK].get("before_key"):
+                return self._shorter(sessions, gone)  # and less hard work, then easy, before none
             return self._without(sessions, gone)
         long = [s for s in here if s["role"] == "long"] if paced else []
         return self._shorter(sessions, least(long or here))
@@ -1216,22 +1220,23 @@ def _heavy_recovery(
     m: dict[str, Any], template: dict[str, Any], rows: list[dict[str, Any]]
 ) -> list[str]:
     """The recovery weeks to come that ask more than every load week around them: in all, or
-    of the longest ride or run. Weeks a limit takes days out of say nothing about it."""
+    of the long ride or run (a test is as long as it is). Weeks a limit takes days out of say
+    nothing about it."""
     out = []
-    lengths = {
-        "week": lambda r: r["minutes"],
-        **{f"longest {s}": lambda r, s=s: r["sports"][s]["longest"] for s in ("ride", "run")},
-    }
     for n, (week, row) in enumerate(zip(template["weeks"], rows, strict=True)):
-        if week["past"] or row["kind"] != "recovery":
-            continue
         near = slice(max(n - m["recovery_every"] + 1, 0), n + m["recovery_every"])
-        if any(w["off"] for w in template["weeks"][near]):
-            continue
         around = [r for r in rows[near] if r["kind"] in ("load", "peak")]
-        for name, of in lengths.items():
-            if around and of(row) > max(of(r) for r in around) + 1e-6:
-                out.append(f"{row['to_race']} weeks to go: a recovery week with the most {name}")
+        off = any(w["off"] for w in template["weeks"][near])
+        if week["past"] or row["kind"] != "recovery" or off or not around:
+            continue
+        name = f"{row['to_race']} weeks to go: a recovery week with"
+        if row["minutes"] > max(r["minutes"] for r in around) + 1e-6:
+            out.append(f"{name} the most minutes")
+        for s in week["sessions"]:
+            if s["role"] == "long" and s["sport"] != "swim":
+                most = max(r["sports"][s["sport"]]["longest"] for r in around)
+                if s["params"]["minutes"] > most:
+                    out.append(f"{name} the longest {s['sport']}")
     return out
 
 

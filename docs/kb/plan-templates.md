@@ -36,7 +36,7 @@ De opbouw is die van de hele triatlon. Wat per afstand anders is, en hoe zeker d
 - **Uren, sprint**: we vonden geen onderzoek naar wat recreatieve sporters nodig hebben. Oordeel, afgeleid van de olympische afstand: de minst zekere getallen hier.
 - **Wat genoeg is**, is oordeel: de rit en de loop dicht bij of boven de tijd die ze in de race duren, de raceafstand gezwommen zonder stop, en twee lange combinaties. Voor de sprint en de olympische afstand zijn de rit en de loop langer dan in de race, omdat het uithoudingsvermogen daar ook uit de hele week komt.
 - **Dagen**: de kleinste maten vragen vier dagen, ook de sprint. Op drie dagen passen twee keer zwemmen, fietsen en lopen alleen door de lange loop of de rustige rit weg te laten, en is er geen dag over voor kracht. Wie drie dagen kiest, krijgt daarom te lezen wat er mist. De middelste halve past ook op vijf dagen: de derde zwemles maakt dan plaats voor kracht, meestal één keer per week. Oordeel.
-- **Lange dag, half**: vanaf 150 minuten fietsen of 90 minuten lopen; bij de hele is dat 210 en 120. In een weekend is er hooguit één, zodat na een lange rit met racetempo geen lange loop volgt. Eigen keuze.
+- **Lange dag, half**: vanaf 150 minuten fietsen of 90 minuten lopen; bij de hele is dat 210 en 120. In een weekend is er hooguit één, zodat na een lange rit met racetempo geen lange loop volgt: de loop is dan hooguit 75 minuten, of 72 % van zijn eigen lengte. Eigen keuze.
 - **Combinaties**: direct na de rit een loop, met racetempo in allebei. Eigen keuze, uit `evidence-brick-training`; onderzoek naar langere programma's is er weinig en met kleine groepen. Moet een week lichter, dan wordt eerst de sleutelsessie korter en blijft de combinatie met racetempo.
 - **Taper**: twee weken voor de halve en de olympische afstand, één voor de sprint. Onderzoek steunt tot drie weken (`evidence-tapering`); de duur per afstand is een keuze.
 - Vanaf de olympische afstand omlaag ligt het racetempo rond de drempel. Daarom telt het bij alle drie als hard werk dat maar langzaam mag groeien.
@@ -748,6 +748,8 @@ taper_weeks = 2
 hard_race = true
 long_shares = { recovery = [0.55, 0.65], taper_1 = [0.45, 0.5] }
 other_share = 0.72
+# Maar niet korter dan dit: zo groeit de loop door naast een lange rit. Eigen keuze.
+other_least = { run = 75 }
 start_share_max = 0.8
 technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 # Vanaf hier is de rit of de loop een lange dag: korter dan bij de hele, omdat de race dat ook is.

@@ -215,6 +215,21 @@ def test_more_running_never_reads_worse_than_less(kb, base, weeks, more):
     assert state((45, 10)) <= state(more)
 
 
+@pytest.mark.parametrize(
+    ("weeks", "rides"), [(8, ((0, 0), (20, 20), (45, 90))), (16, ((90, 180), (150, 300)))]
+)
+def test_more_riding_never_reads_worse_than_less(kb, base, weeks, rides):
+    """A key ride that does not fit becomes an easy one before it goes, and the run grows on
+    beside a long ride."""
+    found = []
+    for longest, week in rides:
+        ride = Start(longest=longest, week=week, quality=10 if longest else 0)
+        athlete = Athlete(sports={**STARTS["regular"], "ride": ride}, css=130)
+        own = _own(kb, base, "half_tri", weeks, athlete)
+        found.append(RANK.index(triathlon_templates.outlook(kb, base, own)["state"]))
+    assert found == sorted(found)
+
+
 @pytest.mark.parametrize("goal", GOALS)
 def test_a_masters_athlete_keeps_the_room_and_the_strength(kb, base, goal):
     """Over 40: two days between hard days, and strength twice a week in the base
@@ -260,9 +275,10 @@ def test_a_recovery_week_of_who_is_far_ahead_is_a_lighter_one(kb, base, goal, we
         if row["kind"] == "recovery":
             load = [r for r in rows[max(n - 3, 0) : n + 4] if r["kind"] == "load"]
             assert row["minutes"] < max(r["minutes"] for r in load)
-            for sport in ("ride", "run"):
-                most = max(r["sports"][sport]["longest"] for r in load)
-                assert row["sports"][sport]["longest"] <= most
+            for s in found["weeks"][n]["sessions"]:
+                if s["role"] == "long" and s["sport"] != "swim":  # a test is as long as it is
+                    most = max(r["sports"][s["sport"]]["longest"] for r in load)
+                    assert s["params"]["minutes"] <= most
 
 
 def test_the_check_sees_a_recovery_week_that_is_the_heaviest(kb, base):
@@ -272,7 +288,7 @@ def test_the_check_sees_a_recovery_week_that_is_the_heaviest(kb, base):
     ride = next(s for s in week["sessions"] if s["sport"] == "ride" and s["role"] == "long")
     ride["params"] = {**ride["params"], "minutes": 130}
     said = triathlon_templates.faults(kb, base, found)
-    assert f"{week['to_race']} weeks to go: a recovery week with the most longest ride" in said
+    assert f"{week['to_race']} weeks to go: a recovery week with the longest ride" in said
 
 
 @pytest.mark.parametrize("days", [5, 7])
