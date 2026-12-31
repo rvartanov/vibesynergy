@@ -386,6 +386,21 @@ def test_every_start_gives_a_plan_without_a_fault(kb, base, weeks):
         assert plan_templates.faults(kb, base, found) == [], (longest, week)
 
 
+@pytest.mark.parametrize("goal", ["10k", "half"])
+def test_a_little_running_never_reads_worse_than_none(kb, base, goal):
+    rank = ["not_enough", "tight", "on_course"]
+
+    def state(minutes, weeks):
+        start = plan_templates.Start(longest=minutes, week=minutes, quality=0)
+        size = plan_templates.size_for(kb, goal, start)
+        found = plan_templates.season(kb, base, "pyramidal", goal, size, weeks=weeks, start=start)
+        return rank.index(plan_templates.outlook(kb, base, found)["state"])
+
+    for weeks in (10, 14, 18, 24):
+        found = [state(minutes, weeks) for minutes in (0, 5, 10, 20)]
+        assert found == sorted(found), weeks
+
+
 # --- goal time -------------------------------------------------------------------------------
 
 TODAY, RACE = date(2030, 1, 7), date(2030, 4, 1)  # twelve weeks
