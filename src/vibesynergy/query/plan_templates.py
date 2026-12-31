@@ -797,7 +797,7 @@ def season(
         start = replace(start, week=max(start.week or 0, least * rules["first_long_minutes"]))
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     day = layout(m, rules, start, every["load"])
-    long_race = z.get("long_race", g["long_race"])
+    long_race = _long_race(kb, method, goal, size)
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
     skipped = [[s for s in week if s.get(MISSED)] for week in done]  # asked, and not done
     done = [[as_counted(rules, any_measure, s) for s in week if not s.get(MISSED)] for week in done]
@@ -822,7 +822,7 @@ def season(
     easy_first = _calm_weeks(rules) if nothing else 0
     ran: list[bool] = []  # per week: was there any running
     hard_work = _hard_work(rules, None if template else start.quality or 0)
-    tests = g.get("tests", m["tests"])
+    tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
     ladder = {
         "base": _Ladder(_entry(keys["base"], start.quality), per_phase["base"] - intro, m, start),
         "build": _Ladder(keys["build"], per_phase["build"], m, start),
@@ -1430,17 +1430,18 @@ def _calm_weeks(rules: dict[str, Any]) -> int:
     return int(rules.get("easy_weeks_from_nothing", 0))
 
 
-def _long_race(kb: dict[str, Any], template: dict[str, Any]) -> list[list[int]]:
-    """The race pace a template asks in its last long runs, the last one before the taper last."""
-    g = kb["goals"][template["goal"]]
-    return g["sizes"][template["size"]].get("long_race", g["long_race"])
+def _long_race(kb: dict[str, Any], method: str, goal: str, size: str) -> list[list[int]]:
+    """The race pace a template asks in its last long runs, the last one before the taper last:
+    the method's own for the goal, else that of the size or the goal."""
+    g, own = kb["goals"][goal], kb["methods"][method].get("long_race", {})
+    return own.get(goal, g["sizes"][size].get("long_race", g["long_race"]))
 
 
 def _lacking(kb: dict[str, Any], template: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
     """What the knowledge base asks of a template at its own length and is not in it: race pace
     in the long runs, the strength of every week, and the taper."""
     m, g, out = kb["methods"][template["method"]], kb["goals"][template["goal"]], []
-    asked = _long_race(kb, template)
+    asked = _long_race(kb, template["method"], template["goal"], template["size"])
     before = [w for w in template["weeks"] if w["kind"] in ("load", "peak")]
     for blocks, week in zip(asked, before[-len(asked) :] if asked else [], strict=True):
         long = next((s["params"] for s in week["sessions"] if s["role"] == "long"), {})
