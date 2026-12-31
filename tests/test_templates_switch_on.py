@@ -21,6 +21,7 @@ from vibesynergy.core.config import load_settings
 from vibesynergy.query import (
     garmin_strength,
     ical_feed,
+    plan_checks,
     plan_model,
     plan_proposals,
     plan_replan,
@@ -477,3 +478,22 @@ def test_a_template_plan_that_has_not_begun_is_not_made_again_by_the_weeks(life,
         assert "event" in _replan(who)["no"]
     assert who.plan() == plan
     assert template_season.in_use(who.rt.engine)
+
+
+@pytest.mark.parametrize(("goal", "method"), [("10k", "pyramidal"), ("olympic", "friel")])
+def test_the_plan_check_does_not_call_a_sound_template_plan_a_problem(
+    life, monkeypatch, goal, method
+):
+    """What an AI coach reads about a new plan from a template: no weeks to repair because the
+    season method would have laid them out otherwise, and which rules were not read."""
+    _switch(monkeypatch, True)
+    who = life("me")
+    who.trained(**(RUNNER if GOALS[goal]["sport"] == "run" else THREE))
+    who.thresholds("pace", "heart_rate")
+    _form(who, goal, method)
+    found = plan_checks.check(who.rt.engine, who.rt.settings.data_dir)
+    assert found["findings"] == []
+    (named,) = [x for x in found["not_checked"] if "season.taper" in x["ids"]]
+    assert "plan template" in named["why"]["en"] and "schemasjabloon" in named["why"]["nl"]
+    assert "days.rest" in found["checked"] and "season.taper" not in found["checked"]
+    assert found["coverage"]["not_checked"] >= len(named["ids"])

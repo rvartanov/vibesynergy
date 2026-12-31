@@ -194,6 +194,10 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
 }
 
 # The plan-wide inputs, in plain words (English; the catalog has the Dutch).
+TEMPLATE_TEXT = (
+    "the plan was made from a plan template, which has rules of its own for its weeks and was "
+    "held to them when it was made; this rule is about plans from the season method"
+)
 NEED_TEXT = {
     "settings": "the plan builder's settings (none are stored)",
     "method": "a training method that is complete in the knowledge base (the builder "
@@ -262,6 +266,7 @@ class StoredPlan:
     # Mondays of the weeks that hold a session no longer planned (done, skipped, moved away):
     # the stored plan keeps only the planned ones, so a count over the week is short.
     closed_weeks: set[str] = field(default_factory=set)
+    of_template: bool = False  # a plan template made it (``template_season``)
 
 
 def _number(value: Any) -> float | None:
@@ -749,6 +754,7 @@ def stored(
         "notes": notes,
         "method": {"season_method": season_method.load(engine).get("_version")},
     }
+    record = template_season.stored(engine, str(plan_id)) or {}
     return StoredPlan(
         plan_id=str(plan_id),
         season=season,
@@ -760,6 +766,7 @@ def stored(
         weeks_without_kind=without_kind,
         week_numbers=numbers,
         engine=engine,
+        of_template=record.get("kind") == template_season.TEMPLATE,
         races=races,
         closed_weeks=closed,
     )
@@ -1891,9 +1898,25 @@ def _named_place(seen: str, stored_plan: StoredPlan, place: dict[str, Any]) -> N
             return
 
 
+# What holds for a plan whichever builder made it. The other rules measure by the week pattern,
+# phases and workouts of the season method; a plan template has its own (``plan_templates.faults``,
+# read before the plan is given), so on its plan they would call sound weeks a problem.
+ANY_BUILDER = ("day.endurance_once", "days.rest", "race.day_free", "fixed.event_exists")
+
+
+def _for_template(ident: str) -> bool:
+    return ident in ANY_BUILDER or (ident.startswith("workout.") and ident != "workout.reps_sane")
+
+
 def runnable(stored_plan: StoredPlan) -> list[str]:
-    """The invariants that run on this plan: none of what they need is missing."""
-    return sorted(i for i, needs in NEEDS.items() if not set(needs) & stored_plan.missing)
+    """The invariants that run on this plan: none of what they need is missing, and they do
+    not measure a plan from a template by the season method."""
+    return sorted(
+        i
+        for i, needs in NEEDS.items()
+        if not set(needs) & stored_plan.missing
+        and (not stored_plan.of_template or _for_template(i))
+    )
 
 
 def plan_findings(
@@ -2195,8 +2218,13 @@ def _not_checked(
     out: list[dict[str, Any]] = [
         {"ids": [ident], "why": _both(why)} for ident, why in NOT_FOR_STORED.items()
     ]
+    if stored_plan.of_template:
+        ids = [i for i in sorted(NEEDS) if not _for_template(i)]
+        out.append({"ids": ids, "why": _both(TEMPLATE_TEXT)})
     for ident in sorted(set(NEEDS) - ok):
         lacking = [n for n in NEEDS[ident] if n in stored_plan.missing]
+        if stored_plan.of_template and not _for_template(ident):
+            continue  # named above, whatever else it lacks
         out.append({"ids": [ident], "missing": lacking, "why": _both(NEED_TEXT[lacking[0]])})
     if "workout.adds_up" in ok:
         out.append({"ids": ["workout.adds_up"], "partly": True, "why": _both(ADDS_UP_NOTE)})
