@@ -1018,10 +1018,8 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
         template_season,
     )
 
-    local = {
-        equipment_plan.KEY: template_season.EQUIPMENT,
-        standing_agreements.KEY: template_season.AGREEMENTS,
-    }
+    # Of these only a pool the athlete never has is something a template cannot hold.
+    local = {equipment_plan.KEY: template_season.EQUIPMENT, standing_agreements.KEY: ""}
     keys = {k for e in edits if e.get("subject") == SETTINGS for k in e.get("settings") or {}}
     small = keys <= set(local)  # these do not build the season again
     if not keys or (small and not template_season.in_use(engine)):
