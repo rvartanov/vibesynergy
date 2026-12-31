@@ -336,13 +336,3 @@ def test_the_chart_has_hours_and_load_of_the_same_record(runtime) -> None:
     load = training.activity_loads(runtime.engine, WEEK, ATHLETE, parquet=runtime.parquet)
     assert ride["s"] == 3600 and ride["m"] == 30000 and ride["no_load"] == 0
     assert ride["load"] == pytest.approx(sum(i["load"] for i in load), abs=0.1) != 0
-
-
-def test_the_dashboard_knows_the_planned_load_of_strength(runtime) -> None:
-    _with_plan(runtime)
-    _record(runtime, RUN, RIDE)
-    found = dashboard.dashboard(
-        runtime.engine, TODAY, timezone="UTC", athlete=ATHLETE, sources=["garmin"], rt=runtime
-    )
-    sports = {s["family"]: s for s in found["week_progress"]["sports"]}
-    assert sports["strength"]["planned_load"] > 0

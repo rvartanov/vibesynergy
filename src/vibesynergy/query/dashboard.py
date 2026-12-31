@@ -127,8 +127,7 @@ def dashboard(
     # badly recorded night stays out of them.
     marks = _block(lambda: _sleep_marks(engine, rt, today, timezone))
     recovery = _block(lambda: _recovery(engine, today, timezone))
-    rows: list[list[Any]] = []  # the fitness rows, read once for the load and the plan's
-    load: dict[str, Any] = _block(lambda: _load(engine, today, load_rt, rows))
+    load: dict[str, Any] = _block(lambda: _load(engine, today, load_rt))
     if not _failed(load):
         # This week's load per sport for the Form tile: a short window of stored loads.
         load["week_by_sport"] = _block(lambda: _week_load_by_sport(engine, today, load_rt))
@@ -188,7 +187,9 @@ def dashboard(
         _block(lambda: key_sessions.mark(engine, rt.settings.data_dir, plan["items"]))
     plan_view = _block(lambda: _plan_view(plan, today))
     week = _block(lambda: _week(engine, today, None if _failed(plan) else plan))
-    progress = _block(lambda: _progress(engine, today, plan, load_rt, rt, include_calendar, rows))
+    progress = _block(
+        lambda: _week_progress(engine, today, plan, getattr(rt, "raw", None), include_calendar)
+    )
     trends = _block(lambda: _trends(engine, today, tr))
     group_trainings = _block(lambda: _group_trainings(engine, today, timezone))
     open_injuries = _block(lambda: _open_injuries(injuries))
@@ -600,28 +601,16 @@ def _plan_view(plan: dict, today: date) -> dict:
     }
 
 
-def _progress(engine, today: date, plan, load_rt, rt, include_calendar: bool, rows) -> dict:
+def _week_progress(engine, today: date, plan, raw, include_calendar: bool) -> dict:
     if _failed(plan):
         raise RuntimeError("plan failed")
-    from vibesynergy.query import planning  # imports this module
-
-    def counts() -> planning.SessionLoads:
-        return planning.session_loads(
-            engine,
-            today,
-            athlete=load_rt.settings.athlete,
-            parquet=getattr(load_rt, "parquet", None),
-            rows=rows,
-        )
-
     return week_progress.week_progress(
         engine,
         today - timedelta(days=today.weekday()),
         today,
         plan=plan,
-        raw=getattr(rt, "raw", None),
+        raw=raw,
         include_calendar=include_calendar,
-        load_of=counts,
     )
 
 
@@ -768,15 +757,12 @@ def _reading_value(block) -> float | None:
 ACWR_DAYS = 28
 
 
-def _load(engine: Engine, today: date, rt, kept: list[list[Any]] | None = None) -> dict[str, Any]:
-    """``kept``: gets the daily fitness rows, for who needs them after this."""
+def _load(engine: Engine, today: date, rt) -> dict[str, Any]:
     # Form (CTL/ATL/TSB) is the shared 180-day snapshot. ACWR uses the same own
     # (VibeSynergy) loads over the last 28 days, so every load number comes from one model.
     # One 180-day series (#203): its last 28 days are the ACWR's, as the same loads a
     # separate 28-day window with its own warm-up gave.
     current, rows = training.load_snapshot(rt, today, engine)
-    if kept is not None:
-        kept += rows
     loads = [row[1] for row in rows[-ACWR_DAYS:]]
     acute = statistics.fmean(loads[-7:]) if loads else 0.0
     chronic = statistics.fmean(loads) if loads else 0.0
