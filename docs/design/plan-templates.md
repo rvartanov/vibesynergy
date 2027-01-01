@@ -255,12 +255,17 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **A taper of several weeks goes down step by step**: a goal can give each week before the race
   its own share (`taper_2`, `taper_1`), for the week and for the long run.
 - **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
-  Race pace in the sessions follows the goal, never faster than the normal scenario. A goal time
+  The middle of race pace in the sessions is that of the goal, and for a goal faster than the
+  normal scenario that of the normal scenario. Each workout with race pace says which
+  (`[goal_time.words]`), with the pace in the athlete's own unit, also when it is steered by heart
+  rate, and the sentence with the plan names the same pace. Without a threshold pace the sessions
+  keep the heart rate of the method, so a goal slower than that gives no pace beside it. A goal time
   never adds hours. With too little known there is no judgement; an old result never takes the
-  place of a recent one. A goal too far from the method's race pace does not set the pace of the
+  place of a recent one. A goal too far above the method's race pace does not set the pace of the
   sessions, and that is said. For a running plan the goal time of the race is read when the plan
   is made; a plan under way keeps the race pace it started with until the athlete changes the
-  goal time. A plan stored before race pace followed a goal time keeps its pace in the same way.
+  goal time. Steered by pace, the blocks are a share of the threshold: the workout then names no
+  pace of its own, and with another threshold the share is laid again when the plan is made again. A plan stored before race pace followed a goal time keeps its pace in the same way.
   One sentence with the plan says when the goal time is easy (slower than the slow
   end of what the athlete can do now), ambitious or not realistic (faster than the normal
   scenario). The preview says it in its first line, with what is realistic and the two ways on:
@@ -652,8 +657,14 @@ plan template made; any other run keeps such a step without a target, as before.
   - *A day off* (a holiday, a trip, the rest after it) has no training. In a week with other days
     left, the key and long sessions move to a free day and the easy sessions of the days off go, so
     the other days get no fuller. A session with no day left goes and is named. A week without
-    any day counts as missed: the weeks after it build up again. After a hard day the day after
-    it stays easy, and no hard session is within 48 hours of it.
+    any day to train is a rest itself (`template_events.rhythm`, as `missed_is_recovery` in the week
+    calculation), so the recovery weeks around it are laid again: never right beside a week off,
+    never with more load weeks in a row than the method has, never as the last week before the
+    peak, and as near to the method's own places as that leaves. A test moves along, each to a
+    recovery week of its own. The weeks behind keep the kind they were stored with, also when the
+    event goes, and the recovery weeks to come are laid after them. What the week off costs counts
+    as missed: the weeks after it build up again. After a hard day the day after it stays easy, and
+    no hard session is within 48 hours of it.
   - *A fixed moment* is the athlete's own training: it keeps its day, length and load, and counts
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one
     first, so no hard session goes for an easy or moderate moment: in a small week the long

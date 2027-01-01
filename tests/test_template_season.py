@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select, update
 from tests_helpers import add_race, free_start
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.model import Stream
@@ -786,12 +787,24 @@ def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
     assert [f["said"] for f in notes] == ([said] if said else [])
     assert all(words in str(plan_texts.text(f, "en")) for f in notes)
     record = _record(runtime)
+    if said in ("ambitious", "too_far"):  # the note and the workouts have one pace
+        pace = localisation.pace(1000 / record["pace"]["pace"])
+        assert f"lies around {pace}." in str(plan_texts.text(notes[0], "en"))
     assert record.get("goal_time") == (None if goal is None else _seconds(goal))
     # 10 km in 50 minutes, and 3% more after twelve weeks: about 48:30, or 291 s/km.
-    top = plan_templates.targets(plan_templates.load(), "run", "pace", "10k", record["shift"])[
-        "race"
-    ]["target"]["high"]
-    assert goal is None or 300 * 100 / top >= 290
+    found = plan_templates.targets(plan_templates.load(), "run", "pace", "10k", record["shift"])
+    target = found["race"]["target"]
+    assert goal is None or 300 * 200 / (target["low"] + target["high"]) >= 290
+    if goal is not None:  # the workouts with race pace say which pace it is, and stay so
+        rows = [r for r in _rows(runtime) if "Wedstrijdtempo" in r["name"]]
+        line = dict.fromkeys((None, "easy"), "gekozen bij je doeltijd")
+        assert rows
+        for row in rows:
+            stamp = row["workout"]["template"]
+            assert line.get(said, "gekozen bij wat haalbaar is") in row["description"]
+            method = template_season.method_for(stamp, workout_method.load(None), runtime.engine)
+            again = workout_library.render(stamp["id"], "nl", method, **stamp["params"])
+            assert line.get(said, "gekozen bij wat haalbaar is") in again["text"]
     _same_again(runtime)
 
 
@@ -904,6 +917,32 @@ def test_race_pace_follows_a_goal_time_the_athlete_changes(runtime, on, tenth):
     _apply(runtime, LATER, whole=True)
     fast = _record(runtime)
     assert slow["shift"] < fast["shift"] and fast["first"] == slow["first"]
+
+
+def test_race_pace_by_pace_stays_that_of_the_goal_with_a_new_threshold(runtime, on, tenth):
+    """The blocks are a share of the threshold: looked at again with another one, they still
+    come out at the pace of the goal time. And no workout names a pace beside them, which would
+    be wrong from the new threshold until then."""
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, "0:52:00")
+    _apply(runtime)
+    first = _record(runtime)
+    assert first["measures"] == {"run": "pace"}
+    texts = [plan_model.session_text(r) for r in _rows(runtime)]
+    said = [x for x in texts if "doeltijd" in x]
+    assert said and not [x for x in said if "/km" in x]
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=290, today=TODAY
+    )
+    _apply(runtime, LATER, whole=True)
+    again = _record(runtime)
+    own = sum(plan_templates.load()["measures"]["run"]["race"]["10k"]["pace"]) / 2
+    for record, threshold in ((first, 300), (again, 290)):
+        assert threshold / ((own + record["shift"]) / 100) == pytest.approx(312, abs=1)
+    before = _plan(runtime)
+    assert _apply(runtime, LATER, whole=True)["revision"] is None and _plan(runtime) == before
 
 
 @pytest.mark.parametrize("goal", ["0:52:00", "0:46:30", None])

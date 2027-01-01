@@ -32,8 +32,14 @@ from typing import Any, NamedTuple
 from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import (
+    goal_time,
+    template_blocks,
+    template_events,
+    template_races,
+    workout_model,
+)
 from vibesynergy.query import plan_templates as pt
-from vibesynergy.query import template_blocks, template_events, template_races, workout_model
 from vibesynergy.query import template_match as tm
 from vibesynergy.query import triathlon_templates as tt
 from vibesynergy.query.stream_spans import MAX_GAP_S
@@ -67,6 +73,7 @@ LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also shor
 NO_OUTLOOK = "template_outlook"  # in a season of the week calculation: why no template's
 WHY = "outlook"  # in that proposal: what the goal lacked when it was made
 FOR = "for"  # in that proposal, and in the flag of a plan that stays: the plan's goal (its key)
+PACE = "pace"  # in the record and a stamp: what race pace is next to the goal time
 GOAL_TIME = "goal_time"  # in the record: the goal time race pace follows, in seconds, or None
 SHORT = "short"  # in the record: what the goal lacked when the plan was stored short of it
 OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
@@ -340,6 +347,7 @@ class Methods:
                 str(found["measure"]),
                 str(found["race"]),
                 float(found.get("shift") or 0.0),
+                found.get(PACE),
             )
         except (KeyError, TypeError, ValueError):
             # An article or a method version that does not know it: as it was handed over.
@@ -1477,12 +1485,27 @@ class _Maker:
             before = _goal_then(engine, asked, plan_id)
         if self.goal_s != before:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
+        race = kb["goals"][asked.goal]["race"]
+        self.pace: dict[str, Any] | None = (origin or {}).get(PACE)
+        known, held = known_now["run"].get("threshold_pace"), (self.pace or {}).get("threshold")
+        # Steered by pace the blocks are a share of the threshold: with another one the share
+        # is laid again, so race pace stays that of the goal time or what is feasible.
+        other = self.measures.get("run") == "pace" and known and held and known != held
+        if other and self.goal_time:
+            self.shift = float(self.goal_time.get("shift") or 0.0)
+        if origin is None or self.goal_s != before or (other and self.goal_time):
+            # A swim's race pace follows CSS, whatever the goal time.
+            run = asked.sports == ("run",)
+            self.pace = goal_time.paced(self.goal_time, self.goal_s, race) if run else None
+            if self.pace and known:
+                self.pace["threshold"] = known
         self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
         self.kb = kb = pt.for_swimmer(kb, self.css)
         self.run_pace = known_now["run"].get("threshold_pace")  # seconds per km
-        race = kb["goals"][asked.goal]["race"]
         self.methods = {
-            sport: pt.measured(kb, self.base, sport, self.measures[sport], race, self.shift)
+            sport: pt.measured(
+                kb, self.base, sport, self.measures[sport], race, self.shift, self.pace
+            )
             for sport in asked.sports
         }
         self.plain = (
@@ -1535,14 +1558,45 @@ class _Maker:
         found = self.events
         if self._without(asked, EVENTS, found.off or found.quiet or found.hard):
             self.events = replace(template_events.NONE, moments=found.moments, room=found.room)
+        if self.origin and (behind := self._kept_rhythm()):
+            self.events = replace(self.events, behind=behind)
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
+
+    def _kept_rhythm(self) -> tuple[tuple[int, bool], ...]:
+        """Per week behind, in weeks to the race, whether it was a recovery week: they keep the
+        rhythm they had when a week off comes in, moves or goes. Nothing when the season has the
+        same of its own."""
+        asked = self.asked
+        monday = asked.race - timedelta(days=asked.race.weekday())
+        found = {
+            (monday - date.fromisoformat(d)).days // 7: rest
+            for d, rest in self._rested(self.first).items()
+        }
+        if not self.events.off:
+            m = pt.method_of(self.kb, asked.method, "" if asked.three else asked.sports[0])
+            taper = self.kb["goals"][asked.goal]["taper_weeks"]
+            kinds = pt._kinds(m, taper, self.total)  # pyright: ignore[reportPrivateUsage]
+            kinds = template_races.rhythm(kinds, self.races, m["recovery_every"])
+            if all(found.get(n, k == "recovery") == (k == "recovery") for n, k, _ in kinds):
+                return ()
+        return tuple(found.items())
+
+    def _rested(self, first: date) -> dict[str, bool]:
+        """Per week of the plan behind, from ``first``: whether it was a recovery week."""
+        from vibesynergy.store.schema import plan_week as w
+
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                select(w.c.monday, w.c.kind)
+                .where(w.c.plan_id == self.plan_id, w.c.monday >= first)
+                .where(w.c.monday < self.asked.start)
+            ).all()
+        return {r.monday.isoformat(): r.kind == "recovery" for r in rows}
 
     def _as_chosen(self, kb: dict[str, Any]) -> dict[str, Any]:
         """The knowledge base with the rhythm and taper the athlete chose. After another
         choice under way the weeks behind keep the rhythm they were stored with."""
-        from vibesynergy.store.schema import plan_week as w
-
         asked, chosen = self.asked, _chosen(self.engine, self.asked)
         own = kb["methods"][asked.method]["recovery_every"]
         every = chosen["every"] or own
@@ -1550,13 +1604,7 @@ class _Maker:
         was = record.get(RHYTHM) or {}
         if record and was.get("every", own) != every:
             first = date.fromisoformat(str(record["first"]))
-            with self.engine.connect() as conn:
-                rows = conn.execute(
-                    select(w.c.monday, w.c.kind)
-                    .where(w.c.plan_id == self.plan_id, w.c.monday >= first)
-                    .where(w.c.monday < asked.start)
-                ).all()
-            was = {"behind": {r.monday.isoformat(): r.kind == "recovery" for r in rows}}
+            was = {"behind": self._rested(first)}
         behind = was.get("behind") or {}
         self.rhythm = {"every": every, **({"behind": behind} if behind else {})}
         if every == own and not behind:
@@ -1571,7 +1619,7 @@ class _Maker:
     def _goal_time(self, known: dict[str, dict[str, float]]) -> dict[str, Any] | None:
         """The judgement on the athlete's goal time (``goal_time.assess``, for a swim from
         CSS); None without one, and for a race for which there is no prediction."""
-        from vibesynergy.query import goal_time, plan_builder, race_predictions
+        from vibesynergy.query import plan_builder, race_predictions
 
         asked = self.asked
         if self.goal_s is None or not self._judged():
@@ -1634,11 +1682,12 @@ class _Maker:
         found = self.goal_time
         if found is None or self.goal_s is None or not found["now"]:
             return None
+        source = (self.pace or {}).get("from")  # what the workouts say, kept with the plan
         if self.goal_s > found["now"]["slow"]:
             said = "easy"
         elif found["state"] in ("ambitious", "too_far"):
             said = found["state"]
-        elif found["pace_from"] == "method":
+        elif found["pace_from"] == "method" and source != "goal":
             said = "pace"
         else:
             return None
@@ -1650,6 +1699,7 @@ class _Maker:
             "goal_s": round(self.goal_s),
             "now_s": [round(found["now"][k]) for k in ("fast", "slow")],
             "likely_s": round(found["feasible"]["normal"]),
+            **({"pace_from": source, "pace": self.pace.get("pace")} if self.pace else {}),
         }
 
     def _prefs(self) -> dict[str, Any]:
@@ -2219,6 +2269,7 @@ class _Maker:
                 "shift": self.shift,
                 "role": s["role"],
                 "rank": s["rank"],
+                **({PACE: self.pace} if self.pace else {}),
             }
         return out
 
@@ -2277,8 +2328,10 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        record = {k: v for k, v in record.items() if k not in (SHORT, RHYTHM)}
+        record = {k: v for k, v in record.items() if k not in (SHORT, RHYTHM, PACE)}
         record |= {GOAL_TIME: self.goal_s}
+        if self.pace:
+            record[PACE] = self.pace
         if self.rhythm:
             record[RHYTHM] = self.rhythm
         if self.blocks.on:

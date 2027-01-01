@@ -12,7 +12,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Hartslag loopt achter. Korte snelle stukken gaan daarom op gevoel als hartslag de maat is.
 - De belasting volgt uit de inspanning, niet uit de maat. Dezelfde workout telt dus altijd even zwaar.
 - Loopvermogen is alleen vergelijkbaar met een drempel uit dezelfde meter.
-- Met een doeltijd komt het racetempo uit die tijd, maar nooit sneller dan wat haalbaar is. Een doeltijd die makkelijk, ambitieus of niet haalbaar is, wordt gezegd. Voor een triatlon wordt een doeltijd nog niet beoordeeld.
+- Met een doeltijd die realistisch is, liggen de blokken op racetempo rond het tempo van die tijd; anders rond wat haalbaar is. De training zegt welk van de twee. Een doeltijd die makkelijk, ambitieus of niet haalbaar is, wordt gezegd. Voor een triatlon wordt een doeltijd nog niet beoordeeld.
 - Zonder drempel in een maat gaat de workout op gevoel (RPE).
 
 ## Herkomst
@@ -119,6 +119,7 @@ Bronnen:
 - Een beetje trainen levert voor wat je daarna mag niet minder op dan niets doen, en meer doen niet minder dan minder doen.
 - Geen week die nog komt is zwaarder dan dezelfde week in het schema zoals het begon: niet in minuten, niet in de langste sessie (per sport) en niet in hard werk. Dat geldt ook voor het racetempo in de lange rit en de loop erna. Wat je deed, kan een week lichter maken, nooit zwaarder. Eigen keuze.
 - De week en de langste sessie volgen op de zwaarste week en de langste sessie die je in de laatste vier weken echt deed (de week per sport en samen): de gewone stap, of de stap van de weg terug, meer. Een herstelweek die je deed, houdt wat je had bereikt, maar maakt weken waarvan je maar een deel deed niet alsnog tot volle weken. Dat geldt ook wanneer het schema je naar zijn eigen week toe tilt (de volgende punten), na weken waarvan je het meeste maar niet bijna alles deed. De grens van de regel zelf is nooit lager dan wat de tijd zonder overlaat (na een maand `after_break_share` van wat hij was): wie 100 minuten liep, begint na een maand zonder niet opnieuw bij de eerste stappen, en een beetje doen in die maand levert niet minder op dan niets.
+- Een week zonder één trainingsdag (vakantie) komt in de plaats van de herstelweek vlak ervoor of erna: die wordt een gewone trainingsweek. Komt de volgende te snel, na minder belastingsweken dan de methode heeft, dan schuift hij een week op, maar nooit tot vlak voor de piek. Dichter bij de race blijft het ritme zoals het was, zodat de belasting naar de race toe blijft lopen. De test van een verplaatste herstelweek gaat mee. Dat een gemiste week als herstelweek telt, staat in `season-method` (`missed_is_recovery`); hoe de weken eromheen schuiven is onze eigen keuze.
 - Wat een gemiste week van de langste sessie overlaat, wordt afgerond op de dichtstbijzijnde vijf minuten, niet naar beneden: een gemiste week kost zo geen ronde stap extra.
 - Wie minstens 90% van een sessie deed, deed de sessie: niemand traint op de minuut. Tussen 70% en 90% is er geen sprong. Wat je daarna mag, ligt dan gelijkmatig tussen twee antwoorden: dat van de regel voor wat je deed (bij 70% en lager), en dat voor iemand die in elke grotendeels gedane week alles deed wat gevraagd was (vanaf 90%); die laatste miste dezelfde weken als jij. Dat optillen is hooguit een gewone stap boven wat je schema in de laatste vier weken echt had opgezet; een week die je helemaal miste, telt daarin voor niets, dus na een onderbreking bouwt het schema verder vanaf je eerste weken terug. De 90% en deze vorm zijn onze eigen keuze.
 - Een sessie die je helemaal oversloeg, hoort bij wat de week vroeg.
@@ -669,8 +670,21 @@ gain_weeks = 12
 gain_weeks_max = 18
 gain = { cautious = 0.01, normal = 0.03, favourable = 0.05 }
 band = { high = 0.02, medium = 0.04 }
-# Zover boven of onder de gewone waarde mag een eigen doeltijd het racetempo zetten.
+# Zover boven de gewone waarde mag een eigen doeltijd het racetempo zetten.
 shift_max = 3
+# Wat een training met wedstrijdtempo erover zegt als er een doeltijd is: `step` op de stap zelf, de
+# andere in de uitleg, naar waar het tempo vandaan komt. `pace` en `asked` zijn een tempo met de
+# eenheid van de atleet erbij, zoals 4:50/km.
+[goal_time.words]
+step = { nl = "Wedstrijdtempo, rond {pace}", en = "Race pace, around {pace}" }
+goal = { nl = "Je wedstrijdtempo is dat van je doeltijd {goal}: rond {pace}.", en = "Your race pace is that of your goal time {goal}: around {pace}." }
+feasible = { nl = "Je wedstrijdtempo is rond {pace}: dat is haalbaar voor de wedstrijd. Je doeltijd {goal} vraagt {asked}, sneller dan nu te verwachten is.", en = "Your race pace is around {pace}: that is feasible by the race. Your goal time {goal} asks {asked}, faster than can be expected now." }
+method = { nl = "Je wedstrijdtempo komt van je methode, niet van je doeltijd {goal}.", en = "Your race pace comes from your method, not from your goal time {goal}." }
+# Op tempo gestuurd is het blok een deel van de drempel en staat het tempo er al bij: een vast tempo in
+# de tekst klopt niet meer na een nieuwe drempel.
+[goal_time.words_by_pace]
+goal = { nl = "Je wedstrijdtempo is gekozen bij je doeltijd {goal}.", en = "Your race pace was set by your goal time {goal}." }
+feasible = { nl = "Je wedstrijdtempo is gekozen bij wat haalbaar is voor de wedstrijd. Je doeltijd {goal} vraagt {asked}, sneller dan toen te verwachten was.", en = "Your race pace was set by what is feasible by the race. Your goal time {goal} asks {asked}, faster than could be expected then." }
 
 # Regels voor elk sjabloon.
 [rules]

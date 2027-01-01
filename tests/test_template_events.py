@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 import template_replay as replay
+from sqlalchemy import select
 from test_template_life import LIGHT, NOW, _made, switch_on
 from test_template_races import (
     DAYS,
@@ -53,14 +54,31 @@ from vibesynergy.query import (
     plan_templates,
     plan_texts,
     race_events,
+    template_events,
     template_life,
     template_races,
     template_season,
     triathlon_templates,
 )
 from vibesynergy.query.template_events import FIXED, Events
-from vibesynergy.query.template_races import Moment
+from vibesynergy.query.template_races import Moment, Race
 
+# A race of 10 km, a B race seven weeks before the goal.
+_TENTH = Race(
+    day=-43,
+    priority="B",
+    sports=("run",),
+    minutes=46,
+    before=2,
+    after=3,
+    hours=0.75,
+    own=46,
+    own_most=0.8,
+    long=0.5,
+    keys=1,
+    heavy=2,
+    test_days=7,
+)
 HALF_PLAN = ("pyramidal", "half", "trains", 5, 20)
 
 
@@ -259,7 +277,132 @@ def test_a_holiday_costs_what_it_costs_and_the_weeks_after_it_build_up_again():
     assert now[6] == 0 and now[7] == was[7]
     assert 0 < now[5] < was[5]  # a missed week, not a rest that was planned
     assert {s["role"] for s in _at(season, 6)["gave"]} == {"key", "long"}
-    assert [w["kind"] for w in season["weeks"]] == [w["kind"] for w in plain["weeks"]]
+
+
+@pytest.mark.parametrize(("method", "goal"), [("pyramidal", "half"), ("friel", "olympic_tri")])
+@pytest.mark.parametrize("every", [3, 4])
+@pytest.mark.parametrize("weeks", [18, 21])
+def test_weeks_off_are_rests_of_the_rhythm(method, goal, every, weeks):
+    """Every week off and every pair of them: never more load weeks in a row than the method
+    has, never a recovery week beside one, never one as the last week before the peak."""
+    kb = plan_templates.adapted(_tools()[0], method, goal, every)
+    m = plan_templates.method_of(kb, method, "run" if goal == "half" else "")
+    kinds = plan_templates._kinds(m, kb["goals"][goal]["taper_weeks"], weeks)
+    last = min(left for left, kind, _ in kinds if kind in ("load", "recovery"))
+    spots = range(last, weeks - 1)
+    for off in [(n,) for n in spots] + list(itertools.combinations(spots, 2)):
+        days = frozenset(n for left in off for n in range(-7 * left, -7 * left + 7))
+        who = replace(_who(goal, "trains", 5), events=Events(off=days))
+        found = {n: kind for n, kind, _ in template_events.rhythm(kinds, who, m, [])[0]}
+        since = 0
+        for n in range(weeks - 1, last - 1, -1):
+            rest = n in off or found[n] == "recovery"
+            since = 0 if rest else since + 1
+            assert since < every, (off, n)
+            if rest and n not in off:
+                assert not {n + 1, n - 1} & {*off}, (off, n)
+                assert n != last, off
+
+
+@pytest.mark.parametrize(("method", "goal"), [("pyramidal", "half"), ("friel", "olympic_tri")])
+@pytest.mark.parametrize("every", [3, 4])
+def test_the_weeks_to_come_follow_the_rhythm_of_the_weeks_behind(method, goal, every):
+    """A holiday that is taken out under way, after any number of weeks: the recovery weeks to
+    come are counted from what the weeks behind were."""
+    kb = plan_templates.adapted(_tools()[0], method, goal, every)
+    m = plan_templates.method_of(kb, method, "run" if goal == "half" else "")
+    kinds = plan_templates._kinds(m, kb["goals"][goal]["taper_weeks"], 18)
+    last = min(left for left, kind, _ in kinds if kind in ("load", "recovery"))
+    who = _who(goal, "trains", 5)
+    for left in range(last, 17):
+        off = Events(off=frozenset(range(-7 * left, -7 * left + 7)))
+        stored = template_events.rhythm(kinds, replace(who, events=off), m, [])[0]
+        for gone in range(1, 18 - last):
+            behind = {n: kind == "recovery" for n, kind, _ in stored[:gone]}
+            later = replace(who, events=Events(behind=tuple(behind.items())))
+            found = {n: k for n, k, _ in template_events.rhythm(kinds, later, m, [])[0]}
+            assert {n: found[n] == "recovery" for n in behind} == behind
+            since = 0
+            for n in range(17, last - 1, -1):
+                since = 0 if found[n] == "recovery" else since + 1
+                assert n in behind or since < every, (left, gone, n, found)
+
+
+def test_two_weeks_off_close_together_leave_the_goal_in_reach():
+    """Off 11 and 9 weeks before a half marathon: less room, but no season that falls short."""
+    kb, base = plan_templates.adapted(_tools()[0], "pyramidal", "half", 4), _tools()[1]
+    days = frozenset(n for left in (11, 9) for n in range(-7 * left, -7 * left + 7))
+    who = replace(_who("half", "trains", 5), events=Events(off=days))
+    size = plan_templates.size_for(kb, "half", who)
+    season = plan_templates.season(kb, base, "pyramidal", "half", size, weeks=18, start=who)
+    assert plan_templates.outlook(kb, base, season)["state"] == "tight"
+
+
+def test_after_a_week_off_the_load_still_builds_to_the_race():
+    """A half marathon with a holiday, a club run of 75 minutes and a race of 10 km: the real
+    long runs come back, and the heaviest week is not the one before the holiday."""
+    runner = replace(
+        _who("half", "trains", 5), longest=95, week=255, days=("tue", "thu", "sat", "sun")
+    )
+    club = _every_week(1, "run", 75, "easy", 18)
+    away = frozenset(range(-77, -70))
+    kb, base = _tools()
+    who = replace(runner, events=Events(off=away, moments=club), races=(_TENTH,))
+    season = plan_templates.season(kb, base, "pyramidal", "half", "small", weeks=18, start=who)
+    assert plan_templates.outlook(kb, base, season)["state"] == "on_course"
+    long = {w["to_race"]: _roles(w, "long") for w in season["weeks"]}
+    for w in season["weeks"]:
+        if w["kind"] == "load" and w["to_race"] not in (10,):
+            # The club run stands for the long run only in the first week back.
+            assert long[w["to_race"]], w["to_race"]
+    minutes = _minutes(plan_templates, season)
+    assert max(minutes[n] for n in range(2, 7)) >= max(minutes[n] for n in range(12, 18))
+
+
+def test_the_weeks_behind_keep_their_kind_when_a_week_off_is_added():
+    weeks = {left: left == 12 for left in range(12, 18)}  # the recovery week is behind
+    off = frozenset(range(-77, -70))
+    _, new = _laid("pyramidal", "half", "trains", 5, 18, Events(off=off))
+    _, late = _laid(
+        "pyramidal", "half", "trains", 5, 18, Events(off=off, behind=tuple(weeks.items()))
+    )
+    assert _at(new, 12)["kind"] == "load"
+    assert [w["kind"] for w in late["weeks"] if w["to_race"] in weeks] == [
+        "recovery" if rest else "load" for rest in weeks.values()
+    ][::-1]
+
+
+def test_two_weeks_off_leave_every_test_a_week_of_its_own():
+    """Two tests that move never land on the same recovery week while another one is free."""
+    kb = _tools()[0]
+    m = kb["methods"]["pyramidal"]
+    kinds = plan_templates._kinds(m, 3, 22)
+    for first, second in itertools.combinations(range(4, 21), 2):
+        days = {n for left in (first, second) for n in range(-7 * left, -7 * left + 7)}
+        who = replace(_who("half", "trains", 5), events=Events(off=frozenset(days)))
+        for asked in ([16, 8], [20, 12, 4], [12, 4]):
+            new, tests = template_events.rhythm(kinds, who, m, asked)
+            assert len(set(tests)) == len(asked), (first, second, asked, tests)
+            rests = {n for n, kind, _ in new if kind == "recovery"} - {first, second}
+            lost = [n for n in tests if n not in rests]
+            free = [n for n in rests - set(tests) if lost and n < max(lost)]
+            assert not (lost and free), (first, second, asked, tests)
+
+
+@pytest.mark.parametrize("off", [range(4, 17), range(4, 16)])
+def test_a_season_with_a_week_off_keeps_its_rhythm_while_it_runs(off):
+    """Whatever week it is: the weeks behind as they were stored give the same weeks to come."""
+    kb = _tools()[0]
+    m = kb["methods"]["pyramidal"]
+    kinds = plan_templates._kinds(m, 2, 18)
+    for left in off:
+        days = range(-7 * left, -7 * left + (7 if off.stop == 17 else 14))
+        who = replace(_who("half", "trains", 5), events=Events(off=frozenset(days)))
+        new, tests = template_events.rhythm(kinds, who, m, m["tests"])
+        for gone in range(1, 18):
+            behind = tuple((n, kind == "recovery") for n, kind, _ in new[:gone])
+            later = replace(who, events=replace(who.events, behind=behind))
+            assert template_events.rhythm(kinds, later, m, m["tests"]) == (new, tests), (left, gone)
 
 
 @pytest.mark.parametrize(("method", "goal"), [("pyramidal", "half"), ("friel", "olympic_tri")])
@@ -431,6 +574,45 @@ def test_a_plan_with_a_club_training_and_a_holiday_is_made_and_stays(runtime, on
     assert any(n["why"] == "off" for n in _notes(out, "incomplete"))
     before = _plan(runtime)
     assert _apply(runtime, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_a_holiday_that_is_past_keeps_the_weeks_behind_as_stored(runtime, on, monkeypatch, keep):
+    """Also when the athlete takes the event out afterwards: no week behind gets another kind."""
+    from vibesynergy.store.schema import plan_week
+
+    _trained(runtime)
+    race = _settings(runtime, **HALF, **LIGHT)
+    monday = race - timedelta(days=race.weekday())
+    _apply(runtime)
+    with runtime.engine.connect() as conn:
+        rows = conn.execute(select(plan_week.c.monday, plan_week.c.kind)).all()
+    usual = {r.monday: r.kind for r in rows}
+    rest = min(day for day, kind in usual.items() if kind == "recovery")
+    away = rest + timedelta(weeks=1)
+    change = _event(runtime, "unavailable", away, end_date=(away + timedelta(days=6)).isoformat())
+    _apply(runtime, whole=True)
+    with runtime.engine.connect() as conn:
+        rows = conn.execute(select(plan_week.c.monday, plan_week.c.kind)).all()
+    stored = {r.monday: r.kind for r in rows}
+    assert stored[rest] != usual[rest]
+    if not keep:
+        race_events.revert(runtime.engine, change, reason="made up", author="portal")
+    seen: list[dict[str, Any]] = []
+    season = plan_templates.season
+
+    def watched(*args: Any, **given: Any) -> dict[str, Any]:
+        seen.append(season(*args, **given))
+        return seen[-1]
+
+    monkeypatch.setattr(plan_templates, "season", watched)
+    now = away + timedelta(weeks=2)
+    _answer(runtime, now)
+    assert seen
+    for week in seen[0]["weeks"]:
+        day = monday - timedelta(weeks=week["to_race"])
+        if day < now:
+            assert week["kind"] == stored[day], day
 
 
 def test_an_event_added_and_taken_back_under_way(runtime, on):
