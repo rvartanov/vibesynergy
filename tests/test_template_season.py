@@ -2172,6 +2172,32 @@ def test_the_running_week_of_a_return_is_stored_lighter(runtime, on, case, day):
     assert _plan(runtime) == after
 
 
+@pytest.mark.parametrize("days", [[1, 3, 6], [1, 3, 5, 6]], ids=["three", "four"])
+def test_after_a_gap_the_run_of_today_leaves_one_for_the_weekend(runtime, on, days):
+    """The first week back has fewer runs than the stored one. The run of today does not take
+    the last place in it, not before it is done and not after."""
+    _trained(runtime)
+    _settings(runtime, **HALF, training_days=days)
+    _apply(runtime)
+    ill, monday = MONDAY + timedelta(weeks=7), MONDAY + timedelta(weeks=10)
+    thursday, friday = monday + timedelta(days=3), monday + timedelta(days=4)
+    _do(runtime, MONDAY, ill)
+    _synchronised(runtime, ill, thursday)
+
+    def weekend() -> list[float]:
+        rows = [r for r in _rows(runtime) if friday <= r["date"] < monday + timedelta(days=7)]
+        return [r["duration_s"] / 60 for r in rows if r["sport"] == "Run"]
+
+    stored = weekend()
+    _apply(runtime, thursday, cause={"kind": "limit"})
+    left = weekend()
+    assert left and len(left) <= len(stored) and sum(left) < 0.8 * sum(stored)
+    _do(runtime, thursday, friday)
+    _synchronised(runtime, thursday, friday)
+    _apply(runtime, friday, cause={"kind": "limit"})
+    assert weekend() == left
+
+
 def test_the_running_week_stays_when_only_later_weeks_are_made_again(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
