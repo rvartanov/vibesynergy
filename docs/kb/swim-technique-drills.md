@@ -9,7 +9,7 @@ De wekelijkse techniekzwemsessie (sjabloon `swim_technique`; de rotatie zelf, de
 4. **Ademhaling:** 3-5-7, bilateraal om de 3, uitademen onder water (snorkel), benen met plank en opzij ademen.
 5. **Slaglengte:** slagen tellen, catch-up (zoomers), lange glijfase, pull met boei en paddles.
 
-Per sessie: 300 inzwemmen, 8×50 drills (elke drill 2×), 5×100 rustig waarin de focus wordt toegepast (in de buitenwaterweek: kijken elke 9), en 200 uitzwemmen. Elke stap heeft de drillnaam, die ook op het horloge staat.
+Per sessie: 300 inzwemmen, 8×50 drills (elke drill 2×), 5×100 rustig waarin de focus wordt toegepast (in de buitenwaterweek: kijken elke 9), en 200 uitzwemmen. Elke stap heeft de drillnaam, die ook op het horloge staat. Een kortere sessie heeft de eerste drills van de focus, elk nog steeds 2×, en legt alleen die uit.
 
 ## Materiaal
 - Hooguit één of twee stukken materiaal per drill. Ontbreekt een stuk, dan valt de drill terug op de versie zonder. Welk materiaal de atleet heeft, staat in zijn voorkeuren, niet in deze tekst.

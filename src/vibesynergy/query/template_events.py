@@ -15,8 +15,9 @@ an event takes, and what a moment weighs, is read by the week calculation's own 
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import Any, Protocol
 
 from vibesynergy.query import template_races
@@ -35,6 +36,7 @@ class Events:
     moments: tuple[Moment, ...] = ()
     room: int = 2  # the days between two hard days
     lent: tuple[tuple[int, float], ...] = ()  # per week to the race, minutes for a race block
+    behind: tuple[tuple[int, bool], ...] = ()  # per week behind, whether it was a recovery week
 
     @property
     def heavy(self) -> frozenset[int]:
@@ -53,6 +55,110 @@ class Who(Protocol):
 
     @property
     def events(self) -> Events: ...
+
+    @property
+    def days(self) -> tuple[str, ...]: ...
+
+
+Kinds = list[tuple[int, str, str]]  # per week: weeks to the race, its kind, its phase
+
+
+def rests(who: Who) -> frozenset[int]:
+    """The weeks, in weeks to the race, without one day to train: a week off."""
+    off, own = who.events.off, [n for n, d in enumerate(DAYS) if not who.days or d in who.days]
+    weeks = {-(day // WEEK) for day in off}
+    return frozenset(w for w in weeks if w >= 0 and all(n - WEEK * w in off for n in own))
+
+
+def rhythm(
+    kinds: Kinds, who: Who, m: dict[str, Any], tests: Collection[int]
+) -> tuple[Kinds, Collection[int]]:
+    """The weeks of a season and those with a test, with what its long races and weeks off do to
+    the rhythm.
+
+    A week off is a rest itself, so the recovery weeks before and after it are laid again
+    (:func:`_laid`): never right beside it, never with more load weeks in a row than the method
+    has, and as near to the method's own places as that leaves. The weeks behind stay what they
+    were, and when that is not what the method has, the weeks to come are laid after them. The test
+    of a recovery week that moved goes along, or to the next one."""
+    most, behind = m["recovery_every"] - 1, dict(who.events.behind)
+    was = template_races.rhythm(kinds, who.races, most + 1)
+    usual = {left: kind for left, kind, _ in was}
+    order = [left for left, kind, _ in was if kind in ("load", "recovery")]
+    own = {n: behind[n] for n in order if n in behind}
+    names = usual | {n: "recovery" if rest else "load" for n, rest in own.items()}
+    eased = {left for r in who.races for left in template_races.eased(r)} & {*order}
+    away = rests(who) & {*order}
+    other = {n for n, rest in own.items() if rest != (usual[n] == "recovery")}
+    if not away and not other:
+        return [(left, names[left], phase) for left, _, phase in was], tests
+    edges = sorted({*away, *eased}, reverse=True)
+    for start, end in pairwise([order[0] + 1, *edges, order[-1] - 1]):
+        stretch = list(range(start - 1, end, -1))
+        if stretch and ({start, end} & away or other & {*stretch}):
+            first, last = start not in edges, end not in edges
+            places = _laid(stretch, usual, own, most, first, last)
+            names |= {n: "recovery" if n in places else "load" for n in stretch}
+    # As many load weeks to grow in as without the week off, where the method has them.
+    spare = [*usual.values()].count("load") - sum(
+        names[n] == "load" for n in order if n not in away
+    )
+    spare -= sum(not own.get(n, True) for n in away)
+    for n in sorted(away - {*own}, key=lambda n: (usual[n] != "load", -n)):
+        # The second week off in three weeks is no rest the season counted on.
+        names[n] = "load" if spare > 0 or n + 2 in away else "recovery"
+        spare -= 1
+    out = [(left, names[left], phase) for left, _, phase in was]
+    moved = []
+    for test in tests:
+        if test in order and (names[test] != "recovery" or test in away):
+            later = (n for n in order if n < test and names[n] == "recovery" and n not in away)
+            test = next((n for n in later if n not in tests and n not in moved), test)
+        moved.append(test)
+    return out, moved
+
+
+def _laid(
+    weeks: list[int],
+    usual: dict[int, str],
+    own: dict[int, bool],
+    most: int,
+    opens: bool,
+    peaks: bool,
+) -> frozenset[int]:
+    """The recovery weeks of ``weeks``, which lie between two rests: the cheapest way to lay
+    them. ``own``: what the weeks behind were; ``most``: the load weeks in a row. ``opens``: they
+    are the first of the season; ``peaks``: the peak comes after them. Dearest is what may not
+    be, then a load week less, then a recovery week soon after another rest, then one away from
+    the place the method gives it, the more so near the race."""
+    count, rest = len(weeks), {n for n, w in enumerate(weeks) if own.get(w)}
+    near = min((w for w in weeks if usual[w] == "recovery"), default=None)
+    best: dict[int, tuple[int, tuple[int, ...]]] = {}
+
+    def run(start: int, end: int) -> int:
+        """What the load weeks from ``start`` up to ``end`` cost."""
+        size, first, last = end - start, start == 0, end == count
+        cost = 1000 * max(size - most, 0)
+        if not size:  # two rests in a row, a season that opens or a peak that follows on one
+            cost += 500
+        if first and not opens and not last:
+            cost += 4 * max(most - size, 0) ** 2
+        elif size == 1 and not first and not last:
+            cost += 10
+        return cost
+
+    for start in range(count, -1, -1):
+        found = []
+        for at in range(start, count):
+            if own.get(weeks[at], True) and not any(start <= n < at for n in rest):
+                week = weeks[at]
+                moved = 0 if usual[week] == "recovery" else 5 if near and week <= near + 1 else 3
+                cost, places = best[at + 1]
+                found.append((run(start, at) + 20 + moved + cost, (week, *places)))
+        if not any(n >= start for n in rest):
+            found.append((run(start, count), ()))
+        best[start] = min(found)
+    return frozenset(best[0][1])
 
 
 def week(who: Who | None, left: int) -> Week:
