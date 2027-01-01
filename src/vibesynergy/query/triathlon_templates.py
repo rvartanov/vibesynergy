@@ -1027,11 +1027,11 @@ class _Season:
         return bool(self.intro["run"]) and s["template"] == EASY["run"]
 
     def _no_more(self, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Without the easy sessions and the run of the brick that the week has no room for
-        without the athlete's own moments: those never bring extra work along."""
+        """Without the easy sessions and the run of the brick, in the sports of the athlete's own
+        moments, that the week has no room for without those: they never bring work along."""
         was = self.plain[len(self.laid)]["sessions"]
         kept = list(sessions)
-        for sport in SPORTS:
+        for sport in [x for x in SPORTS if any(m.sport == x for m in self.near.moments)]:
             for roles in ((BRICK,), ("easy", "key", "test", "css")):
                 mine = [s for s in kept if s["sport"] == sport and s["role"] in roles]
                 room = sum(s.get("sport") == sport and s["role"] in roles for s in was)
