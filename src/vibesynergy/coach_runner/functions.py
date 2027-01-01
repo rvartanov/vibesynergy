@@ -1587,6 +1587,11 @@ def clean_answers(
         for key, value in f.when:
             if key in out and out[key] != value:
                 out.pop(f.id, None)  # not asked with this answer: it follows from it
+    settings = (out.get("details") or {}).get("settings") or {}
+    if "distance" in settings:
+        goals = {o["value"]: o for o in built["options"].get("goal", [])}
+        if not is_ride_kind(goals.get(out.get("goal")), settings["distance"]):
+            raise FormError("Only a cycling race has a kind of race to choose.")
     if today is not None:
         found = fit(fn, built, out, today)["cleared"]
         if found:
@@ -1615,6 +1620,16 @@ DETAIL_KEYS = (
 # What the plan form with the wizard (#1189) sends besides, while plan templates are on.
 # ``distance``: the kind of race, where the race itself does not say it (a ride).
 WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength", "short_of_goal", "distance")
+
+
+def is_ride_kind(race: dict[str, Any] | None, distance: Any) -> bool:
+    """Whether ``distance`` is a kind of race this race can be: it is a ride."""
+    from vibesynergy.query import plan_builder
+
+    kinds = [d for d in plan_builder.SPORTS["ride"]["distances"] if d != "custom"]
+    return bool(race) and (race or {}).get("sport") == "ride" and distance in kinds
+
+
 # Next to those: ``long_days``, per sport the days of the long session he changed (his other day
 # preferences stay as they are when it is saved), and ``cleared``, the settings he took back.
 WIZARD_DETAILS = ("long_days", "cleared")

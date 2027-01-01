@@ -98,8 +98,15 @@ test("when a later race is not enough the form says what is, or that nothing is 
   assert.ok(!/data-later/.test(days));
   assert.match(found({ more: { hours: 7.5 } }), /With at most 7\.5 hours a week you do get there\..*data-more-time>Change my hours/s);
   assert.match(found({ more: { days: 4, hours: 8 } }), /With 4 training days and at most 8 hours a week you do get there/);
-  assert.match(found({}), /A later race is not enough either/);
-  assert.ok(!/A later race is not enough either/.test(found({ from: "2027-08-01" })));
+  // Said only when the server found that the start is why; an event or a limit can be it too.
+  assert.match(found({ too_far: true }), /A later race is not enough either/);
+  for (const other of [{}, { from: "2027-08-01" }]) assert.ok(!/A later race is not enough either/.test(found(other)));
+});
+
+test("a ride of another kind that does work can be chosen there", () => {
+  const html = shortHtml(DATA, PICKED, { ...NO_TIME, no_time: { lacks: ["x"], shorter: { name: "a time trial", race: null, kind: "time_trial" } } });
+  assert.match(html, /Another kind of race.*this: Time trial\. Choose it only when your race is of that kind\..*data-other-kind>Show my plan/s);
+  assert.ok(!/A shorter distance|data-shorter/.test(html));
 });
 
 test("too few hours say how many the goal needs, and the answer can be changed there", () => {

@@ -188,7 +188,7 @@ function hoursHtml(data, picked, { more, max }, goOn) {
  * does work and, as the athlete's own choice, a plan that stays short of the goal. */
 export function shortHtml(data, picked, stays) {
   const goal = raceOf(data, picked);
-  const { lacks, from, more, shorter, first_steps: steps } = stays.no_time;
+  const { lacks, from, more, shorter, too_far: tooFar, first_steps: steps } = stays.no_time;
   const way = (title, text, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p>${button}</section>`;
   const act = (name, text, primary = false) => `<p><button class="btn${primary ? " primary" : ""}" type="button" data-${name}>${esc(text)}</button></p>`;
   const date = longDate(goal.date);
@@ -200,8 +200,8 @@ export function shortHtml(data, picked, stays) {
     ${steps ? way(t("First learn to run"), t("Can you not run {n} minutes without stopping yet? Then begin with walking and running. Your answers are kept for later.", { n: steps.minutes }), data.ready.some((p) => p.id === steps.plan) ? act("first-steps", t("Go to \"{plan}\"", { plan: steps.name })) : "") : ""}
     ${from ? way(t("A later race"), t("From {date} there is enough time for this distance.", { date: longDate(from) }), act("later", t("Change the date of my race"))) : ""}
     ${more ? way(more.hours && !more.days ? t("More hours a week") : t("More training days a week"), [from || !more.from ? "" : t("A later race alone is not enough."), moreText(more)].filter(Boolean).join(" "), act("more-time", more.hours && !more.days ? t("Change my hours") : t("Change my training days"))) : ""}
-    ${!from && !more ? `<p>${esc(t("A later race is not enough either: from where you start now this distance is still too far a year later. Train for a shorter race first."))}</p>` : ""}
-    ${shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
+    ${tooFar ? `<p>${esc(t("A later race is not enough either: from where you start now this distance is still too far a year later. Train for a shorter race first."))}</p>` : ""}
+    ${shorter && KINDS[shorter.kind] ? way(t("Another kind of race"), t("On {date} you can do this: {distance}. Choose it only when your race is of that kind.", { date, distance: t(KINDS[shorter.kind][0]) }), act("other-kind", t("Show my plan for this kind of race"))) : shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
     ${way(t("The same race, with a plan that falls short"), t("You get as far as is safe in this time, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it."), act("anyway", t("Make a plan anyway, short of the goal")))}
     <p class="error" role="alert" data-error></p>
     <p class="sub" role="status" data-status></p>
@@ -435,6 +435,15 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     });
     on("later", (button) => changeRace(button, { date: stays.no_time.from }));
     on("shorter", (button) => changeRace(button, stays.no_time.shorter.race));
+    on("other-kind", () => {
+      if (busy) return;
+      picked = { ...picked, kind: stays.no_time.shorter.kind };
+      picked.method = pickMethod(data, raceOf(data, picked), picked.method);
+      touched = true;
+      show("make");
+      const button = host.querySelector("[data-make]");
+      work(button, () => make(button));
+    });
     on("anyway", (button) => work(button, () => make(button, { ...chosen, short_of_goal: stays.short_of_goal })));
   }
 

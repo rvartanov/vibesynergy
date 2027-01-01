@@ -68,6 +68,9 @@ CORE_KEYS = MOBILITY_KEYS
 # a choice the method's strength days.
 STRENGTH_PLACEMENTS = ("after_easy", "rest_day", "hard_day")
 _FULL = re.compile(r"ironman|full|hele afstand|226|140\.6", re.IGNORECASE)
+# The names that make a race a triathlon whatever its sport says, and those that suggest one.
+_SEVERAL = re.compile(r"triath?lon|ironman|hele afstand", re.IGNORECASE)
+_TRI = re.compile(r"\btri\b|triath?l", re.IGNORECASE)
 _MIDDLE = re.compile(r"70\.3|half|middle|halve|xxl", re.IGNORECASE)
 _HOURS = re.compile(r"~(\d+(?:[.,]\d+)?)u")
 # Builder settings seen in memory only (#245): the preview runs the season engine with the
@@ -215,7 +218,7 @@ def _guess_sport(title: str, target: Any = None) -> dict[str, Any]:
     low = title.lower()
     km = _km(target)
     long_tri = km is not None and km >= 100 and "trail" not in low and "ultra" not in low
-    if "tri" in low or _FULL.search(title) or long_tri:
+    if _TRI.search(title) or _FULL.search(title) or long_tri:
         return {
             "sport": "triathlon",
             "distance": race_distance("triathlon", km, title) or "olympic",
@@ -288,9 +291,6 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
         for m in [_HOURS.search(w.get("hours_label") or "")]
         if m
     ]
-    made = template_season.stored(engine, plan_model.current_plan_id(engine)) or {}
-    if made.get("kind") == template_season.TEMPLATE:
-        loading = []  # its weeks follow from where the athlete started, not from hours they gave
     model = plan_model.summary(engine) or {}
     out: dict[str, Any] = {
         "goal": {"race": goal["source_id"] if goal else None},
@@ -321,12 +321,15 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
     guess = {"sport": "triathlon", "distance": "full", "type": "road"}
     if goal:
         guess = _guess_sport(goal["title"], goal.get("target"))
-        several = "tri" in goal["title"].lower() or _FULL.search(goal["title"])
-        if template_season.enabled() and goal.get("sport") == "ride" and not several:
-            # Its kilometres make a long ride no triathlon; a name that says so does.
-            km = _km(goal.get("target"))
-            kind = ride_kind(engine, {"title": goal["title"], "distance_km": km})
-            guess = {"sport": "ride", "distance": kind, "type": "road"}
+        race = {**goal, "distance_km": _km(goal.get("target"))}
+        follows = race_settings(race)
+        if template_season.enabled() and follows and not _SEVERAL.search(goal["title"]):
+            # The race's own sport goes before what its name or its kilometres look like.
+            sport = follows["sport"]
+            same = guess if guess["sport"] == sport else {"type": "road"}
+            guess = {**same, "distance": same.get("distance", SPORTS[sport]["default"]), **follows}
+            if sport == "ride":
+                guess = {"sport": sport, "type": "road", "distance": ride_kind(engine, race)}
     out.update(guess)
     return out
 

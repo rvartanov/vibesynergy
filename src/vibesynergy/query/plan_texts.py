@@ -889,6 +889,13 @@ def _block(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     reasons = flag.get("reasons") or []
     if not reasons or any(r not in BLOCK_WHAT for r in reasons):
         return None
+    if flag.get("no_most") and "hours" in reasons:  # no hours of the athlete's: no fault of those
+        return tr(
+            "{race}: the whole block does not fit next to the training for your main race. The "
+            "plan builds what fits; choose what you want: the goal 'finish', the race to C or "
+            "accepting the risk.",
+            race=name,
+        )
     return tr(
         "{race}: {reasons} are too tight for the whole block. The plan builds what fits; "
         "choose what you want: the goal 'finish', the race to C, more hours or accepting the "

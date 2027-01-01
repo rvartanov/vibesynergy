@@ -1,4 +1,9 @@
 {
+ "{race}: the whole block does not fit next to the training for your main race. The plan builds what fits; choose what you want: the goal 'finish', the race to C or accepting the risk.": "{race}: het hele blok past niet naast de training voor je hoofdwedstrijd. Het schema bouwt wat past; kies wat je wilt: doel 'uitlopen', de wedstrijd naar C of het risico accepteren.",
+ "Another kind of race": "Een ander soort wedstrijd",
+ "On {date} you can do this: {distance}. Choose it only when your race is of that kind.": "Op {date} kan dit wel: {distance}. Kies dit alleen als jouw wedstrijd van die soort is.",
+ "Show my plan for this kind of race": "Toon mijn schema voor deze soort",
+ "Only a cycling race has a kind of race to choose.": "Alleen bij een wielerwedstrijd kies je wat voor soort wedstrijd het is.",
  "By power or heart rate, with much of the work just below your threshold.": "Op vermogen of hartslag, met veel werk net onder je drempel.",
  "Alone against the clock, in one even effort.": "Alleen tegen de klok, in één gelijkmatige inspanning.",
  "In a bunch, with hard moments that others choose.": "In een groep, met zware momenten die anderen kiezen.",

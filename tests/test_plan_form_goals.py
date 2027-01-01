@@ -10,11 +10,14 @@ import pytest
 from test_plan_form import _commit, _goals, _look, _race, _said, _stored
 from test_template_events import _club
 from test_template_season import HALF, MONDAY, TODAY, _rows, _settings, _trained
+from tests_helpers import add_race
 
+from vibesynergy.coach_runner import functions
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     chat_results,
     kb_seeds,
+    limits,
     plan_builder,
     plan_changes,
     plan_model,
@@ -154,12 +157,67 @@ def test_another_kind_than_the_first_is_kept(runtime):
     [
         ("Made-up Hills", "ride", "gran_fondo"),
         ("Made-up Hills Triathlon", "triathlon", "middle"),  # its name says more than its sport
+        ("Austria Gran Fondo", "ride", "gran_fondo"),
+        ("Districts Ride", "ride", "gran_fondo"),
+        ("Full Moon Ride", "ride", "gran_fondo"),
     ],
 )
 def test_a_long_ride_is_no_triathlon_unless_its_name_says_so(runtime, name, sport, distance):
     _race(runtime, name, 30, priority="A", sport="ride", distance_m=140 * 1000)
     found = plan_builder.defaults(runtime.engine, TODAY)
     assert (found["sport"], found["distance"]) == (sport, distance)
+
+
+@pytest.mark.parametrize("name", ["Austria Marathon", "Districts Run"])
+def test_three_letters_make_no_triathlon(name):
+    assert plan_builder._guess_sport(name)["sport"] == "run"
+    assert plan_builder._guess_sport("Made-up Tri")["sport"] == "triathlon"
+
+
+def test_a_run_race_is_a_run_whatever_its_name(runtime):
+    _race(runtime, "Full Moon Run", 20, priority="A", sport="run", distance_m=10 * 1000)
+    found = plan_builder.defaults(runtime.engine, TODAY)
+    assert (found["sport"], found["distance"]) == ("run", "10k")
+
+
+def _sent(rt, name: str, distance: str) -> dict[str, Any]:
+    row = _goals(rt)[name]
+    settings = {"builder": "template", "distance": distance}
+    return {"goal": row["id"], "method": "friel", "details": {"settings": settings}}
+
+
+@pytest.mark.parametrize(
+    ("name", "distance"),
+    [("Made-up Run", "gran_fondo"), ("Made-up Ride", "marathon"), ("Made-up Ride", "custom")],
+)
+def test_only_a_ride_takes_a_kind_and_only_one_of_a_ride(runtime, name, distance):
+    _race(runtime, "Made-up Run", 20, sport="run", distance_m=10 * 1000)
+    _race(runtime, "Made-up Ride", 21, sport="ride", distance_m=100 * 1000)
+    built = functions.PLAN.form(runtime, TODAY)
+    good = _sent(runtime, "Made-up Ride", "road_race")
+    assert functions.clean_answers(functions.PLAN, good, built, TODAY)["details"]
+    bad = _sent(runtime, name, distance)
+    with pytest.raises(functions.FormError, match="kind of race"):
+        functions.clean_answers(functions.PLAN, bad, built, TODAY)
+    # Kept in a concept from before the race changed: the race itself then says it.
+    races = chat_results.own_races(runtime.engine, TODAY)
+    change = chat_results.settings_change(bad, {}, races)
+    own = plan_builder.race_settings(races[bad["goal"]])
+    assert change.get("distance") == own.get("distance")
+    assert change.get("custom") == own.get("custom")
+
+
+def test_a_kind_kept_while_the_switch_was_on_is_left_out_when_it_is_off(runtime, monkeypatch):
+    _race(runtime, "Made-up Ride", 21, sport="ride", distance_m=100 * 1000)
+    answers = _sent(runtime, "Made-up Ride", "gran_fondo")
+    races = chat_results.own_races(runtime.engine, TODAY)
+    monkeypatch.delenv(template_season.ENV)
+    stored = {"sport": "ride", "distance": "custom", "custom": {"bike_km": 80.0}}
+    prefs.save(runtime.settings.data_dir, {"plan_builder": stored})
+    change = chat_results.settings_change(answers, stored, races)
+    assert "distance" not in change and "custom" not in change  # as the form without it saves
+    saved = chat_results.save_change(runtime, change, today=TODAY)
+    assert {"goal", "method"} <= set(saved)
 
 
 # --- an answer the athlete never gave ----------------------------------------------------------
@@ -205,9 +263,69 @@ def test_the_hours_of_a_plan_of_before_are_no_limit_for_one_from_a_template(runt
     assert seen["template"]["kind"] == "template" and seen["glance"]["peak_hours"] > 3.5
 
 
-def test_the_plan_is_not_read_back_as_the_hours_the_athlete_has(runtime):
+def _hours(season: dict[str, Any]) -> list[float]:
+    return [w["hours"] for w in season["weeks"] if w["kind"] == "load"]
+
+
+@pytest.mark.parametrize("switch", ["off", "on"])
+def test_the_week_calculation_goes_on_from_the_hours_of_the_plan(runtime, monkeypatch, switch):
+    """After a plan from a template, without hours the athlete gave: no week far above those of
+    that plan, with the switch off and on the former way with the switch on."""
     _without_hours(runtime)
-    assert plan_builder.defaults(runtime.engine, LATER)["hours_max"] == 10.0
+    made = template_season.answer(runtime.engine, runtime.settings.data_dir, TODAY).season
+    top = max(_hours(made))
+    assert plan_builder.defaults(runtime.engine, LATER)["hours_max"] <= top + 0.1
+    if switch == "off":
+        monkeypatch.delenv(template_season.ENV)
+    else:
+        found = {**_stored(runtime), "builder": None}
+        kept = {k: v for k, v in found.items() if v is not None}
+        prefs.save(runtime.settings.data_dir, {"plan_builder": kept})
+    season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, LATER)
+    assert season and max(_hours(season)) <= top + 1
+
+
+def test_the_former_way_keeps_a_plan_it_cannot_better(runtime):
+    """It has the hours of that plan and no more, so the plan there is stays."""
+    _without_hours(runtime)
+    before = [(r["id"], r["date"]) for r in _rows(runtime)]
+    seen = _look(runtime, LATER, builder=None)
+    assert seen["blocked"]["hours"]["high"] <= 5 and not seen["weeks"]
+    assert [(r["id"], r["date"]) for r in _rows(runtime)] == before
+
+
+def test_the_least_hours_the_athlete_gave_are_kept_without_a_most(runtime, monkeypatch):
+    seen = []
+    read = template_season._read
+    monkeypatch.setattr(template_season, "_read", lambda *a: seen.append(read(*a)) or seen[-1])
+    _settings(runtime, **{**HALF, "hours_max": "", "hours_min": 3})
+    template_season.answer(runtime.engine, runtime.settings.data_dir, TODAY)
+    assert seen[-1].current["hours_min"] == 3 and "hours_max" not in seen[-1].current
+
+
+@pytest.mark.parametrize("least", ["", 3, 9])
+def test_a_block_for_another_race_has_no_limit_nobody_gave(runtime, least):
+    """Its share is one of the plan's own weeks, not of six to ten hours."""
+    _trained(runtime)
+    race = _settings(runtime, **{**HALF, "hours_max": "", "hours_min": least})
+    tour = {"sport": "ride", "distance_m": 100 * 1000}
+    add_race(runtime.engine, "Made-up Tour", race - timedelta(weeks=6), "B", **tour)
+    data_dir = runtime.settings.data_dir
+    season = template_season.answer(runtime.engine, data_dir, TODAY).season
+    assert season is not None
+    block = season["blocks"][0]
+    assert block["borrowed_hours"] > 0
+    if least != 9:
+        assert block["borrowed_hours"] <= 0.3 * max(_hours(season)) + 0.25
+    choices = [c["choice"] for n in season["notes"] for c in n.get("choices") or ()]
+    assert choices and "hours" not in choices  # there is no most to raise
+    text = next(n["text"] for n in season["notes"] if n["kind"] == "block")
+    assert "uren" not in text and "Made-up Tour" in text
+    who = {"reason": "built", "author": "athlete"}
+    plan_builder.apply(runtime.engine, data_dir, TODAY, **who)
+    assert (
+        plan_builder.apply(runtime.engine, data_dir, TODAY, **who, whole=True)["revision"] is None
+    )
 
 
 # --- too few hours or days a week --------------------------------------------------------------
@@ -247,6 +365,33 @@ def test_when_no_later_race_helps_the_page_says_what_does(runtime):
     later = {"new": {"name": "Made-up Race", "date": day.isoformat()}}
     _settings(runtime, plan=False, training_days=[1, 3, 4, 6], **{**chosen, "goal": later})
     assert not _look(runtime, TODAY, tests=True).get("stays")
+
+
+def _too_far(rt, **more: Any) -> dict[str, Any]:
+    start = _said(TODAY, longest=0, week=0, quality=0)
+    chosen = {"distance": "marathon", "hours_max": "", "hours_min": "", "starting_point": start}
+    _settings(rt, weeks=8, plan=False, **{**chosen, **more})
+    return _look(rt, TODAY, tests=True)["stays"]["no_time"]
+
+
+def test_too_far_a_year_later_is_said_only_when_the_start_is_why(runtime, monkeypatch):
+    """Not when something else stands in the way then too."""
+    monkeypatch.setattr(template_season._Maker, "_from", lambda self, more: None)
+    monkeypatch.setattr(template_season._Maker, "more", lambda self, **_: None)
+    assert "too_far" not in _too_far(runtime)  # a year later it does work
+    monkeypatch.setattr(template_season, "LATER_WEEKS", 1)
+    assert _too_far(runtime)["too_far"] is True
+    limits.add(runtime.engine, "No running until my knee is better", author="portal", today=TODAY)
+    assert "too_far" not in _too_far(runtime)
+
+
+def test_another_kind_of_ride_that_does_work_can_be_chosen(runtime):
+    ride = {"longest": 30, "week": 60, "quality": 0}
+    said = {"day": TODAY.isoformat(), "ride": ride}
+    goal = {"sport": "ride", "distance": "gran_fondo", "method": "coggan", "starting_point": said}
+    _settings(runtime, weeks=8, plan=False, hours_max="", hours_min="", **goal)
+    shorter = _look(runtime, TODAY, tests=True)["stays"]["no_time"]["shorter"]
+    assert shorter["kind"] in ("time_trial", "road_race") and shorter["race"] is None
 
 
 def test_a_whole_plan_reads_the_knowledge_base_for_its_strength_once(runtime, monkeypatch):

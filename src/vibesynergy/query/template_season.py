@@ -649,9 +649,9 @@ def _read(
     from vibesynergy.query import races as own_races
 
     current = info["settings"]
-    if "hours_max" not in info["chosen"]:
-        # What the builder reads back from the plan there is, is no limit the athlete gave.
-        current = {k: v for k, v in current.items() if k not in ("hours_min", "hours_max")}
+    # Hours the builder reads back from the plan there is, are none the athlete gave.
+    read = {"hours_min", "hours_max"} - set(info["chosen"])
+    current = {k: v for k, v in current.items() if k not in read}
     goal, method = _goal(kb, current), str(current.get("method") or "")
     rows = own_races.rows(engine, today, until=race)
     if goal is None:
@@ -894,9 +894,10 @@ def _no_time(asked: _Asked, outlook: dict[str, Any], helps: dict[str, Any]) -> E
 def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, Any] | None:
     """What a page shows when there is not enough time for the goal, None for any other plan
     that stays: what is lacking in words, from which day the distance does work, the distance
-    that works on this day with how a race of it is stored (``race``), and the plan of walking
+    that works on this day with how a race of it is stored (``race``) or, for a ride, which
+    ``kind`` it is, and the plan of walking
     and running for who cannot run the first session yet."""
-    from vibesynergy.query import plan_texts
+    from vibesynergy.query import plan_builder, plan_texts
 
     if flag.get("kind") != "template_no_time":
         return None
@@ -906,12 +907,16 @@ def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, An
         out["from"] = helps["from"]
     if helps.get("more"):
         out["more"] = helps["more"]
+    if helps.get("too_far"):
+        out["too_far"] = True
     if distance := helps.get("goal"):
         three = flag[SHORT_OF_GOAL].startswith("triathlon:")
         out["shorter"] = {
             "name": plan_texts.shorter(distance, three, language),
             "race": _race_as(engine, distance, three),
         }
+        if distance in plan_builder.SPORTS["ride"]["distances"]:
+            out["shorter"]["kind"] = distance  # a ride of another kind: a choice in the form
     if steps := plan_texts.first_steps(flag["lacks"], language):
         out["first_steps"] = steps
     return out
@@ -1791,11 +1796,18 @@ class _Maker:
         if not self.blocks.on:
             return athlete, found
         kinds = [w["kind"] for w in found["weeks"]]
-        hours = self.blocks.hours(found["weeks"], self.begin)
-        room = [  # without what the races of a week take, as the week calculation has it
-            template_events.week(athlete, w["to_race"]).minutes(60 * h)
-            for w, h in zip(found["weeks"], hours, strict=True)
-        ]
+        if self.asked.current.get("hours_max"):
+            hours = self.blocks.hours(found["weeks"], self.begin)
+            room = [  # without what the races of a week take, as the week calculation has it
+                template_events.week(athlete, w["to_race"]).minutes(60 * h)
+                for w, h in zip(found["weeks"], hours, strict=True)
+            ]
+        else:  # no limit was given: the weeks are as long as the plan makes them
+            least = 60 * float(self.asked.current.get("hours_min") or 0)
+            room = [
+                max(row["minutes"], least if row["kind"] in ("load", "peak") else 0.0)
+                for row in pt.card(self.kb, self.base, found)
+            ]
         lent = self.blocks.lend(self.first, kinds, room)
         if not lent:
             return athlete, found
@@ -1833,7 +1845,8 @@ class _Maker:
 
     def helps(self) -> dict[str, Any]:
         """What does work when there is not enough time: from which day a race of this distance
-        has a plan (``from``), what more days or hours a week give (``more``) and the longest
+        has a plan (``from``), what more days or hours a week give (``more``), without either
+        whether the start is too low for it (``too_far``), and the longest
         shorter distance that has one on this day (``goal``). Each was really made, with the
         rest of the athlete's days, hours and start."""
         works = self._works
@@ -1842,6 +1855,8 @@ class _Maker:
             out["from"] = first
         if more := self.more(later="from" not in out):
             out["more"] = more
+        if not out and self._start_too_low():
+            out["too_far"] = True
         goals = self.kb["goals"]
         mine = goals[self.asked.goal]
 
@@ -1871,6 +1886,14 @@ class _Maker:
 
     def _works(self, **other: Any) -> bool:
         return not self._other(**other).make()
+
+    def _start_too_low(self) -> bool:
+        """Whether it is where the athlete starts that keeps this distance out of reach, also
+        for a race ``LATER_WEEKS`` later: without a limit, and with all left out that could
+        stand in the way, there still is not enough time."""
+        race = self.asked.race + timedelta(weeks=LATER_WEEKS)
+        one = self._other(race=race, left=set(LEAVABLE))
+        return not self.limits and one.make() == [NOT_ENOUGH]
 
     def _from(self, more: dict[str, Any]) -> str | None:
         """From which day a race of this distance has a plan with these settings; None when it

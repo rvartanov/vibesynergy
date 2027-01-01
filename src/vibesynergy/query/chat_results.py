@@ -470,8 +470,12 @@ def settings_change(
     details = answers.get("details")
     if isinstance(details, dict) and set(details) & {"settings", *functions.WIZARD_DETAILS}:
         keys = functions.detail_keys()
-        change.update({k: v for k, v in (details.get("settings") or {}).items() if k in keys})
-        if "distance" in (details.get("settings") or {}):
+        given = {k: v for k, v in (details.get("settings") or {}).items() if k in keys}
+        # A kind of race is for a ride only; the race can be another one by now.
+        if not functions.is_ride_kind((races or {}).get(str(goal)), given.get("distance")):
+            given.pop("distance", None)
+        change.update(given)
+        if "distance" in given:
             # The kind of race the athlete chose goes before the kilometres of the race.
             change.pop("custom", None)
             change.update({"custom": None} if "custom" in stored else {})
