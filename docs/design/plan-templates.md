@@ -683,8 +683,6 @@ plan template made; any other run keeps such a step without a target, as before.
     blocks go in the long run (not in a long swim, which has no race pace). A strength moment stands for a strength session. An optional moment holds nothing.
   - What makes way is found by comparison with the same season without events and moments, so
     every key, long, test and brick session that is gone is named with why.
-  - In a taper a moment longer than the session it stands for costs no session: the shortest easy
-    one stays while the week is at most `taper_most_share` of the heaviest (run, ride and swim).
   - In the last weeks (`enough_weeks`) the outlook counts the sessions at race pace that the
     moments leave. One that had no room makes the season tight (`missed_tight`); more than that,
     with less than `tight_share` left, and the season does not hold its goal.
@@ -696,6 +694,8 @@ plan template made; any other run keeps such a step without a target, as before.
     off new in that week leaves the long and hard sessions on it when the week stays as it is
     stored; the notes then name them. A race or a day off new in that week that takes a long or
     key session out of it is named too.
+  - In a taper a moment longer than the session it stands for costs no session: the shortest easy
+    one stays while the week is at most `taper_most_share` of the heaviest (run, ride and swim).
 - **Strength without an answer** (`Start.strength_open`, one sport): when `strength` is not among the
   settings the athlete chose, a week that asks less than `strength_twice_minutes` of the sport has
   strength once. A chosen answer stays: the method's number, or none.
