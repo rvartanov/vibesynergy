@@ -22,7 +22,7 @@
 import { get, post } from "./api.js";
 import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
-import { phaseText } from "./plan_phase.js";
+import { once, phaseText } from "./plan_phase.js";
 import { itemHtml } from "./week_view.js";
 import { lengthText } from "./workout_read.js";
 import { noRaceHtml, openReady } from "./ready_link.js";
@@ -37,9 +37,12 @@ let opened = null;
 
 function stateText(state) {
   if (!state) return t("none");
-  const bits = [phaseText(state.phase), state.kind ? t(KINDS[state.kind] || state.kind) : "", isNum(state.hours) ? hoursMinutes(state.hours * 3600) : ""].filter(Boolean);
+  const bits = once([phaseText(state.phase), state.kind ? t(KINDS[state.kind] || state.kind) : "", isNum(state.hours) ? hoursMinutes(state.hours * 3600) : ""]);
   return bits.join(" · ") || t("none");
 }
+
+// What becomes of a week; one that is not in the plan yet has nothing before it.
+export const changeText = (w) => (w.before ? `${stateText(w.before)} → ${stateText(w.after)}` : stateText(w.after));
 
 // A week in which only workouts move has nothing to say about itself.
 const sameText = (data, week) => (data.template && !week.after ? t("stays the same") : stateText(week.after));
@@ -70,7 +73,7 @@ function weeksHtml(data) {
   if (!data.weeks.length) return "";
   const rows = data.weeks.map((w) => {
     const same = JSON.stringify(w.before) === JSON.stringify(w.after);
-    const state = same ? esc(sameText(data, w)) : `${esc(stateText(w.before))} → ${esc(stateText(w.after))}`;
+    const state = same ? esc(sameText(data, w)) : esc(changeText(w));
     return `<tr><th scope="row">${esc(weekName(w))}<div class="sub">${esc(shortDate(w.monday))}</div></th>
       <td>${state}</td><td>${esc(countsText(w.sessions) || "–")}</td></tr>`;
   }).join("");
@@ -97,7 +100,7 @@ function raceHtml(race) {
   if (!race.changed) return `<li>${esc(head)}: ${esc(t("taper and recovery stay the same."))}</li>`;
   const weeks = race.weeks
     .filter((w) => JSON.stringify(w.before) !== JSON.stringify(w.after))
-    .map((w) => `<li>${esc(shortDate(w.monday))}: ${esc(stateText(w.before))} → ${esc(stateText(w.after))}</li>`)
+    .map((w) => `<li>${esc(shortDate(w.monday))}: ${esc(changeText(w))}</li>`)
     .join("");
   const was = race.priority_before && race.priority_before !== race.priority ? ` ${t("(was {letter})", { letter: race.priority_before })}` : "";
   return `<li>${esc(head + was)}${weeks ? `<ul>${weeks}</ul>` : ""}</li>`;

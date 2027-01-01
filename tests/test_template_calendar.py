@@ -262,3 +262,37 @@ def test_today_knows_an_easy_run_with_strides_by_its_workout(plan):
     for ident, row in rows.items():
         if row["date"] == days[0]:
             assert named[row["name"]] is (ident in strides)
+
+
+def _club_event(rt: Any, day: date) -> dict[str, Any]:
+    (event,) = [e for e in _calendar(rt, day, day)["events"] if e["kind"] == "group_training"]
+    return event
+
+
+def _ahead(rt: Any, day: date) -> list[dict[str, Any]]:
+    days = {d["date"]: d["items"] for d in start_page.upcoming(rt.engine, CLUB)["days"]}
+    return [i for i in days[str(day)] if i["sport"] in (None, "running", "run")]
+
+
+def test_a_skipped_club_training_is_not_ahead_any_more(plan):
+    row, title = _club(plan, CLUB), _club_event(plan, CLUB)["title"]
+    assert _club_event(plan, CLUB)["away"] is None
+    plan_model.skip_session(plan.engine, session_id=row["id"], reason="made up", author="portal")
+    assert _club_event(plan, CLUB)["away"] == {"state": "skipped"}
+    assert title not in [i["title"] for i in _ahead(plan, CLUB)]
+    plan_model.put_back_session(
+        plan.engine, session_id=row["id"], reason="made up", author="portal", today=MONDAY
+    )
+    assert _club_event(plan, CLUB)["away"] is None
+    assert _ahead(plan, CLUB)
+
+
+def test_a_club_training_says_where_its_workout_went(plan):
+    other = CLUB + timedelta(days=1)
+    row, title = _club(plan, CLUB), _club_event(plan, CLUB)["title"]
+    plan_model.move_session(
+        plan.engine, session_id=row["id"], day=other, reason="made up", author="portal"
+    )
+    assert _club_event(plan, CLUB)["away"] == {"state": "moved", "date": str(other)}
+    (event,) = [i for i in _ahead(plan, CLUB) if i["title"] == title]
+    assert event["kind"] == "event" and event["training_on"] == str(other)

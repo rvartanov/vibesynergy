@@ -1,0 +1,8 @@
+{
+  "Workout moved to another day": "Training naar een andere dag verplaatst",
+  "Skipped: {list}.": "Overgeslagen: {list}.",
+  "The workout of {list} is on another day.": "De training van {list} is op een andere dag.",
+  "{name} (workout moved to {date})": "{name} (training verplaatst naar {date})",
+  "{name} is taken out again.": "{name} is weer weggehaald.",
+  "That is from what you did here before ({n} times); the steps of the workout are a guide.": "Dat komt van wat je hier eerder deed ({n} keer); de stappen van de training zijn een richtlijn."
+}

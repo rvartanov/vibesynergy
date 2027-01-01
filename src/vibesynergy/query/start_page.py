@@ -145,6 +145,9 @@ def _shown(item: dict[str, Any], strides: frozenset[str] | set[str]) -> dict[str
         shown = "race" if item.get("is_race") else "event"
     else:
         return None
+    away = (item.get("extra") or {}).get("away") or {}
+    if away.get("state") == "skipped":
+        return None  # the athlete does not go: it is not ahead of them
     done = item.get("done_by") or []
     return {
         "kind": shown,
@@ -156,6 +159,8 @@ def _shown(item: dict[str, Any], strides: frozenset[str] | set[str]) -> dict[str
         # open it to its steps (#181); a done one links to its activity instead.
         "workout": item.get("description") if shown == "workout" and not done else None,
         "strides": str(item.get("session_id")) in strides,
+        # An event whose own workout was moved: the day it is on now.
+        **({"training_on": away["date"]} if away.get("state") == "moved" else {}),
     }
 
 
