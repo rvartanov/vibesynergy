@@ -400,7 +400,7 @@ def finish_notes(blocks: list[dict[str, Any]], current: dict[str, Any]) -> list[
     """A ``block`` note per race whose block does not fit, with the choices; one per race
     whose risk the athlete accepted."""
     out = []
-    high = float(current.get("hours_max") or 10)
+    high = float(current.get("hours_max") or 0)  # 0: no most was given, so none to raise
     for b in blocks:
         race = b["race"]
         if b["goal"] == "accept":
@@ -424,8 +424,8 @@ def finish_notes(blocks: list[dict[str, Any]], current: dict[str, Any]) -> list[
             choices.append({"choice": "finish"})
         if race["priority"] == "B":
             choices.append({"choice": "C"})
-        needed = math.ceil(high * b["needed_ratio"] * 2) / 2
-        if "hours" in reasons and needed <= MAX_HOURS:
+        needed = math.ceil(high * b["needed_ratio"] * 2) / 2 if high else 0.0
+        if high and "hours" in reasons and needed <= MAX_HOURS:
             # Both ends of the range rise by what the tightest load week lacked.
             low = math.ceil(float(current.get("hours_min") or 6) * b["needed_ratio"] * 2) / 2
             choices.append({"choice": "hours", "hours_min": min(low, needed), "hours_max": needed})
@@ -438,7 +438,8 @@ def finish_notes(blocks: list[dict[str, Any]], current: dict[str, Any]) -> list[
                     "reasons": reasons,
                     "race": race,
                     "key": b["key"],
-                    "needed_hours": needed if "hours" in reasons else None,
+                    "needed_hours": needed if high and "hours" in reasons else None,
+                    **({} if high else {"no_most": True}),
                     "choices": choices,
                 }
             )

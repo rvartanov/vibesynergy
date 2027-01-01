@@ -3,6 +3,10 @@ with whether there is a plan template for it and else why not. Codes; the page m
 sentences. ``lacks`` is what a template cannot hold, in words: the athlete chooses what
 happens with it before a plan is made. ``method``: the one the knowledge base puts first.
 
+A ride does not say what kind of race it is: a criterium can be as short as a time trial. Its
+``kinds`` are the goals there are for a ride, each with its own methods, and ``kind`` the one
+to begin with: the athlete's own, else ``plan_builder.ride_kind``.
+
 ``under_way``: the plan there is goes on for that goal and method, so new answers about the
 start have no effect on it unless it starts again. Nothing is written."""
 
@@ -35,26 +39,21 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
     workout = workout_method.load(engine)
     known = plan_methods.definitions(engine)
     now = info["settings"]
-    goals = []
-    for race in races.rows(engine, today, since=today):
-        follows = plan_builder.race_settings(race)
+
+    def asks(race: dict[str, Any], follows: dict[str, Any]) -> dict[str, Any]:
+        """What the form says about a race once its sport and distance are known."""
         base = {k: v for k, v in now.items() if k not in ("custom", "distance", "sport", "type")}
         current = {**base, "type": "road", **follows, "goal": {"race": race["source_id"]}}
         goal = ts._goal(kb, current)  # pyright: ignore[reportPrivateUsage]
         row: dict[str, Any] = {
-            "id": race["source_id"],
-            "name": race["title"],
-            "date": race["date"].isoformat(),
-            "sport": follows.get("sport"),
             "distance": follows.get("distance"),
             "reason": None if goal else ts.GOAL,
             "lacks": None,
             "method": None,
             "methods": [],
         }
-        goals.append(row)
         if goal is None:
-            continue
+            return row
         offered = plan_methods.offered(
             engine, current["sport"], current.get("distance"), workout, known, language
         )
@@ -82,11 +81,43 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
         first = row["method"] = best if best in fits else next(iter(fits), None)
         if first is None:
             row["reason"] = ts.METHOD
-            continue
+            return row
         codes = ts.unfit(engine, kb, {**info, "settings": {**current, "method": first}}, today)
         row["reason"] = next((c for c in codes if c in NEVER), None)
         if codes and row["reason"] is None:
             row["lacks"] = plan_texts.unfit(codes, language)
+        return row
+
+    goals = []
+    for race in races.rows(engine, today, since=today):
+        follows = plan_builder.race_settings(race)
+        kinds = [
+            {"id": g["race"], **asks(race, {**follows, "distance": g["race"]})}
+            for g in kb["goals"].values()
+            if g["sport"] == follows.get("sport") == "ride"
+        ]
+        kind = None
+        if kinds:
+            own = (
+                now.get("distance")
+                if (now.get("goal") or {}).get("race") == race["source_id"]
+                else None
+            )
+            ids = [k["id"] for k in kinds]
+            kind = own if own in ids else plan_builder.ride_kind(engine, race)
+            kind = kind if kind in ids else ids[0]
+        found = next((k for k in kinds if k["id"] == kind), None) or asks(race, follows)
+        goals.append(
+            {
+                **found,
+                "id": race["source_id"],
+                "name": race["title"],
+                "date": race["date"].isoformat(),
+                "sport": follows.get("sport"),
+                "kind": kind,
+                "kinds": kinds,
+            }
+        )
     plans = ready_plans.load()
     return {
         "goals": goals,
