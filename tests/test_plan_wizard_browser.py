@@ -20,6 +20,7 @@ NONE = {"value": None, "from": "unknown"}
 STEPS = {"longest": [0.1, 5], "week": [0.1, 15], "quality": [0, 15]}
 LEVELS = {"never": 0, "sometimes": 15, "weekly": 20}
 METRICS = {"run": ("threshold_pace", "lthr"), "ride": ("ftp", "lthr"), "swim": ("css",)}
+BUILDER = "[data-ready], [data-plan-form]"  # the page is there, with or without plan templates
 MOUNT = """async ({start, kept, fail}) => {
   const { mountWizard } = await import(
     document.querySelector('script[src$="/app.js"]').src.replace("app.js", "plan_wizard.js"));
@@ -35,11 +36,12 @@ MOUNT = """async ({start, kept, fail}) => {
     host = document.querySelector("#wizard-host");
   }
   const later = () => new Promise((done) => setTimeout(done, 150));
+  window.held = null;
   mountWizard(host, {
     start, kept,
     onChange: (state) => { window.kept = state; },
     save: async (outcome) => {
-      await later();
+      await (window.held || later());
       if (window.fail) { window.fail = false; throw new Error("no"); }
       window.saved.push(outcome);
     },
@@ -103,7 +105,7 @@ def portal(runtime):
             context.add_init_script(axe_script())
             page = context.new_page()
             page.goto(f"{base}/#/planning/builder")
-            page.locator("[data-ready]").wait_for(timeout=20000)
+            page.locator(BUILDER).first.wait_for(timeout=20000)
             return page
 
         yield open_at
@@ -254,8 +256,11 @@ def test_a_double_click_answers_one_question_and_saves_once(portal):
     page.locator("button[type=submit]").dblclick()
     assert _step(page) == "longest"
     _mount(page, _known())
+    # The save lasts until every click is made, also on a slow machine.
+    page.evaluate("() => { window.held = new Promise((done) => { window.release = done; }); }")
     page.locator("[data-save]").dblclick()
     page.locator("[data-save]").click(force=True)
+    page.evaluate("() => window.release()")
     page.wait_for_function("() => window.saved.length > 0")
     page.wait_for_timeout(400)
     assert page.evaluate("saved.length") == 1
@@ -279,7 +284,7 @@ def test_what_was_kept_comes_back_after_a_reload(portal):
     def again() -> None:
         kept = page.evaluate("kept")
         page.reload()
-        page.locator("[data-ready]").wait_for(timeout=20000)
+        page.locator(BUILDER).first.wait_for(timeout=20000)
         _mount(page, start, kept)
 
     # Typed, and nothing pressed after it.

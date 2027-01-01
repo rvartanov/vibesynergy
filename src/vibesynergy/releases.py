@@ -53,6 +53,7 @@ class Release:
 # Newest first. Written by `vibesynergy update`, not by hand.
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
+    Release("0.1.0-beta.0.52", date(2027, 1, 1)),
     Release("0.1.0-beta.0.51", date(2026, 12, 31)),
     Release("0.1.0-beta.0.50", date(2026, 12, 30)),
     Release(

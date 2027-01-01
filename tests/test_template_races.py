@@ -97,7 +97,10 @@ def _races(*found: tuple[int, str, str, float]) -> tuple[template_races.Race, ..
 
 def _who(goal: str, runner: str, days: int, found: Any = ()) -> Any:
     longest, week, quality = RUNNERS[runner]
-    if _tools()[0]["goals"][goal]["sport"] == "run":
+    sport = _tools()[0]["goals"][goal]["sport"]
+    if sport == "ride":
+        longest, week = 1.6 * longest, 1.4 * week
+    if sport != "triathlon":
         return Start(longest, week, quality, days=ON[days], races=found)
     sports = {
         "swim": Start(longest / 2, week / 3, 0),
@@ -389,7 +392,7 @@ PAIRS = _pairs()
 def test_races_anywhere_in_any_season_leave_no_fault(method, goal):
     """One to three races of every kind, on any day, for every start and number of days."""
     dice = random.Random(f"{method} {goal}")
-    pool = RACES if _tools()[0]["goals"][goal]["sport"] == "run" else MULTI
+    pool = RACES if _tools()[0]["goals"][goal]["sport"] != "triathlon" else MULTI
     states = []
     for runner, days in itertools.product(RUNNERS, DAYS):
         weeks = dice.choice((8, 12, 16, 20, 30))

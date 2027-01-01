@@ -10,7 +10,14 @@ the plan is made: tests/test_plan_chat_browser.py). A throwaway portal with synt
 import json
 
 import pytest
-from browser_helpers import axe_script, open_plan_group, portal_server, require_browser, run_axe
+from browser_helpers import (
+    axe_script,
+    former_plan_form,
+    open_plan_group,
+    portal_server,
+    require_browser,
+    run_axe,
+)
 from test_replan_task import _next_monday, _season, _today
 from tests_helpers import add_race
 
@@ -53,7 +60,7 @@ def test_the_main_race_sets_the_sport_and_no_race_asks_for_sports(runtime):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         sports = page.locator("[data-fn-field='sports']")
 
         # The triathlon as main race: the race decides the sport, so none is asked.
@@ -99,7 +106,7 @@ def _open_groups(page) -> list[str]:
 
 def _load(page, base) -> None:
     page.goto(f"{base}/#/planning/builder")
-    page.locator("[data-plan-details]").wait_for(timeout=20000)
+    former_plan_form(page)
 
 
 def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
@@ -127,11 +134,6 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
         _load(page, base)
         was = page.locator(SAT).get_attribute("aria-pressed")
         open_plan_group(page, "time")
-        # A group that opens scrolls itself into view one frame later (accordion.js): let
-        # that frame pass, or it can move the page after the scroll below.
-        page.evaluate(
-            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
-        )
         page.locator(SAT).click()
         flipped = "false" if was == "true" else "true"
         assert page.locator(SAT).get_attribute("aria-pressed") == flipped
@@ -140,6 +142,11 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
         ticked = page.locator(TESTS).is_checked()
         page.locator(TEXT).fill("No pool on Fridays")
         open_plan_group(page, "time")
+        # A group that opens scrolls itself into view one frame later (accordion.js): let
+        # that frame pass, or it can move the page after the scroll below.
+        page.evaluate(
+            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
         # Everything the page loads is in (the release news above it and the rows below the
         # form come a moment later), so nothing moves the page after the scroll below.
         page.wait_for_load_state("networkidle")

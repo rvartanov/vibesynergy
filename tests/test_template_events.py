@@ -289,7 +289,7 @@ def test_a_moment_that_is_most_of_a_small_week_is_no_fault():
     assert module.faults(*_tools(), season) == []
 
 
-def _some(dice: random.Random, weeks: int, three: bool) -> Events:
+def _some(dice: random.Random, weeks: int, plan: str) -> Events:
     """Made-up events and moments: days away, a hard trip, one or two weekly trainings."""
     off: set[int] = set()
     quiet: set[int] = set()
@@ -304,7 +304,8 @@ def _some(dice: random.Random, weeks: int, three: bool) -> Events:
         quiet.add(day + 1)
     moments: list[Moment] = []
     for _ in range(dice.choice((0, 1, 1, 2))):
-        sport = dice.choice(("swim", "ride", "run", "") if three else ("run", "run", ""))
+        mine = ("swim", "ride", "run") if plan == "triathlon" else (plan, plan)
+        sport = dice.choice((*mine, ""))
         load, minutes = dice.choice(("easy", "moderate", "hard")), dice.choice((45, 75, 150))
         more = {} if sport else {"kind": dice.choice(("strength", "core", ""))}
         moments += _every_week(
@@ -317,10 +318,10 @@ def _some(dice: random.Random, weeks: int, three: bool) -> Events:
 @pytest.mark.parametrize(("method", "goal"), PAIRS, ids=["-".join(p) for p in PAIRS])
 def test_events_and_moments_in_any_season_leave_no_fault(method, goal):
     dice = random.Random(f"{method} {goal}")
-    three, states = _tools()[0]["goals"][goal]["sport"] == "triathlon", set()
+    sport, states = _tools()[0]["goals"][goal]["sport"], set()
     for runner, days in itertools.product(RUNNERS, DAYS):
         weeks = dice.choice((8, 12, 16, 20, 30))
-        events = _some(dice, weeks, three)
+        events = _some(dice, weeks, sport)
         module, season = _laid(method, goal, runner, days, weeks, events)
         assert module.faults(*_tools(), season) == [], (runner, days, weeks, events)
         _, plain = _laid(method, goal, runner, days, weeks, Events())

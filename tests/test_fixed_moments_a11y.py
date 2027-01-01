@@ -6,7 +6,7 @@ width. A throwaway portal with synthetic data."""
 import os
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, former_plan_form, portal_server, require_browser, run_axe
 from sqlalchemy import select
 from test_replan_task import _season
 
@@ -39,7 +39,7 @@ def test_the_plan_form_links_to_events_and_the_events_page_says_what_became_of_t
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         assert page.locator("[data-fixed], [data-fixed-add]").count() == 0
         line = page.locator("[data-plan-details] [data-builder-events]")
         assert "herhalende evenementen" in line.inner_text()

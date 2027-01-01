@@ -100,6 +100,12 @@ export function returning(storage = tabStorage()) {
 
 const comesBack = () => discarded() || ["reload", "back_forward"].includes(loadType());
 
+/** The collapsibles that were open when you left this page ([] when you simply opened it), for a
+ * part that is drawn after `takeView`: ask before the page is drawn. */
+export function leftOpen(storage = tabStorage()) {
+  return (comesBack() && stored(storage)?.open) || [];
+}
+
 /** The kept place for this route ({ y, open }), once; null when there is none or when you
  * simply opened the page again. */
 export function takeView(storage = tabStorage()) {

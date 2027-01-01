@@ -8,7 +8,7 @@ a group must show a non-empty one-line summary (a `.sub` in its summary, or a
 them, so the walk also insists on the plan form's groups, which the seed always fills."""
 
 import pytest
-from browser_helpers import layout_settled, portal_server, require_browser
+from browser_helpers import former_plan_form, layout_settled, portal_server, require_browser
 from test_phone_bottom_bar import PHONE, ROUTES, _seed
 
 from vibesynergy.portal import prefs
@@ -96,7 +96,7 @@ def test_one_collapsible_open_per_group_on_every_page(runtime) -> None:
             page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
             page.wait_for_load_state("networkidle")
             if route.startswith("planning/builder"):  # the one plan form (#433)
-                page.locator("[data-plan-details]").wait_for(timeout=20000)
+                former_plan_form(page)
             _walk(page, route, groups_seen)
         assert not errors, errors
         browser.close()

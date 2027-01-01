@@ -35,7 +35,9 @@ __all__ = [
     "axe_script",
     "chrome",
     "describe_violations",
+    "former_plan_form",
     "free_port",
+    "open_ready_plans",
     "portal_server",
     "require_browser",
     "run_axe",
@@ -183,6 +185,40 @@ def layout_settled(page, width: int | None = None) -> None:
         }""",
         arg=width,
     )
+
+
+def former_plan_form(page):
+    """The plan form with every setting, on "Build a plan". With plan templates switched on
+    (``VIBESYNERGY_PLAN_TEMPLATES``) it waits in a closed row below the new form, and is opened
+    here the keyboard way. Returns the part of the page it is in: that row, or the whole page."""
+    page.locator("[data-plan-request]").wait_for(state="attached", timeout=20000)
+    row = page.locator("[data-all-settings]")
+    if row.count():
+        # The new form first, and how the page was left: that can open the row by itself.
+        page.locator("[data-plan-form] [data-stage]").first.wait_for(timeout=20000)
+        page.wait_for_function(
+            "() => document.querySelector('#view')?.dataset.renderedRoute === location.hash",
+            timeout=20000,
+        )
+        if not row.evaluate("d => d.open"):
+            row.locator(":scope > summary").focus()
+            page.keyboard.press("Enter")
+    page.locator("[data-plan-details]").wait_for(timeout=20000)
+    return row if row.count() else page.locator("main")
+
+
+def open_ready_plans(page) -> str:
+    """Open the ready-made plans on "Build a plan" and return the plan to take there. With plan
+    templates switched on those without a race are goals of the new form, each with its own."""
+    page.locator("[data-ready], [data-plan-form] [data-ready-goal]").first.wait_for(timeout=20000)
+    part = page.locator("details[data-ready]")
+    plan = "run-10k" if part.count() else "run-start"
+    if not part.count():
+        page.locator(f"[data-plan-form] input[value='ready:{plan}']").check()
+    elif not part.evaluate("d => d.open"):
+        part.locator(":scope > summary").click()
+    page.locator("input[name='ready-plan']").first.wait_for(timeout=20000)
+    return plan
 
 
 def open_section(page, key: str) -> None:
