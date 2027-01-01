@@ -278,6 +278,66 @@ def test_a_goal_without_a_template_is_grey_and_a_season_it_cannot_hold_says_so(
     assert _made_by(runtime) == "template"
 
 
+@pytest.mark.parametrize("width", [375, 1280])
+def test_a_ride_asks_its_kind_and_too_few_hours_are_changed_on_the_spot(
+    runtime, portal, season, width
+):
+    today = today_in(runtime.settings.timezone)
+    day = today + timedelta(days=6 - today.weekday(), weeks=20)
+    with runtime.engine.begin() as conn:
+        conn.execute(calendar_item.delete().where(calendar_item.c.id == season["half"]))
+    ride = add_race(runtime.engine, "Made-up Hills", day, sport="ride", distance_m=100 * 1000)
+    page = portal(width)
+    goal = _stage(page, "goal")
+    goal.locator(f"input[value='{ride}']").check()
+    first = goal.locator("input[name=plan-kind]:checked")
+    assert first.get_attribute("value") == "road_race"
+    first.focus()
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("document.activeElement.value") == "gran_fondo"
+    assert goal.locator("input[name=plan-method]:checked").count() == 1
+    _clean(page, "form-15-kind")
+    goal.locator("button[type=submit]").click()
+    _through_the_wizard(page, hours="5")
+    _stage(page, "make").locator("[data-make]").click()
+    blocked = _stage(page, "blocked")
+    assert page.evaluate("document.activeElement.tagName") == "H2"
+    assert "Je gaf hoogstens 5 uur op." in blocked.inner_text()
+    _clean(page, "form-16-hours")
+    assert plan_model.current_plan_id(runtime.engine) is None
+    blocked.locator("[data-hours]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.locator(".plan-preview-template").wait_for()
+    _clean(page, "form-17-ride")
+    preview.get_by_role("button", name="Zet in kalender").click()
+    _stage(page, "done")
+    stored = plan_builder.chosen_settings(runtime.settings.data_dir)
+    assert stored["distance"] == "gran_fondo" and stored["hours_max"] > 5
+    assert _made_by(runtime) == "template"
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_a_ride_that_is_too_soon_can_be_one_of_another_kind(runtime, portal, season, width):
+    today = today_in(runtime.settings.timezone)
+    day = today + timedelta(days=6 - today.weekday(), weeks=8)
+    with runtime.engine.begin() as conn:
+        conn.execute(calendar_item.delete().where(calendar_item.c.id == season["half"]))
+    add_race(runtime.engine, "Made-up Hills", day, sport="ride", distance_m=160 * 1000)
+    page = portal(width)
+    _stage(page, "goal").locator("input[name=plan-method][value=coggan]").check()
+    _to_the_plan(page)
+    other = _stage(page, "short").locator("[data-other-kind]")
+    _clean(page, "form-18-other-kind")
+    other.click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.locator(".plan-preview-template").wait_for()
+    preview.get_by_role("button", name="Zet in kalender").click()
+    _stage(page, "done")
+    stored = plan_builder.chosen_settings(runtime.settings.data_dir)
+    assert stored["distance"] in ("time_trial", "road_race")
+    assert _made_by(runtime) == "template"
+
+
 def _too_soon(rt, season, weeks: int = 6) -> None:
     """The half marathon is so many weeks away: not enough time for who starts with care."""
     today = today_in(rt.settings.timezone)

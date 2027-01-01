@@ -531,9 +531,12 @@ class _Season:
             # Beside a moment of its own sport only when no other day has room.
             if beside and s["role"] != "easy" and day not in near.alone(s["sport"]):
                 here = [x for x in here if (x["role"], x["sport"]) != (FIXED, s["sport"])]
-            # A long swim is easy, and the only one without a stop: it stays beside a race.
-            hard = s["role"] != "easy" and (s["role"], s["sport"]) != ("long", "swim")
-            if day in near.shut or (hard and day in near.calm):
+            # A long swim is easy, and one of the few without a stop: it stays beside a race or a
+            # hard day, but not beside a race with swimming.
+            easy = s["role"] == "easy" or (s["role"], s["sport"]) == ("long", "swim")
+            if day in near.shut or (not easy and day in near.calm):
+                return False
+            if s["role"] == "long" and day in near.eased_swim:
                 return False
             if s["role"] == "test" and day in near.no_test:
                 return False

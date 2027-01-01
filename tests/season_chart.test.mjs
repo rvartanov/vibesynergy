@@ -55,6 +55,9 @@ test("one sentence says what the chart shows, for every kind of season", () => {
   plain.weeks[3].races = [];
   assert.equal(D.sentence(plain, "hours"), "A plan of 3 weeks from 02-11-2026; the heaviest week, from 02-11-2026, has 3 h 00 min planned.");
   assert.equal(D.sentence({ today: monday(0), weeks: [season().weeks[0]] }, "load"), "A plan of one week, from 02-11-2026, with load 160 planned.");
+  // A week off in the middle is a week of the plan too.
+  const off = { today: monday(0), weeks: [0, 1, 2].map((n) => week(n, n === 1 ? {} : { planned: { run: row(3600, 9000, 60) } })) };
+  assert.match(D.sentence(off, "hours"), /^A plan of 3 weeks/);
   const without = { today: monday(1), weeks: [week(0, { done: { run: row(3600, 9000, 60) } }), week(1)] };
   assert.equal(D.sentence(without, "load"), "No plan in these weeks; in a week with training you did load 60 on average.");
   assert.equal(D.sentence({ today: monday(0), weeks: [week(0)] }, "load"), "Nothing planned or done in these weeks.");

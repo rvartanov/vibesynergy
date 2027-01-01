@@ -913,7 +913,7 @@ def render(
 
         plan = method.settings[workout_method.SWIM_DRILLS]
         each = v.entry("drill").get("cue_repeat") or 1
-        held = -(-int(values["drills"]) // each)
+        held = None if method.settings.get(swim_drills.EVERY) else -(-int(values["drills"]) // each)
         intro = swim_drills.intro(
             plan, swim_drills.focus_for_week(plan, int(values["week"])), lang, held
         )

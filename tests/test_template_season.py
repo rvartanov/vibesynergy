@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select, update
 from tests_helpers import add_race, free_start
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.model import Stream
@@ -786,6 +787,9 @@ def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
     assert [f["said"] for f in notes] == ([said] if said else [])
     assert all(words in str(plan_texts.text(f, "en")) for f in notes)
     record = _record(runtime)
+    if said in ("ambitious", "too_far"):  # the note and the workouts have one pace
+        pace = localisation.pace(1000 / record["pace"]["pace"])
+        assert f"lies around {pace}." in str(plan_texts.text(notes[0], "en"))
     assert record.get("goal_time") == (None if goal is None else _seconds(goal))
     # 10 km in 50 minutes, and 3% more after twelve weeks: about 48:30, or 291 s/km.
     found = plan_templates.targets(plan_templates.load(), "run", "pace", "10k", record["shift"])
@@ -793,7 +797,7 @@ def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
     assert goal is None or 300 * 200 / (target["low"] + target["high"]) >= 290
     if goal is not None:  # the workouts with race pace say which pace it is, and stay so
         rows = [r for r in _rows(runtime) if "Wedstrijdtempo" in r["name"]]
-        line = {None: "is dat van je doeltijd", "easy": "komt van je methode"}
+        line = {None: "is dat van je doeltijd", "easy": "is dat van je doeltijd"}
         assert rows
         for row in rows:
             stamp = row["workout"]["template"]
@@ -3041,3 +3045,11 @@ def test_too_few_hours_for_a_ride_plan_leaves_no_other_plan_in_its_place(runtime
     assert refused.value.flag["kind"] == "template_blocked"
     assert refused.value.flag["reasons"] == ["hours"]
     assert not _rows(runtime)
+
+
+def test_a_triathlon_without_tests_in_a_method_without_a_template(runtime, on):
+    """Such a method has no tests per sport: the week calculation makes the plan."""
+    _trained(runtime)
+    _settings(runtime, **{**OLYMPIC, "method": "pyramidal"}, tests=False)
+    answer = _answer(runtime)
+    assert answer.season is None and template_season.METHOD in answer.reasons

@@ -372,7 +372,7 @@ def start_point(
         first_ramp = 0.0
     low = float(current.get("hours_min") or 0)
     high = float(current.get("hours_max") or 0)
-    first = _floor_quarter(min(high, average * (1 + first_ramp))) if high else 0.0
+    first = _floor_quarter(min(high or math.inf, average * (1 + first_ramp)))
     # A replan from a later week (#824): the load weeks that stay before it already build on
     # today, so the new ones go on from the last of them, not from today's hours again. A
     # race with recovery weeks starts anew: the weeks before it do not count.

@@ -659,6 +659,20 @@ TRIATHLON = {
 }
 
 
+def _more_time(more: dict[str, Any], tr: i18n.Translator) -> str:
+    """This distance with more training days or hours a week (``template_season``)."""
+    given = []
+    if more.get("days"):
+        given.append(tr("{n} training days a week", n=more["days"]))
+    if more.get("hours"):
+        given.append(tr("at most {n} hours a week", n=_number(more["hours"], tr)))
+    what = f" {tr('and')} ".join(given)
+    if more.get("from"):
+        day = format_user_date(date.fromisoformat(more["from"]))
+        return tr("this distance from {date} with {what}", date=day, what=what)
+    return tr("this distance with {what}", what=what)
+
+
 def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """There is not enough time for the goal, so no plan was made: why, and what works."""
     helps = flag["helps"]
@@ -670,6 +684,8 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
                 date=format_user_date(date.fromisoformat(helps["from"])),
             )
         )
+    if more := helps.get("more"):
+        works.append(_more_time(more, tr))
     if helps.get("goal"):
         works.append(
             tr(
@@ -708,20 +724,28 @@ def _template_goal_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
             fast=fast,
             slow=slow,
         )
-    if flag["said"] == "too_far":
-        return tr(
-            "Your goal time of {goal} is not realistic by the race: with good training about "
-            "{likely} is. Race pace in your plan lies around that.",
-            goal=goal,
-            likely=likely,
+    if flag["said"] in ("too_far", "ambitious"):
+        text = (
+            tr(
+                "Your goal time of {goal} is not realistic by the race: with good training about "
+                "{likely} is.",
+                goal=goal,
+                likely=likely,
+            )
+            if flag["said"] == "too_far"
+            else tr(
+                "Your goal time of {goal} is ambitious: with good training about {likely} is "
+                "likely.",
+                goal=goal,
+                likely=likely,
+            )
         )
-    if flag["said"] == "ambitious":
-        return tr(
-            "Your goal time of {goal} is ambitious: with good training about {likely} is "
-            "likely. Race pace in your plan lies around that.",
-            goal=goal,
-            likely=likely,
-        )
+        if flag.get("pace"):
+            pace = localisation.pace(1000 / flag["pace"])
+            return f"{text} {tr('Race pace in your plan lies around {pace}.', pace=pace)}"
+        if flag.get("pace_from") == "method":
+            return f"{text} {tr('Race pace in your plan comes from your method.')}"
+        return text
     return tr(
         "Race pace in your plan is not that of your goal time of {goal}: that lies too far from "
         "the race pace this method trains.",
@@ -768,6 +792,13 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
             "leaving it out of this plan.",
             what=_template_unfit(flag["reasons"], tr),
             lacks=_template_lacks(flag["lacks"], tr),
+        )
+    if more := flag.get("more"):
+        return tr(
+            "No plan was made: in its fullest week this goal asks more than your most of {max} "
+            "hours. What does work: {what}.",
+            max=_number(flag["max"], tr),
+            what=_more_time(more, tr),
         )
     return tr(
         "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
@@ -885,6 +916,13 @@ def _block(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     reasons = flag.get("reasons") or []
     if not reasons or any(r not in BLOCK_WHAT for r in reasons):
         return None
+    if flag.get("no_most") and "hours" in reasons:  # no hours of the athlete's: no fault of those
+        return tr(
+            "{race}: the whole block does not fit next to the training for your main race. The "
+            "plan builds what fits; choose what you want: the goal 'finish', the race to C or "
+            "accepting the risk.",
+            race=name,
+        )
     return tr(
         "{race}: {reasons} are too tight for the whole block. The plan builds what fits; "
         "choose what you want: the goal 'finish', the race to C, more hours or accepting the "

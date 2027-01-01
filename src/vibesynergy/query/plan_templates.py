@@ -294,6 +294,18 @@ def _swim_words(kb: dict[str, Any], race: str) -> dict[Any, dict[str, Any]]:
     return {**feel, "race": table["race"][race]}
 
 
+def _felt(kb: dict[str, Any], sport: str, race: str, shift: float) -> Any:
+    """How race pace feels: as the race does, or when the goal is much slower than that pace
+    (``shift``) as the effort of which the pace is nearest."""
+    table = kb["measures"][sport]
+    own = table["race"][race]
+    if shift >= -kb["goal_time"]["shift_max"]:
+        return own["rpe"]
+    middle = sum(own["pace"]) / 2 + shift
+    known = [x for x in (*table.values(), *table["race"].values()) if "pace" in x and "rpe" in x]
+    return min(known, key=lambda x: abs(sum(x["pace"]) / 2 - middle))["rpe"]
+
+
 def measured(
     kb: dict[str, Any],
     base: Method,
@@ -333,7 +345,7 @@ def measured(
     table = targets(kb, sport, measure, race, shift)
     if "step" in told and measure != "pace":
         # With how it feels: else the zone of the target speaks, which has another pace.
-        table["race"] = {"rpe": kb["measures"][sport]["race"][race]["rpe"], **table["race"]}
+        table["race"] = {**table["race"], "rpe": _felt(kb, sport, race, shift)}
     table = {name: {**found, "counts": effort(kb, name, race)} for name, found in table.items()}
     settings = {**base.settings, EFFORT: table}
     if "swim_time" in kb:
@@ -949,6 +961,8 @@ def _around(
             other = [d for d in days if fits(d, near.closed | busy) and _gap(d, long) >= room]
             key = min(other, key=lambda d: (_gap(d, key), DAYS.index(d)), default=None)
         second = second if second and long and _gap(second, long) >= room else None
+    if long in near.eased:  # no other day for it: that day has an easy one
+        long = None
     easy = [d for d in day["easy"] if d in days and d not in (long, key)]
     if long != day["long"] and day["long"] in days:
         # An easy session takes the day the long one left: what a day away costs is gone.

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+EVERY = "every_drill"  # a method setting: explain every drill, as sessions built before did
 Plan = dict[str, Any]  # the [swim_drills] table of the workout method
 
 

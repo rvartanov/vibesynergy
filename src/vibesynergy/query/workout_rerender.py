@@ -33,6 +33,7 @@ from vibesynergy.query import (
     plan_lint,
     plan_model,
     standing_agreements,
+    swim_drills,
     workout_library,
     workout_method,
 )
@@ -120,6 +121,11 @@ def _with_pool(method: Method, text: str) -> list[Method]:
     if metres and all(equipment.whole_lengths(m, third) == m for m in metres):
         pools.append(third)
     return [replace(method, equipment={"pool_m": pool}) for pool in pools]
+
+
+def _every_drill(method: Method) -> Method:
+    """The method as it was when a short technique swim explained every drill of its focus."""
+    return replace(method, settings={**method.settings, swim_drills.EVERY: True})
 
 
 def recognise(
@@ -412,6 +418,9 @@ def _equipment_decides(
     stored = _normalised(text)
 
     def gives(source: Method, choice: dict[str, Any]) -> bool:
+        now = swim_drills.EVERY not in source.settings
+        if made["id"] == "swim_technique" and now and gives(_every_drill(source), choice):
+            return True
         try:
             done = workout_library.render(
                 made["id"],

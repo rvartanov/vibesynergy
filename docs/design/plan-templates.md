@@ -257,9 +257,11 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
   The middle of race pace in the sessions is that of the goal, and for a goal faster than the
   normal scenario that of the normal scenario. Each workout with race pace says which
-  (`[goal_time.words]`), with the pace per km, also when it is steered by heart rate. A goal time
+  (`[goal_time.words]`), with the pace in the athlete's own unit, also when it is steered by heart
+  rate, and the sentence with the plan names the same pace. Without a threshold pace the sessions
+  keep the heart rate of the method, so a goal slower than that gives no pace beside it. A goal time
   never adds hours. With too little known there is no judgement; an old result never takes the
-  place of a recent one. A goal too far from the method's race pace does not set the pace of the
+  place of a recent one. A goal too far above the method's race pace does not set the pace of the
   sessions, and that is said. For a running plan the goal time of the race is read when the plan
   is made; a plan under way keeps the race pace it started with until the athlete changes the
   goal time. A plan stored before race pace followed a goal time keeps its pace in the same way.
@@ -371,17 +373,28 @@ when there is no template for it (`query/plan_start.py`).
   form goes on when the chart does not load.
 - **Without enough time for the goal** the preview has `stays.no_time`: what is lacking, `from` (a
   race on that day works), `shorter` (the distance that works on this day, with the fields of such
-  a race) and `first_steps` (the walk and run plan, for who starts running from nothing). The form
+  a race, or for a ride its `kind`, which the form offers to choose there), `too_far` (only when a
+  race a year later does not help either and the start is why, not an event or a limit) and
+  `first_steps` (the walk and run plan, for who starts running from nothing). The form
   shows these as choices, none before the others, and makes nothing by itself. A later day or a
   shorter distance opens the race sheet with that filled in: the athlete looks and saves, and the
   form goes on with the same answers. "Make a plan anyway" sends `short_of_goal` along.
 - **When something else keeps a template from being used** the preview has `stays.blocked`: what,
   in words, and `leave_out`, the setting that leaves it out (none when a plan cannot do without,
-  such as too few hours). The form offers that, or the week calculation knowingly (`builder` taken
+  such as too few hours). With too few hours it has `more.hours`, how many the goal needs, really
+  tried, and the form offers to make the plan with that many. The form offers that, or the week calculation knowingly (`builder` taken
   back, and the answers about the start with it). A plan under way that goes on is not replaced.
 - **The AI coach** gets the request after the same check of the time, with the same choices. What
   a template cannot hold is no obstacle there: the coach plans around it. "Make a plan anyway"
   tells the coach that the athlete knows the plan stays short.
+- **A ride asks what kind of race it is**: a time trial, a road race or a gran fondo. The distance
+  does not decide that. `GET plan/form` gives a ride its `kinds`, each with its own methods, and the
+  first choice: what the athlete chose before, else what the name of the race says, else the class
+  of its kilometres (`[plan_bands.ride]` of `race-formats`). The form sends it as `distance`, which
+  only a ride takes. With the switch off it is not read.
+- **One way of counting.** The preview counts its weeks and hours as the chart does: from the first
+  week to the race, a week off included, and the workouts of the plan itself. What the athlete's
+  fixed trainings take on top is said beside it.
 - **The first method** of a goal is the one the knowledge base recommends for it (`first_choice`
   in `[goals.*]`), unless the athlete chose another or has a plan for that goal.
 - **For who starts out** the season chart begins with hours in the form, and says what load is
@@ -564,7 +577,8 @@ plan template made; any other run keeps such a step without a target, as before.
 - **When in doubt no template.** Another goal or method than there is a template for,
   another main (A) race before the goal, a race block that does not fit, a
   triathlon without any pool, a rhythm without recovery weeks, a calm
-  start, too few hours for the smallest size or a template with faults: each has a code and none
+  start, fewer hours than the smallest size asks (only hours the athlete gave: those of the plan
+  there is are no limit here; the week calculation does go on from them) or a template with faults: each has a code and none
   is half supported.
 - **What stands in the way is the athlete's choice.** A new plan with answers about the start
   (`starting_point`) for a goal and method with a template is not handed to the week calculation
@@ -580,7 +594,8 @@ plan template made; any other run keeps such a step without a target, as before.
   would fill the same weeks with harder work and not say so. The athlete reads what is lacking and
   what does work: from which day a race of this distance has a plan, and the longest shorter
   distance that has one on this day. Both were really made with the athlete's own days, hours and
-  start; for a triathlon the shorter one is the distance with the longest ride that works. The
+  start. When fewer training days than the smallest plan has, or too few hours, are what stands in
+  the way, `more` says how many it takes, and from which day when it is a later race too; for a triathlon the shorter one is the distance with the longest ride that works. The
   athlete can choose a plan that stays short of the goal: the setting `short_of_goal` holds the
   goal it is about (the refusal has it), so another goal or date asks again. It counts for one
   plan: the build takes it out of the settings, and starting again asks again. A plan that has not
@@ -603,7 +618,10 @@ plan template made; any other run keeps such a step without a target, as before.
     rhythm starts again there; what that costs in later weeks is named as the shifted rhythm, not
     as recovery. No easy run or ride gets longer for what a race takes out.
   - *A B race*: its week keeps `week_hours_share` of its minutes and at most one hard session per
-    sport. Nothing moves to another day: what cannot stay goes. The day before it is short.
+    sport. Nothing moves to another day: what cannot stay goes. The day before it is short. A
+    long session on one of its easy days goes too and is named; that day has an easy one at most. In a
+    triathlon plan the long swim, which is easy and one of the few without a stop, goes only for a
+    race with swimming in it.
   - *A C race* is a training: it takes the place of the key session of its sport, and that session
     comes back a week later. The long session keeps its length and moves to a free day. In a
     triathlon plan a race without a key session of its own sport takes the other one on land, and
@@ -625,12 +643,13 @@ plan template made; any other run keeps such a step without a target, as before.
   - *A day off* (a holiday, a trip, the rest after it) has no training. In a week with other days
     left, the key and long sessions move to a free day and the easy sessions of the days off go, so
     the other days get no fuller. A session with no day left goes and is named. A week without
-    any day to train takes the place of the recovery week right before or after it
-    (`template_events.rhythm`, as `missed_is_recovery` in the week calculation): that one is a load week,
-    and one that comes after fewer load weeks than the method has comes a week later, never as the
-    last week before the peak. A test moves along. The weeks behind keep the kind they were stored with. What the
-    week off costs counts as missed: the weeks after it build up again. After a hard day the day after
-    it stays easy, and no hard session is within 48 hours of it.
+    any day to train is a rest itself (`template_events.rhythm`, as `missed_is_recovery` in the week
+    calculation), so the recovery weeks around it are laid again: never right beside a week off,
+    never with more load weeks in a row than the method has, never as the last week before the
+    peak, and as near to the method's own places as that leaves. A test moves along, each to a
+    recovery week of its own. The weeks behind keep the kind they were stored with, also when the
+    event goes. What the week off costs counts as missed: the weeks after it build up again. After a
+    hard day the day after it stays easy, and no hard session is within 48 hours of it.
   - *A fixed moment* is the athlete's own training: it keeps its day, length and load, and counts
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one
     first, so no hard session goes for an easy or moderate moment: in a small week the long
@@ -673,9 +692,11 @@ plan template made; any other run keeps such a step without a target, as before.
   gets that sport's training, as the week calculation makes it from `[blocks]`. It takes at most
   `max_borrow_share` of the hours the athlete has in that week, the same hours as in the week
   calculation: they rise from the training of the weeks before the season (kept in the record as
-  `begin`) to `hours_max`. The easy training lends the minutes: no key or long session goes, but
+  `begin`) to `hours_max`. Without a most the athlete gave, it is that share of the plan's own
+  week (at least `hours_min`, when given), and the notes do not ask for more hours. The easy training lends the minutes: no key or long session goes, but
   the long one can be shorter in a smaller week. Its sessions come last, not beside a key or long session while another day is
-  free, and the week keeps its day off. Its sport has hours and a
+  free, and the week keeps its day off. Its hard session is `hours_between` away from every hard day
+  of the template, also over the end of a week; without such a day it is an easy one. Its sport has hours and a
   weekly target of its own; a swim on a day without a pool is left out and comes back with the
   pool. A block that asks more than its share gets what fits, and
   the notes name the choices, as in the week calculation. When a new season reaches its goal

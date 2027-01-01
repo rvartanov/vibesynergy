@@ -40,6 +40,7 @@ class Race:
     minutes: float = 0.0
     before: int = 0  # easy days before it
     after: int = 0  # days after it without hard work
+    easy: tuple[int, int] = (0, 0)  # the days before and after it without any long session
     hours: float = 1.0  # the share of its week's hours that stays
     own: float = 0.0  # its own minutes that count in its week
     own_most: float = 1.0  # and the most of the week they may take
@@ -89,6 +90,8 @@ class Week:
     lent: float = 0.0  # the minutes its easy training lends to a race block
     calm_for: str = "recovery"  # what the calm days of a week without a race are for
     eve: frozenset[str] = frozenset()  # the day before a B race: a short easy one at most
+    eased: frozenset[str] = frozenset()  # the easy days of a race: no long session, however easy
+    eased_swim: frozenset[str] = frozenset()  # and those of a race with swimming: no long swim
 
     @property
     def closed(self) -> frozenset[str]:
@@ -228,6 +231,7 @@ def races(
                 priority=str(priority),
                 sports=(sport,) if sport else SPORTS.get(str(r.get("sport") or "").lower(), ()),
                 minutes=minutes,
+                easy=(before, after),
                 # Never two hard days next to each other: a race is one.
                 before=max(before, room - 1),
                 after=max(after, room - 1, pb.recovery_days(r, kb, lacking) or 0),
@@ -280,9 +284,15 @@ def week(found: Sequence[Race], left: int) -> Week:
 
     here = tuple(r for r in found if r.day in days)
     last = [r for r in found if r.lighter is not None and -left in _easy_weeks(r)]
+
+    def eased(r: Race, n: int) -> bool:
+        return n != 0 and -r.easy[0] <= n <= r.easy[1]
+
     return Week(
         shut=named(lambda r, n: n == 0),
         calm=named(lambda r, n: n and -r.before <= n <= r.after),
+        eased=named(eased),
+        eased_swim=named(lambda r, n: "swim" in r.sports and eased(r, n)),
         # No strength on the easy days before a race, and none while recovering from it.
         no_strength=named(lambda r, n: -r.before <= n <= (0 if r.strength else r.after)),
         no_heavy=named(lambda r, n: -r.heavy <= n <= 0),
