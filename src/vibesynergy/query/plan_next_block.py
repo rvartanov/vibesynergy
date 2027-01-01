@@ -224,12 +224,17 @@ def _new_goals(engine: Engine, today: date, block: dict[str, Any]) -> set[str]:
 
 
 def _fits(
-    engine: Engine, data_dir: Any, today: date, settings: dict[str, Any], language: str
+    engine: Engine,
+    data_dir: Any,
+    today: date,
+    settings: dict[str, Any],
+    language: str,
+    why: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Whether these settings make a plan: a dry run of the change itself, so a proposal is
     always one that can be accepted. ``settings``: with what a template cannot hold left out, as
     the athlete did for the block before, or new since; ``leaves``: the latter, to be said.
-    None when no plan comes of it."""
+    None when no plan comes of it; ``why`` then gets what the preview says about it."""
     from vibesynergy.query import plan_builder, plan_changes, plan_texts
 
     before = (plan_builder.chosen_settings(data_dir).get(ts.LEAVE_OUT) or {}).get("what") or []
@@ -242,7 +247,10 @@ def _fits(
             alone = plan_blocks.asked(settings) is not None
             said = plan_texts.unfit(new, language, alone=alone) if new else ""
             return {"settings": settings, "leaves": said}
-        leave = ((found.get("stays") or {}).get("blocked") or {}).get("leave_out")
+        stays = found.get("stays") or {}
+        if why is not None:
+            why.update(stays)
+        leave = (stays.get("blocked") or {}).get("leave_out")
         if not leave or set(leave["what"]) <= what:
             return None
         what |= set(leave["what"])
@@ -278,6 +286,7 @@ def _tried(
     method = block["settings"].get("method")
     new = _new_goals(engine, today, block)
     goals = plan_start.races_of(engine, data_dir, today) if new else []
+    short = None  # the first of them for which the time or the hours are too little
     for goal in sorted(goals, key=lambda g: g["date"]):
         if goal["id"] not in new or goal["reason"] is not None:
             continue
@@ -291,8 +300,11 @@ def _tried(
             "race": True,
         }
         asks = change(engine, data_dir, today, found)
-        if made := _fits(engine, data_dir, today, asks, language):
+        why: dict[str, Any] = {}
+        if made := _fits(engine, data_dir, today, asks, language, why):
             return {**found, **made}
+        if why.get("no_time") or (why.get("blocked") or {}).get("more"):
+            short = short or {"name": goal["name"], "date": goal["date"]}
     if not ends:
         return None
     what, tr = block["settings"]["goal"][plan_blocks.BLOCK], i18n.translator(language)
@@ -303,6 +315,7 @@ def _tried(
         "date": plan_blocks.last_day(engine, ts.next_start(today)).isoformat(),
         "method": method,
         "race": False,
+        "short_for": short,
     }
     made = _fits(engine, data_dir, today, change(engine, data_dir, today, found), language)
     return {**found, **made} if made else None

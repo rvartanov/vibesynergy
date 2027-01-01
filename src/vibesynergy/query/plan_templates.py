@@ -102,6 +102,7 @@ AS_DONE = "as_done"
 PACED = "paced"
 DAYS_A_WEEK = len(DAYS)
 LESS_STRENGTH = "less_strength"  # of a block: the strength sessions a week its hours leave
+NO_LIGHT = "no_light"  # of a block: the core and mobility its hours leave no room for
 MOST_WEEK = "most_week"  # of a block: the minutes a week that fit the athlete's hours
 NO_RACE = ""  # the race day of a block without a race (``plan_blocks``)
 # The weeks behind the athlete, the first first: each the sessions as they went, or the week
@@ -2406,6 +2407,8 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     if block and start and not _tested(template):
         # Its last week is too small to hold one, or the athlete wants none (``off``).
         reasons.append({"code": "no_test", **({"off": True} if start.never else {})})
+    if block and g.get(NO_LIGHT):
+        reasons.append({"code": NO_LIGHT, "what": g[NO_LIGHT]})
     if block and LESS_STRENGTH in g:
         reasons.append({"code": LESS_STRENGTH, "left": g[LESS_STRENGTH]})
     state = "on_course" if not reasons else "tight" if worst >= share else "not_enough"

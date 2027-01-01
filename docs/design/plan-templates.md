@@ -382,8 +382,9 @@ when there is no template for it (`query/plan_start.py`).
   there. When only settings change, the button keeps those and says nothing of the calendar. The season chart has one place in it
   (`data-season-chart`), and one at the end of the form, where it is read after the page; the
   form goes on when the chart does not load.
-- **Without enough time for the goal** the preview has `stays.no_time`: what is lacking, `from` (a
-  race on that day works), `shorter` (the distance that works on this day, with the fields of such
+- **When the goal is out of reach** the preview has `stays.no_time`: what is lacking, `short` (what
+  there is too little of by what does work: `time`, `days`, `hours`, or `mix` when it is not one of
+  them alone; the heading and its sentence name that), `from` (a race on that day works), `shorter` (the distance that works on this day, with the fields of such
   a race, or for a ride its `kind`, which the form offers to choose there), `too_far` (only when a
   race a year later does not help either and the start is why, not an event or a limit) and
   `first_steps` (the walk and run plan, for who starts running from nothing). The form
@@ -392,7 +393,7 @@ when there is no template for it (`query/plan_start.py`).
   form goes on with the same answers. "Make a plan anyway" sends `short_of_goal` along.
 - **When something else keeps a template from being used** the preview has `stays.blocked`: what,
   in words, and `leave_out`, the setting that leaves it out (none when a plan cannot do without,
-  such as too few hours). With too few hours it has `more.hours`, how many the goal needs, really
+  such as too few hours). An event is called by its own name. With too few hours it has `more.hours`, how many the goal needs, really
   tried, and the form offers to make the plan with that many. The form offers that, or the week calculation knowingly (`builder` taken
   back, and the answers about the start with it). A plan under way that goes on is not replaced.
 - **The AI coach** gets the request after the same check of the time, with the same choices. What
@@ -432,9 +433,16 @@ sizes and key sessions they have.
 - **In the settings** a block is a goal without a race: `goal: {none: true, block: "fit",
   until: "<Sunday>"}` with `sport`. `until` is set by the server. The plan's key holds it, so every
   block is a plan of its own.
-- **No week is above the athlete's most hours.** A block has no goal that asks for more, so the
-  strength goes from two sessions to one and the sport gets less until everything fits. Few hours are
-  never refused: the smallest block says which weeks are over them.
+- **No week is above the athlete's most hours without a word.** A block has no goal that asks for
+  more, so what the method adds by itself stays within them. What does not fit goes in this order:
+  the method's own core and mobility, strength from two sessions to one, and then the sport gets
+  less than is useful or than the athlete does now. The outlook says what went. Few hours are never
+  refused: the smallest block says which weeks are over them. Core and mobility the athlete switched
+  on follow what the hours cover (`plan_week_hours`): when a week is longer than the hours with
+  them, the outlook says how many minutes come on top. The chart in the preview names
+  the heaviest week with everything in it.
+- **The AI coach** reads the settings as the block is made from them: the method's own core and
+  mobility, less what the hours left no room for, and no distance, course or taper.
 - **The test** is left out when tests are off in the settings, or when the last week is too small
   for it. The plan then says so.
 - **Its end is shown**: a note on the last day in the calendar, a mark in the season chart, and a
@@ -448,7 +456,8 @@ change), so a yes always makes a plan.
 
 - It proposes the same block again from next Monday. Only an A race that came into the calendar
   since the block was made, lies after it, and has a template and enough time takes its place.
-  What the athlete left out of the block stays out; what else a template cannot hold is named.
+  What the athlete left out of the block stays out; what else a template cannot hold is named. An
+  A race for which the time or the hours are too little is named in the form beside the next block.
 - A test counts when a threshold came out of it or the athlete says it was one: a workout on that
   day can be an easy one. It is compared only with an earlier test or a threshold the athlete set.
   The reason names the outcome of the test (the new threshold

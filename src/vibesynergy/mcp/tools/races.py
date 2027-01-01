@@ -856,9 +856,9 @@ def _shown(settings: dict[str, Any]) -> dict[str, Any]:
     use, and the stored ones no longer used in ``preferences_unused`` (ignored by the
     builder; a day preference passed as [] is removed, the next save of the builder form
     removes the others)."""
-    from vibesynergy.query import plan_builder, plan_preferences
+    from vibesynergy.query import plan_blocks, plan_builder, plan_preferences
 
-    out = dict(settings)
+    out = dict(plan_blocks.told(settings, settings))  # no distance or taper without a race
     unused = plan_builder.unused(out)
     found = out.get("preferences")
     if isinstance(found, dict):

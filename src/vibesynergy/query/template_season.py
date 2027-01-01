@@ -135,6 +135,7 @@ REASONS = (
 IN_CALENDAR = (RACE_BETWEEN, FIXED_MOMENTS, EVENTS)
 UNUSED = (SPORT_METHODS, RACE_BLOCKS, RHYTHM, TAPER, RECENT, CALM_START)
 LEAVABLE = (*IN_CALENDAR, *UNUSED)
+NAMED_EVENTS = 3  # so many are named; more are "an event in these weeks"
 LATER_WEEKS = 52  # so much later a race is looked at when there is not enough time
 SOON_WEEKS = 12
 # The template's roles as the builder names them.
@@ -889,13 +890,15 @@ def _blocked(
     outlook: dict[str, Any] | None = None,
     more: dict[str, Any] | None = None,
     helps: dict[str, Any] | None = None,
+    events: list[str] | None = None,
 ) -> Exception:
     """There is a template for this goal and method, and something else keeps it from being
     used. The week calculation does not know the athlete's answers about the start, so it does
     not take over by itself: the athlete leaves that out (``LEAVE_OUT``) or chooses it. With
     the ``outlook`` of the season with it in: what that lacks, and what ``helps``
     (``_Maker.beside``).
-    ``more``: with so many hours a week there is a plan (``_Maker.more``)."""
+    ``more``: with so many hours a week there is a plan (``_Maker.more``). ``events``: what the
+    athlete calls the events that are in the way."""
     from vibesynergy.query import plan_builder
 
     log.info("no template for %s until the athlete chooses: %s", asked.key, ", ".join(reasons))
@@ -906,6 +909,8 @@ def _blocked(
         flag |= {"helps": helps or {}}
     if more:
         flag |= {"more": more, "max": asked.current["hours_max"]}
+    if events and EVENTS in reasons:
+        flag["events"] = events
     return plan_builder.Stays(flag)
 
 
@@ -922,7 +927,8 @@ def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
         return None
     can = flag.get(FOR) and all(r in LEAVABLE for r in reasons)
     alone = plan_blocks.is_key(str(flag.get(FOR) or ""))
-    what = [plan_texts.unfit([r], language, alone=alone) for r in reasons]
+    named = flag.get("events") or ()
+    what = [plan_texts.unfit([r], language, alone=alone, events=named) for r in reasons]
     if flag.get("lacks"):
         what = [plan_texts.beside(", ".join(what), flag, language)]
     elif reasons == [FAULTS] and "helps" in flag:
@@ -957,7 +963,10 @@ def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, An
     if flag.get("kind") != "template_no_time":
         return None
     helps = flag["helps"]
-    out: dict[str, Any] = {"lacks": plan_texts.lacks(flag["lacks"], language)}
+    out: dict[str, Any] = {
+        "lacks": plan_texts.lacks(flag["lacks"], language),
+        "short": plan_texts.short_of(helps),  # of what there is too little
+    }
     if helps.get("from"):
         out["from"] = helps["from"]
     if helps.get("more"):
@@ -1288,17 +1297,20 @@ def answer(
         and not {GOAL, ROAD_TYPE, TOO_FAR} & set(reasons)
     ):
         more = made_now.more() if made_now and HOURS in reasons else None
+        looked = made_now
         if waits and all(code in LEAVABLE for code in waits):
             # Without these too little time, too few hours or something else can be in the way:
             # said at once, so leaving out what is named here does give a plan.
             without = replace(asked, left=asked.left | {*waits})
             one = _Maker(engine, data_dir, today, kb, without, None, plan_id)
             reasons = _without_faults(list(dict.fromkeys([*reasons, *one.make()])))
+            looked = one
         helps = None
         lacking = outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS, HOURS} and not more
         if made_now and (lacking or reasons == [FAULTS]):
             helps = made_now.beside()
-        raise _blocked(asked, reasons, outlook, more, helps)
+        named = looked.event_names() if looked and EVENTS in reasons else None
+        raise _blocked(asked, reasons, outlook, more, helps, named)
     if (  # made, and short of the goal by this alone: never another plan without a word
         made_now is not None
         and not isinstance(asked, str)
@@ -1308,7 +1320,8 @@ def answer(
         and {FIXED_MOMENTS, EVENTS} & set(reasons)
         and set(reasons) <= {FIXED_MOMENTS, EVENTS, HOURS}
     ):
-        raise _blocked(asked, reasons, outlook, helps=made_now.beside())
+        named = made_now.event_names() if EVENTS in reasons else None
+        raise _blocked(asked, reasons, outlook, helps=made_now.beside(), events=named)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if there and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
@@ -1919,7 +1932,9 @@ class _Maker:
         athlete = self._athlete()
         self.easy_keys = self._easy_keys(done)
         given = self.asked.current.get("hours_max")  # None: no limit was given
-        most = float(given) + plan_builder.HOURS_TOLERANCE if given else math.inf
+        # A block has no goal that asks more: it keeps to the hours, to the minute.
+        more = plan_blocks.ROUNDING if self.asked.block else plan_builder.HOURS_TOLERANCE
+        most = float(given) + more if given else math.inf
         why: list[str] = []
         self.needs: list[float] = []  # the fullest week of each size that is above those hours
         # Of the last size tried: the hours of the fullest week to come, and the most minutes
@@ -1945,9 +1960,17 @@ class _Maker:
                 why.append(NOT_ENOUGH)
             else:
                 weeks, notes = self._weeks(found, behind)
-                over = [w["start"] for w in weeks if w["hours"] > most]
-                self.fullest = max((w["hours"] for w in weeks), default=0.0)
+                hours = {
+                    w["start"]: plan_blocks.full(self, w) if self.asked.block else w["hours"]
+                    for w in weeks
+                }
+                over = [start for start, n in hours.items() if n > most]
+                self.fullest = max(hours.values(), default=0.0)
                 if self.asked.block:
+                    if beside := plan_blocks.on_top(self, weeks):
+                        state = "tight" if outlook["state"] == "on_course" else outlook["state"]
+                        said = [*outlook["reasons"], *beside]
+                        outlook = {**outlook, "state": state, "reasons": said}
                     self.in_sport = max(r["minutes"] for r in pt.card(self.kb, self.base, found))
                 running = self._running(found, behind)
                 notes += self._running_lost(found, behind)
@@ -1956,7 +1979,7 @@ class _Maker:
                     self._finish(*made)
                     return []
                 why.append(HOURS)
-                self.needs.append(max(w["hours"] for w in weeks))
+                self.needs.append(self.fullest)
                 if self.origin is not None or self.over_hours:
                     own = (made, over)  # the smallest one comes closest
             if self.origin is not None and (own is None or self.partial):
@@ -2042,6 +2065,21 @@ class _Maker:
             if len(codes) > 2 and works(less):
                 codes = less
         return codes
+
+    def event_names(self) -> list[str]:
+        """What the athlete calls the events that take days of this season, each once; none when
+        they are more than a sentence holds."""
+        from vibesynergy.query import races as own_races
+
+        monday = self.asked.race - timedelta(days=self.asked.race.weekday())
+        taken = self.events.off | self.events.quiet | self.events.hard
+        found: dict[str, None] = {}
+        for event in own_races.event_rows(self.engine, self.first, self.asked.race):
+            until = date.fromisoformat(event["extra"]["end"])
+            first = (event["date"] - monday).days
+            if taken & {*range(first, first + (until - event["date"]).days)} and event["title"]:
+                found[str(event["title"])] = None
+        return [*found] if len(found) <= NAMED_EVENTS else []
 
     def beside(self) -> dict[str, Any]:
         """What does work with the athlete's moments and events in it: one training day more
@@ -2258,7 +2296,9 @@ class _Maker:
         )
 
         covers = plan_week_hours.covers_of(self.asked.current)
-        light = template_life.Light(self.asked.current, self.base)
+        light = template_life.Light(
+            plan_blocks.light_of(self) if self.asked.block else self.asked.current, self.base
+        )
         counts: dict[str, dict[str, int]] = {}
         race_days = {self.asked.ends, *(r["date"] for r in self.asked.between)}
         out, hard = [], self._hard_dates(found) if self.blocks.on else set[date]()

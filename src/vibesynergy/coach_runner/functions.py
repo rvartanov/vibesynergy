@@ -548,7 +548,7 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
             parts.append(_start_words(point))
         if details["settings"].get("short_of_goal"):
             parts.append(
-                f"te weinig tijd voor dit doel ({CHOSEN_NOW}): hij weet dat het schema het doel "
+                f"het doel is nu niet haalbaar ({CHOSEN_NOW}): hij weet dat het schema het doel "
                 "niet haalt en wil het toch; bouw zo ver als veilig kan en zeg dat erbij"
             )
     for sport, days in (details.get("long_days") or {}).items():

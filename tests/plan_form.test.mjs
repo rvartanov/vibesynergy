@@ -72,7 +72,7 @@ test("what a plan cannot take into account is the athlete's choice", () => {
 const NO_TIME = {
   short_of_goal: "run:half:road:pyramidal:2027-06-06",
   no_time: {
-    lacks: ["longest run 70 of 100 minutes"], from: "2027-08-01",
+    lacks: ["longest run 70 of 100 minutes"], from: "2027-08-01", short: "time",
     shorter: { name: "10 km", race: { distance_m: 10000 } },
     first_steps: { plan: "ride-base", name: "Ride base", minutes: 15 },
   },
@@ -101,6 +101,15 @@ test("when a later race is not enough the form says what is, or that nothing is 
   // Said only when the server found that the start is why; an event or a limit can be it too.
   assert.match(found({ too_far: true }), /A later race is not enough either/);
   for (const other of [{}, { from: "2027-08-01" }]) assert.ok(!/A later race is not enough either/.test(found(other)));
+});
+
+test("the heading and its sentence name what there is too little of", () => {
+  const head = (short) => shortHtml(DATA, PICKED, { ...NO_TIME, no_time: { lacks: ["x"], short } });
+  assert.match(head("time"), /There is not enough time for this goal<\/h2>.*In this time you do not/s);
+  assert.match(head("days"), /too few training days for this goal<\/h2>.*With your training days you do not/s);
+  assert.match(head("hours"), /too few hours a week for this goal<\/h2>.*With your hours you do not/s);
+  assert.match(head("mix"), /This plan does not reach your goal yet<\/h2>.*>[^<]*You do not safely/s);
+  for (const short of ["days", "hours", "mix"]) assert.ok(!/enough time|[Ii]n this time/.test(head(short)));
 });
 
 test("a ride of another kind that does work can be chosen there", () => {
@@ -256,6 +265,9 @@ test("what comes after a block is one offer with its reason, and a race says so"
   const html = offerHtml(offer, "2027-04-02");
   assert.match(html, /Your next block.*Your block ends on .*Your test was better\..*data-take-offer>Make my next block/s);
   assert.match(offerHtml(offer, "2027-04-20"), /Your block ended on /);
+  assert.ok(!/is in your calendar too/.test(html));
+  const short = offerHtml({ ...offer, short_for: { name: "Made-up <42>", date: "2027-07-04" } }, "2027-04-02");
+  assert.match(short, /Made-up &lt;42&gt; on [^<]*2027 is in your calendar too, but with the time and the hours/);
   const race = offerHtml({ ...offer, race: true, ends: false, name: "Made-up <10>" }, "2027-02-01");
   assert.match(race, /Go on toward Made-up &lt;10&gt;.*from where you are now/s);
   assert.ok(!/Your test/.test(race));

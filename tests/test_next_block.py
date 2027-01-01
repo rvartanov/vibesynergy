@@ -40,7 +40,9 @@ def who(tmp_path, monkeypatch, env):
 def _make(who: Life, goal: str, method: str, days: str = "1356", **settings: Any) -> dict[str, Any]:
     """The answers of the form, as its page sends them, through the preview to the calendar."""
     start = who.get("plan/form")["start"]
-    left = {k: settings.pop(k) for k in ("leave_out",) if k in settings}  # of a later screen
+    left = {
+        k: settings.pop(k) for k in ("leave_out", "core", "mobility") if k in settings
+    }  # elsewhere
     answers = {
         "goal": goal,
         "method": method,
@@ -54,6 +56,9 @@ def _make(who: Life, goal: str, method: str, days: str = "1356", **settings: Any
             }
         },
     }
+    if settings.get("hours_max", 7) is None:  # no limit
+        answers["details"]["settings"].pop("hours_max")
+        answers["details"]["cleared"] = ["hours_max"]
     made = who.ask("chat/functions/plan/settings", {"answers": answers})
     edits = [{"subject": "settings", "settings": made["settings"] | left}]
     seen = who.ask("plan/preview", {"edits": edits})
@@ -629,3 +634,93 @@ def test_the_note_of_the_plan_names_its_method(who):
     revision = who.get("plan/revisions")["revisions"][0]
     flags = [f for f in revision["flags"] if f.get("kind") == "goal_build"]
     assert flags and "met methode Fit blijven" in flags[0]["text"], flags
+
+
+def _week_minutes(who: Life) -> list[float]:
+    """The minutes of every week of the block, as the calendar and the chart show them."""
+    days = [(MONDAY + timedelta(weeks=n), MONDAY + timedelta(weeks=n, days=6)) for n in range(12)]
+    return [sum(s["duration_s"] for s in who.sessions(*span)) / 60 for span in days]
+
+
+def _flags(who: Life) -> dict[str, dict[str, Any]]:
+    return {f["kind"]: f for f in who.get("plan/revisions")["revisions"][0]["flags"]}
+
+
+@pytest.mark.parametrize(("goal", "method"), FEW)
+@pytest.mark.parametrize("hours", [2, 3, 5])
+def test_what_the_method_adds_by_itself_stays_within_the_hours(who, goal, method, hours):
+    """Its core and mobility count too: no week of the preview is over the hours in silence."""
+    done = _make(who, goal, method, days="136", hours_max=hours, strength=True)
+    assert done["revision"], done
+    most, flags = max(_week_minutes(who)), _flags(who)
+    assert most <= 60 * hours or "template_hours" in flags, most
+
+
+def test_core_and_mobility_go_before_strength_and_the_sport(who):
+    _make(who, "block:fit:run", "stayfit", days="136", hours_max=3, strength=True)
+    made = who.sessions(MONDAY, END)
+    assert not [s for s in made if s["sport"] == "Yoga" or s["name"].startswith("Core")]
+    assert any(_strong(s) for s in made)
+    assert "core en mobiliteit" in _flags(who)["template_outlook"]["text"]
+
+
+def test_core_the_athlete_chose_comes_on_top_and_the_preview_says_how_much(who):
+    on = {"on": True}
+    _make(
+        who,
+        "block:fit:run",
+        "stayfit",
+        days="136",
+        hours_max=3,
+        strength=True,
+        core=on,
+        mobility=on,
+    )
+    weeks = _week_minutes(who)
+    assert max(weeks) > 180
+    (top,) = [r for r in _flags(who)["template_outlook"]["reasons"] if r["code"] == "on_top"]
+    assert top["what"] == ["core", "mobility"]
+    assert max(weeks) - top["minutes"] <= 180
+    said = f"Boven op je 3 uur komt core en mobiliteit: tot {top['minutes']} minuten per week."
+    assert said in _flags(who)["template_outlook"]["text"]
+
+
+def _as_the_coach_reads(who: Life) -> dict[str, Any]:
+    from vibesynergy.coach_runner import context
+
+    return context._plan_settings(who.rt, who.day, {})
+
+
+def test_the_ai_coach_reads_what_the_plan_holds_and_no_race(who):
+    """Core and mobility are in every week, and there is no distance and no taper."""
+    told = _as_the_coach_reads(who)
+    assert told["core"]["on"] is True and told["mobility"]["on"] is True
+    assert not {"distance", "type", "taper_weeks"} & {*told}
+    assert told["goal"]["block"] == "fit" and told["method"] == "stayfit"
+    _make(who, "block:fit:run", "stayfit", days="136", hours_max=3, strength=True)
+    told = _as_the_coach_reads(who)
+    assert told["core"]["on"] is False and told["mobility"]["on"] is False
+    assert told["strength_a_week"] == 1
+
+
+def test_the_mcp_answer_has_no_distance_or_taper_of_an_earlier_race(who):
+    from vibesynergy.mcp.tools import races
+    from vibesynergy.query import plan_builder
+
+    who.settings(taper_weeks=3)
+    stored = plan_builder.chosen_settings(who.rt.settings.data_dir)
+    assert stored["taper_weeks"] == 3
+    shown = races._shown(stored)["settings"]
+    assert not {"distance", "taper_weeks"} & {*shown} and shown["goal"]["block"] == "fit"
+    race = {**stored, "goal": {"race": "made-up"}, "distance": "10k"}
+    assert races._shown(race)["settings"]["taper_weeks"] == 3
+
+
+@pytest.mark.parametrize("weeks", [14, 20])
+def test_a_main_race_with_too_little_time_is_named_with_the_next_block(who, weeks):
+    who.live(MONDAY + timedelta(weeks=2), lambda _row: 1.0)
+    _race(who, weeks, km=42.195)
+    _to_test(who)
+    who.night()
+    offer = who.get("plan/form")["offer"]
+    assert offer["race"] is False and offer["short_for"]["name"] == "Made-up Race"

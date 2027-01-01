@@ -136,6 +136,7 @@ export function offerHtml(offer, today) {
   const ends = offer.until >= today ? t("Your block ends on {date}.", { date: longDate(offer.until) }) : t("Your block ended on {date}.", { date: longDate(offer.until) });
   return `<section class="wizard-ask" aria-labelledby="plan-offer" data-offer><h3 id="plan-offer">${esc(offer.race ? t("Go on toward {name}", vars) : t("Your next block"))}</h3>
     <p>${esc(offer.race ? t("{name} on {date} is in your calendar. You can go on toward it from where you are now, from {first}.", vars) : `${ends} ${t("The next one can begin on {first}.", vars)}`)}</p>
+    ${offer.short_for ? `<p>${esc(t("{name} on {date} is in your calendar too, but with the time and the hours you have you do not get there safely yet.", { name: offer.short_for.name, date: longDate(offer.short_for.date) }))}</p>` : ""}
     ${offer.ends ? `<p class="sub">${esc(offer.why)}</p>` : ""}
     <p><button class="btn primary" type="button" data-take-offer>${esc(offer.race ? t("Make my plan for this race") : t("Make my next block"))}</button></p></section>`;
 }
@@ -224,17 +225,26 @@ function hoursHtml(data, picked, { more, max }, goOn) {
     <p class="actions"><button class="btn" type="button" data-to-make>${esc(t("Previous"))}</button></p></div>`;
 }
 
-/** There is not enough time for the goal (`stays` of the preview), so nothing is made: why, what
+// What there is too little of for the goal (`short` of the preview): the heading and its sentence.
+const SHORT_OF = {
+  time: [N("There is not enough time for this goal"), N("In this time you do not safely reach what this goal asks:")],
+  days: [N("You have too few training days for this goal"), N("With your training days you do not safely reach what this goal asks:")],
+  hours: [N("You have too few hours a week for this goal"), N("With your hours you do not safely reach what this goal asks:")],
+  mix: [N("This plan does not reach your goal yet"), N("You do not safely reach what this goal asks:")],
+};
+
+/** The goal is out of reach (`stays` of the preview), so nothing is made: why, what
  * does work and, as the athlete's own choice, a plan that stays short of the goal. */
 export function shortHtml(data, picked, stays) {
   const goal = raceOf(data, picked);
   const { lacks, from, more, shorter, too_far: tooFar, first_steps: steps } = stays.no_time;
+  const [heading, intro] = SHORT_OF[stays.no_time.short] || SHORT_OF.mix;
   const way = (title, text, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p>${button}</section>`;
   const act = (name, text, primary = false) => `<p><button class="btn${primary ? " primary" : ""}" type="button" data-${name}>${esc(text)}</button></p>`;
   const date = longDate(goal.date);
   return `<div class="wizard" data-stage="short">
-    <h2 tabindex="-1">${esc(t("There is not enough time for this goal"))}</h2>
-    <p>${esc(goalText(goal))}. ${esc(t("In this time you do not safely reach what this goal asks:"))}</p>
+    <h2 tabindex="-1">${esc(t(heading))}</h2>
+    <p>${esc(goalText(goal))}. ${esc(t(intro))}</p>
     <ul>${lacks.map((one) => `<li>${esc(one)}</li>`).join("")}</ul>
     <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
     ${steps ? way(t("First learn to run"), t("Can you not run {n} minutes without stopping yet? Then begin with walking and running. Your answers are kept for later.", { n: steps.minutes }), data.ready.some((p) => p.id === steps.plan) ? act("first-steps", t("Go to \"{plan}\"", { plan: steps.name })) : "") : ""}
@@ -242,7 +252,7 @@ export function shortHtml(data, picked, stays) {
     ${more ? way(more.hours && !more.days ? t("More hours a week") : t("More training days a week"), [from || !more.from ? "" : t("A later race alone is not enough."), moreText(more)].filter(Boolean).join(" "), act("more-time", more.hours && !more.days ? t("Change my hours") : t("Change my training days"))) : ""}
     ${tooFar ? `<p>${esc(t("A later race is not enough either: from where you start now this distance is still too far a year later. Train for a shorter race first."))}</p>` : ""}
     ${shorter && KINDS[shorter.kind] ? way(t("Another kind of race"), t("On {date} you can do this: {distance}. Choose it only when your race is of that kind.", { date, distance: t(KINDS[shorter.kind][0]) }), act("other-kind", t("Show my plan for this kind of race"))) : shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
-    ${way(t("The same race, with a plan that falls short"), t("You get as far as is safe in this time, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it."), act("anyway", t("Make a plan anyway, short of the goal")))}
+    ${way(t("The same race, with a plan that falls short"), t("You get as far as is safe, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it."), act("anyway", t("Make a plan anyway, short of the goal")))}
     <p class="error" role="alert" data-error></p>
     <p class="sub" role="status" data-status></p>
     <p class="actions"><button class="btn" type="button" data-to-make>${esc(t("Previous"))}</button></p></div>`;

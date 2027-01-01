@@ -200,7 +200,9 @@ def test_all_that_is_in_the_way_is_named_and_every_advice_gives_a_plan(
     flag = _refused(runtime)
     assert set(flag["reasons"]) == reasons
     text = plan_texts.build(flag, "en")
-    assert all(plan_texts.unfit([code], "en") in text for code in reasons)
+    named = flag.get("events") or ()  # an event is called by its name
+    assert all(plan_texts.unfit([code], "en", events=named) in text for code in reasons)
+    assert bool(named) == (EVENTS in reasons)
     before = plan_builder.chosen_settings(runtime.settings.data_dir)
     advice = _advice(flag, chosen["training_days"])
     # Leaving it out is offered when that is enough, and then it takes out all of it.
