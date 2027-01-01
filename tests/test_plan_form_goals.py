@@ -173,7 +173,7 @@ def test_three_letters_make_no_triathlon(name, monkeypatch):
     assert plan_builder._guess_sport(name)["sport"] == "run"
     assert plan_builder._guess_sport("Made-up Tri")["sport"] == "triathlon"
     # Without the switch a race that says no sport is read as it always was.
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     assert plan_builder._guess_sport(name)["sport"] == "triathlon"
 
 
@@ -196,7 +196,7 @@ OLYMPIC_RACE = STORED["olympic_tri"]
 )
 def test_the_sport_stored_with_a_race_wins(runtime, monkeypatch, switch, name, race, expected):
     if switch == "off":
-        monkeypatch.delenv(template_season.ENV)
+        monkeypatch.setenv(template_season.ENV, "0")
     _race(runtime, name, 20, priority="A", **race)
     found = plan_builder.defaults(runtime.engine, TODAY)
     if expected:
@@ -236,7 +236,7 @@ def test_a_kind_kept_while_the_switch_was_on_is_left_out_when_it_is_off(runtime,
     _race(runtime, "Made-up Ride", 21, sport="ride", distance_m=100 * 1000)
     answers = _sent(runtime, "Made-up Ride", "gran_fondo")
     races = chat_results.own_races(runtime.engine, TODAY)
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     stored = {"sport": "ride", "distance": "custom", "custom": {"bike_km": 80.0}}
     prefs.save(runtime.settings.data_dir, {"plan_builder": stored})
     change = chat_results.settings_change(answers, stored, races)
@@ -303,7 +303,7 @@ def test_the_week_calculation_goes_on_from_the_hours_of_the_plan(runtime, monkey
         plan_builder.defaults(runtime.engine, LATER)["hours_max"] <= top + 0.125
     )  # read in quarters
     if switch == "off":
-        monkeypatch.delenv(template_season.ENV)
+        monkeypatch.setenv(template_season.ENV, "0")
     else:
         found = {**_stored(runtime), "builder": None}
         kept = {k: v for k, v in found.items() if v is not None}

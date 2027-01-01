@@ -671,7 +671,7 @@ def test_with_an_ai_coach_the_answers_go_along(runtime, portal, season):
 
 
 def test_switched_off_the_page_is_as_it_was(portal, monkeypatch):
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     page = portal()
     page.locator("details[data-ready]").wait_for()
     page.locator("[data-plan-request] [data-fn-group], [data-plan-request] form").first.wait_for()

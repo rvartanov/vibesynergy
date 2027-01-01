@@ -70,7 +70,7 @@ def _switch(monkeypatch: Any, on: bool) -> None:
     if on:
         monkeypatch.setenv(template_season.ENV, "1")
     else:
-        monkeypatch.delenv(template_season.ENV, raising=False)
+        monkeypatch.setenv(template_season.ENV, "0")
 
 
 def _monday(week: int) -> date:
