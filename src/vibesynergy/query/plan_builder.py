@@ -68,6 +68,9 @@ CORE_KEYS = MOBILITY_KEYS
 # a choice the method's strength days.
 STRENGTH_PLACEMENTS = ("after_easy", "rest_day", "hard_day")
 _FULL = re.compile(r"ironman|full|hele afstand|226|140\.6", re.IGNORECASE)
+# The names that make a race a triathlon whatever its sport says, and those that suggest one.
+_SEVERAL = re.compile(r"triath?lon|ironman|hele afstand", re.IGNORECASE)
+_TRI = re.compile(r"\btri\b|triath?l", re.IGNORECASE)
 _MIDDLE = re.compile(r"70\.3|half|middle|halve|xxl", re.IGNORECASE)
 _HOURS = re.compile(r"~(\d+(?:[.,]\d+)?)u")
 # Builder settings seen in memory only (#245): the preview runs the season engine with the
@@ -183,13 +186,41 @@ def race_distance(sport: str | None, km: float | None, title: str = "") -> str |
     return "custom" if sport == "swim" else None
 
 
+# The words that say what kind of race a ride is; the kilometres alone do not: a criterium can
+# be as short as a time trial.
+_RIDE_KIND = {
+    "time_trial": re.compile(r"tijdrit|time[ -]?trial|chrono|\b(?:itt|ttt|tt)\b", re.IGNORECASE),
+    "gran_fondo": re.compile(r"gran ?fondo|cyclosportive|sportive|toertocht", re.IGNORECASE),
+    "road_race": re.compile(r"wegwedstrijd|road race|criterium|koers", re.IGNORECASE),
+}
+
+
+def ride_kind(engine: Any, race: dict[str, Any]) -> str:
+    """The kind of race to offer first for a ride: what its name says, else the class of its
+    kilometres in the knowledge base (``race-formats``, ``[plan_bands.ride]``), and the
+    builder's default without any. The athlete chooses; this is never stored by itself."""
+    from vibesynergy.query import race_formats
+
+    title = str(race.get("title") or race.get("name") or "")
+    for kind, words in _RIDE_KIND.items():
+        if words.search(title):
+            return kind
+    km = race_km(race)
+    bands = (race_formats.load(engine).get("plan_bands") or {}).get("ride", {}).get("bands", [])
+    if km is not None and bands:
+        return str(next((b for b in bands if km <= b["upto_km"]), bands[-1])["distance"])
+    return str(SPORTS["ride"]["default"])
+
+
 def _guess_sport(title: str, target: Any = None) -> dict[str, Any]:
     """The sport and distance of a race, from its title and, when it has one, its distance.
     Beyond 100 km (and not a trail) only a triathlon fits; a name alone often says nothing."""
     low = title.lower()
     km = _km(target)
     long_tri = km is not None and km >= 100 and "trail" not in low and "ultra" not in low
-    if "tri" in low or _FULL.search(title) or long_tri:
+    # With plan templates "tri" counts as a word only: "Austria Marathon" is no triathlon.
+    named = _TRI.search(title) if _templates() else "tri" in low
+    if named or _FULL.search(title) or long_tri:
         return {
             "sport": "triathlon",
             "distance": race_distance("triathlon", km, title) or "olympic",
@@ -289,11 +320,20 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
         "training_days": list(range(7)),
         "fixed": [],
     }
-    out.update(
-        _guess_sport(goal["title"], goal.get("target"))
-        if goal
-        else {"sport": "triathlon", "distance": "full", "type": "road"}
-    )
+    guess = {"sport": "triathlon", "distance": "full", "type": "road"}
+    if goal:
+        guess = _guess_sport(goal["title"], goal.get("target"))
+        race = {**goal, "distance_km": _km(goal.get("target"))}
+        follows = race_settings(race)
+        if follows and not _SEVERAL.search(goal["title"]):
+            # The race's own sport goes before what its name or its kilometres look like.
+            sport = follows["sport"]
+            cross = sport == "triathlon" and "cross" in goal["title"].lower()
+            same = guess if guess["sport"] == sport else {"type": "cross" if cross else "road"}
+            guess = {**same, "distance": same.get("distance", SPORTS[sport]["default"]), **follows}
+            if sport == "ride":
+                guess = {"sport": sport, "type": "road", "distance": ride_kind(engine, race)}
+    out.update(guess)
     return out
 
 
@@ -384,7 +424,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             if removals:
                 out[key] = None
             continue
-        if raw is None and removals and key in CLEARED and _templates():
+        if raw is None and removals and key in (*CLEARED, "custom") and _templates():
             out[key] = None  # the plan form's: back to what the method takes
             continue
         if key == "goal":
@@ -8390,7 +8430,11 @@ def _beyond_note(
 def glance(season: dict[str, Any]) -> dict[str, Any]:
     """The season in a few numbers, for the athlete who chooses it: how long, the hours a
     week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
-    Weeks after the goal race (toward a later race) do not count."""
+    Weeks after the goal race (toward a later race) do not count. A season from a plan
+    template counts its own workouts, as its chart does; ``fixed_min``: what the athlete's
+    fixed trainings take at most of a week on top of them."""
+    from vibesynergy.query import template_season
+
     goal = season["race_date"]
     weeks = [w for w in season["weeks"] if not goal or str(w["start"]) <= str(goal)]
     loads = [w for w in weeks if w["kind"] == "load"] or weeks
@@ -8408,13 +8452,28 @@ def glance(season: dict[str, Any]) -> dict[str, Any]:
         [w["hours"] for w in loads]
         + [round(w["hours_detail"]["counted_min"] / 60, 1) for w in over if w.get("hours_detail")]
     )
+    first, more = loads[0]["hours"], {}
+    if (season.get(template_season.RECORD) or {}).get("kind") == template_season.TEMPLATE:
+        fixed = [
+            sum(
+                x["minutes"]
+                for x in w["sessions"]
+                if x.get("fixed") and plan_week_hours.counts(x, (), w["hours_detail"]["covers"])
+            )
+            for w in loads
+        ]
+        own = [w["hours"] - took / 60 for w, took in zip(loads, fixed, strict=True)]
+        first, peak = round(own[0], 2), round(max(own), 2)
+        if took := round(max(fixed)):
+            more["fixed_min"] = took
     return {
         "weeks": len(weeks),
         "race_date": goal,
-        "first_hours": loads[0]["hours"],
+        "first_hours": first,
         "peak_hours": peak,
         "longest": {k: longest[k] for k in ("ride", "run") if k in longest} or longest,
         "over_max": {"weeks": len(over), "hours": cap["max"]} if cap and over else None,
+        **more,
     }
 
 
