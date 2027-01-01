@@ -1344,7 +1344,7 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         out += [f"{name}: {f}" for f in _day_faults(week, athlete, m["instead"])]
         # A moment of the athlete can take the room a small week has for a sport.
         held, most = sum(m.minutes for m in row["raced"].moments), row["week_most"] or 1e9
-        full = held and (row["minutes"] + low > most or 2 * held > most)
+        full = held and (row["minutes"] + low > most or 2 * held > row["minutes"])
         whole = not week["off"] + week["dropped"] and not row["raced"].races and not full
         if athlete and row["kind"] in ("load", "peak") and whole:
             gone = [s for s in SPORTS if not row["sports"][s]["sessions"]]
