@@ -1077,13 +1077,17 @@ def season(
         if start.week and room and kind == "load" and long and not blocks and lack > 0:
             # Never fewer runs than in a recovery week: rather a shorter long run, as long
             # as it keeps an even share of the week.
-            less = long - max(math.ceil((used + lack * low - room) / to), 0) * to
-            if less >= room / often:
-                # What both hold, not their minutes: a swim lasts a little less than those.
-                used -= _minutes(any_measure, sessions[0]["template"], sessions[0]["params"], css)
+            # Counted in what it really takes: a swim lasts a little less than its minutes.
+            less, ident = long, sessions[0]["template"]
+            rest = used - _minutes(any_measure, ident, sessions[0]["params"], css)
+            while used + lack * low > room and less - to >= room / often:
+                less -= to
+                used = rest + _minutes(any_measure, ident, {"minutes": less}, css)
+            if used + lack * low <= room and less >= room / often:
                 sessions[0]["params"] = {"minutes": less}
-                used += _minutes(any_measure, sessions[0]["template"], sessions[0]["params"], css)
                 wanted = max(wanted, used + lack * low)
+            else:
+                used = rest + _minutes(any_measure, ident, sessions[0]["params"], css)
         taken = {s["day"] for s in sessions}
         free = [d for d in day["easy"] if d not in taken]
         if kind == "recovery" and day["key"] and day["key"] not in taken:

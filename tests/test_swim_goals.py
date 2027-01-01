@@ -328,6 +328,20 @@ def test_a_slow_swimmer_who_does_the_plan_keeps_the_plan(goal):
     assert [w["sessions"] for w in weeks[4:]] == [w["sessions"] for w in whole[4:]]
 
 
+def test_more_weeks_bring_a_slow_swimmer_further():
+    """The long swim makes room for a third swim by what it really takes. Counted in its
+    minutes it made none, and the week stood still however many weeks there were."""
+    kb, base = _tools()
+    start = Start(longest=120, week=60, quality=0, days=("tue", "thu", "sun"), css=200)
+    size = plan_templates.size_for(kb, "5k_swim", start)
+    states = []
+    for weeks in (12, 16, 20, 24):
+        season = plan_templates.season(kb, base, "css", "5k_swim", size, weeks=weeks, start=start)
+        states.append(plan_templates.outlook(kb, base, season)["state"])
+    assert states == sorted(states, key=ORDER.index)
+    assert states[2] == "on_course"
+
+
 # --- in the app: the checks of the plan audit -------------------------------------------------
 
 
