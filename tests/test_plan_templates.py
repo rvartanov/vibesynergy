@@ -309,6 +309,32 @@ def test_strength_can_be_less(kb, base):
     assert not _of(found, "strength")
 
 
+@pytest.mark.parametrize(("longest", "week"), [(0, 0), (20, 60), (30, 90)])
+def test_strength_nobody_asked_for_stays_beside_a_small_week(kb, base, longest, week):
+    """The endurance is the same; who chose strength gets what the method gives."""
+    who = plan_templates.Start(longest, week, 0, ("tue", "thu", "sun"))
+    asked, left = (
+        plan_templates.season(kb, base, "pyramidal", "5k", "small", weeks=13, start=start)["weeks"]
+        for start in (who, replace(who, strength_open=True))
+    )
+
+    def sessions(week, strong):
+        return [s for s in week["sessions"] if (s["role"] == "strength") == strong]
+
+    assert [sessions(w, False) for w in left] == [sessions(w, False) for w in asked]
+    opening = [w["kind"] == "load" and w["phase"] == "base" for w in asked]
+    assert {len(sessions(w, True)) for w, x in zip(asked, opening, strict=True) if x} == {2}
+    assert {len(sessions(w, True)) for w, x in zip(left, opening, strict=True) if x} == {1}
+
+
+def test_who_trains_more_gets_the_methods_strength_without_asking(kb, base):
+    same = {"longest": 60, "week": 250, "quality": 16}
+    assert (
+        _own(kb, base, 16, **same, strength_open=True)["weeks"]
+        == (_own(kb, base, 16, **same)["weeks"])
+    )
+
+
 def test_the_race_can_be_on_saturday(kb, base):
     found = _own(kb, base, 12, longest=60, week=250, quality=16, race_day="sat")
     last = [plan_templates.DAYS.index(s["day"]) for s in found["weeks"][-1]["sessions"]]
@@ -431,6 +457,16 @@ def test_race_pace_follows_the_goal_but_not_past_what_is_feasible(kb):
     own, moved = (plan_templates.targets(kb, "run", "heart_rate", "half", s) for s in (0, 2))
     assert moved["race"]["target"]["low"] == own["race"]["target"]["low"] + 2
     assert moved["threshold"] == own["threshold"]
+
+
+def test_a_goal_far_slower_than_likely_is_never_easier_than_an_easy_run(kb):
+    """By heart rate the blocks at race pace stop at the easy zone of the warm-up."""
+    easy = plan_templates.targets(kb, "run", "heart_rate", "half")["easy"]["target"]
+    for shift in (-40, -25, -18, -5, 0):
+        race = plan_templates.targets(kb, "run", "heart_rate", "half", shift)["race"]["target"]
+        assert race["low"] >= easy["low"] and race["high"] >= race["low"]
+    far = plan_templates.targets(kb, "run", "heart_rate", "half", -25)
+    assert far["race"]["target"] == easy
 
 
 def test_too_little_known_gives_no_judgement(kb):

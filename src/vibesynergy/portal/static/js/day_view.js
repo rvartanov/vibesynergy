@@ -9,7 +9,7 @@
 import { get } from "./api.js";
 import { addDays, clockOfMinutes, esc, isNum, localMinutes } from "./format.js";
 import { t } from "./i18n.js";
-import { itemHtml, shownItems, spanText } from "./week_view.js";
+import { LEFT, itemHtml, shownItems, spanText } from "./week_view.js";
 
 export const HOUR_PX = 48;
 const MIN_PX = 44;
@@ -62,9 +62,13 @@ function headText(items, { date, today }) {
     const done = items.filter((i) => i.status === "done");
     return done.length ? t("Done: {list}.", { list: names(done) }) : t("Nothing done this day.");
   }
-  const open = items.filter((i) => i.status !== "done");
+  const open = items.filter((i) => i.status !== "done" && !LEFT.has(i.status));
   if (open.length) return t("Planned: {list}.", { list: names(open) });
-  const done = names(items);
+  const done = names(items.filter((i) => i.status === "done"));
+  const skipped = names(items.filter((i) => i.status === "skipped"));
+  if (!done && skipped) return t("Skipped: {list}.", { list: skipped });
+  const moved = names(items.filter((i) => i.status === "moved"));
+  if (!done && moved) return t("The workout of {list} is on another day.", { list: moved });
   return done ? t("Done: {list}. Nothing else planned.", { list: done }) : t("Nothing planned.");
 }
 

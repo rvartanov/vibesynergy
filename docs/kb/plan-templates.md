@@ -10,6 +10,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 
 - Alle waarden zijn percentages van de eigen drempel in die maat.
 - Hartslag loopt achter. Korte snelle stukken gaan daarom op gevoel als hartslag de maat is.
+- Racetempo op hartslag bij een doel dat veel langzamer is dan wat nu waarschijnlijk is: nooit lager dan rustig lopen.
 - De belasting volgt uit de inspanning, niet uit de maat. Dezelfde workout telt dus altijd even zwaar.
 - Loopvermogen is alleen vergelijkbaar met een drempel uit dezelfde meter.
 - Met een doeltijd die realistisch is, liggen de blokken op racetempo rond het tempo van die tijd; anders rond wat haalbaar is. De training zegt welk van de twee. Een doeltijd die makkelijk, ambitieus of niet haalbaar is, wordt gezegd. Voor een triatlon wordt een doeltijd nog niet beoordeeld.
@@ -117,13 +118,14 @@ Bronnen:
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`). Wie minder doet dan die eerste stappen, begint daar ook: een beetje trainen levert niet minder op dan niets.
 - De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan. Zolang de week geen plek heeft voor twee keer zwemmen, wordt die ene keer langer, voor hard werk uit, tot er twee passen. Eigen keuze.
 - Wie ooit lang fietste of liep maar weinig traint, houdt naast de lange sessie plek voor de kortste rustige van die sport: alleen een lange sessie per week is geen opbouw. Eigen keuze.
+- Naast een eigen vaste training mag een rustige loop de kortste zijn die er is (20 minuten). Anders komt de week steeds een paar minuten tekort voor nog een loop en groeit de lange loop niet. Bij triatlon gaat een lange rit of loop die nog achterligt op wat de afstand vraagt, dan voor een sleutelsessie. Eigen keuze.
 - In een korte week blijft elke sport erin. De lange rit en de lange loop wachten dan met groeien.
 - Hard werk groeit per week in kleine stappen. Een gemiste sleutelsessie schuift door.
 - Per lengte (de week, de langste sessie, het harde werk; bij triatlon per sport en samen) houdt het schema bij wat je nu aankunt. Trainen houdt dat vast en laat het met de gewone stap groeien. Een gemiste of grotendeels gemiste week laat er een deel van over, minder naarmate het langer geleden is (`after_gap_shares`, na een maand `after_break_share`, en na elke maand daarna nog eens dat deel: na twee maanden een kwart); daarna mag er elke week een stap bij (`after_gap_step`), geteld vanaf wat je echt deed, tot je terug bent bij wat het schema vraagt.
 - Een beetje trainen levert voor wat je daarna mag niet minder op dan niets doen, en meer doen niet minder dan minder doen.
 - Geen week die nog komt is zwaarder dan dezelfde week in het schema zoals het begon: niet in minuten, niet in de langste sessie (per sport) en niet in hard werk. Dat geldt ook voor het racetempo in de lange rit en de loop erna. Wat je deed, kan een week lichter maken, nooit zwaarder. Eigen keuze.
 - De week en de langste sessie volgen op de zwaarste week en de langste sessie die je in de laatste vier weken echt deed (de week per sport en samen): de gewone stap, of de stap van de weg terug, meer. Een herstelweek die je deed, houdt wat je had bereikt, maar maakt weken waarvan je maar een deel deed niet alsnog tot volle weken. Dat geldt ook wanneer het schema je naar zijn eigen week toe tilt (de volgende punten), na weken waarvan je het meeste maar niet bijna alles deed. De grens van de regel zelf is nooit lager dan wat de tijd zonder overlaat (na een maand `after_break_share` van wat hij was): wie 100 minuten liep, begint na een maand zonder niet opnieuw bij de eerste stappen, en een beetje doen in die maand levert niet minder op dan niets.
-- Een week zonder één trainingsdag (vakantie) komt in de plaats van de herstelweek vlak ervoor of erna: die wordt een gewone trainingsweek. Komt de volgende te snel, na minder belastingsweken dan de methode heeft, dan schuift hij een week op, maar nooit tot vlak voor de piek. Dichter bij de race blijft het ritme zoals het was, zodat de belasting naar de race toe blijft lopen. De test van een verplaatste herstelweek gaat mee. Dat een gemiste week als herstelweek telt, staat in `season-method` (`missed_is_recovery`); hoe de weken eromheen schuiven is onze eigen keuze.
+- Een week zonder één trainingsdag (vakantie) komt in de plaats van de herstelweek vlak ervoor of erna: die wordt een gewone trainingsweek. Komt de volgende te snel, na minder belastingsweken dan de methode heeft, dan schuift hij een week op, maar nooit tot vlak voor de piek, behalve als een methode met drie belastingsweken op rij daar zelf al een herstelweek heeft. Dichter bij de race blijft het ritme zoals het was, zodat de belasting naar de race toe blijft lopen. De test van een verplaatste herstelweek gaat mee. Dat een gemiste week als herstelweek telt, staat in `season-method` (`missed_is_recovery`); hoe de weken eromheen schuiven is onze eigen keuze.
 - Wat een gemiste week van de langste sessie overlaat, wordt afgerond op de dichtstbijzijnde vijf minuten, niet naar beneden: een gemiste week kost zo geen ronde stap extra.
 - Wie minstens 90% van een sessie deed, deed de sessie: niemand traint op de minuut. Tussen 70% en 90% is er geen sprong. Wat je daarna mag, ligt dan gelijkmatig tussen twee antwoorden: dat van de regel voor wat je deed (bij 70% en lager), en dat voor iemand die in elke grotendeels gedane week alles deed wat gevraagd was (vanaf 90%); die laatste miste dezelfde weken als jij. Dat optillen is hooguit een gewone stap boven wat je schema in de laatste vier weken echt had opgezet; een week die je helemaal miste, telt daarin voor niets, dus na een onderbreking bouwt het schema verder vanaf je eerste weken terug. De 90% en deze vorm zijn onze eigen keuze.
 - Een sessie die je helemaal oversloeg, hoort bij wat de week vroeg.
@@ -132,6 +134,8 @@ Bronnen:
 - Wie van één week 70% doet, houdt wat het schema had bereikt. Wie van elke week 70% doet, krijgt niet dezelfde week nog eens: elke week wordt iets kleiner opgezet, omdat hij volgt op wat je echt deed, en het doel raakt buiten bereik. Een schema voor 10 km dat begint met een week van 85 minuten en een lange loop van 35, staat na tien van zulke weken op 60 en 20. Hoe dichter bij 90%, hoe meer van de groei van het schema je meekrijgt. Wie meer doet, krijgt niet vanzelf meer.
 - Voor het doel is het krap onder wat genoeg is, en te weinig onder 80% daarvan (eigen keuze). Van de twee lange combinaties voor een hele triatlon mag er één wegvallen: dat is krap, niet te weinig.
 - Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
+- Een eigen vaste training die langer is dan de sessie waar die voor staat, kost in de taper geen training: de kortste rustige blijft, zolang de week hooguit 59 % van de zwaarste is. Dat is 41 % minder, het minste uit `evidence-tapering`; die houdt ook het aantal trainingen vast. Anders heeft de week er één minder.
+- Wie niets over kracht zegt, krijgt het één keer per week zolang de week minder dan 120 minuten van de sport heeft (alleen lopen, fietsen of zwemmen). Eén keer is 45 tot 55 minuten: binnen de 30 tot 60 minuten per week met de meeste gezondheidswinst, en één keer per week houdt kracht vast (`evidence-stay-fit`). Twee keer duurt tot bijna twee uur en zou meer zijn dan de sport zelf. De grens van 120 minuten is oordeel. Wie kracht kiest, krijgt die van de methode. Bij een triatlon zit de kleinste week ruim boven die grens.
 - Harde minuten die een opname laat zien buiten het werk dat meetelt (in een rustige training, of in een training naast het schema) tellen als drempelwerk mee voor de vraag of die dag zwaar was. Ze geven alleen ruimte rond die dag; als gedaan werk van het schema tellen ze niet.
 - Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Of het hard was, blijkt uit de opgenomen hartslag, of op de fiets uit het vermogen. Hartslag loopt achter; daar houdt de app rekening mee. Bovenin rustig telt nog als rustig. Is dat niet bekend, dan telt de sessie als gedaan: niet weten is iets anders dan niet doen. Die 70 % is onze eigen keuze.
 - Een lange combinatie is een rit met direct erna een loop, allebei met racetempo. Eerst lopen telt niet, en een paar snelle minuten in een rustige rit en loop ook niet.
@@ -768,6 +772,15 @@ missed_tight = 2
 missed_most = 3
 # Zo ver mag een week van de taper van zijn aandeel (`week_shares`) af liggen.
 taper_slack = 0.12
+# Een eigen vaste training die langer is dan de sessie waar die voor staat, kost in de taper geen
+# training: de kortste rustige blijft, zolang de week hooguit dit deel van de zwaarste is. Dat is
+# 41 % minder, het minste uit `evidence-tapering`; die houdt ook het aantal trainingen vast.
+taper_most_share = 0.59
+# Wie niets over kracht zegt, krijgt pas twee keer kracht in een week met minstens zoveel minuten
+# van de sport, en anders één keer. Eén keer is 45 tot 55 minuten: binnen de 30 tot 60 per week
+# met de meeste gezondheidswinst (`evidence-stay-fit`), en één keer houdt kracht vast. Twee keer
+# duurt tot bijna twee uur. De grens zelf is oordeel. Wie kracht kiest, krijgt die van de methode.
+strength_twice_minutes = 120
 round_minutes = 5
 # Een rustige loop met versnellingen: één van zoveel delen van de week (3 is een derde), minstens
 # zoveel minuten, en in een belastingsweek hooguit zoveel minuten boven de kortste rustige loop.

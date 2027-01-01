@@ -274,6 +274,9 @@ def targets(
         if bounds := values.get(measure):
             if effort == "race":
                 bounds = [math.floor(b + shift) for b in bounds]  # never past what it allows
+                easy = kb["measures"][sport]["easy"].get(measure)
+                if shift < 0 and measure == "heart_rate" and easy and bounds[0] < easy[0]:
+                    bounds = easy  # a goal far slower than likely: an easy run, never less
             target = {"type": TARGET[measure], "low": bounds[0], "high": bounds[1]}
             out[effort] = {"target": target}
         else:
@@ -372,6 +375,7 @@ class Start:
     never: frozenset[str] = frozenset()  # workouts the athlete does not want
     varied: bool = False  # other forms of the same session, or the same form growing
     strength: int | None = None  # at most so many strength sessions a week
+    strength_open: bool = False  # the athlete said nothing about strength
     off: frozenset[tuple[int, str]] = frozenset()  # (weeks to the race, day) without the sport
     race_day: str = "sun"
     races: tuple[template_races.Race, ...] = ()  # the other races of the season
@@ -1463,18 +1467,25 @@ def _season(
             # A moment shorter than the easy one it stands for: one more holds what it leaves, or
             # the week shrinks and the long one with it.
             most = 1
-        free = free[: max(most, 0)]
+        free, least = free[: max(most, 0)], low
         if start.week:  # a small week has fewer sessions, not shorter ones
-            free = free[: max(int((wanted - used) / low + 0.5), 0)]
-        each = low
+            fits = max(int((wanted - used) / low + 0.5), 0)
+            shortest = min(low, easy_minutes["race"][0])
+            spare = (wanted if room is None else room) - used + 1e-6
+            if fixed and kind == "load" and fits <= 1 and shortest <= spare < low:
+                # Beside the athlete's own moments the shortest there is, or the week stays
+                # behind by less than an easy one, every week again, and the long one with it.
+                fits, least = 1, shortest
+            free = free[:fits]
+        each = least
 
         def length(on: str) -> int:
             """The day before a B race holds the shortest there is."""
             return min(each, easy_minutes["race"][0]) if on in near.eve else each
 
         while free:
-            each = min(max(_round((wanted - used) / len(free), to), low), top)
-            while room and each - to >= low and used + sum(map(length, free)) > room + 1e-6:
+            each = min(max(_round((wanted - used) / len(free), to), least), top)
+            while room and each - to >= least and used + sum(map(length, free)) > room + 1e-6:
                 each -= to
             if not room or used + sum(map(length, free)) <= room + 1e-6:
                 break
@@ -1737,6 +1748,16 @@ def _season(
         if beside and room is not None:  # shorter, before it goes
             rest = room - long - sum(s["did"]["minutes"] for s in fixed)
             short = min(short, max(int(rest / to) * to, stride["least_minutes"]))
+        if kind == "taper" and fixed and full:
+            # A moment longer than the session it stands for costs no training of the week: the
+            # shortest easy one stays, as long as the taper is light enough with it.
+            shortest = min(low, easy_minutes["race"][0])
+            use = _minutes(any_measure, *_key(entry), css) if entry else short
+            held = sum(s["did"]["minutes"] for s in fixed) + long + (use if on else 0)
+            count = len(fixed) + bool(long) + bool(on)
+            lacks = count < min(every[kind], len(day["days"])) and wanted - held < low / 2
+            if lacks and held + shortest <= _round(rules["taper_most_share"] * max(full), to):
+                low, wanted = shortest, max(wanted, held + shortest)
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
@@ -1764,6 +1785,8 @@ def _season(
         starts = phase == "base" and len(out) < m["strength_start_weeks"]
         names = m["strength_templates"].get("start" if starts else phase) or []
         n = m["strength"][f"load_{phase}" if kind == "load" else kind]
+        if start.strength_open and asked["week"][1] < rules["strength_twice_minutes"]:
+            n = min(n, 1)  # without a wish it stays beside the sport, never more than that
         n = max(n - len(near.counts_as(STRENGTH)), 0)
         n = min(n, len(now["strength"]), n if start.strength is None else start.strength)
         for i in range(0 if past else n):

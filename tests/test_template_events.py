@@ -105,6 +105,32 @@ def _held(week: dict[str, Any]) -> list[tuple[str, str]]:
     return [(s["day"], s["role"]) for s in week["sessions"] if s["role"] != "strength"]
 
 
+@pytest.mark.parametrize("week", [235, 240, 245])
+def test_a_long_club_training_leaves_a_run_in_the_weekend_of_the_taper(week):
+    """Fewer minutes, not fewer runs: the third one stays, the shortest there is."""
+    kb, base = _tools()
+    club = Events(moments=_every_week(1, "run", 75, "hard", 18))
+    days = ("tue", "thu", "sat", "sun")
+    who = plan_templates.Start(longest=95, week=week, quality=20, days=days, events=club)
+    season = plan_templates.season(kb, base, "pyramidal", "half", "small", weeks=18, start=who)
+    taper = _at(season, 1)
+    assert taper["kind"] == "taper" and len(_held(taper)) == 3
+    assert any(day in ("sat", "sun") for day, _ in _held(taper))
+    minutes = _minutes(plan_templates, season)
+    most = max(minutes[w["to_race"]] for w in season["weeks"] if w["kind"] == "load")
+    assert minutes[1] <= kb["rules"]["taper_most_share"] * most + kb["rules"]["round_minutes"] / 2
+    assert plan_templates.faults(kb, base, season) == []
+
+
+def test_a_taper_week_that_is_full_with_a_club_training_gets_no_run_on_top():
+    kb, base = _tools()
+    club = Events(moments=_every_week(1, "run", 90, "hard", 18))
+    days = ("tue", "thu", "sat", "sun")
+    who = plan_templates.Start(longest=60, week=160, quality=20, days=days, events=club)
+    season = plan_templates.season(kb, base, "pyramidal", "half", "small", weeks=18, start=who)
+    assert _held(_at(season, 1)) == [("tue", FIXED), ("thu", "key")]
+
+
 def test_a_club_training_takes_the_place_of_a_session_of_its_kind():
     plain = _at(_laid(*HALF_PLAN, Events())[1], 14)
     week = _at(_laid(*HALF_PLAN, Events(moments=_every_week(3, "run", 75, "moderate")))[1], 14)
@@ -267,6 +293,41 @@ def test_an_easy_club_run_costs_a_triathlete_no_hard_run(goal):
         assert not [s for s in gone if s["role"] in ("key", "test", "brick")], (days, load)
         assert module.faults(*_tools(), season) == [] == unnamed(plain, season)
         assert module.outlook(*_tools(), season)["state"] == "on_course"
+
+
+@pytest.mark.parametrize(
+    ("method", "goal", "days", "weeks", "club"),
+    [
+        # The week lacked room for one more easy run by a few minutes, every week again.
+        ("pyramidal", "marathon", 6, 24, (1, "run", 60, "easy")),
+        # So did the week of running: every other run went, every week.
+        ("friel", "half_tri", 7, 24, (1, "run", 90, "easy")),
+        # The long run gave its minutes to a key session while it was still behind.
+        ("friel", "full", 7, 24, (1, "run", 60, "easy")),
+        # The long ride stayed on the day of the club, and its run had no place there.
+        ("friel", "half_tri", 7, 24, (5, "run", 60, "easy")),
+        ("friel", "half_tri", 7, 24, (5, "ride", 60, "easy")),
+    ],
+)
+def test_a_club_training_leaves_an_ordinary_athlete_the_goal(method, goal, days, weeks, club):
+    who = (method, goal, "runs weekly", days, weeks)
+    module, plain = _laid(*who, Events())
+    assert module.outlook(*_tools(), plain)["state"] != "not_enough"
+    _, season = _laid(*who, Events(moments=_every_week(*club, weeks)))
+    assert module.faults(*_tools(), season) == []
+    found = module.outlook(*_tools(), season)
+    assert found["state"] != "not_enough", found["reasons"]
+
+
+@pytest.mark.parametrize("at", [8, 10])
+def test_a_long_swim_lost_to_a_holiday_moves_to_a_week_beside_it(at):
+    """Half a triathlon in 18 weeks: one long swim fewer kept it from the goal."""
+    away = Events(off=frozenset(range(-7 * at, -7 * at + 7)))
+    module, season = _laid("friel", "half_tri", "trains", 5, 18, away)
+    found = module.outlook(*_tools(), season)
+    assert found["state"] != "not_enough"
+    assert "continuous" not in [x["code"] for x in found["reasons"]]
+    assert module.faults(*_tools(), season) == []
 
 
 def test_a_holiday_costs_what_it_costs_and_the_weeks_after_it_build_up_again():
@@ -695,12 +756,96 @@ def test_a_weekend_away_new_in_the_running_week(runtime, on, days, moved):
     assert "een dag dat je weg bent" in plan_texts.build(said[0], "nl")
 
 
+def _refused(rt, *codes: str) -> dict[str, Any]:
+    """No other plan comes in its place, also without answers about the start: what is lacking
+    and what does work is said, and a plan without it can be chosen. What works, is returned."""
+    with pytest.raises(plan_builder.Stays) as stays:
+        _answer(rt)
+    flag = stays.value.flag
+    assert flag["kind"] == "template_blocked" and flag["reasons"] == [*codes] and flag["lacks"]
+    lacks = plan_texts.lacks(flag["lacks"], "en")
+    shown = template_season.blocked(flag, "en")
+    assert shown is not None
+    (text,) = shown["what"]
+    assert all(x in text and x in stays.value.said("en") for x in lacks)
+    helps, said = flag["helps"], stays.value.said("en")
+    assert ("What does work" in text) == bool(helps) and "leaving it out of this plan" in said
+    assert ("training days a week" in text) == ("days" in helps)
+    for x in (text, said):
+        assert all(str(n) in x for k, n in helps.items() if k == "days")
+        assert ("this distance from" in x) == ("from" in helps)
+    assert plan_texts.unfit([*codes], "nl") in stays.value.said("nl")
+    assert not _rows(rt)
+    _choose(rt, leave_out=shown["leave_out"])
+    assert _answer(rt).season is not None
+    _choose(rt, leave_out=None)
+    return helps
+
+
+def _week_away(rt, race: date, weeks: int) -> None:
+    first = race - timedelta(weeks=weeks, days=6)
+    _event(rt, "unavailable", first, end_date=(first + timedelta(days=6)).isoformat())
+
+
+def test_one_training_day_more_is_named_only_when_it_helps(runtime, on):
+    _trained(runtime)
+    race = _settings(runtime, weeks=18, distance="half", hours_max=12, training_days=[1, 3, 6])
+    _week_away(runtime, race, 8)
+    _club(runtime, MONDAY + timedelta(days=3), minutes=75, load="easy")
+    helps = _refused(runtime, template_season.FIXED_MOMENTS)
+    assert helps["days"] == 4
+    more = template_season._more_days([1, 3, 6], 4)
+    _choose(runtime, training_days=more)
+    assert _answer(runtime).season is not None
+
+
+def test_a_later_race_is_named_with_its_day_and_no_more_days_than_a_week_has(runtime, on):
+    _trained(runtime)
+    race = _settings(runtime, weeks=20, distance="marathon", hours_max=12)
+    _week_away(runtime, race, 8)
+    helps = _refused(runtime, template_season.EVENTS)
+    assert "days" not in helps and date.fromisoformat(helps["from"]) > race
+
+
+def test_a_race_a_few_weeks_later_is_found_when_one_a_year_later_does_not_work(runtime, on):
+    _trained(runtime)
+    race = _settings(
+        runtime, weeks=14, distance="half", hours_max=12, training_days=[1, 2, 4, 5, 6]
+    )
+    _week_away(runtime, race, 8)
+    _club(runtime, MONDAY + timedelta(days=1), minutes=75, load="easy")
+    helps = _refused(runtime, template_season.FIXED_MOMENTS)
+    assert race < date.fromisoformat(helps["from"]) <= race + timedelta(weeks=12)
+
+
+def test_both_are_named_when_leaving_out_either_alone_is_not_enough(runtime, on):
+    _trained(runtime)
+    race = _settings(
+        runtime, weeks=20, distance="marathon", hours_max=12, training_days=[1, 3, 5, 6]
+    )
+    _week_away(runtime, race, 8)
+    _club(runtime, MONDAY + timedelta(days=3), minutes=90, load="easy")
+    both = (template_season.FIXED_MOMENTS, template_season.EVENTS)
+    _refused(runtime, *both)
+    goal = template_season.blocked(_stays_flag(runtime), "en")["leave_out"]["goal"]
+    for one in both:  # the promise is kept: with one of them in it there is no plan
+        _choose(runtime, leave_out={"goal": goal, "what": [one]})
+        with pytest.raises(plan_builder.Stays):
+            _answer(runtime)
+
+
+def _stays_flag(rt) -> dict[str, Any]:
+    with pytest.raises(plan_builder.Stays) as stays:
+        _answer(rt)
+    return stays.value.flag
+
+
 def test_a_hard_club_training_that_takes_race_pace_is_the_reason(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
     _club(runtime, MONDAY + timedelta(days=1), minutes=45, load="hard")
     _club(runtime, MONDAY + timedelta(days=5), minutes=120, load="hard")
-    assert _answer(runtime).reasons == (template_season.FIXED_MOMENTS,)
+    _refused(runtime, template_season.FIXED_MOMENTS)
     _left_out(runtime, template_season.FIXED_MOMENTS)
 
 
@@ -749,7 +894,7 @@ def test_events_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
     assert _answer(runtime).season is not None
     first = race - timedelta(weeks=8)
     _event(runtime, "unavailable", first, end_date=(first + timedelta(weeks=5)).isoformat())
-    assert _answer(runtime).reasons == (template_season.EVENTS,)
+    _refused(runtime, template_season.EVENTS)
     season = _left_out(runtime, template_season.EVENTS)
     assert any(
         w["sports"].get("run")
@@ -774,8 +919,9 @@ def test_a_club_training_and_a_trip_are_left_out_one_after_the_other(runtime, on
     assert not any(s.get("fixed") for w in season["weeks"] for s in w["sessions"])
 
 
-def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
-    _settings(runtime, **RUN_10K, **LIGHT)
+@pytest.mark.parametrize(("chosen", "times"), [({"strength": True}, 2), ({}, 1)])
+def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on, chosen, times):
+    _settings(runtime, **RUN_10K, **LIGHT, **chosen)
 
     def strength() -> dict[int, int]:
         weeks = _made(runtime)["weeks"]
@@ -787,7 +933,7 @@ def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
     was = strength()
     _club(runtime, MONDAY + timedelta(days=2), "strength", 45)
     now = strength()
-    assert max(was.values()) == 2 and all(now[n] == max(was[n] - 1, 0) for n in range(4))
+    assert max(was.values()) == times and all(now[n] == max(was[n] - 1, 0) for n in range(4))
 
 
 # --- a club training takes its own place, and no more ---------------------------------------------
@@ -995,6 +1141,70 @@ def test_a_season_done_as_planned_stays_as_it_was(method, goal, runner, days, cl
                 assert now["sessions"] == was["sessions"], (day, load, behind, was["to_race"])
 
 
+@pytest.mark.parametrize(
+    ("goal", "runner", "days", "weeks", "clubs", "minutes"),
+    [
+        ("full", "runs weekly", 5, 30, (2, 6), 150),
+        ("olympic_tri", "trains", 5, 20, (2, 6), 150),
+        ("half_tri", "trains", 7, 20, (2,), 120),
+    ],
+)
+def test_a_triathlon_done_as_planned_stays_as_it_was(goal, runner, days, weeks, clubs, minutes):
+    """Also beside hard club rides: what those cost is read from the season from the start."""
+    club = tuple(m for day in clubs for m in _every_week(day, "ride", minutes, "hard", weeks))
+    who = replace(_who(goal, runner, days), events=Events(moments=club))
+    kb, base = _tools()
+    player = replay.Replay(kb, base, ("friel", goal, triathlon_templates.size_for(kb, goal, who)))
+    first = player.look(weeks, who, [])
+    for behind in (2, 7, 12):
+        done = [
+            [
+                {**s, "did": s.get("did") or player.session(s, who)[1]}
+                for s in week["sessions"]
+                if s["role"] != "strength"
+            ]
+            for week in first["weeks"][:behind]
+        ]
+        again = player.look(weeks, who, done)
+        for was, now in zip(first["weeks"][behind:], again["weeks"][behind:], strict=True):
+            assert now["sessions"] == was["sessions"], (behind, was["to_race"])
+
+
+@pytest.mark.parametrize(
+    ("goal", "runner", "days", "weeks", "race", "away", "club"),
+    [
+        ("olympic_tri", "trains", 5, 20, (43, "B", "triathlon", 51.5), 7, (2, "ride", 120, "easy")),
+        ("half_tri", "trains", 7, 20, (43, "B", "run", 30.0), 4, (2, "run", 60, "moderate")),
+        ("full", "experienced", 7, 24, (43, "B", "run", 42.2), 13, (3, "run", 120, "hard")),
+    ],
+)
+def test_a_triathlon_with_a_long_race_and_a_club_training_stays_as_it_was(
+    goal, runner, days, weeks, race, away, club
+):
+    """The easy week after that race is in the season from the start too, so what the club
+    training takes is read from the same weeks at the first look and at every later one."""
+    off = frozenset(range(-7 * away + 1, -7 * away + 4))
+    events = Events(off=off, moments=_every_week(*club, weeks))
+    who = replace(_who(goal, runner, days), races=_races(race), events=events)
+    kb, base = _tools()
+    player = replay.Replay(kb, base, ("friel", goal, triathlon_templates.size_for(kb, goal, who)))
+    first = player.look(weeks, who, [])
+    for behind in (2, 8):
+        weeks_done = first["weeks"][:behind]
+        done = [
+            [
+                {**s, "did": s.get("did") or player.session(s, who)[1]}
+                for s in week["sessions"]
+                if s["role"] != "strength"
+            ]
+            for week in weeks_done
+        ]
+        kept = tuple((w["to_race"], w["kind"] == "recovery") for w in weeks_done)
+        again = player.look(weeks, replace(who, events=replace(events, behind=kept)), done)
+        for was, now in zip(first["weeks"][behind:], again["weeks"][behind:], strict=True):
+            assert now["sessions"] == was["sessions"], (behind, was["to_race"])
+
+
 def test_a_race_new_in_the_running_week_names_the_long_run_it_takes(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
@@ -1009,3 +1219,28 @@ def test_a_race_new_in_the_running_week_names_the_long_run_it_takes(runtime, on)
     assert not [r for r in _rows(runtime) if r["date"] == sunday and r["sport"] == "Run"]
     here = [n for n in _notes(out, "incomplete") if monday.isoformat() in n["weeks"]]
     assert [(n["role"], n["why"]) for n in here] == [("long", "race")]
+
+
+@pytest.mark.parametrize(
+    ("goal", "run", "days", "weeks", "off", "club"),
+    [
+        ("olympic_tri", "trains", 5, 20, (9, 4), False),  # the long swim was a few seconds too long
+        ("olympic_tri", "experienced", 7, 18, (13,), True),  # the brick made way for the club run
+        ("full", "experienced", 7, 18, (15,), True),  # and the long swim
+        ("marathon", "experienced", 7, 18, (8,), False),  # the last recovery week came early
+    ],
+)
+def test_a_week_off_costs_no_long_swim_brick_or_long_run(goal, run, days, weeks, off, club):
+    """What the season has without the week off it keeps with it: in the same week, or in the
+    week beside it."""
+    kb, base = _tools()
+    moments = _every_week(1, "run", 75, "easy", weeks) if club else ()
+    away = frozenset(n for left in off for n in range(-7 * left, -7 * left + 7))
+    who = replace(_who(goal, run, days), events=Events(off=away, moments=moments))
+    module: Any = plan_templates if goal == "marathon" else triathlon_templates
+    size = module.size_for(kb, goal, who)
+    if goal == "marathon":
+        season = module.season(kb, base, "pyramidal", goal, size, weeks=weeks, start=who)
+    else:
+        season = module.season(kb, base, "friel", goal, size, weeks=weeks, athlete=who)
+    assert module.outlook(kb, base, season)["reasons"] == []

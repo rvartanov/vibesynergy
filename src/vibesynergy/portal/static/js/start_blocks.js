@@ -89,7 +89,7 @@ export function upcomingLine(day, today) {
 function itemHtml(item, linkActivities) {
   const title = esc(item.title || sportName(item.sport) || t("Workout"));
   if (item.kind === "race") return `<span class="chip race">${t("race")}</span> <b>${title}</b>`;
-  if (item.kind === "event") return `<span class="chip info">${t("event")}</span> ${title}`;
+  if (item.kind === "event") return `<span class="chip info">${t("event")}</span> ${item.training_on ? esc(t("{name} (workout moved to {date})", { name: item.title || "", date: shortDay(item.training_on) })) : title}`;
   const done = item.status === "done" || item.status === "changed";
   const chip = done ? ` <span class="chip good">${t(item.status === "done" ? "done" : "≈ changed")}</span>` : item.status === "missed" ? ` <span class="chip warning">${t("missed")}</span>` : "";
   // Done, the title links to the activity; planned, it opens to its steps (#181).

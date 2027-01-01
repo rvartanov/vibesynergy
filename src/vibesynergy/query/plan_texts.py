@@ -476,6 +476,29 @@ def unfit(codes: list[str], language: str, *, alone: bool = False) -> str:
     return _template_unfit(codes, i18n.translator(language), alone)
 
 
+def beside(what: str, flag: dict[str, Any], language: str) -> str:
+    """Something in the way of the goal, with what the season lacks beside it and what does work
+    with it in (``template_season._Maker.beside``)."""
+    tr = i18n.translator(language)
+    out = tr(
+        "{what}. With that in it your season does not reach your goal: {lacks}",
+        what=what,
+        lacks=_template_lacks(flag["lacks"], tr),
+    )
+    if works := _works_beside(flag, tr):
+        out += ". " + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
+    return out
+
+
+def _works_beside(flag: dict[str, Any], tr: i18n.Translator) -> list[str]:
+    helps = flag.get("helps") or {}
+    works = [_more_time({"days": helps["days"]}, tr)] if helps.get("days") else []
+    if helps.get("from"):
+        day = format_user_date(date.fromisoformat(helps["from"]))
+        works.append(tr("this distance from {date}", date=day))
+    return works
+
+
 def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """What a season lacks of its goal (``plan_templates.outlook``), in words."""
     return "; ".join(_each_lack(reasons, tr))
@@ -914,6 +937,17 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
         return tr(
             "No plan was made: a plan template cannot hold {what}. Leave that out of this plan.",
             what=_template_unfit(flag["reasons"], tr, True),
+        )
+    if flag.get("lacks"):
+        works = [*_works_beside(flag, tr), tr("leaving it out of this plan")]
+        return (
+            tr(
+                "No plan was made: with {what} in it the season does not reach your goal: {lacks}.",
+                what=_template_unfit(flag["reasons"], tr),
+                lacks=_template_lacks(flag["lacks"], tr),
+            )
+            + " "
+            + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
         )
     if more := flag.get("more"):
         return tr(

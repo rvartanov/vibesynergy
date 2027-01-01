@@ -41,6 +41,7 @@ log = logging.getLogger(__name__)
 
 AUTHOR = "event_sync"
 MOMENT_PREFIX = "event:"
+AWAY_REACH = 31  # days around an event in which its moved workout is looked for
 REASON = "{count} planned session(s) removed: their event is no longer in the calendar"
 CAUSE_TEXT = "Event gone: {names}"
 NO_COUNT_SPORTS = ("mobility", "core")
@@ -95,6 +96,51 @@ def moment_sessions(engine: Engine, first: date, last: date) -> dict[tuple[str, 
             )
         ).all()
     return {(tie, day): str(i) for i, day, workout in rows if (tie := moment_of(workout))}
+
+
+def away(engine: Engine, rows: list[dict[str, Any]], today: date) -> dict[str, dict[str, Any]]:
+    """Per event row (by id) whose workout of the plan is not on its day any more, what became
+    of it: ``{"state": "skipped"}`` (by the athlete) or ``{"state": "moved", "date"}``. An
+    event that has a planned workout on its day is left out."""
+    plan_id = plan_model.leading_plan(engine)
+    days = {str(r["id"]): r["date"] for r in rows}
+    if plan_id is None or not days:
+        return {}
+    of = {str(r["workout_id"]): str(r["id"]) for r in rows if r.get("workout_id")}
+    with engine.connect() as conn:
+        sessions = conn.execute(
+            select(
+                plan_session.c.id,
+                plan_session.c.date,
+                plan_session.c.status,
+                plan_session.c.workout,
+            ).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.date.between(
+                    min(days.values()) - timedelta(days=AWAY_REACH),
+                    max(days.values()) + timedelta(days=AWAY_REACH),
+                ),
+            )
+        ).all()
+    there: set[str] = set()
+    found: dict[str, dict[str, Any]] = {}
+    skipped: dict[str, str] = {}
+    for s in sessions:
+        ident = of.get(str(s.id)) or moment_of(s.workout) or ""
+        if ident not in days:
+            continue
+        if s.status == "planned" and s.date == days[ident]:
+            there.add(ident)
+        elif s.status == "planned":
+            found[ident] = {"state": "moved", "date": s.date.isoformat()}
+        elif s.status == "skipped":
+            skipped[str(s.id)] = ident
+    if skipped:  # only what the athlete skipped: what a change of the plan took out is no skip
+        first, last = min(s.date for s in sessions), max(s.date for s in sessions)
+        for s in plan_model.skipped_sessions(engine, first, last, today, plan_id):
+            if ident := skipped.get(str(s["session_id"])):
+                found.setdefault(ident, {"state": "skipped"})
+    return {ident: what for ident, what in found.items() if ident not in there}
 
 
 def _linked_workouts(rows: dict[str, dict[str, Any]]) -> dict[str, str]:
