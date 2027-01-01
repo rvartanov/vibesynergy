@@ -107,6 +107,10 @@ another method's triathlon season, – shown grey with the reason.
 | Pyramidal | | | yes |
 | Friel | | | yes |
 
+| Method | Swim 750 m | Swim 1500 m | Swim 3800 m | Swim 5 km |
+|---|---|---|---|---|
+| CSS | yes | yes | yes | yes |
+
 Every other pair is served by the week calculation. These running methods have no template yet:
 
 | Method | Why not |
@@ -142,6 +146,26 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   with the week calculation: their terrain asks more than the profile of the road.
 
 `tests/test_ride_goals.py` measures the share of each zone against what the method says.
+
+**Swimming** goes through that code too, and adds one thing: metres.
+
+- A swim goal is written in metres (`in_metres`), because a distance asks metres. The season is
+  made in minutes, because growth and time are. `for_swimmer` turns the goal into minutes for
+  the athlete's own CSS, or for 2:00 per 100 m without one.
+- A long or easy swim is a number of minutes in the season and a real workout in the plan: the
+  most metres this swimmer swims in that time, from the sizes in `[swim_time.fits]`
+  (`in_metres`). So a slower swimmer gets fewer metres and never a longer session than planned.
+- What is enough is the longest swim without a stop, in metres, next to the week.
+- What was swum counts by its metres when they are known, and not by its time (`_swum`). Only a
+  technique session has a margin for drills a watch misses (`drills_missed`).
+- Every session works by swim pace and by feel. Heart rate is no measure for a swim here.
+- A race in a pool and one in open water have the same template.
+- The longest part without a stop grows through the base: with `unbroken` a long swim gets the
+  longest parts that follow on what was swum so far (`_unbroken`). In the build the long swim
+  goes without a rest, as soon as that is no big jump any more (`jump`).
+- A threshold set has a most in minutes too (`set_minutes_max`), for a slow swimmer. Without a pool there is no swim template.
+
+`tests/test_swim_goals.py` holds these for swimmers from 1:20 to 3:20 per 100 m.
 
 ### What changes against the current offer
 
@@ -203,6 +227,9 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **Limits** that pause the sport take those days out of the week as it was planned; the next hard
   session waits. What is left gets no longer or harder for it, in that sport or another. Limits on
   exercises keep working in the workout library.
+- **Days**: a swim plan keeps to the swim days of the athlete, also when they train on more days.
+  Who can train on any day and wishes a day for the long session gets the usual days moved along
+  with it (`_around`), so the hard days keep their room.
 - **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
   named as one the goal cannot do without. Variation swaps a session only for a form with about
   the same work and a similar longest block.

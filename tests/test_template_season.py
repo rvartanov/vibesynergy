@@ -146,7 +146,13 @@ def _stamp(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _activity(
-    rt, day: date, sport: str, minutes: float, at: datetime | None = None, **recorded: Any
+    rt,
+    day: date,
+    sport: str,
+    minutes: float,
+    at: datetime | None = None,
+    metres: float | None = None,
+    **recorded: Any,
 ) -> None:
     """``at``: when it began; ``recorded``: per column a value for every second."""
     now, ident = utc_now(), f"act-{next(_IDS)}"
@@ -169,6 +175,7 @@ def _activity(
                 "name": "Training",
                 "elapsed_s": minutes * 60,
                 "moving_s": minutes * 60,
+                "distance_m": metres,
                 "primary_source": "garmin",
                 "sources": [f"garmin:{ident}"],
                 "updated_at": now,
@@ -932,6 +939,81 @@ def test_a_week_done_as_planned_changes_nothing(runtime, on):
             _activity(runtime, row["date"], "running", row["duration_s"] / 60)
     assert _apply(runtime, LATER, whole=True)["revision"] is None
     assert _plan(runtime) == before
+
+
+@pytest.mark.parametrize("pace", [80, 100, 170])
+@pytest.mark.parametrize("distance", ["1500m", "3800m"])
+def test_who_swims_every_metre_keeps_the_plan_at_any_pace(runtime, on, distance, pace):
+    """A swim is asked in metres. Without a threshold the plan counts on 2:00 per 100 m: who is
+    faster is done sooner, and did all of it all the same."""
+    said = {"day": TODAY.isoformat(), "swim": {"longest": 50, "week": 150, "quality": 10}}
+    swim = {"sport": "swim", "distance": distance, "method": "css", "starting_point": said}
+    _settings(runtime, **swim, type="pool", weeks=20)
+    _apply(runtime)
+    before = _plan(runtime)
+    today = MONDAY + timedelta(weeks=9)
+    for row in _rows(runtime):
+        if row["date"] < today and row["sport"] == "Swim":
+            metres = workout_model.total_metres(row["workout"]["steps"])
+            assert metres
+            _activity(runtime, row["date"], "swimming", metres * pace / 6000, metres=metres)
+    verdict, season = _now(runtime, today)
+    assert verdict == 2, season
+    assert _apply(runtime, today, whole=True)["revision"] is None
+    assert _plan(runtime) == before
+
+
+@pytest.mark.parametrize("training_days", [None, [0, 1, 3, 4, 6]])
+def test_a_swim_plan_keeps_to_the_pool_days(runtime, on, training_days):
+    """Also when the athlete can train on more days, or on all of them."""
+    said = {"day": TODAY.isoformat(), "swim": {"longest": 50, "week": 150, "quality": 10}}
+    more = {"training_days": training_days} if training_days else {}
+    swim = {"sport": "swim", "distance": "1500m", "method": "css", "starting_point": said}
+    _settings(runtime, **swim, **more, type="pool", preferences={"swim_days": [1, 3, 6]})
+    found = _answer(runtime).season
+    assert found is not None
+    swims = [s for w in found["weeks"] for s in w["sessions"] if s["sport"] == "swim"]
+    assert {date.fromisoformat(s["date"]).weekday() for s in swims} == {1, 3, 6}
+
+
+@pytest.mark.parametrize(
+    ("sport", "distance", "method"), [("run", "10k", "pyramidal"), ("ride", "time_trial", "coggan")]
+)
+def test_a_plan_of_one_sport_keeps_to_the_day_of_the_long_session(
+    runtime, on, sport, distance, method
+):
+    """Friday: none of the days the smallest plan of a runner comes with."""
+    wished = {f"long_{sport}_days": [4]}
+    _settings(runtime, sport=sport, distance=distance, method=method, preferences=wished)
+    _choose(runtime, hours_max=9)
+    found = _answer(runtime).season
+    assert found is not None
+    longs = [s for w in found["weeks"] for s in w["sessions"] if s["role"] == "long"]
+    assert longs and {date.fromisoformat(s["date"]).weekday() for s in longs} == {4}
+
+
+@pytest.mark.parametrize("distance", ["1500m", "3800m"])
+@pytest.mark.parametrize("which", ["every swim", "the long swims"])
+def test_half_the_metres_of_a_swim_is_half_of_it_in_any_time(runtime, on, which, distance):
+    """In the time of the whole session, or more: what was not swum is seen."""
+    said = {"day": TODAY.isoformat(), "swim": {"longest": 60, "week": 180, "quality": 15}}
+    swim = {"sport": "swim", "distance": distance, "method": "css", "starting_point": said}
+    _settings(runtime, **swim, type="pool", weeks=18)
+    _apply(runtime)
+    before = _plan(runtime)
+    today = MONDAY + timedelta(weeks=14)
+    for row in _rows(runtime):
+        if row["date"] < today and row["sport"] == "Swim":
+            ident = row["workout"]["template"]["id"]
+            half = which == "every swim" or ident in ("swim_long", "swim_continuous")
+            metres = workout_model.total_metres(row["workout"]["steps"]) * (0.5 if half else 1)
+            _activity(runtime, row["date"], "swimming", row["duration_s"] / 60, metres=metres)
+    try:
+        _apply(runtime, today, whole=True)
+    except plan_builder.Stays as stays:  # the goal is out of reach, and that is said
+        assert stays.flag["kind"] == "template_stays"
+    else:
+        assert _plan(runtime) != before
 
 
 def test_a_missed_week_is_followed_from_the_plans_own_start(runtime, on):
