@@ -3097,3 +3097,11 @@ def test_too_few_hours_for_a_ride_plan_leaves_no_other_plan_in_its_place(runtime
     assert refused.value.flag["kind"] == "template_blocked"
     assert refused.value.flag["reasons"] == ["hours"]
     assert not _rows(runtime)
+
+
+def test_a_triathlon_without_tests_in_a_method_without_a_template(runtime, on):
+    """Such a method has no tests per sport: the week calculation makes the plan."""
+    _trained(runtime)
+    _settings(runtime, **{**OLYMPIC, "method": "pyramidal"}, tests=False)
+    answer = _answer(runtime)
+    assert answer.season is None and template_season.METHOD in answer.reasons

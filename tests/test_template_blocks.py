@@ -34,6 +34,7 @@ from vibesynergy.store.schema import plan_target
 RUNS = [p for p in PAIRS if p[0] != "friel"]
 SWIM = {"sport": "swim", "distance_m": 1500}
 TOUR = {"sport": "ride", "distance_m": 100 * 1000}
+KEYS = ("key1", "key2", "test")
 
 
 def _season(method: str, goal: str, who: Any, weeks: int) -> dict[str, Any]:
@@ -186,3 +187,26 @@ def test_a_block_has_no_swim_on_a_day_without_a_pool(runtime, on):
     assert week["sports"].get("swim", 0) == 0
     assert week["hours"] <= sum(s["minutes"] for s in week["sessions"]) / 60 + 0.01
     assert _days(weeks[8], True) and not weeks[8]["left_out"]
+
+
+TRIAL = {"sport": "ride", "distance": "time_trial", "method": "coggan", "hours_max": 12}
+
+
+@pytest.mark.parametrize("hours", [(4, 7), (7, 12)])
+def test_the_hard_session_of_a_block_keeps_its_distance_from_every_key_session(runtime, on, hours):
+    """Also from one whose load is called moderate (tempo), and over the end of the week."""
+    more = {"preferences": {"long_ride_days": [5]}, "rhythm": "2:1"}
+    low, high = hours
+    race = _settings(runtime, 20, **{**TRIAL, **more, "hours_min": low, "hours_max": high})
+    side = race - timedelta(weeks=8)
+    add_race(runtime.engine, "Made-up Run", side, "B", sport="run", distance_m=21097)
+    season = _answer(runtime).season
+    weeks, hard_ones = season["weeks"], 0
+    key = [s["date"] for w in weeks for s in w["sessions"] if s.get("role") in KEYS]
+    for s in (s for w in weeks for s in w["sessions"] if s.get("block")):
+        if s["load"] == "hard":
+            hard_ones += 1
+            own = date.fromisoformat(s["date"])
+            near = [d for d in key if abs((date.fromisoformat(d) - own).days) < 2]
+            assert not near, (s["date"], s["name"], near)
+    assert hard_ones  # the race still gets its own hard work

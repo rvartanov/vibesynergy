@@ -10,6 +10,8 @@ template gives the weeks, lends the minutes from its easy training
 
 from __future__ import annotations
 
+import math
+from collections.abc import Collection
 from datetime import date, timedelta
 from typing import Any
 
@@ -40,7 +42,7 @@ class Blocks:
         main: str,
     ) -> None:
         from vibesynergy.query import plan_builder as pb
-        from vibesynergy.query import plan_methods, race_blocks, season_method
+        from vibesynergy.query import plan_methods, plan_templates, race_blocks, season_method
 
         self.current, self.method, self.main = current, method, main
         self.side = [r for r in side if r.get("priority") in ("B", "C")]
@@ -69,7 +71,9 @@ class Blocks:
         else:
             self.values = pb._kb_values(self.kb)  # pyright: ignore[reportPrivateUsage]
         gap = self.plan.min_gap_days if self.plan is not None else 0
-        self.gap = gap or race_blocks.hard_gap_days(self.kb) or 1
+        # Two hard days are as far apart as the template's own are.
+        room = math.ceil(plan_templates.load(engine)["rules"]["hours_between"] / 24)
+        self.gap = max(gap or race_blocks.hard_gap_days(self.kb) or 1, room)
 
     def hours(self, weeks: list[dict[str, Any]], begin: dict[str, Any] | None) -> list[float]:
         """The hours of each week as the week calculation has them: from what the athlete did in
@@ -127,11 +131,17 @@ class Blocks:
         return tuple(out)
 
     def add(
-        self, n: int, monday: date, sessions: list[dict[str, Any]], near: Week
+        self,
+        n: int,
+        monday: date,
+        sessions: list[dict[str, Any]],
+        near: Week,
+        hard: Collection[date] = (),
     ) -> list[dict[str, Any]]:
         """Week ``n`` with its block sessions: on the athlete's days, never on a race day or a
         day away, beside the key and long sessions only when no other day is left, and with a
-        day without training as long as the week has one."""
+        day without training as long as the week has one. ``hard``: the hard days
+        of the season by the template's own rule, also those just before and after this week."""
         from vibesynergy.query import plan_builder as pb
 
         if not self.on or n >= len(self.sessions) or not self.sessions[n]:
@@ -156,9 +166,12 @@ class Blocks:
         if not days:
             return sessions
         # No hard session in the easy days around a race or a hard day either.
-        around = [
-            {"date": (monday + timedelta(days=DAYS.index(d))).isoformat(), "load": "hard"}
-            for d in near.closed
+        closed = [monday + timedelta(days=DAYS.index(d)) for d in near.closed]
+        beside = [d for d in hard if not 0 <= (d - monday).days < 7]
+        around = [{"date": d.isoformat(), "load": "hard"} for d in (*closed, *beside)]
+        # A template's own rule says what is hard: a tempo session too, whose load is moderate.
+        own = [
+            {**x, "load": "hard"} if date.fromisoformat(x["date"]) in hard else x for x in sessions
         ]
         last = {
             sport: (item["race"]["date"] - monday).days - 1
@@ -168,7 +181,7 @@ class Blocks:
         return sessions + pb._block_days(  # pyright: ignore[reportPrivateUsage]
             monday,
             block,
-            [*sessions, *({**x, "sport": self.main} for x in around)],
+            [*own, *({**x, "sport": self.main} for x in around)],
             {**self.current, "training_days": days},
             self.gap,
             last,
