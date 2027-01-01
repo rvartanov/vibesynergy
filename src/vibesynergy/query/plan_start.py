@@ -17,6 +17,7 @@ from typing import Any
 
 from sqlalchemy import Engine
 
+from vibesynergy.query import plan_blocks
 from vibesynergy.query import plan_templates as pt
 from vibesynergy.query import template_season as ts
 
@@ -24,21 +25,23 @@ from vibesynergy.query import template_season as ts
 NEVER = (ts.GOAL, ts.TOO_CLOSE, ts.TOO_FAR)
 
 
-def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any]:
-    from vibesynergy.query import (
-        plan_builder,
-        plan_methods,
-        plan_texts,
-        races,
-        ready_plans,
-        workout_method,
-    )
+def races_of(
+    engine: Engine, data_dir: Any, today: date, language: str = "en"
+) -> list[dict[str, Any]]:
+    """The races to come as goals of the form, each with its methods."""
+    from vibesynergy.query import plan_builder, plan_methods
 
     info = plan_builder.settings(engine, data_dir, today, language)
-    kb, start = pt.load(engine), ts.next_start(today)
+    return _goals(engine, info, today, language, plan_methods.definitions(engine))
+
+
+def _goals(
+    engine: Engine, info: dict[str, Any], today: date, language: str, known: dict[str, Any]
+) -> list[dict[str, Any]]:
+    from vibesynergy.query import plan_builder, plan_methods, plan_texts, races, workout_method
+
+    kb, now = pt.load(engine), info["settings"]
     workout = workout_method.load(engine)
-    known = plan_methods.definitions(engine)
-    now = info["settings"]
 
     def asks(race: dict[str, Any], follows: dict[str, Any]) -> dict[str, Any]:
         """What the form says about a race once its sport and distance are known."""
@@ -118,17 +121,35 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
                 "kinds": kinds,
             }
         )
+    return goals
+
+
+def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any]:
+    from vibesynergy.query import plan_builder, plan_methods, plan_next_block, ready_plans
+
+    info = plan_builder.settings(engine, data_dir, today, language)
+    known, now = plan_methods.definitions(engine), info["settings"]
     plans = ready_plans.load()
     return {
-        "goals": goals,
-        "goal": (now.get("goal") or {}).get("race"),
+        "goals": _goals(engine, info, today, language, known),
+        # Without a race: blocks of some weeks with a test, in one sport (``plan_blocks``).
+        "blocks": plan_blocks.form(engine, info, today, language, known),
+        # On a plan without a race: what can come after it (``plan_next_block``).
+        "offer": plan_next_block.offer(engine, data_dir, today, language),
+        "goal": (now.get("goal") or {}).get("race") or plan_blocks.form_goal(now),
         "method": now.get("method"),
-        # The plans without a race stay as they are until there is a template for them.
+        # The ready-made plans without a race: a first base on the bike, and learning to run.
         "ready": [
-            {"id": ident, "name": plan["name"][language], "summary": plan["summary"][language]}
+            {
+                "id": ident,
+                "name": plan["name"][language],
+                "summary": plan["summary"][language],
+                # A fixed base: the form says that a block makes one fitted to the athlete.
+                "base": plan["goal"] == "base",
+            }
             for ident, plan in plans.items()
             if plan["goal"] not in ("10k", "half")
         ],
-        "start": start.isoformat(),
+        "start": ts.next_start(today).isoformat(),
         "today": today.isoformat(),
     }

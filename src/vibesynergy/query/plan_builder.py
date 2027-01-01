@@ -22,7 +22,7 @@ from typing import Any
 
 from vibesynergy import i18n
 from vibesynergy.i18n import Refusal
-from vibesynergy.query import equipment, plan_texts, plan_week_hours
+from vibesynergy.query import equipment, plan_blocks, plan_texts, plan_week_hours
 from vibesynergy.query.plan_preferences import is_endurance
 
 # Per race at most this many block choices are stored (an input limit, #254).
@@ -435,7 +435,7 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
                 # No main race (#339): only a method that works without one.
                 if item.get("race") or item.get("new"):
                     raise ValueError("plan_builder.goal: no race, or a race; not both")
-                out[key] = {"none": True}
+                out[key] = {"none": True, **plan_blocks.stored(item)}
                 continue
             if item.get("race") and item.get("new"):
                 raise InputError("Choose one goal: an existing race or a new one, not both.")
@@ -1317,7 +1317,8 @@ def choice_problems(
         chosen = plan_custom_distance.shown(engine, chosen)
     else:
         chosen = plan_custom_distance.read(formats, chosen, strict=False)[0]
-    sport, distance = chosen.get("sport"), chosen.get("distance")
+    block = plan_blocks.asked(chosen)
+    sport, distance = chosen.get("sport"), None if block else chosen.get("distance")
     race = next((r for r in races if goal.get("race") and r.get("id") == goal["race"]), None)
     # A main race known only by its name (goal.new) is not checked: a name only suggests a
     # sport (#339; the form says so and may preselect a triathlon).
@@ -1372,7 +1373,10 @@ def choice_problems(
                     "text": f"method {other} cannot fill {plan_sport}: choose another sport method",
                 }
             )
-    if goal.get("none") and not (defn is not None and defn.no_race):
+    alone = defn is not None and defn.no_race
+    if block and method:
+        alone = plan_blocks.serves(engine, block, str(method))
+    if goal.get("none") and not alone:
         out.append(
             {
                 "kind": "no_race",
@@ -1937,6 +1941,8 @@ PEAK_WEEKS = 2
 
 def _race_date(current: dict[str, Any], races: list[dict[str, Any]]) -> date | None:
     goal = current.get("goal") or {}
+    if goal.get(plan_blocks.UNTIL):  # a block without a race: its last day
+        return date.fromisoformat(goal[plan_blocks.UNTIL])
     if goal.get("new"):
         return date.fromisoformat(goal["new"]["date"])
     found = next((r for r in races if r["id"] == goal.get("race")), None)
@@ -7542,6 +7548,7 @@ def goal_note(current: dict[str, Any], custom: Any, plan: Any) -> dict[str, Any]
             "method": plan.id if plan is not None else None,
             "method_name": plan.name() if plan is not None else None,
             "custom_km": dict(custom.km) if custom is not None else None,
+            **plan_blocks.noted(current),
         }
     )
 

@@ -101,6 +101,7 @@ Bronnen:
 - Een rustige loop met versnellingen is een derde van de week lang, minstens 20 minuten, en in een belastingsweek hooguit 10 minuten langer dan de kortste rustige loop (`[rules] strides`). Praktijk en oordeel.
 - Een triatlonweek staat als dag, sport, rol en rang (1 is het belangrijkst).
 - `[methods.<methode>.by_goal.<doel>]`: wat de methode voor dat doel anders doet; wat er niet staat, is als bij de methode.
+- `[blocks]`: een plan zonder wedstrijd. Twaalf weken in het ritme van de methode (drie weken belasting, één herstelweek), alleen de basis, met een test in de laatste week. Geen opbouwfase, piek, taper of racetempo. `[blocks.goals]`: welke methode welk blok kan dragen; de maten en de sleutelsessies komen van de sjablonen hierboven.
 
 ## Voor wie
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
@@ -110,6 +111,9 @@ Bronnen:
 - De langste loop van de marathon stopt op tijd en niet op afstand. Wie over de marathon vijf uur doet, loopt in 150 minuten ongeveer de helft; langer lopen kost dan vooral herstel. Dat laatste is oordeel, geen onderzoek.
 - De leeftijd verandert een sjabloon niet. De grenzen volgen op wat iemand nu echt doet, en dat telt op elke leeftijd. Wie meer herstel nodig heeft (`evidence-masters-athletes`), kiest minder dagen.
 - Gepolariseerd past het best bij wie minstens vijf dagen loopt. Met drie of vier dagen blijft er één harde sessie per week over. Voor een eerste marathon is piramidaal de veiligste keuze.
+- Fit blijven doet alleen de methode Fit blijven: één stevige training per week (FIT-3), elke vier weken een andere vorm (FIT-4), twee keer kracht, en de week blijft even groot zodra hij past. Onder 150 minuten per week (FIT-1) komt er ook een blok; het zegt erbij dat het minder is dan het advies.
+- Een basis houden of opbouwen doen de methodes die een eigen basisperiode hebben. De andere zijn gemaakt om naar een wedstrijd toe te werken.
+- Twaalf weken voor een blok is onze eigen keuze, binnen de 6 tot 12 weken tussen twee testen van FIT-7. De test mag 30% van de laatste week zijn in plaats van 20%, omdat er daarna niets zwaars meer komt. Anders kreeg wie twee uur per week traint nooit een test. Een kortere vorm van deze testen kent de kennisbank niet. Is de week ook daarvoor te klein, dan is er geen test en zegt het plan dat.
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`). Wie minder doet dan die eerste stappen, begint daar ook: een beetje trainen levert niet minder op dan niets.
 - De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan. Zolang de week geen plek heeft voor twee keer zwemmen, wordt die ene keer langer, voor hard werk uit, tot er twee passen. Eigen keuze.
 - Wie ooit lang fietste of liep maar weinig traint, houdt naast de lange sessie plek voor de kortste rustige van die sport: alleen een lange sessie per week is geen opbouw. Eigen keuze.
@@ -1543,6 +1547,110 @@ long_to = 5500
 week_metres = [12000, 19000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
 easy_metres = { load = [1300, 3600], recovery = [700, 3600], peak = [1300, 3600], taper = [700, 2700], race = [700, 1000] }
+
+# Blokken zonder wedstrijd (#1226): fit blijven (`level = true`) en een basis houden of opbouwen. Geen
+# wedstrijd, dus geen opbouwfase, piek, taper of racetempo: alleen de basis van de methode in haar eigen
+# ritme (3:1, met weken 4, 8 en 12 als herstelweek) en een test in de laatste week. Twaalf weken is onze
+# eigen keuze, binnen de 6 tot 12 weken tussen twee testen van FIT-7. `of`: het doel waarvan de maten
+# komen; `sizes`: welke daarvan; `like` en `keys_of`: van wie een methode de rest en de basis overneemt.
+[blocks]
+weeks = 12
+tests = [0]
+# In de laatste week komt er na de test niets zwaars meer. Daarom mag hij een groter deel van die week
+# zijn dan in een seizoen (0,2), en mag die week minder rustig zijn. Eigen keuze: anders krijgt wie twee
+# uur per week traint nooit een test. Een kortere testvorm kent de kennisbank niet.
+test_share_max = 0.3
+test_easy_share = 68
+[blocks.goals.fit_run]
+sport = "run"
+of = "10k"
+sizes = ["small", "middle"]
+first_choice = "stayfit"
+level = true
+# Het deel van de week dat de lange training hooguit wordt (`method-stayfit`, patroon).
+long_share = 0.45
+# FIT-1: minstens 150 minuten per week. Daaronder is er wel een blok; het zegt erbij dat het minder is.
+enough = { minutes = 150 }
+[blocks.goals.fit_run.methods.stayfit]
+like = "pyramidal"
+week_shares = { recovery = 0.7 }
+strength = { load_base = 2, recovery = 2 }
+# Eén stevige training per week (FIT-3), elke vier weken een andere vorm (FIT-4): tempo, drempel, kort
+# en snel. De stappen zijn die van de andere sjablonen; welke en in welke volgorde is oordeel.
+[blocks.goals.fit_run.methods.stayfit.keys.small]
+base = [["run_tempo_blocks", 2, 5], ["run_tempo_blocks", 2, 6], ["run_tempo_blocks", 2, 8], ["run_threshold", 3, 5], ["run_threshold", 3, 6], ["run_threshold", 3, 7], ["run_vo2", 4, 3], ["run_vo2", 5, 3], ["run_vo2", 6, 3]]
+second = []
+[blocks.goals.fit_run.methods.stayfit.keys.middle]
+base = [["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 2, 12], ["run_tempo_blocks", 3, 10], ["run_threshold", 3, 7], ["run_threshold", 3, 8], ["run_threshold", 4, 7], ["run_vo2", 5, 3], ["run_vo2", 6, 3], ["run_vo2", 5, 4]]
+second = []
+[blocks.goals.fit_ride]
+sport = "ride"
+of = "time_trial"
+sizes = ["small", "middle"]
+first_choice = "stayfit"
+level = true
+long_share = 0.45
+enough = { minutes = 150 }
+[blocks.goals.fit_ride.methods.stayfit]
+like = "pyramidal"
+week_shares = { recovery = 0.7 }
+strength = { load_base = 2, recovery = 2 }
+# Op de fiets: kracht, tempo, sweetspot (`method-stayfit`).
+[blocks.goals.fit_ride.methods.stayfit.keys.small]
+base = [["ride_force", 4, 5], ["ride_force", 5, 5], ["ride_force", 6, 5], ["ride_tempo", 2, 12], ["ride_tempo", 2, 15], ["ride_tempo", 3, 12], ["ride_sweetspot", 3, 8], ["ride_sweetspot", 3, 10], ["ride_sweetspot", 3, 12]]
+second = []
+[blocks.goals.fit_ride.methods.stayfit.keys.middle]
+base = [["ride_force", 5, 5], ["ride_force", 6, 5], ["ride_force", 7, 5], ["ride_tempo", 2, 15], ["ride_tempo", 3, 12], ["ride_tempo", 3, 15], ["ride_sweetspot", 3, 12], ["ride_sweetspot", 4, 10], ["ride_sweetspot", 4, 12]]
+second = []
+[blocks.goals.fit_swim]
+sport = "swim"
+of = "750m"
+sizes = ["small", "middle"]
+first_choice = "stayfit"
+level = true
+long_share = 0.45
+enough = { minutes = 150 }
+[blocks.goals.fit_swim.methods.stayfit]
+like = "css"
+strength = { load_base = 2, recovery = 2 }
+# In het water: gelijkmatig, korte stukken op CSS, langere stukken op CSS.
+[blocks.goals.fit_swim.methods.stayfit.keys.small]
+base = [["swim_steady", 2, 300], ["swim_steady", 2, 400], ["swim_steady", 3, 300], ["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100], ["swim_css", 3, 200], ["swim_css", 4, 200], ["swim_css", 5, 200]]
+second = []
+[blocks.goals.fit_swim.methods.stayfit.keys.middle]
+base = [["swim_steady", 2, 400], ["swim_steady", 3, 300], ["swim_steady", 3, 400], ["swim_css", 8, 100], ["swim_css", 9, 100], ["swim_css", 10, 100], ["swim_css", 4, 200], ["swim_css", 5, 200], ["swim_css", 6, 200]]
+second = []
+# Een basis: de maten en de basis van een wedstrijdsjabloon, zonder die wedstrijd. Er is geen afstand om
+# aan te kunnen, dus vraagt `enough` niets.
+[blocks.goals.base_run]
+sport = "run"
+of = "half"
+first_choice = "pyramidal"
+enough = {}
+[blocks.goals.base_run.methods.pyramidal]
+keys_of = "run"
+[blocks.goals.base_run.methods.8020]
+keys_of = "half"
+[blocks.goals.base_run.methods.polarised]
+keys_of = "half"
+[blocks.goals.base_ride]
+sport = "ride"
+of = "gran_fondo"
+first_choice = "coggan"
+enough = {}
+[blocks.goals.base_ride.methods.coggan]
+keys_of = "gran_fondo"
+[blocks.goals.base_ride.methods.friel]
+keys_of = "gran_fondo"
+[blocks.goals.base_ride.methods.pyramidal]
+keys_of = "gran_fondo"
+[blocks.goals.base_swim]
+sport = "swim"
+of = "1500m"
+first_choice = "css"
+enough = {}
+[blocks.goals.base_swim.methods.css]
+keys_of = "1500m"
 
 # Hoe de methode traint.
 [methods.pyramidal]

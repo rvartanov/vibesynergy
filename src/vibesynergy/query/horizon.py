@@ -382,11 +382,17 @@ def _fill(engine: Any, today: date, end: date) -> dict[str, Any]:
     day, and with the next session soon after that last day the days between are rest (#991)."""
     if engine is None:
         return {"planned_through": None, "behind": False}
-    from vibesynergy.query import plan_model, races
+    from vibesynergy.query import plan_blocks, plan_model, races
 
     own = plan_model.leading_plan(engine)
     if not own:
         return {"planned_through": None, "behind": True}
+    # A plan without a race ends by itself (#1226): what is after it is not missing, and the
+    # athlete has one proposal for it.
+    if (ends := plan_blocks.last_day_of(engine, own)) is not None and ends < end:
+        if ends <= today:
+            return {"planned_through": ends.isoformat(), "behind": False}
+        end = ends
     last = plan_model.last_planned_day(engine, own, today, end)
     if last is not None:
         last = max([last, *(_day(r["date"]) for r in races.rows(engine, today, last, end))])

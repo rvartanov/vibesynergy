@@ -376,11 +376,26 @@ def _in_sentence(words: dict[str, str], key: Any, tr: i18n.Translator) -> str:
     return word[:1].lower() + word[1:]
 
 
+def _block_build(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """A plan without a race: a block that ends with a test (``plan_blocks``)."""
+    from vibesynergy.query import plan_blocks
+
+    return tr(
+        "{name}, with method {method}: a block that ends on {date}. Nothing follows by itself; "
+        "near the end you get one proposal for what comes next.",
+        name=plan_blocks.title(flag["block"], flag["sport"], tr),
+        method=flag.get("method_name") or "",
+        date=format_user_date(date.fromisoformat(flag["until"])),
+    )
+
+
 def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     """What the plan follows from the goal (#802); a custom distance also names the standard
     distance its kilometres are closest to."""
     if "method_name" not in flag:
         return None  # a revision from before the values were stored
+    if flag.get("block"):
+        return _block_build(flag, tr)
     parts = [sport_word(flag.get("sport"), tr), _in_sentence(DISTANCE, flag.get("distance"), tr)]
     if flag.get("type"):
         parts.append(_in_sentence(GOAL_TYPE, flag["type"], tr))
@@ -793,7 +808,47 @@ def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> s
     return f"{finish} {text} {what}"
 
 
+def _block_outlook(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
+    """What to know of a block without a race. There is no goal it can fall short of."""
+    out = []
+    for r in reasons:
+        if r["code"] == "minutes":
+            out.append(
+                tr(
+                    "Your fullest week has {reached} minutes. The advice for your health is "
+                    "{wanted} minutes a week, other sports included; less is worth doing too.",
+                    reached=int(r["reached"]),
+                    wanted=int(r["wanted"]),
+                )
+            )
+        elif r["code"] == "no_test" and r.get("off"):
+            out.append(
+                tr(
+                    "There is no test in the last week, because tests are off in your settings. "
+                    "The next block then follows from what you did."
+                )
+            )
+        elif r["code"] == "no_test":
+            out.append(
+                tr(
+                    "There is no test in the last week: it would take too much of a week this "
+                    "small. The next block then follows from what you did."
+                )
+            )
+        elif r["code"] == "missed":
+            out.append(
+                tr("You missed {weeks} at the end of this block.", weeks=_n_weeks(r["weeks"], tr))
+            )
+        elif r["code"] == "no_key":
+            out.append(tr("There are few harder workouts in it."))
+        elif r["code"] == "from_nothing":
+            out.append(tr("It begins from nothing, so with very short and easy sessions."))
+    return " ".join(str(x) for x in out) + _first_steps(reasons, tr)
+
+
 def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if flag.get("block"):
+        return _block_outlook(flag["reasons"], tr)
     if flag["state"] == "goal_time":
         return _template_goal_time(flag, tr)
     if flag["state"] == "distance":

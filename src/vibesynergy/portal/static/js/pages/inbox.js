@@ -76,7 +76,20 @@ function chatChangeHtml(item) {
     <p class="actions">${undo} <span class="sub" data-chat-status role="status"></span></p></li>`;
 }
 
+// What comes after a plan without a race (#1226): the app's own proposal, from your test and
+// what you did. You take it, change your answers first, or leave it.
+function nextBlockHtml(item) {
+  return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Training plan"))}</span>${stampHtml(item)}
+    <span>${esc(planChangeText(item.change))}</span>
+    <p class="sub">${esc(item.why || "")}</p>
+    <p class="actions"><button class="btn primary" type="button" data-proposal-approve="${esc(String(item.id))}">${esc(t("Put it in my calendar"))}</button>
+      <a class="btn" href="#/planning/builder?next=1">${esc(t("Change my answers first"))}</a>
+      <button class="btn" type="button" data-proposal-reject="${esc(String(item.id))}">${esc(t("No, thank you"))}</button>
+      <span class="sub" data-proposal-status role="status"></span></p></li>`;
+}
+
 function proposalHtml(item) {
+  if (item.change?.action === "next_block") return nextBlockHtml(item);
   const who = item.role === "advisory"
     ? t("Proposed by {name}, advisory AI coach.", { name: item.author_name || t("an AI coach") })
     : t("Proposed by your AI coach.");

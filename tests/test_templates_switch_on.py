@@ -271,6 +271,26 @@ GOALS: dict[str, dict[str, Any]] = {
     "full": {"sport": "triathlon", "km": 226, "weeks": 30, "hours": 17},
 }
 METHODS = {"run": ("pyramidal", "polarised", "8020"), "triathlon": ("friel",)}
+# Without a race: blocks of twelve weeks with a test at the end (#1226).
+BLOCKS = {
+    ("fit", "run"): ("stayfit",),
+    ("fit", "ride"): ("stayfit",),
+    ("fit", "swim"): ("stayfit",),
+    ("base", "run"): ("pyramidal", "polarised", "8020"),
+    ("base", "ride"): ("coggan", "friel", "pyramidal"),
+    ("base", "swim"): ("css",),
+}
+GOALS |= {
+    f"{kind} {sport}": {"sport": sport, "block": kind, "weeks": 12, "hours": 9}
+    for kind, sport in BLOCKS
+}
+METHODS |= {f"{kind} {sport}": methods for (kind, sport), methods in BLOCKS.items()}
+
+
+def _methods(goal: str) -> tuple[str, ...]:
+    return METHODS[goal if "block" in GOALS[goal] else GOALS[goal]["sport"]]
+
+
 WAYS = ("planned", "less", "more", "irregular", "ill", "limit")
 MEASURES = (("pace",), ("heart_rate",), ("power", "pace"), ())
 
@@ -282,9 +302,16 @@ def _form(
     g = GOALS[goal]
     race = MONDAY + timedelta(weeks=g["weeks"] - 1, days=6)
     three = g["sport"] == "triathlon"
-    ident = who.race(race, g["sport"], g["km"])
-    form = who.get("plan/form")
-    (mine,) = [x for x in form["goals"] if x["id"] == ident]
+    if block := g.get("block"):
+        form = who.get("plan/form")
+        (goals,) = [x for x in form["blocks"] if x["block"] == block]
+        (mine,) = [x for x in goals["kinds"] if x["sport"] == g["sport"]]
+        assert mine["date"] == str(race)
+        ident = f"block:{block}:{g['sport']}"
+    else:
+        ident = who.race(race, g["sport"], g["km"])
+        form = who.get("plan/form")
+        (mine,) = [x for x in form["goals"] if x["id"] == ident]
     assert mine["reason"] is None, mine
     assert [m["reason"] for m in mine["methods"] if m["id"] == method] == [None], mine
     start = who.get("plan/start-answers", sport=g["sport"])
@@ -294,13 +321,13 @@ def _form(
         "ride": {"longest": 150, "week": 240, "quality": 20},
         "swim": {"longest": 50, "week": 100, "quality": 0},
     }
-    sports = ("run", "ride", "swim") if three else ("run",)
+    sports = ("run", "ride", "swim") if three else (g["sport"],)
     point = {"day": str(who.day), "again": form["start"], **{s: said[s] for s in sports}}
     settings = {"builder": "template", "starting_point": point, "hours_max": g["hours"]}
     answers = {
         "goal": ident,
         "method": method,
-        "period": "race",
+        **({} if block else {"period": "race"}),
         "days": list(days),
         "details": {"settings": {**settings, "strength": True, **more}},
     }
@@ -418,10 +445,13 @@ def _replan(who: Life) -> Any:
 def _cases() -> list[tuple[str, str, str, tuple[str, ...]]]:
     out = []
     for g, goal in enumerate(GOALS):
-        for m, method in enumerate(METHODS[GOALS[goal]["sport"]]):
+        for m, method in enumerate(_methods(goal)):
             for w, way in enumerate(WAYS):
                 out.append((goal, method, way, MEASURES[(g + m + w) % len(MEASURES)]))
-    return out if FULL else [c for c in out if c[0] == "10k" and c[1] == "pyramidal"][-2:]
+    if FULL:
+        return out
+    some = [c for c in out if c[0] == "10k" and c[1] == "pyramidal"][-2:]
+    return some + [c for c in out if c[:3] == ("fit ride", "stayfit", "ill")]
 
 
 @pytest.mark.parametrize(
@@ -520,7 +550,7 @@ def test_a_template_plan_that_has_not_begun_is_not_made_again_by_the_weeks(life,
 
 
 DAYS = {"six": "012356", "four": "1356", "seven": "0123456"}
-EVERY = [(g, m) for g, goal in GOALS.items() for m in METHODS[goal["sport"]]]
+EVERY = [(g, m) for g in GOALS for m in _methods(g)]
 
 
 @pytest.mark.parametrize("days", DAYS if FULL else ["six"])
@@ -535,6 +565,11 @@ def test_the_plan_check_does_not_call_a_sound_template_plan_a_problem(
     who.trained(**(RUNNER if GOALS[goal]["sport"] == "run" else THREE))
     who.thresholds("pace", "heart_rate")
     _form(who, goal, method, days=DAYS[days])
+    race = MONDAY + timedelta(weeks=12, days=-1)
+    if "block" in GOALS[goal]:
+        last = who.sessions(race - timedelta(days=6), race + timedelta(weeks=4))
+        assert [s for s in last if "test" in s["name"].lower()], [s["name"] for s in last]
+        assert max(s["date"] for s in last) <= race  # nothing follows by itself
     found = plan_checks.check(who.rt.engine, who.rt.settings.data_dir)
     assert [(x["id"], x["where"].get("date"), x["seen"]) for x in found["findings"]] == []
     (named,) = [x for x in found["not_checked"] if "season.taper" in x["ids"]]

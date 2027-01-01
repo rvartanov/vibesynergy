@@ -98,6 +98,10 @@ class Runtime:
         # A workout on the day of a planned test or race is marked, and its thresholds
         # computed as proposals (#84).
         race_test_marks.after_derive(self)
+        from vibesynergy.query import plan_next_block
+
+        # A block without a race that nears its end: one proposal for what comes next (#1226).
+        plan_next_block.after_derive(self)
         from vibesynergy.query import agent_events
 
         agent_events.after_derive(self)

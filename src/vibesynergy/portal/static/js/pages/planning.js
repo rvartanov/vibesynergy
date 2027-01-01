@@ -165,7 +165,7 @@ async function renderBuilder(view, ctx) {
     // Asked now: the form below is drawn when its row opens, after the page is put back.
     const back = returning();
     const open = leftOpen();
-    await mountPlanForm(view.querySelector("[data-plan-form]"), { changed: () => more.then((changes) => changes?.redraw(), () => {}) });
+    await mountPlanForm(view.querySelector("[data-plan-form]"), { changed: () => more.then((changes) => changes?.redraw(), () => {}), next: Boolean(ctx.query?.get("next")) });
     if (ctx.stale()) return;
     const all = view.querySelector("[data-all-settings]");
     let asked = false;

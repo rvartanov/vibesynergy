@@ -99,6 +99,7 @@ Sources:
 - An easy run with strides is a third of the week long, at least 20 minutes, and in a load week at most 10 minutes longer than the shortest easy run (`[rules] strides`). Practice and judgement.
 - A triathlon week is written as day, sport, role and rank (1 matters most).
 - `[methods.<method>.by_goal.<goal>]`: what the method does differently for that goal; what is not there is as in the method.
+- `[blocks]`: a plan without a race. Twelve weeks in the rhythm of the method (three load weeks, one recovery week), only its base, with a test in the last week. No build, peak, taper or race pace. `[blocks.goals]`: which method can carry which block; the sizes and the key sessions come from the templates above.
 
 ## For whom
 - The 'small' size of the full triathlon is for finishing it, for someone who already swims, rides and runs regularly. Starting from nothing takes at least eight months; the outlook says so. Most of a year leaves more room for a missed week.
@@ -108,6 +109,9 @@ Sources:
 - The longest run for the marathon stops by time and not by distance. Who takes five hours for the marathon runs about half of it in 150 minutes; running longer then mostly costs recovery. That last part is judgement, not research.
 - Age does not change a template. The limits follow on what somebody really does now, and that counts at every age. Who needs more recovery (`evidence-masters-athletes`) chooses fewer days.
 - Polarised fits best who runs at least five days. With three or four days one hard session a week is left. For a first marathon pyramidal is the safest choice.
+- Only the method Stay fit serves staying fit: one harder session a week (FIT-3), another form every four weeks (FIT-4), strength twice, and the week stays the same size once it fits. Under 150 minutes a week (FIT-1) there is a block too; it says that this is less than the advice.
+- Keeping or building a base is for the methods that have a base period of their own. The others are made to work toward a race.
+- Twelve weeks for a block is our own choice, within the 6 to 12 weeks between two tests of FIT-7. The test may be 30% of the last week instead of 20%, because nothing hard follows it. Otherwise who trains two hours a week would never get a test. The knowledge base knows no shorter form of these tests. When the week is too small for that as well, there is no test and the plan says so.
 - What is not known starts with the first steps of a beginner, per sport. So does a sport the athlete does not do at all, and the outlook says so per sport (`from_nothing`). Who does less than those first steps starts with them too: a little training gives no less than none.
 - The shortest technique swim always fits, also for someone who swims little and slowly: swimming begins there and grows from it. While the week has no room for two swims, the one there is gets longer, before hard work, until two fit. Our own choice.
 - Who once rode or ran for long but trains little has room beside the long session for the shortest easy one of that sport: a long session a week alone is no build-up. Our own choice.

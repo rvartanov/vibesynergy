@@ -45,7 +45,7 @@ const NAMES = {
   week: N("Usual week"), longest: N("Longest session"), faster: N("Faster training"),
   threshold: N("Thresholds"), days: N("Days and time"), strength: N("Strength training"),
 };
-const SPORTS = { run: N("Running"), ride: N("Cycling"), swim: N("Swimming") };
+export const SPORTS = { run: N("Running"), ride: N("Cycling"), swim: N("Swimming") };
 
 const roundDistance = (metres) => distance(metres, distanceUnit() === "km" && metres % 1000 === 0 ? 0 : 1);
 const nameOf = (sport) => t(SPORTS[sport]);
