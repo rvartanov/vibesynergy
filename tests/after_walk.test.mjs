@@ -31,7 +31,8 @@ test("a missed club training is missed, without a tick", () => {
   const html = weekViewHtml({ start: "2030-03-04", data, timezone: "UTC" }, { today: data.today, canEdit: true, list: true });
   const days = html.slice(html.indexOf('data-day="2030-03-04"'), html.indexOf('data-day="2030-03-10"'));
   assert.match(days, /data-icon="missed"/);
-  assert.match(days, /1 h 15 min · Missed</);
+  assert.match(days, /role="img" aria-label="Missed" title="Missed"/);
+  assert.doesNotMatch(days, />[^<]*Missed[^<]*</); // the icon says it, no text beside it
   assert.doesNotMatch(days, /data-icon="done"/);
 });
 

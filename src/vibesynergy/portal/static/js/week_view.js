@@ -14,7 +14,7 @@ import { addDays, clockOfMinutes, clockOfText, esc, hoursMinutes, isNum, km as k
 import { N, t } from "./i18n.js";
 import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
-import { STATUS_LABELS, calIcon, iconLegendHtml, keyIcon, kindIcon, originIcon, statusIcon, twiceIcon } from "./calendar_icons.js";
+import { calIcon, iconLegendHtml, keyIcon, kindIcon, originIcon, statusIcon, twiceIcon } from "./calendar_icons.js";
 import { watchRowHtml } from "./garmin_watch.js";
 import { richSummary, richTextHtml } from "./rich_text.js";
 import { plainName } from "./workout_read.js";
@@ -271,7 +271,7 @@ export function shownItems(date, data, { today, missing, timezone }) {
  * Day view's time line, #466). */
 export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
-  const meta = [item.when ?? clockOfText(item.time), isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : "", LEFT.has(item.status) ? t(STATUS_LABELS[item.status]) : ""].filter(Boolean).join(" · ");
+  const meta = [item.when ?? clockOfText(item.time), isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
   const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${twiceIcon(item.twice)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(plainName(item.title))}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
