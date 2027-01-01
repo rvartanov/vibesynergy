@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a plan from a template keeps your days off free and takes your fixed trainings along. A club training stands in for a session of its kind, a long or key session moves off a day that is not free, and after a week away the plan builds up again (#1182).

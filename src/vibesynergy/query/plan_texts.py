@@ -60,6 +60,7 @@ WHY = {
     "hard_days": "the hard-day rule",
     "race": "the easy days around a race",
     "recovery": "the recovery after a race",
+    "rhythm": "the recovery weeks come at other times after a race",
     "test_race": "the days around a race, where no test belongs",
     "test_sim": "the days around a race simulation, where no test belongs",
     "off": "a day you cannot train",
@@ -84,6 +85,11 @@ PROBLEM = {
     "race_shortened": "The {what} is shorter in a race week, as the knowledge base says.",
     "race_long": "The {what} is dropped: the race of that week is at least as long and is "
     "the long session.",
+    "fixed_long": "The {what} is dropped: the fixed moment of that week is at least as long and "
+    "is the long session.",
+    "fixed_key": "The {what} is dropped: the hard fixed moment of that week takes its place.",
+    "away_stays": "The {what} is still on a day you are away: the week that is running stays as "
+    "it is. Move it or skip it.",
     "race_crowded": "A B race's week holds more than its hours or a normal day; the knowledge "
     "base does not say which sessions go first, so they stay. Skip one if it is too much.",
     "optional": "A short easy session is optional: otherwise there are too many days in a row "
@@ -473,6 +479,8 @@ def _each_lack(reasons: list[dict[str, Any]], tr: i18n.Translator) -> list[str]:
             out.append(tr("{weeks} missed shortly before the race", weeks=weeks))
         elif code == "race_day":
             out.append(tr("a limit on the day of the race"))
+        elif code == "race_pace":
+            out.append(tr("{reached} of {wanted} sessions at race pace", **values))
         elif code == "no_key":
             out.append(tr("too few harder workouts in the last weeks"))
         elif code == "from_nothing" and r.get("sport"):

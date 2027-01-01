@@ -17,7 +17,7 @@ from vibesynergy.query import plan_templates as pt
 from vibesynergy.query import template_season as ts
 
 # What makes a goal impossible for a template, whatever the settings: the goal is grey.
-NEVER = (ts.GOAL, ts.ROAD_TYPE, ts.TOO_CLOSE, ts.TOO_FAR)
+NEVER = (ts.GOAL, ts.TOO_CLOSE, ts.TOO_FAR)
 
 
 def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any]:

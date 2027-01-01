@@ -267,20 +267,20 @@ def test_a_small_change_after_the_plan_of_the_coach_goes_on_with_that_plan(runti
 # --- something keeps a template from being used ---------------------------------------------
 
 
-def _with_a_later_race(rt, **more: Any) -> dict[str, Any]:
-    """A half marathon with answers about the start, and a race after it."""
+def _with_another_main_race(rt, **more: Any) -> dict[str, Any]:
+    """A half marathon with answers about the start, and a main race before it."""
     race = _settings(rt, plan=False, **{**HALF, "starting_point": _said(TODAY), **more})
-    add_race(rt.engine, "Made-up Later", race + timedelta(weeks=2), "C", sport="run")
+    add_race(rt.engine, "Made-up Early", race - timedelta(weeks=3), "A", sport="run")
     return _look(rt, TODAY, tests=False)
 
 
 def test_a_season_a_template_cannot_hold_waits_for_the_athlete(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    seen = _with_a_later_race(runtime)
+    seen = _with_another_main_race(runtime)
     blocked = seen["stays"]["blocked"]
     assert seen["error"] and not seen.get("weeks")
-    assert blocked["what"] == ["een andere wedstrijd na je hoofdwedstrijd"]
-    assert blocked["leave_out"]["what"] == [template_season.RACE_AFTER]
+    assert blocked["what"] == ["een andere wedstrijd vóór je hoofdwedstrijd"]
+    assert blocked["leave_out"]["what"] == [template_season.RACE_BETWEEN]
     assert blocked["calendar"] and not blocked["settings"]
     with pytest.raises(plan_changes.ChangeError):
         _commit(runtime, TODAY, tests=False)
@@ -302,11 +302,11 @@ def test_a_season_a_template_cannot_hold_waits_for_the_athlete(runtime):
 
 
 def test_what_is_left_out_counts_for_that_goal_and_those_things_only(runtime):
-    leave = _with_a_later_race(runtime)["stays"]["blocked"]["leave_out"]
+    leave = _with_another_main_race(runtime)["stays"]["blocked"]["leave_out"]
     more = _look(runtime, TODAY, leave_out=leave, calm_start=True)
     blocked = more["stays"]["blocked"]
     assert blocked["leave_out"]["what"] == sorted(
-        [template_season.CALM_START, template_season.RACE_AFTER]
+        [template_season.CALM_START, template_season.RACE_BETWEEN]
     )
     assert blocked["settings"]
     other = _look(runtime, TODAY, leave_out=leave, method="polarised")
@@ -326,12 +326,12 @@ def test_what_is_left_out_counts_for_that_goal_and_those_things_only(runtime):
 
 
 def test_too_little_time_is_asked_after_what_is_left_out(runtime):
-    leave = _with_a_later_race(runtime, weeks=6)["stays"]["blocked"]["leave_out"]
+    leave = _with_another_main_race(runtime, weeks=6)["stays"]["blocked"]["leave_out"]
     assert _look(runtime, TODAY, leave_out=leave)["stays"]["no_time"]
 
 
 def test_what_a_plan_cannot_go_without_has_no_way_to_leave_it_out(runtime):
-    seen = _with_a_later_race(runtime, hours_min=1, hours_max=1.5)
+    seen = _with_another_main_race(runtime, hours_min=1, hours_max=1.5)
     leave = seen["stays"]["blocked"]["leave_out"]
     blocked = _look(runtime, TODAY, leave_out=leave)["stays"]["blocked"]
     assert blocked["leave_out"] is None and "minder uren per week" in blocked["what"][0]
@@ -486,10 +486,12 @@ def test_the_preview_of_a_first_plan_says_where_you_start_and_the_outlook(runtim
 
 def test_the_preview_says_why_no_template_fits(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _settings(runtime, plan=False, **{**HALF, "type": "trail"})
+    _settings(runtime, plan=False, **{**HALF, "method": "maf"})
     said = _said(TODAY, MONDAY, longest=60)
     seen = _look(runtime, TODAY, starting_point=said)
-    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "dit soort parcours"
+    assert (
+        seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "deze trainingsmethode"
+    )
 
 
 def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):
@@ -553,15 +555,17 @@ def test_each_goal_begins_with_the_method_recommended_first(runtime):
 
 def test_a_goal_without_a_template_says_why(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _race(runtime, "Made-up Ten", 0, sport="run", distance_m=10 * 1000)
+    _race(runtime, "Made-up Ten", 0, sport="run", distance_m=10 * 1000, priority="A")
+    _race(runtime, "Made-up Half", 20, sport="run", distance_m=21.1 * 1000)
     _race(runtime, "Made-up Ultra", 30, sport="run", distance_m=80 * 1000)
     _race(runtime, "Made-up Trail", 31, sport="trail", distance_m=21.1 * 1000)
     goals = _goals(runtime)
     assert goals["Made-up Ultra"]["reason"] == "goal"
-    assert goals["Made-up Trail"]["reason"] == "road_type"
-    # Another race is no reason to grey a goal, but the form says it beforehand.
-    assert goals["Made-up Ten"]["reason"] is None
-    assert "another race after your main race" in goals["Made-up Ten"]["lacks"]
+    assert goals["Made-up Trail"]["reason"] is None  # as on the road
+    # A main race before it is no reason to grey a goal, but the form says it beforehand.
+    assert goals["Made-up Half"]["reason"] is None
+    assert "another race before your main race" in goals["Made-up Half"]["lacks"]
+    assert goals["Made-up Ten"]["reason"] is goals["Made-up Ten"]["lacks"] is None
     assert _goals(runtime, MONDAY)["Made-up Ten"]["reason"] == "too_close"
 
 

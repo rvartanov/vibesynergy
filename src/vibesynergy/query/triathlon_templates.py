@@ -18,11 +18,13 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from functools import partial
 from itertools import pairwise
 from typing import Any
 
-from vibesynergy.query import plan_templates
+from vibesynergy.query import plan_templates, template_events, template_races
 from vibesynergy.query.plan_templates import DAYS, FEEL, STRENGTH, Start, Unknown
+from vibesynergy.query.template_events import FIXED
 from vibesynergy.query.workout_method import Method
 
 SPORTS = ("swim", "ride", "run")
@@ -48,6 +50,8 @@ class Athlete:
     strength: int | None = None
     race_day: str = "sun"
     css: float | None = None
+    races: tuple[template_races.Race, ...] = ()  # the other races of the season
+    events: template_events.Events = template_events.NONE  # its events and fixed moments
 
     def start(self, sport: str) -> Start:
         return self.sports.get(sport) or Start()
@@ -123,10 +127,12 @@ class _Season:
         weeks: int | None,
         athlete: Athlete | None,
         past: plan_templates.Past = (),
+        plain: list[dict[str, Any]] | None = None,
     ) -> None:
+        self.plain = plain  # the weeks of the same season without the other races
         self.past = past = plan_templates.behind(past)
         # The season from the start: no week under way holds more than it did there.
-        first = _Season(kb, base, names, weeks, athlete) if past else None
+        first = _Season(kb, base, names, weeks, athlete, plain=plain) if past else None
         self.first_plan = first.make() if first else []
         # The endurance of each week before its strength was placed: a later look at the
         # season is held against the week at that same stage (:meth:`no_more`).
@@ -141,7 +147,7 @@ class _Season:
             self.week = self.m["week"][size]
         except KeyError as exc:
             raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
-        self.kb, self.rules = kb, _goal_rules(kb, self.g)
+        self.kb, self.base, self.rules = kb, base, _goal_rules(kb, self.g)
         self.template = athlete is None
         self.methods = methods(kb, base, self.g["race"])
         self.athlete = athlete.known(kb) if athlete else Athlete()
@@ -169,6 +175,11 @@ class _Season:
         self.behind: set[str] = set()  # whose long session is not where the season has it
         self.before: int | None = None  # the last hard or long day of the week before
         self.kinds = plan_templates._kinds(self.m, self.g["taper_weeks"], weeks or self.m["weeks"])
+        self.kinds = template_races.rhythm(self.kinds, self.athlete.races, self.m["recovery_every"])
+        self.near = template_races.NONE  # what other races mean for this week
+        self.most: float | None = None  # and the minutes they leave for the training
+        self.as_long: set[str] = set()  # the sports whose long session one of them is
+        self.given = 0  # the minutes the long sessions of this week gave up for them
         self.work = [left for left, kind, _ in self.kinds if kind in ("load", "peak")]
         turns = ("ride", "run")
         self.focus = {left: turns[n % 2] for n, left in enumerate(reversed(self.work))}
@@ -326,6 +337,18 @@ class _Season:
                     less = found[sport] if short else less
                     most = limit[sport] - self.rules["round_minutes"]
                     found[sport] = min(self.floor(less), most)
+        self.given, self.as_long = sum(found.values()), set()
+        for sport in found:
+            least = self.z["easy_minutes"][sport][0]
+            if (self.near.races or self.near.moments) and found[sport]:
+                left_over = self.near.long(sport, found[sport])
+                if not left_over:  # the race, or the moment, is this week's long one
+                    self.as_long.add(sport)
+                found[sport] = max(self.floor(left_over), least) if left_over else 0
+            if self.near.after_long is not None:
+                top = self.floor(self.longs[sport].holds * self.near.after_long)
+                found[sport] = min(found[sport], max(top, least))
+        self.given -= sum(found.values())
         return found
 
     # --- a week ---
@@ -338,7 +361,10 @@ class _Season:
         return self.week[kind]
 
     def test(self, left: int) -> str | None:
-        """The sport to test in a recovery week, in turn, counting back from the race."""
+        """The sport to test in a recovery week, in turn, counting back from the race. None in
+        the easy week after a long race."""
+        if self.near.after_long is not None:
+            return None
         order = self.m["test_order"]
         sport = order[(left // self.m["recovery_every"] - 1) % len(order)]
         return None if left == self.kinds[0][0] or self.intro[sport] else sport
@@ -389,7 +415,9 @@ class _Season:
             elif kind == "peak":
                 entry = self.m["keys"]["peak"][sport]
             else:
-                entry = self.m["keys"]["taper"]["race" if kind == "race" else f"taper_{left}"]
+                own = self.m["keys"]["taper"]  # a longer taper goes on with the peak's
+                name = "race" if kind == "race" else f"taper_{left}"
+                entry = own.get(name) or self.m["keys"]["peak"][sport]
             kept = "key"
         elif role == "css" and not self.intro["swim"]:
             rungs = self.keys["css"]
@@ -455,27 +483,43 @@ class _Season:
         nearest day with room; what fits nowhere is left out, the least important first. The
         last hard or long day of the week before counts too."""
         days = self.athlete.days or DAYS
-        out: list[dict[str, Any]] = []
+        fixed = [s for s in sessions if s["role"] == FIXED]
+        sessions = [s for s in sessions if s["role"] != FIXED]
+        out: list[dict[str, Any]] = list(fixed)
         dropped: list[dict[str, Any]] = []
         heavy, between = ("key", "test"), self.rules["hours_between"]
         room = -(-between // 24)
 
-        def fits(s: dict[str, Any], day: str) -> bool:
+        def fits(s: dict[str, Any], day: str, beside: bool = False) -> bool:
             here, own = [x for x in out if x["day"] == day], self.athlete.start(s["sport"])
+            near = self.near
+            if day in near.away or (day in near.quiet and s["role"] in (*heavy, "css")):
+                return False
+            # Beside a moment of its own sport only when no other day has room.
+            if beside and s["role"] != "easy" and day not in near.alone(s["sport"]):
+                here = [x for x in here if (x["role"], x["sport"]) != (FIXED, s["sport"])]
+            # A long swim is easy, and the only one without a stop: it stays beside a race.
+            hard = s["role"] != "easy" and (s["role"], s["sport"]) != ("long", "swim")
+            if day in near.shut or (hard and day in near.calm):
+                return False
+            if s["role"] == "test" and day in near.no_test:
+                return False
             if own.days and day not in own.days:
                 return False
             if s["role"] == "test" and (left, day) in own.off:
                 return False  # a test moves; the other sessions wait for the limit
-            if len(here) >= 2 or any(x["sport"] == s["sport"] for x in here):
+            count = sum(x["day"] == day for x in out)
+            if count >= 2 or any(x["sport"] == s["sport"] for x in here):
                 return False
-            if not here and len({x["day"] for x in out}) >= len(DAYS) - 1:
+            used = {x["day"] for x in out} - near.away | near.shut
+            if day not in used and not near.away and len(used) >= len(DAYS) - 1:
                 return False  # one day a week without training
             if s["role"] == "long" and s["sport"] != "swim":
                 if any(x["role"] == "long" and x["sport"] != "swim" for x in here):
                     return False
-                near = heavy
+                apart = heavy
             elif s["role"] in heavy:
-                near = ("long",)
+                apart = ("long",)
             else:
                 if s["role"] == "css" and not self.race_room(left, day):
                     return False
@@ -489,22 +533,42 @@ class _Season:
             return all(
                 plan_templates._gap(day, x["day"]) >= room
                 for x in out
-                if x["role"] in near and x["sport"] != "swim"
+                if x["role"] in apart and x["sport"] != "swim"
             )
 
         order = {"long": 0, BRICK: 1}
         for s in sorted(sessions, key=lambda s: (s["rank"], order.get(s["role"], 2))):
             own = self.athlete.start(s["sport"])
+            if s["day"] in self.near.shut and s["role"] == "easy":
+                dropped.append(s)  # the race is that day's training
+                continue
+            if s["day"] in self.near.away and s["role"] == "easy":
+                out.append(s)  # it is missed with the rest of that day (:meth:`available`)
+                continue
             if s["role"] == BRICK:
                 ride = next((x for x in out if x["role"] == "long" and x["sport"] == "ride"), None)
                 day = ride["day"] if ride else None
                 if day and sum(x["day"] == day for x in out) < 2 and day in (own.days or DAYS):
                     out.append({**s, "day": day})
+                elif self.near.gives:
+                    dropped.append(s)
                 continue
             wish = own.long_day if s["role"] == "long" and own.long_day else s["day"]
-            near = sorted(days, key=lambda d: (plan_templates._gap(d, wish), DAYS.index(d)))
-            day = next((d for d in near if fits(s, d)), None)
-            if day is None:
+            order_of = sorted(days, key=lambda d: (plan_templates._gap(d, wish), DAYS.index(d)))
+            if self.near.gives:  # not from the end of the week to right after the one before
+                order_of.sort(key=lambda d: abs(DAYS.index(d) - DAYS.index(wish)))
+            if self.near.stays and order_of[0] in self.near.closed and s["role"] != "easy":
+                order_of = order_of[:1]  # a B race's week gets lighter, its other days no fuller
+            if self.near.away and s["role"] == "easy" and not fits(s, s["day"]):
+                # A long or key session took its day: the days that are left get no fuller.
+                out.append({**s, "day": min(self.near.away, key=DAYS.index)})
+                continue
+            stays = s["day"] not in self.near.busy(s["sport"])
+            day = next((d for d in order_of if fits(s, d, beside=stays and d == wish)), None)
+            day = day or next((d for d in order_of if fits(s, d, beside=True)), None)
+            if day is None and s["day"] in self.near.away:
+                out.append(s)  # no other day for it: missed too
+            elif day is None:
                 dropped.append(s)
             else:
                 out.append({**s, "day": day})
@@ -513,6 +577,7 @@ class _Season:
     def available(self, sessions: list[dict], left: int) -> tuple[list[dict], list[dict]]:
         """Without the days on which a limit pauses the sport. A brick is whole or no brick."""
         off = {(sport, *x) for sport in SPORTS for x in self.athlete.start(sport).off}
+        off |= {(sport, left, day) for sport in SPORTS for day in self.near.away}
         gone = [s for s in sessions if (s["sport"], left, s["day"]) in off]
         kept = [s for s in sessions if s not in gone]
         for s in gone:  # without its run a ride has no race pace and gets its cool-down back
@@ -572,10 +637,17 @@ class _Season:
         over = {sport for sport in by if by[sport] > (self.weekly[sport].most() or 1e9) + 1e-6}
         if self.limit:
             over |= {sport for sport in by if by[sport] > self.limit[sport]["minutes"] + 1e-6}
-        over |= {s["sport"] for s, x in found if x["minutes"] > self.cap(s["sport"]) + 1e-6}
+        own = {s["sport"] for s in sessions if s["role"] != FIXED}
+        over |= {
+            s["sport"]
+            for s, x in found
+            if s["role"] != FIXED and x["minutes"] > self.cap(s["sport"]) + 1e-6
+        }
+        over &= own  # the athlete's own moments stay as they are
         total = sum(x["minutes"] for _, x in found)
-        if not over and total > (self.total.most() or 1e9) + 1e-6:
-            over = set(by)
+        most = min(self.total.most() or 1e9, 1e9 if self.most is None else self.most)
+        if not over and total > most + 1e-6:
+            over = set(own)
         easy = max(self.m["easy_share_week"], 0 if self.template else self.m["easy_share_phase"])
         steep = {x for x in ("ride", "run") if hard[x] > plan_templates._most(self.hard[x]) + 1e-6}
         steep |= {x for x in hard if self.limit and hard[x] > self.limit[x]["hard"] + 1e-6}
@@ -608,7 +680,7 @@ class _Season:
         if len(swims) != 1 or sum(s["sport"] == "swim" for s in laid) < 2:
             return
         s = swims[0]
-        if s["role"] == "test":
+        if s["role"] in ("test", FIXED):
             return
         was, least = dict(s), self.size(s)["minutes"]
         top = self.keys["swim"][0]
@@ -665,7 +737,8 @@ class _Season:
         return kept
 
     def _less(self, sessions: list[dict[str, Any]], over: set[str]) -> list[dict[str, Any]]:
-        here = [s for s in sessions if s["sport"] in over]
+        here = [s for s in sessions if s["sport"] in over and s["role"] != FIXED]
+        fixed = [s for s in sessions if s["role"] == FIXED]
         long = next((s for s in here if self.size(s)["minutes"] > self.cap(s["sport"])), None)
         if long:  # one session is too long by itself: less of the others does not help
             return self._shorter(sessions, long)
@@ -680,7 +753,9 @@ class _Season:
         drills = [s for s in here if s["params"].get("drills", 0) > self.drills()[0][0]]
         if drills:
             return self._shorter(sessions, drills[-1])
-        held = Counter(s["sport"] for s in here if s["role"] != BRICK)
+        if less := self._for_the_key(sessions, here):
+            return less
+        held = Counter(s["sport"] for s in (*here, *fixed) if s["role"] != BRICK)
         enough = self.g["enough"]["sessions"]
 
         def least(found: list[dict[str, Any]]) -> dict[str, Any]:
@@ -736,6 +811,32 @@ class _Season:
             return self._without(sessions, gone)
         long = [s for s in here if s["role"] == "long"] if paced else []
         return self._shorter(sessions, least(long or here))
+
+    def _for_the_key(
+        self, sessions: list[dict[str, Any]], here: list[dict[str, Any]]
+    ) -> list[dict[str, Any]] | None:
+        """One step less for the key session or the test of a sport in which the athlete has an
+        easy or moderate moment, and for work at race pace beside a hard one: a moment takes
+        other work, and the long session of a week with such a key session is the shorter one of
+        the two weekends. That gets shorter first, down to an easy one, then the key session
+        itself has fewer repeats, and then the long one is as short as an easy one can be. None
+        when there is nothing left to take."""
+        for sport in ("run", "ride"):
+            if not any(m.sport == sport for m in self.near.moments):
+                continue
+            mine = [s for s in here if s["sport"] == sport]
+            key = next((s for s in mine if s["role"] in ("key", "test") or self._opens(s)), None)
+            if key is None or (self.near.hard_moment(sport) and not self.size(key)["pace"]):
+                continue
+            most = self.z["easy_minutes"][sport][1]
+            long = next((s for s in mine if s["role"] == "long"), None)
+            if long and long["params"]["minutes"] > most:
+                return self._shorter(sessions, long)
+            if key["params"].get("reps", 0) > 2:
+                return self._shorter(sessions, key)
+            if long and long["params"]["minutes"] > self.z["easy_minutes"][sport][0]:
+                return self._shorter(sessions, long)
+        return None
 
     def _waits(self, sessions: list[dict[str, Any]], grown: dict[int, float]) -> bool:
         """Whether the week fits once its long ones are no longer than they were."""
@@ -812,7 +913,10 @@ class _Season:
         days = [d for d in m["strength_days"] if not own.days or d in own.days]
         days = [d for d in (*days, *(d for d in own.days if d not in days)) if d not in long]
         days = [d for d in days if self.race_room(left, d)]
+        days = [d for d in days if d not in self.near.shut | self.near.no_strength]
+        n = max(n - len(self.near.counts_as(STRENGTH)), 0)
         out, used = list(sessions), Counter(s["day"] for s in sessions)
+        used.update(self.near.shut)  # a race is a training day
         for i in range(n):
             taken = {s["day"] for s in out if s["role"] == STRENGTH}
             free = [d for d in days if d not in taken]
@@ -826,14 +930,21 @@ class _Season:
                 out.remove(less[0])
                 day = less[0]["day"]
                 used[day] -= 1
+            ident = template_races.strength(self.near, self.base, day, names[i % len(names)])
+            if ident is None:
+                continue
             used[day] += 1
-            row = plan_templates._row(day, STRENGTH, 5 + 2 * i, names[i % len(names)], {})
+            row = plan_templates._row(day, STRENGTH, 5 + 2 * i, ident, {})
             out.append({**row, "sport": ""})
         return out
 
     def strides(self, sessions: list[dict[str, Any]]) -> None:
         """In the first weeks one easy run holds strides, whatever else the week holds."""
         runs = [s for s in sessions if s["sport"] == "run" and s["role"] == "easy"]
+        if self.near.after_long is not None:  # first an easy week after a long race
+            for s in runs:
+                s["template"] = "run_easy"
+            return
         if self.intro["run"] and runs and all(s["template"] != EASY["run"] for s in runs):
             runs[0]["template"] = EASY["run"]
 
@@ -843,10 +954,16 @@ class _Season:
             for sport in SPORTS:
                 if self.longs[sport].broken:
                     self.intro[sport] = max(self.intro[sport], self.m["intro_weeks"])
+            self.near, self.most = template_events.week(self.athlete, left), None
             longs = self.both(left, kind)
             slots = self.pattern(left, kind)
-            sessions = [self.session(s, left, kind, phase, longs) for s in slots]
-            sessions, dropped = self.place([s for s in sessions if s], left)
+            sessions = [s for x in slots if (s := self.session(x, left, kind, phase, longs))]
+            sessions, gave = self.beside_race(sessions)
+            sessions, own = self.beside_moments(sessions, kind)
+            sessions, dropped = self.place(sessions, left)
+            dropped += gave
+            sessions = self.no_longer(self.before_race(sessions), len(out))
+            dropped += own
             if kind == "race":
                 last = DAYS.index(self.athlete.race_day)
                 sessions = [s for s in sessions if DAYS.index(s["day"]) < last]
@@ -877,8 +994,134 @@ class _Season:
             week = {"to_race": left, "kind": kind, "phase": phase, "sessions": sessions}
             # Asked and not done at all: no session of the week, and read back from here.
             week |= {"past": past, plan_templates.MISSED: skipped, "asked": asked, "meant": meant}
+            week[template_races.GAVE] = []  # what makes way for another race
             out.append({**week, "off": off, "dropped": dropped})
         return out
+
+    def beside_race(self, sessions: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
+        """The sessions of a week with another race, and those that make way for it: a race that
+        is a training takes the place of a key session, and a B race leaves so many hard ones
+        per sport. The race's own time and its lighter week come off the minutes."""
+        near, gave = self.near, []
+        if not near.races:
+            return sessions, gave
+        asked = sum(self.size(s)["minutes"] for s in sessions) + self.given
+        self.most = near.minutes(min(asked, self.total.most() or 1e9))
+        hard = [s for s in sessions if s["role"] in ("key", "test", "css")]
+        for race in near.races:
+            mine = [s for s in hard if s not in gave and s["sport"] in race.sports]
+            if race.keys is None:
+                # Of its own sport, else the other hard one on land: a race is hard for both.
+                dry = [s for s in hard if s not in gave and s["sport"] != "swim"]
+                gave += (mine or (dry if set(race.sports) - {"swim"} else []))[:1]
+                continue
+            seen = Counter[str]()
+            for s in mine:
+                seen[s["sport"]] += 1
+                gave += [s] if seen[s["sport"]] > race.keys else []
+        return [s for s in sessions if s not in gave], gave
+
+    def _opens(self, s: dict[str, Any]) -> bool:
+        """Whether this is the run with strides of the first weeks: until those are done there
+        is no hard running, so without it there would never be."""
+        return bool(self.intro["run"]) and s["template"] == EASY["run"]
+
+    @staticmethod
+    def _same_place(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        return all(a[what] == b[what] for what in ("sport", "role", "rank"))
+
+    def _no_more(
+        self, sessions: list[dict[str, Any]], was: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Without the easy sessions and the run of the brick that the week has no room for
+        without the athlete's own moments (``was``): those never bring extra work along."""
+        kept = list(sessions)
+        for sport in SPORTS:
+            for roles in ((BRICK,), ("easy", "key", "test", "css")):
+                mine = [s for s in kept if s["sport"] == sport and s["role"] in roles]
+                room = sum(s["sport"] == sport and s["role"] in roles for s in was)
+                spare = [s for s in mine if s["role"] in ("easy", BRICK) and not self._opens(s)]
+                spare.sort(key=lambda s: s["rank"])
+                gone = spare[-(len(mine) - room) :] if len(mine) > room else []
+                kept = [s for s in kept if s not in gone]
+        return kept
+
+    def beside_moments(
+        self, sessions: list[dict[str, Any]], kind: str
+    ) -> tuple[list[dict], list[dict]]:
+        """The sessions of a week with the athlete's own moments among them, and those whose
+        place they take: a hard moment that of the key session of its sport, another that of
+        an easy one, on its own day when there is one. The week holds no more minutes."""
+        fixed = template_events.rows(self.near, self.kb["efforts"]["easy"]["load"])
+        took: list[dict[str, Any]] = []
+        if not fixed:
+            return sessions, took
+        was: list[dict[str, Any]] = []
+        if self.plain and not self.near.races:
+            was = [s for s in self.plain[len(self.laid)]["sessions"] if s["role"] != STRENGTH]
+            sessions = self._no_more(sessions, was)
+        asked = sum(self.size(s)["minutes"] for s in sessions) + self.given
+        self.most, more = min(asked, 1e9 if self.most is None else self.most), 0.0
+        long = set(self.as_long)
+        for moment, row in zip([m for m in self.near.moments if m.sport], fixed, strict=True):
+            if moment.sport in long:
+                long.discard(moment.sport)  # it is the long one of the week
+                mine = [s for s in was if (s["sport"], s["role"]) == (moment.sport, "long")]
+                held = sum(self.size(s)["minutes"] for s in mine)
+                more += max(row["did"]["minutes"] - held, 0) if mine else 0
+                continue
+            mine = [s for s in sessions if s["sport"] == moment.sport and s not in took]
+            easy = [s for s in mine if s["role"] == "easy"]
+            # The run with strides opens the way to hard running: that one goes last.
+            easy.sort(key=lambda s: (self._opens(s), s["day"] != row["day"], -s["rank"]))
+            # Never a test or the work at race pace; an easier one, in the water, takes at most
+            # the threshold swim: the lightest one left there.
+            roles = ("key", "css") if moment.load == "hard" else ("css",)
+            hard = [s for s in mine if s["role"] in roles and not self.size(s)["pace"]]
+            one = (hard + easy if moment.load == "hard" else easy + hard)[:1]
+            one = [s for s in one if not self._opens(s)]
+            took += one
+            if (moment.load != "hard" or not one) and not self.near.races:
+                # Longer than what it takes the place of, or beside the work at race pace: no
+                # key session pays for the rest, as long as the week follows safely on the last
+                # ones.
+                held = sum(self.size(s)["minutes"] for s in one)
+                there = [s for s in was if one and self._same_place(s, one[0])]
+                if there:  # as long as that one is in the week without the moment
+                    held = min(held, *(self.size(s)["minutes"] for s in there))
+                more += max(row["did"]["minutes"] - held, 0)
+        if was:  # never more than its own minutes, in a taper none
+            asked = min(asked, sum(self.size(s)["minutes"] for s in was))
+            self.most = min(self.most, asked)
+            self.most += 0 if kind in ("taper", "race") else more
+        return [*(s for s in sessions if s not in took), *fixed], took
+
+    def before_race(self, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Without the run of the brick when a race with running is so soon after it: the long
+        ride is then an easy one."""
+        brick = next((s for s in sessions if s["role"] == BRICK), None)
+        if brick is None:
+            return sessions
+        room = -(-self.rules["hours_between"] // 24)
+        on = DAYS.index(brick["day"])
+        raced = [r.day % len(DAYS) for r in self.near.races if "run" in r.sports]
+        soon = any(0 < day - on <= room for day in raced)
+        return self._without(sessions, brick) if soon else sessions
+
+    def no_longer(self, sessions: list[dict[str, Any]], at: int) -> list[dict[str, Any]]:
+        """The week with a race: no easy ride or run is longer than without that race, and one
+        on the day before a B race is as short as they come."""
+        if not self.plain or not (self.near.races or self.near.eve):
+            return sessions
+        for s in sessions:
+            if s["role"] != "easy" or "minutes" not in s["params"]:
+                continue
+            low, sport = self.z["easy_minutes"][s["sport"]][0], s["sport"]
+            was = [x for x in self.plain[at]["sessions"] if x["role"] == "easy"]
+            most = [x["params"].get("minutes", 0) for x in was if x["sport"] == sport]
+            most = low if s["day"] in self.near.eve else max(most, default=low)
+            s["params"] = {**s["params"], "minutes": min(s["params"]["minutes"], most)}
+        return sessions
 
     def asks(self, sessions: list[dict[str, Any]]) -> dict[str, Any]:
         """What this week asks on all its days, in all and per sport, with the most the last
@@ -1013,7 +1256,22 @@ def season(
     ``done`` holds the first weeks as they really went (``plan_templates.season``).
     A week also says what a limit took out (``off``) and what found no day (``dropped``)."""
     done = plan_templates.behind(done)
-    made = _Season(kb, base, (method, goal, size), weeks, athlete, done)
+    names, plain = (method, goal, size), None
+    if athlete and (athlete.races or athlete.events != template_events.NONE):
+        # The same season without them: what they cost is read from it.
+        alone = replace(athlete, races=(), events=template_events.NONE)
+        plain = _Season(kb, base, names, weeks, alone, done).make()
+    made = _Season(kb, base, names, weeks, athlete, done, plain)
+    out = made.make()
+    if athlete and plain:
+        near_of = partial(template_events.week, athlete)
+        template_races.name_missing(plain, out, near_of)
+        plan_templates.count_race_pace(  # the run of a brick is one with its ride
+            plain,
+            out,
+            near_of,
+            lambda s: s["role"] in ("key", "long") and made.size(s)["pace"] > 0,
+        )
     return {
         "method": method,
         "goal": goal,
@@ -1032,7 +1290,7 @@ def season(
         ],
         "under_way": bool(done),
         "kept": sorted(i for i in made.athlete.never if i not in made.m["instead"]),
-        "weeks": made.make(),
+        "weeks": out,
     }
 
 
@@ -1064,8 +1322,14 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             for s in week["sessions"]
             if s["role"] != STRENGTH
         ]
+        near = template_events.week(own, week["to_race"])
         minutes, work, load = (sum(x[k] for _, x in found) for k in ("minutes", "work", "load"))
-        hard, long_days = _heavy(rules, found)
+        plan = [(s, x) for s, x in found if s["role"] != FIXED]
+        hard, long_days = _heavy(rules, plan)
+        sizes = [
+            *((s, x, DAYS.index(s["day"]) in long_days) for s, x in plan),
+            *((s, {}, False) for s in week["sessions"] if s["role"] == STRENGTH),
+        ]
         by = {}
         for sport in SPORTS:
             mine = [(s, x) for s, x in found if s["sport"] == sport]
@@ -1073,6 +1337,8 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
                 "minutes": sum(x["minutes"] for _, x in mine),
                 "sessions": len(mine),
                 "longest": max((x["minutes"] for _, x in mine), default=0.0),
+                # What the plan asks itself, besides the athlete's own moments.
+                "own": max((x["minutes"] for s, x in plan if s["sport"] == sport), default=0.0),
                 "long_most": longs[sport].most(),
                 "week_most": weekly[sport].most(),
                 "broken": longs[sport].broken,
@@ -1083,6 +1349,8 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
                 "usual": week["asked"][sport]["week"][1],
             }
         row = {
+            "raced": near,
+            "own": bool(plan),
             "to_race": week["to_race"],
             "kind": week["kind"],
             "phase": week["phase"],
@@ -1107,15 +1375,8 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             "continuous": max((x["metres"] for s, x in found if s["sport"] == "swim"), default=0),
             "key_work": sum(x["work"] for s, x in found if s["role"] == "key"),
             "empty": plan_templates._empty_roles(found),
-            "near_race": plan_templates.race_faults(
-                rules,
-                week,
-                [
-                    *((s, x, DAYS.index(s["day"]) in long_days) for s, x in found),
-                    *((s, {}, False) for s in week["sessions"] if s["role"] == STRENGTH),
-                ],
-                own.race_day,
-            ),
+            "near_race": plan_templates.race_faults(rules, week, sizes, own.race_day)
+            + template_races.faults(near, sizes),
             "strength": sum(s["role"] == STRENGTH for s in week["sessions"]),
         }
         rows.append(row)
@@ -1174,18 +1435,20 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
     size, athlete = g["sizes"][template["size"]], template["start"]
     rows, out = card(kb, base, template), []
     intro = {s: m["intro_weeks"] if athlete and not athlete.start(s).quality else 0 for s in SPORTS}
+    swim = _least_swim(methods(kb, base, g["race"]), g, athlete.css if athlete else None)
+    low = max(swim, *(minutes[0] for minutes in size["easy_minutes"].values()))
     for week, row in zip(template["weeks"], rows, strict=True):
         name = f"{row['to_race']} weeks to go"
         if row["easy_share"] < m["easy_share_week"] - 1e-6:
             out.append(f"{name}: only {row['easy_share']:.0f}% easy")
         if len(row["hard_days"]) > m["hard_days_max"]:
             out.append(f"{name}: {len(row['hard_days'])} hard days")
-        if row["minutes"] > (row["week_most"] or 1e9) + 1e-6:
+        if row["own"] and row["minutes"] > (row["week_most"] or 1e9) + 1e-6:
             out.append(f"{name}: the week grows to {row['minutes']:.0f}")
         for sport, x in row["sports"].items():
-            if x["longest"] > x["long_most"] + 1e-6:
-                out.append(f"{name}: {sport} {x['longest']:.0f}, at most {x['long_most']:.0f}")
-            if x["minutes"] > (x["week_most"] or 1e9) + 1e-6:
+            if x["own"] > x["long_most"] + 1e-6:
+                out.append(f"{name}: {sport} {x['own']:.0f}, at most {x['long_most']:.0f}")
+            if x["own"] and x["minutes"] > (x["week_most"] or 1e9) + 1e-6:
                 out.append(f"{name}: {sport} grows to {x['minutes']:.0f}")
             if x["broken"]:
                 intro[sport] = max(intro[sport], m["intro_weeks"])
@@ -1205,7 +1468,11 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         if row["missing_pace"]:
             out.append(f"{name}: the race pace of a brick is missing")
         out += [f"{name}: {f}" for f in _day_faults(week, athlete, m["instead"])]
-        if athlete and row["kind"] in ("load", "peak") and not week["off"] + week["dropped"]:
+        # A moment of the athlete can take the room a small week has for a sport.
+        held, most = sum(m.minutes for m in row["raced"].moments), row["week_most"] or 1e9
+        full = held and (row["minutes"] + low > most or 2 * held > row["minutes"])
+        whole = not week["off"] + week["dropped"] and not row["raced"].races and not full
+        if athlete and row["kind"] in ("load", "peak") and whole:
             gone = [s for s in SPORTS if not row["sports"][s]["sessions"]]
             out += [f"{name}: no {s}" for s in gone]
         if athlete is None:
@@ -1222,7 +1489,10 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
         7 * n + d for n, r in enumerate(rows) for d in sorted({*r["hard_days"], *r["long_days"]})
     ]
     past = 7 * sum(week["past"] for week in template["weeks"])
-    for a, b in pairwise(heavy):
+    held = template_events.heavy_days(athlete, len(rows))
+    for a, b in pairwise(sorted({*heavy, *held})):
+        if {a, b} <= held:
+            continue  # two of the athlete's own
         if b >= past and 24 * (b - a) < rules["hours_between"]:
             out.append(f"hard days {24 * (b - a)} hours apart in week {b // 7 + 1}")
     for phase in ("base", "build"):
@@ -1272,7 +1542,7 @@ def _day_faults(
 ) -> list[str]:
     """What does not fit on its day."""
     out = []
-    sessions = [s for s in week["sessions"] if s["role"] != STRENGTH]
+    sessions = [s for s in week["sessions"] if s["role"] not in (STRENGTH, FIXED)]
     for (day, sport), n in Counter((s["day"], s["sport"]) for s in sessions).items():
         if n > 1:
             out.append(f"twice {sport} on {day}")
@@ -1293,6 +1563,8 @@ def _day_faults(
     if athlete is None:
         return out
     for s in week["sessions"]:
+        if s["role"] == FIXED:
+            continue  # the athlete's own
         if athlete.days and s["day"] not in athlete.days:
             out.append(f"{s['day']} is not a day to train")
         if s["template"] in athlete.never and s["template"] in instead:
@@ -1361,13 +1633,18 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     else:
         ask("continuous", swims, times)
     full = [r for r in last if r["kind"] in ("load", "peak")]
-    keys = sum(r["key_work"] > 0 for r in full)
+    keys = sum(r["key_work"] > 0 or r["raced"].trained for r in full)
     if keys < enough["keys"]:
         reasons.append({"code": "no_key", "reached": keys, "wanted": enough["keys"]})
         worst = min(worst, rules["tight_share"])
     for sport, wanted in enough["sessions"].items():
-        times_a_week = [r["sports"][sport]["sessions"] for r in full] or [0]
+        # Another race of the athlete is a training of its sports.
+        held = [r["sports"][sport]["sessions"] + r["raced"].held(sport) for r in full]
+        times_a_week = held or [0]
         ask(f"{sport}_sessions", sum(times_a_week) / len(times_a_week), wanted)
+    lost, left = plan_templates.race_pace_left(template, rules, rules["tight_share"])
+    reasons += lost
+    worst = min(worst, left)
     for sport in SPORTS:
         found = [r["sports"][sport] for r in last]
         missed = sum(x["minutes"] < rules["missed_share"] * x["usual"] for x in found)

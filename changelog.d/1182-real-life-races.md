@@ -1,0 +1,1 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a plan from a template takes your other races along. A B race gets an easier week before it and recovery after it, a C race stands in for a key session, and the weeks after your goal go on to a later race (#1182).

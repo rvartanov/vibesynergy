@@ -1617,9 +1617,15 @@ def method_choices(
     (and the chosen one, also when it is not), per method its card, add-ons, defaults and
     choices, the methods that are there but not on offer with why, and the one-line
     explanations of the builder's choices from the KB."""
-    from vibesynergy.query import plan_custom_distance, plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods, template_season
 
     current = plan_custom_distance.shown(engine, current)
+    texts = plan_methods.help_texts(engine, lang)
+    if template_season.enabled() and "taper_weeks" in texts.get("options", {}):
+        more = i18n.translator(lang)(
+            "When a plan template builds the plan, the race week is one of these weeks."
+        )
+        texts["options"]["taper_weeks"] += f" {more}"
     sport, distance = current.get("sport"), current.get("distance")
     found = plan_methods.offered(engine, sport, distance, workout, lang=lang)
     defs = plan_methods.definitions(engine)
@@ -1643,7 +1649,7 @@ def method_choices(
             for m in found
             if not m["offered"] and m["season"]
         ],
-        "help": plan_methods.help_texts(engine, lang),
+        "help": texts,
     }
 
 
@@ -7726,6 +7732,13 @@ def _whole_groups(
     ]
 
 
+def _easy_of_template(row: dict[str, Any]) -> bool:
+    """Whether a stored session is an easy one of a plan template."""
+    stamp = (row.get("workout") or {}).get("template")
+    measured = stamp.get("measured") if isinstance(stamp, dict) else None
+    return isinstance(measured, dict) and measured.get("role") == "easy"
+
+
 def _row_family(sport: str | None, slot: str | None) -> str | None:
     """A plan session's sport family; a core session (#250) is its own family, though its
     intervals.icu type is WeightTraining."""
@@ -8031,6 +8044,9 @@ def merge(
         if r["status"] == "planned"
     }
     protected_ids = {r["id"] for r in (*protected, *outside)}
+    # Skipping an easy session of a template is no skip of the key or long session that comes
+    # on that day later: it gets an id of its own. Anything else there stays skipped.
+    easy_off = {r["id"] for r in protected if r["status"] == "skipped" and _easy_of_template(r)}
     # The days of the first week before ``first`` are not built again either.
     early = [r for r in current if r["date"] < first]
     protected_ids |= {r["id"] for r in early}
@@ -8086,7 +8102,8 @@ def merge(
                 stored = _filled_for(filled.get(day, []), s.get("moment"), others)
             slot, k = s["sport"], 2
             ident = f"{plan_id}:{day.isoformat()}:{slot}"
-            while ident in ids | reserved or away.get(ident, _monday(day)) != _monday(day):
+            more = easy_off if (s.get("measured") or {}).get("role", "easy") != "easy" else set()
+            while ident in ids | reserved | more or away.get(ident, _monday(day)) != _monday(day):
                 slot, k = f"{s['sport']}-{k}", k + 1
                 ident = f"{plan_id}:{day.isoformat()}:{slot}"
             if stored is not None:

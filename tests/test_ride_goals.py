@@ -4,6 +4,7 @@ to an experienced rider, on three to seven days, with 6 to 36 weeks to the race.
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 from functools import cache
 from itertools import pairwise
 
@@ -185,6 +186,28 @@ def test_who_rides_much_gets_the_hard_days_of_the_method(goal, days, weeks, much
     rows = [r for r in plan_templates.card(kb, base, season) if r["kind"] == "load"]
     easy = sum(r["easy_share"] * r["minutes"] for r in rows) / sum(r["minutes"] for r in rows)
     assert 75 <= easy <= 89
+
+
+def test_second_sessions_of_the_base_alone_move_the_long_ride_too():
+    """The small gran fondo of Coggan has them in the base only. On these days a long ride on
+    Saturday leaves no room for one, and on Sunday it does."""
+    kb, base = _tools()
+    names = ("coggan", "gran_fondo", "small")
+    keys = kb["methods"]["coggan"]["keys"]["gran_fondo"]["small"]
+    assert keys["second_base"] and not keys["second"]
+    start = Start(longest=90, week=240, quality=30, days=("tue", "wed", "fri", "sat", "sun"))
+    assert plan_templates.size_for(kb, "gran_fondo", start) == "small"
+    season = plan_templates.season(kb, base, *names, weeks=20, start=start)
+    assert plan_templates.faults(kb, base, season) == []
+    rides = [
+        (w["phase"], s["role"], s["rank"], s["day"]) for w in season["weeks"] for s in _rides(w)
+    ]
+    assert {day for _, role, _, day in rides if role == "long"} == {"sun"}
+    assert sum(phase == "base" and rank == 4 for phase, _, rank, _ in rides) >= 6
+    # A long day the athlete chose stays where it is.
+    chosen = replace(start, long_day="sat")
+    season = plan_templates.season(kb, base, *names, weeks=20, start=chosen)
+    assert {s["day"] for w in season["weeks"] for s in _rides(w) if s["role"] == "long"} == {"sat"}
 
 
 def test_three_rides_a_week_give_no_less_to_who_rides_more():
