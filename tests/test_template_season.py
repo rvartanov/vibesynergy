@@ -797,14 +797,14 @@ def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
     assert goal is None or 300 * 200 / (target["low"] + target["high"]) >= 290
     if goal is not None:  # the workouts with race pace say which pace it is, and stay so
         rows = [r for r in _rows(runtime) if "Wedstrijdtempo" in r["name"]]
-        line = {None: "is dat van je doeltijd", "easy": "is dat van je doeltijd"}
+        line = dict.fromkeys((None, "easy"), "gekozen bij je doeltijd")
         assert rows
         for row in rows:
             stamp = row["workout"]["template"]
-            assert line.get(said, "haalbaar voor de wedstrijd") in row["description"]
+            assert line.get(said, "gekozen bij wat haalbaar is") in row["description"]
             method = template_season.method_for(stamp, workout_method.load(None), runtime.engine)
             again = workout_library.render(stamp["id"], "nl", method, **stamp["params"])
-            assert line.get(said, "haalbaar voor de wedstrijd") in again["text"]
+            assert line.get(said, "gekozen bij wat haalbaar is") in again["text"]
     _same_again(runtime)
 
 
@@ -825,6 +825,32 @@ def test_race_pace_follows_a_goal_time_the_athlete_changes(runtime, on, tenth):
     _apply(runtime, LATER, whole=True)
     fast = _record(runtime)
     assert slow["shift"] < fast["shift"] and fast["first"] == slow["first"]
+
+
+def test_race_pace_by_pace_stays_that_of_the_goal_with_a_new_threshold(runtime, on, tenth):
+    """The blocks are a share of the threshold: looked at again with another one, they still
+    come out at the pace of the goal time. And no workout names a pace beside them, which would
+    be wrong from the new threshold until then."""
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, "0:52:00")
+    _apply(runtime)
+    first = _record(runtime)
+    assert first["measures"] == {"run": "pace"}
+    texts = [plan_model.session_text(r) for r in _rows(runtime)]
+    said = [x for x in texts if "doeltijd" in x]
+    assert said and not [x for x in said if "/km" in x]
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=290, today=TODAY
+    )
+    _apply(runtime, LATER, whole=True)
+    again = _record(runtime)
+    own = sum(plan_templates.load()["measures"]["run"]["race"]["10k"]["pace"]) / 2
+    for record, threshold in ((first, 300), (again, 290)):
+        assert threshold / ((own + record["shift"]) / 100) == pytest.approx(312, abs=1)
+    before = _plan(runtime)
+    assert _apply(runtime, LATER, whole=True)["revision"] is None and _plan(runtime) == before
 
 
 @pytest.mark.parametrize("goal", ["0:52:00", "0:46:30", None])

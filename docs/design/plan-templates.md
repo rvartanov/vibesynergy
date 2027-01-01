@@ -264,7 +264,8 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   place of a recent one. A goal too far above the method's race pace does not set the pace of the
   sessions, and that is said. For a running plan the goal time of the race is read when the plan
   is made; a plan under way keeps the race pace it started with until the athlete changes the
-  goal time. A plan stored before race pace followed a goal time keeps its pace in the same way.
+  goal time. Steered by pace, the blocks are a share of the threshold: the workout then names no
+  pace of its own, and with another threshold the share is laid again when the plan is made again. A plan stored before race pace followed a goal time keeps its pace in the same way.
   One sentence with the plan says when the goal time is easy (slower than the slow
   end of what the athlete can do now), ambitious or not realistic (faster than the normal
   scenario).

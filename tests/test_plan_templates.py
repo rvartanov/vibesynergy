@@ -503,7 +503,7 @@ def test_what_the_workout_says_of_race_pace_is_true(kb, base, measure, threshold
         method = plan_templates.measured(kb, base, "run", measure, "half", found["shift"], said)
         done = workout_library.render("run_race_blocks", "en", method, reps=2, work_min=8)
         text = done["text"]
-        assert ("faster than can be expected" in text) == (said["from"] == "feasible")
+        assert ("faster than c" in text) == (said["from"] == "feasible")
         if "Race pace, around" in text:
             if threshold is None:  # race effort: about what the athlete can do
                 assert found["feasible"]["normal"] <= said["pace"] * 21.0975 + 2

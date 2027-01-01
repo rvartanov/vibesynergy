@@ -126,10 +126,15 @@ def paced(found: dict[str, Any] | None, goal_s: float | None, race: str) -> dict
     return {**out, "pace": round(seconds / metres * 1000, 1)} if seconds else out
 
 
-def words(kb: dict[str, Any], pace: dict[str, Any] | None) -> dict[str, dict[str, str]]:
+def words(
+    kb: dict[str, Any], pace: dict[str, Any] | None, by_pace: bool = False
+) -> dict[str, dict[str, str]]:
     """That as a line for the workout (``line``) and, when race pace has a number, as the cue
-    of its step (``step``), each per language. A pace is in the athlete's own unit."""
+    of its step (``step``), each per language. A pace is in the athlete's own unit.
+    ``by_pace``: steered by pace, the target itself is the pace, and it follows the threshold."""
     table = kb["goal_time"].get("words") or {}
+    if by_pace:
+        table = {**table, **(kb["goal_time"].get("words_by_pace") or {})}
     if not pace or pace["from"] not in table:
         return {}
     hours, rest = divmod(pace["goal_s"], 3600)
