@@ -1373,10 +1373,11 @@ def season(
         begun = plain
         kinds = _Season(kb, base, names, weeks, athlete).kinds
         rested = tuple((left, kind == "recovery") for left, kind, _ in kinds)
-        moved = template_events.rests(athlete) or athlete.events.behind
+        eased = any(template_races.eased(r) for r in athlete.races)  # the easy week after a race
+        moved = template_events.rests(athlete) or athlete.events.behind or eased
         if done or moved:
             # What the athlete's own moments take is read against the season from the start,
-            # with the recovery weeks where the weeks off put them.
+            # with the recovery weeks where the weeks off and the long races put them.
             held = replace(alone, events=template_events.Events(behind=rested if moved else ()))
             begun = _Season(kb, base, names, weeks, held).make()
     made = _Season(kb, base, names, weeks, athlete, done, begun)

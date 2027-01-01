@@ -689,15 +689,18 @@ plan template made; any other run keeps such a step without a target, as before.
     work of the race itself: a session at race pace goes on another day, and without a day its
     blocks go in the long run (not in a long swim, which has no race pace). A strength moment stands for a strength session. An optional moment holds nothing.
   - What makes way is found by comparison with the same season without events and moments
-    (in a triathlon with the recovery weeks where a week off puts them, and as it was planned, not
+    (in a triathlon with the recovery weeks where a week off or a long race puts them, and as it was planned, not
     as it was done), so every key, long, test and brick session that is gone is named with why.
   - In the last weeks (`enough_weeks`) the outlook counts the sessions at race pace that the
     moments leave. One that had no room makes the season tight (`missed_tight`); more than that,
     with less than `tight_share` left, and the season does not hold its goal.
   - A new season that lacks something in one size is tried in the smaller ones first. What keeps
     it from its goal in all of them is the reason (`fixed_moments`, `events`). Then no plan is
-    made: the athlete reads what the season lacks and what can help, and chooses to leave it out
-    or to take the week calculation. That one never takes over without a word.
+    made: the athlete reads what the season lacks and what does work, and chooses to leave it out
+    or to take the week calculation. That one never takes over without a word. What does work is
+    only what was really made (`_Maker.beside`): one training day more, with how many that makes,
+    and a later race, with its day. When leaving out the moments or the events alone is not
+    enough, both are named.
   - A long swim that the plan had in a week off, or that had no room, moves to another of the
     last weeks when too few are left (triathlon).
   - Added, moved or taken out under way, both change the plan at the next rebuild, from the week

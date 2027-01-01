@@ -135,6 +135,7 @@ IN_CALENDAR = (RACE_BETWEEN, FIXED_MOMENTS, EVENTS)
 UNUSED = (SPORT_METHODS, RACE_BLOCKS, RHYTHM, TAPER, RECENT, CALM_START)
 LEAVABLE = (*IN_CALENDAR, *UNUSED)
 LATER_WEEKS = 52  # so much later a race is looked at when there is not enough time
+SOON_WEEKS = 12
 # The template's roles as the builder names them.
 ROLES = {"key": "key1", "css": "key1", "easy": "easy", "strides": "easy"}
 # The measure of a sport needs one of these thresholds (``plan_templates.THRESHOLD``).
@@ -867,18 +868,20 @@ def _blocked(
     reasons: list[str],
     outlook: dict[str, Any] | None = None,
     more: dict[str, Any] | None = None,
+    helps: dict[str, Any] | None = None,
 ) -> Exception:
     """There is a template for this goal and method, and something else keeps it from being
     used. The week calculation does not know the athlete's answers about the start, so it does
     not take over by itself: the athlete leaves that out (``LEAVE_OUT``) or chooses it. With
-    the ``outlook`` of the season with it in: what that lacks.
+    the ``outlook`` of the season with it in: what that lacks, and what ``helps``
+    (``_Maker.beside``).
     ``more``: with so many hours a week there is a plan (``_Maker.more``)."""
     from vibesynergy.query import plan_builder
 
     log.info("no template for %s until the athlete chooses: %s", asked.key, ", ".join(reasons))
     flag = {"kind": "template_blocked", "reasons": reasons, FOR: asked.key}
     if outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS}:
-        flag["lacks"] = outlook["reasons"]
+        flag |= {"lacks": outlook["reasons"], "helps": helps or {}}
     if more:
         flag |= {"more": more, "max": asked.current["hours_max"]}
     return plan_builder.Stays(flag)
@@ -898,7 +901,7 @@ def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
     can = flag.get(FOR) and all(r in LEAVABLE for r in reasons)
     what = [plan_texts.unfit([r], language) for r in reasons]
     if flag.get("lacks"):
-        what = [plan_texts.beside(", ".join(what), flag["lacks"], language)]
+        what = [plan_texts.beside(", ".join(what), flag, language)]
     return {
         "what": what,
         "leave_out": {"goal": flag[FOR], "what": sorted(reasons)} if can else None,
@@ -1255,7 +1258,10 @@ def answer(
         and not {GOAL, ROAD_TYPE, TOO_FAR} & set(reasons)
     ):
         more = made_now.more() if made_now and HOURS in reasons else None
-        raise _blocked(asked, reasons, outlook, more)
+        helps = None
+        if made_now and outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS}:
+            helps = made_now.beside()
+        raise _blocked(asked, reasons, outlook, more, helps)
     if (  # made, and short of the goal by this alone: never another plan without a word
         made_now is not None
         and not isinstance(asked, str)
@@ -1265,7 +1271,7 @@ def answer(
         and reasons
         and set(reasons) <= {FIXED_MOMENTS, EVENTS}
     ):
-        raise _blocked(asked, reasons, outlook)
+        raise _blocked(asked, reasons, outlook, helps=made_now.beside())
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if there and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
@@ -1475,6 +1481,7 @@ class _Maker:
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = False
+        self.only_whether = False  # a try: whether there is a season, not what is in its way
         self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
@@ -1896,9 +1903,9 @@ class _Maker:
             if self.origin is not None and (own is None or self.partial):
                 break  # a smaller size is only for fewer hours
         if own is None:
-            for size, who in short if self.origin is None else ():
+            for size, who in short if self.origin is None and not self.only_whether else ():
                 if taken := self._in_the_way(size, who):
-                    return [taken]  # there is time enough: the rest of the season takes it
+                    return taken  # there is time enough: the rest of the season takes it
             return list(dict.fromkeys(why))
         made, over = own
         flag = {
@@ -1936,34 +1943,53 @@ class _Maker:
         athlete = replace(athlete, events=replace(athlete.events, lent=lent))
         return athlete, self._template(size, athlete, self._to_come(size, athlete, done))
 
-    def _in_the_way(self, size: str, athlete: Any) -> str | None:
+    def _in_the_way(self, size: str, athlete: Any) -> list[str]:
         """What keeps a new season from its goal, when it does reach it without that: the
         fixed moments, the events or the other races of the athlete, or a rhythm or taper
-        other than the template's."""
+        other than the template's. Two of them when leaving out either alone is not enough."""
         module: Any = tt if self.asked.three else pt
         mine, none = self.events, template_events.NONE
-        without: list[tuple[str, dict[str, Any]]] = []
-        if mine.moments:
-            without.append((FIXED_MOMENTS, {"events": replace(mine, moments=())}))
-        if mine.off or mine.quiet or mine.hard:
-            without.append((EVENTS, {"events": none}))
+        without: list[tuple[list[str], dict[str, Any]]] = []
+        days = bool(mine.off or mine.quiet or mine.hard)
         if athlete.events.lent:
-            without.insert(0, (RACE_BLOCKS, {"events": mine}))
+            without.append(([RACE_BLOCKS], {"events": mine}))
+        if mine.moments:
+            without.append(([FIXED_MOMENTS], {"events": replace(mine, moments=())}))
+        if days:  # the moments stay, as they do when the athlete leaves the events out
+            left = replace(none, moments=mine.moments, room=mine.room)
+            without.append(([EVENTS], {"events": left}))
+        if mine.moments and days:
+            without.append(([FIXED_MOMENTS, EVENTS], {"events": none}))
         behind = tuple(r for r in self.races if r.priority == "A")  # no choice any more
         if behind != self.races:
             without += [
-                (RACE_BETWEEN, {"races": behind}),
-                (RACE_BETWEEN, {"races": behind, "events": none}),
+                ([RACE_BETWEEN], {"races": behind}),
+                ([RACE_BETWEEN], {"races": behind, "events": none}),
             ]
-        found = [(code, self.kb, replace(athlete, **less)) for code, less in without]
+        found = [(codes, self.kb, replace(athlete, **less)) for codes, less in without]
         if self.kb is not self.own_kb:
-            found.append((RHYTHM if self.rhythm else TAPER, self.own_kb, athlete))
-        for code, kb, who in found:
+            found.append(([RHYTHM if self.rhythm else TAPER], self.own_kb, athlete))
+        for codes, kb, who in found:
             season = self._template(size, who, [], kb)
             outlook = module.outlook(kb, self.base, season)
             if outlook["state"] != NOT_ENOUGH and not module.faults(kb, self.base, season):
-                return code
-        return None
+                return codes
+        return []
+
+    def beside(self) -> dict[str, Any]:
+        """What does work with the athlete's moments and events in it: one training day more
+        (``days``, how many that makes) and a later race (``from``, which day). Both were really
+        made; what does not help is not in it."""
+        out: dict[str, Any] = {}
+        days = self.asked.current.get("training_days") or list(range(7))
+        if len(days) < 7:
+            more = _more_days(days, len(days) + 1)
+            if self._works(current={**self.asked.current, "training_days": more}):
+                out["days"] = len(more)
+        # Beside a fixed training more weeks can be worse: a day soon is looked at first.
+        if first := self._from({}, SOON_WEEKS) or self._from({}):
+            out["from"] = first
+        return out
 
     def helps(self) -> dict[str, Any]:
         """What does work when there is not enough time: from which day a race of this distance
@@ -2007,7 +2033,9 @@ class _Maker:
         return _Maker(*about, replace(self.asked, **other), None, self.plan_id)
 
     def _works(self, **other: Any) -> bool:
-        return not self._other(**other).make()
+        one = self._other(**other)
+        one.only_whether = True
+        return not one.make()
 
     def _start_too_low(self) -> bool:
         """Whether it is where the athlete starts that keeps this distance out of reach, also
@@ -2017,15 +2045,15 @@ class _Maker:
         one = self._other(race=race, left=set(LEAVABLE))
         return not self.limits and one.make() == [NOT_ENOUGH]
 
-    def _from(self, more: dict[str, Any]) -> str | None:
+    def _from(self, more: dict[str, Any], within: int = LATER_WEEKS) -> str | None:
         """From which day a race of this distance has a plan with these settings; None when it
-        has none within ``LATER_WEEKS``."""
+        has none ``within`` so many weeks later."""
         race, current = self.asked.race, {**self.asked.current, **more}
 
         def works(weeks: int) -> bool:
             return self._works(race=race + timedelta(weeks=weeks), current=current)
 
-        least, most = 0, LATER_WEEKS
+        least, most = 0, within
         if not works(most):
             return None
         while most - least > 1:  # more weeks are never worse: halve
