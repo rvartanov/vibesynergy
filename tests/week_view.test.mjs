@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { dayViewHtml } from "../src/vibesynergy/portal/static/js/day_view.js";
+import { bars, dayBodyHtml, weekSummaryHtml } from "../src/vibesynergy/portal/static/js/pages/schedule.js";
 import { phaseText } from "../src/vibesynergy/portal/static/js/plan_phase.js";
-import { conclusionParts, conclusionText, dayItems, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
+import { conclusionParts, conclusionText, dayItems, planWeekWords, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
 
 const progress = {
   has_plan: true,
@@ -198,4 +199,59 @@ test("the second record of a session is in the day, says so, and is in no sum", 
   assert.ok(html.includes("Loop copy"));
   assert.ok(!html.includes("1:58"), "3600 and 3500 s together");
   assert.deepEqual(dayItems(data.days[2], data, { today: "2026-12-10" }).map((i) => Boolean(i.twice)), [false, true]);
+});
+
+test("a week of the plan is said in words, and a holiday is no load week", () => {
+  assert.deepEqual(planWeekWords({ number: 9, phase: "base", kind: "load" }), { name: "Week 9", meta: "Base · Load week", hours: "" });
+  assert.deepEqual(planWeekWords({ number: 7, phase: "base", kind: "load", away: true }), { name: "Week 7", meta: "Base · Week away", hours: "" });
+  assert.deepEqual(planWeekWords({ number: 8, phase: "taper", kind: "taper", away: true }).meta, "Taper · Taper week");
+  assert.deepEqual(planWeekWords({ title: "Wk 9 · base · load" }), { name: "", meta: "", hours: "" });
+  assert.equal(planWeekWords({ number: 9, hours: 5.75, hours_label: "~5,75u" }).hours, "~5.8 h");
+  assert.equal(planWeekWords({ number: 9, hours: null, hours_label: "~6u" }).hours, "~6u");
+});
+
+test("the month says the plan's week in words, and a week without a plan keeps its own title", () => {
+  const start = "2026-12-07";
+  const html = (own) => weekSummaryHtml(start, { weeks: [{ start, title: "Wk 9 · base · load", ...own }] });
+  assert.match(html({ number: 9, phase: "base", kind: "load" }), />Week 9 · Base · Load week</);
+  assert.match(html({ number: 9, phase: "base", kind: "load", hours: 5.75 }), />Week 9 · Base · Load week · ~5.8 h</);
+  assert.match(html({}), />Wk 9 · base · load</);
+});
+
+// A weekly club training the plan made a session of: one thing, in the week and in the month.
+const clubDay = (session = {}, event = {}) => ({
+  day: { date: "2026-12-08", done: [], planned: [{ session_id: "s9", title: "Club run", sport: "Run", status: "upcoming", planned_s: 3600, done: [], ...session }] },
+  events: [{ id: "ev9@2026-12-08", date: "2026-12-08", title: "Club", kind: "group_training", sport: "run", workout_id: "s9", ...event }],
+});
+const clubData = ({ day, events }) => ({ editable: true, today: "2026-12-10", races: [], events, days: [day] });
+const DID = { status: "done", done: [{ id: "a1", name: "Evening run", sport: "running", moving_s: 3500 }] };
+
+test("a club training that was done shows once, as done", () => {
+  const club = clubDay(DID);
+  const items = dayItems(club.day, clubData(club), { today: "2026-12-10" });
+  assert.deepEqual(items.map((i) => [i.title, i.kind, i.status, i.activity, i.seconds]), [["Club", "group_training", "done", "a1", 3500]]);
+  assert.deepEqual(bars(club.day, [], club.events).map((b) => [b.title, b.state]), [["Club", "done"]]);
+  const html = dayBodyHtml(club.day, { data: clubData(club), canEdit: true });
+  assert.doesNotMatch(html, /chip cal-item/);
+  // The athlete's own moment stays within reach, from what was planned.
+  assert.equal(html.split('data-item-open="ev9@2026-12-08"').length - 1, 1);
+});
+
+test("a missed club training is one bar that says it was missed", () => {
+  const club = clubDay({ status: "missed" });
+  assert.deepEqual(bars(club.day, [], club.events).map((b) => [b.title, b.state]), [["Club", "missed"]]);
+  const html = dayBodyHtml(club.day, { data: clubData(club), canEdit: true });
+  assert.match(html, /Missed/);
+  assert.equal(html.split("data-item-open=").length - 1, 1);
+});
+
+test("a club training still to do is the athlete's own item, once", () => {
+  const club = clubDay();
+  assert.deepEqual(bars(club.day, [], club.events).map((b) => [b.title, b.state]), [["Club", "event"]]);
+  assert.deepEqual(dayItems(club.day, clubData(club), { today: "2026-12-10" }).map((i) => [i.id, i.title]), [["ev9@2026-12-08", "Club"]]);
+});
+
+test("a class without a sport of its own is found under that of its session", () => {
+  const club = clubDay({ sport: "Yoga", title: "Pilates class" }, { sport: "other", title: "Pilates" });
+  assert.deepEqual(dayItems(club.day, clubData(club), { today: "2026-12-10" }).map((i) => i.sport), ["mobility"]);
 });

@@ -8431,8 +8431,8 @@ def glance(season: dict[str, Any]) -> dict[str, Any]:
     """The season in a few numbers, for the athlete who chooses it: how long, the hours a
     week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
     Weeks after the goal race (toward a later race) do not count. A season from a plan
-    template counts its own workouts, as its chart does; ``fixed_min``: what the athlete's
-    fixed trainings take at most of a week on top of them."""
+    template counts its own workouts; ``fixed_min``: what the athlete's fixed trainings take
+    at most of a week on top of them (the chart's weeks have both)."""
     from vibesynergy.query import template_season
 
     goal = season["race_date"]
@@ -8458,7 +8458,10 @@ def glance(season: dict[str, Any]) -> dict[str, Any]:
             sum(
                 x["minutes"]
                 for x in w["sessions"]
-                if x.get("fixed") and plan_week_hours.counts(x, (), w["hours_detail"]["covers"])
+                if x.get("fixed")
+                and plan_week_hours.counts(
+                    x, (), w["hours_detail"]["covers"], bool(w.get("own_lengths"))
+                )
             )
             for w in loads
         ]

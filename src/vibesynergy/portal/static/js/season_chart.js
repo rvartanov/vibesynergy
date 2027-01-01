@@ -20,7 +20,7 @@ import { iconSvg } from "./ds_icons.js";
 import { messageIcon, sportIcon, sportKey } from "./symbols.js";
 import { phaseText } from "./plan_phase.js";
 import { TWICE_LABEL, calIcon, keyIcon } from "./calendar_icons.js";
-import { COACHING, METRICS, WEEK_KINDS, allUnknown, amount, anyKnown, currentIndex, familiesIn, familyLabel, figure, firstMetric, hardDays, isEstimate, longest, metricLabel, missing, missingText, phaseRuns, scale, sentence, total, valueOf, wasOf, weekName } from "./season_data.js";
+import { COACHING, METRICS, WEEK_KINDS, allUnknown, amount, anyKnown, currentIndex, familiesIn, familyLabel, figure, firstMetric, hardDays, isEstimate, longest, metricLabel, missing, missingText, phaseRuns, scale, sentence, total, valueOf, wasOf, weekKind, weekName } from "./season_data.js";
 
 const KEEP = "vibesynergy-season-metric";
 const TAPER = '<svg class="ds-i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/></svg>';
@@ -168,7 +168,7 @@ function legendHtml(s) {
 
 // One week in words -------------------------------------------------------------------------
 
-const about = (w) => [w.kind ? t(WEEK_KINDS[w.kind] || w.kind) : "", w.phase ? phaseText(w.phase) : "", ...w.races.map((r) => t("Race: {name}", { name: r.name }))].filter(Boolean);
+const about = (w) => [weekKind(w) || w.kind || "", w.phase ? phaseText(w.phase) : "", ...w.races.map((r) => t("Race: {name}", { name: r.name }))].filter(Boolean);
 
 function weekSentence(s, i) {
   const w = s.data.weeks[i];

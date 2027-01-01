@@ -6,6 +6,8 @@ and, optionally, its workout part (the content that goes to the watch). The item
 - the ``calendar_item`` rows (races and every other event, one row per date of a repeating
   one), each with its workout when it links a planned session (``workout_id``, or for a date
   of a series without a row of its own the series' ``links["workouts"]``);
+- a fixed moment (a club training) the plan made a session of, with that session as its
+  workout (``race_events.session_states``; nothing is stored for it);
 - every planned session of the plan VibeSynergy leads (status ``planned``) that no item
   points to, as an item with origin ``plan``, kind ``workout``, id ``plan:<session id>`` and
   its session as the workout part.
@@ -25,6 +27,7 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.i18n import Refusal
 from vibesynergy.query import (
+    event_gone,
     item_sports,
     key_sessions,
     plan_model,
@@ -39,25 +42,6 @@ from vibesynergy.store.schema import calendar_item, plan, plan_session, plan_wee
 
 PLAN_PREFIX = "plan:"
 MAX_DAYS = 366  # a reader asks for a window; a year at most
-
-# The plan's sport (intervals.icu's type) back to the item sport (``item_sports.SPORTS``).
-_ITEM_SPORT = {
-    "Run": "run",
-    "TrailRun": "trail",
-    "VirtualRun": "treadmill",
-    "Ride": "ride",
-    "VirtualRide": "virtual_ride",
-    "MountainBikeRide": "mtb",
-    "GravelRide": "gravel",
-    "Swim": "swim",
-    "OpenWaterSwim": "open_water",
-    "WeightTraining": "strength",
-    "Walk": "walk",
-    "Hike": "hike",
-    "Yoga": "yoga",
-    "Rowing": "rowing",
-    "NordicSki": "nordic_ski",
-}
 
 
 def plan_item_id(session_id: str) -> str:
@@ -74,10 +58,7 @@ def session_of(ident: str) -> str | None:
 
 def item_sport(plan_sport: str | None) -> str:
     """The item sport of a planned session's sport ("Run" is ``run``)."""
-    if plan_sport in _ITEM_SPORT:
-        return _ITEM_SPORT[plan_sport]
-    found = family(plan_sport)
-    return found if found in item_sports.SPORTS else "other"
+    return item_sports.of_plan(plan_sport)
 
 
 def _rows(conn: Any) -> list[dict[str, Any]]:
@@ -194,10 +175,17 @@ def _plan_item(
     }
 
 
+def can_skip(state: dict[str, Any] | None, day: date, today: date) -> bool:
+    """Whether an event's workout is skipped as a session of the plan is: the one the plan made
+    of a fixed moment, today or later. A workout of its own is removed from the event."""
+    return bool(state and state.get("moment")) and day >= today
+
+
 def _row_item(
     r: dict[str, Any],
     states: dict[str, Any],
     sessions: dict[str, dict[str, Any]],
+    today: date,
     keys: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     shown = race_events.public(r)
@@ -226,7 +214,11 @@ def _row_item(
         "series_id": shown.get("series_id"),
         "repeat": shown["repeat"] or shown.get("series_repeat"),
         "runsynergy": shown["runsynergy"],
-        "can": {"move": not source, "skip": False, "delete": not source},
+        "can": {
+            "move": not source,
+            "skip": can_skip(state, r["date"], today),
+            "delete": not source,
+        },
         "workout": workout,
     }
 
@@ -253,7 +245,6 @@ def items(
         linked = linked_sessions(rows)
         weeks = _weeks(conn, plan_id) if plan_id else []
         own = _sessions(conn, plan_id, start=start, end=end) if plan_id else []
-        filled = _sessions(conn, plan_id, ids=linked) if plan_id and linked else []
     expanded = [
         r
         for r in race_series.expand(rows, start, end, today)
@@ -262,9 +253,12 @@ def items(
     states = race_events.session_states(
         engine, [r for r in expanded if (r.get("kind") or races.RACE) != races.RACE]
     )
+    linked |= {str(s["session_id"]) for s in states.values() if s.get("session_id")}
+    with engine.connect() as conn:
+        filled = _sessions(conn, plan_id, ids=linked) if plan_id and linked else []
     by_id = {str(s["id"]): s for s in filled}
     keys = key_sessions.ids(engine, data_dir)
-    out = [_row_item(r, states, by_id, keys) for r in expanded]
+    out = [_row_item(r, states, by_id, today, keys) for r in expanded]
     out += [_plan_item(s, weeks, today, keys) for s in own if str(s["id"]) not in linked]
     return sorted(out, key=lambda i: (i["date"], i.get("start_time") or "", i["id"]))
 
@@ -281,7 +275,7 @@ def item(engine: Engine, ident: str, today: date, data_dir: Any = None) -> dict[
             return None
         day = found["date"]
         hits = [i for i in items(engine, day, day, today, data_dir) if i["id"] == ident]
-        return hits[0] if hits else _row_item(found, {}, {})
+        return hits[0] if hits else _row_item(found, {}, {}, today)
     plan_id = plan_model.leading_plan(engine)
     if plan_id is None:
         return None
@@ -289,8 +283,21 @@ def item(engine: Engine, ident: str, today: date, data_dir: Any = None) -> dict[
         found_sessions = _sessions(conn, plan_id, ids={session_id})
         if not found_sessions or session_id in linked_sessions(_rows(conn)):
             return None
+        if _moment_of(engine, found_sessions[0]) is not None:
+            return None
         weeks = _weeks(conn, plan_id)
     return _plan_item(found_sessions[0], weeks, today, key_sessions.ids(engine, data_dir))
+
+
+def _moment_of(engine: Engine, s: dict[str, Any]) -> str | None:
+    """The id of the fixed moment (one date of an event) that planned session ``s`` is the
+    workout of, or None: then it is an item of its own."""
+    ident = event_gone.moment_of(s.get("workout"))
+    row = race_events.get(engine, ident) if ident else None
+    if row is None or row.get("deleted_at") is not None:
+        return None
+    state = race_events.session_states(engine, [row]).get(str(row["id"])) or {}
+    return ident if str(state.get("session_id") or "") == str(s["id"]) else None
 
 
 def owner_of(engine: Engine, session_id: str) -> str | None:
@@ -304,4 +311,9 @@ def owner_of(engine: Engine, session_id: str) -> str | None:
         for day, linked in race_series.workouts(r).items():
             if str(linked) == session_id:
                 return race_series.occurrence_id(str(r["id"]), date.fromisoformat(day))
-    return None
+    plan_id = plan_model.leading_plan(engine)
+    if plan_id is None:
+        return None
+    with engine.connect() as conn:
+        found = _sessions(conn, plan_id, ids={session_id})
+    return _moment_of(engine, found[0]) if found else None

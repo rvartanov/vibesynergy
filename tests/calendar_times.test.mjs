@@ -7,7 +7,7 @@ import test from "node:test";
 globalThis.navigator ??= { language: "en" };
 globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
 
-const { endFor, filled } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
+const { endFor, filled, workoutBlockHtml } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
 const { clockOfText, isoToday, mondayOf, setLocalisation, weekStartOf } = await import("../src/vibesynergy/portal/static/js/format.js");
 const { itemHtml, shownItems, weekViewHtml } = await import("../src/vibesynergy/portal/static/js/week_view.js");
 const { clockText } = await import("../src/vibesynergy/portal/static/js/sleep_detail.js");
@@ -124,4 +124,13 @@ test("a race that is proposed on another day still lasts as many days", () => {
   assert.deepEqual(filled(race, { date: "2027-07-04" }), { ...race, date: "2027-07-04", end_date: "2027-07-05" });
   assert.deepEqual(filled(race, { distance_m: 10000 }), { ...race, distance_m: 10000 });
   assert.equal(filled({ ...race, end_date: null }, { date: "2027-07-04" }).end_date, null);
+});
+
+test("only a workout that can go has a Remove button; the plan's own session has Skip", () => {
+  const session = { sport: "run", duration_min: 60, session_id: "s9", description: "- 50m 70%", name: "Club" };
+  const own = workoutBlockHtml({ session, can_skip: true, can_remove: false });
+  assert.doesNotMatch(own, /data-workout-remove/);
+  assert.match(own, /data-workout-skip /);
+  assert.match(workoutBlockHtml({ session, can_remove: true }), /data-workout-remove/);
+  assert.match(workoutBlockHtml({ session }), /data-workout-remove/);
 });

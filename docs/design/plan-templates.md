@@ -263,13 +263,23 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   goal time. A plan stored before race pace followed a goal time keeps its pace in the same way.
   One sentence with the plan says when the goal time is easy (slower than the slow
   end of what the athlete can do now), ambitious or not realistic (faster than the normal
-  scenario).
+  scenario). The preview says it in its first line, with what is realistic and the two ways on:
+  change the goal time, or go on with the plan as it is. "On course for your goal" is only for a
+  goal time within reach, or for who has none. A swim time is judged from CSS: the zone the race
+  is swum in (`measures.swim.race`) gives what the swimmer can do now. Without CSS, or with one
+  older than twelve weeks, without a recent effort, and for a triathlon, a bike race or a trail
+  run there is no prediction: the preview then says that the time was not judged, and why.
+- **A week's hours target is the sum of its sessions** that count, each sport (and strength) with
+  its own part, so the target and the check of it (`plan_week_hours`) count the same. The
+  sessions' own lengths are the least the week takes, not the limits per session of the week
+  calculation: a week warns only when the athlete puts more in it. That holds from the template's
+  first week to its goal; the weeks on to a later race are the week calculation's, with its limits.
 
 A season shorter than the template's own keeps to the same rules: race pace that does not fit in its
 long run gets fewer repeats. The check then only names what the length cannot reach.
 
 Not yet: a second main race before the goal, run-walk sessions for who
-cannot run ten minutes in one go, a goal time for a triathlon, and a screen for any of this.
+cannot run ten minutes in one go, a judgement on the goal time of a triathlon, and a screen for any of this.
 
 ### The wizard's answers
 

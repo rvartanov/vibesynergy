@@ -299,7 +299,9 @@ def test_the_week_calculation_goes_on_from_the_hours_of_the_plan(runtime, monkey
     _without_hours(runtime)
     made = template_season.answer(runtime.engine, runtime.settings.data_dir, TODAY).season
     top = max(_hours(made))
-    assert plan_builder.defaults(runtime.engine, LATER)["hours_max"] <= top + 0.1
+    assert (
+        plan_builder.defaults(runtime.engine, LATER)["hours_max"] <= top + 0.125
+    )  # read in quarters
     if switch == "off":
         monkeypatch.delenv(template_season.ENV)
     else:
@@ -311,10 +313,10 @@ def test_the_week_calculation_goes_on_from_the_hours_of_the_plan(runtime, monkey
 
 
 def test_the_former_way_keeps_a_plan_it_cannot_better(runtime):
-    """It has the hours of that plan and no more, so the plan there is stays."""
+    """With fewer hours than that plan has, so the plan there is stays."""
     _without_hours(runtime)
     before = [(r["id"], r["date"]) for r in _rows(runtime)]
-    seen = _look(runtime, LATER, builder=None)
+    seen = _look(runtime, LATER, builder=None, hours_max=3.5)
     assert seen["blocked"]["hours"]["high"] <= 5 and not seen["weeks"]
     assert [(r["id"], r["date"]) for r in _rows(runtime)] == before
 
@@ -432,10 +434,11 @@ def test_a_whole_plan_reads_the_knowledge_base_for_its_strength_once(runtime, mo
     assert len(read) < 10, len(read)
 
 
-def test_the_preview_counts_its_hours_as_its_chart_does(runtime):
-    """A club training is no workout of the plan: both count without it."""
+@pytest.mark.parametrize("covers", ["all", "endurance"])
+def test_the_preview_counts_its_hours_as_its_chart_does(runtime, covers):
+    """The chart has all that counts; the preview says the club training apart, on top."""
     _trained(runtime)
-    race = _settings(runtime, **HALF, strength=False, builder="", hours_min=1)
+    race = _settings(runtime, **HALF, strength=False, builder="", hours_min=1, hours_covers=covers)
     _club(runtime, MONDAY + timedelta(days=3), "run", 75)
     drawn: dict[str, Any] = {}
     edit = {"builder": "template", "starting_point": _said(TODAY, longest=90, week=240, quality=15)}
@@ -448,5 +451,5 @@ def test_the_preview_counts_its_hours_as_its_chart_does(runtime):
     glance = seen["glance"]
     assert glance["race_date"] == race.isoformat()
     assert glance["fixed_min"] == 75
-    assert glance["first_hours"] == pytest.approx(ahead[0], abs=0.02)
-    assert glance["peak_hours"] == pytest.approx(max(ahead), abs=0.02)
+    assert glance["first_hours"] + 1.25 == pytest.approx(ahead[0], abs=0.02)
+    assert glance["peak_hours"] + 1.25 == pytest.approx(max(ahead), abs=0.02)

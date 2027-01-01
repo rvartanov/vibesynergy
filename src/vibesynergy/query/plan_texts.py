@@ -15,6 +15,7 @@ portal, else Dutch.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -701,10 +702,23 @@ def _race_clock(seconds: float) -> str:
     return f"{minutes // 60}:{minutes % 60:02d}:{rest:02d}"
 
 
+def _about(seconds: float, goal: float) -> str:
+    """A prediction as a clock time, no more exact than it is: in whole minutes, and for a
+    short race in tens of seconds. It stays on its own side of the goal time: what is slower
+    than the goal never reads as faster, or the other way round."""
+    step = 10 if seconds < 1800 else 60
+    shown = round(seconds / step) * step
+    if seconds > goal >= shown:
+        shown = math.ceil(seconds / step) * step
+    elif seconds < goal <= shown:
+        shown = math.floor(seconds / step) * step
+    return _race_clock(shown)
+
+
 def _template_goal_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """What the goal time is next to what the athlete can do now, and what the sessions do."""
-    goal, likely = _race_clock(flag["goal_s"]), _race_clock(flag["likely_s"])
-    fast, slow = (_race_clock(x) for x in flag["now_s"])
+    goal, likely = _race_clock(flag["goal_s"]), _about(flag["likely_s"], flag["goal_s"])
+    fast, slow = (_about(x, flag["goal_s"]) for x in flag["now_s"])
     if flag["said"] == "easy":
         return tr(
             "Your goal time of {goal} is easy for you: you can do about {fast} to {slow} now. "
@@ -732,6 +746,51 @@ def _template_goal_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
         "the race pace this method trains.",
         goal=goal,
     )
+
+
+def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> str:
+    """The first line of a preview when the goal time is not simply within reach, or was not
+    judged: whether the athlete gets to the finish (``tight``: what makes that tight), what
+    is realistic and what they can do. They decide; the plan is the same either way."""
+    tr = i18n.translator(language)
+    goal = _race_clock(flag["goal_s"])
+    finish = tight or tr("You are on course to finish your race.")
+    if flag["said"] == "not_judged":
+        why = {
+            "kind": tr("the app cannot estimate a time for this kind of race"),
+            "css": tr("your threshold pace in the water (CSS) is not known"),
+            "css_old": tr("your threshold pace in the water (CSS) is too old to go by"),
+            "little": tr("too little is known about what you can do now"),
+        }[flag["why"]]
+        text = tr("Your goal time of {goal} was not judged: {why}.", goal=goal, why=why)
+        return f"{finish} {text}"
+    if flag["said"] == "easy":
+        fast, slow = (_about(x, flag["goal_s"]) for x in flag["now_s"])
+        text = tr(
+            "Your goal time of {goal} is easy for you: you can do about {fast} to {slow} now.",
+            goal=goal,
+            fast=fast,
+            slow=slow,
+        )
+    else:
+        likely = _about(flag["likely_s"], flag["goal_s"])
+        text = (
+            tr(
+                "Your goal time of {goal} is not realistic by then: with good training about "
+                "{likely} is.",
+                goal=goal,
+                likely=likely,
+            )
+            if flag["said"] == "too_far"
+            else tr(
+                "Your goal time of {goal} is ambitious: with good training about {likely} is "
+                "likely.",
+                goal=goal,
+                likely=likely,
+            )
+        )
+    what = tr("You can change the goal time of your race, or go on with this plan as it is.")
+    return f"{finish} {text} {what}"
 
 
 def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:

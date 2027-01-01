@@ -39,6 +39,17 @@ def _state(engine: Any, data_dir: Any, plan_id: str) -> str:
     return f"{plan_id}|{version}|{updated}|{chosen}"
 
 
+def of_season(season: dict[str, Any]) -> frozenset[str]:
+    """The ids of a checked season's key sessions. A test counts as one: it is a hard day, and
+    the weeks after it are made from its result."""
+    return frozenset(
+        str(s["id"])
+        for week in season["weeks"]
+        for s in week["sessions"]
+        if plan_preferences.is_key(s) or s.get("role") == "test"
+    )
+
+
 def ids(engine: Any, data_dir: Any) -> frozenset[str]:
     """The ids of the current plan's planned sessions that are key sessions."""
     if data_dir is None:
@@ -55,12 +66,7 @@ def ids(engine: Any, data_dir: Any) -> frozenset[str]:
         from vibesynergy.query import plan_checks
 
         found = plan_checks.stored(engine, data_dir, plan_id=plan_id)
-        keys = frozenset(
-            str(s["id"])
-            for week in found.season["weeks"]
-            for s in week["sessions"]
-            if plan_preferences.is_key(s)
-        )
+        keys = of_season(found.season)
     except Exception:
         log.warning("reading the key sessions failed", exc_info=True)
         return frozenset()

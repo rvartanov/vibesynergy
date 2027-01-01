@@ -761,13 +761,13 @@ def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
     return []
 
 
-def _counted(case: Any, s: dict[str, Any]) -> bool:
-    """Whether a session counts toward the week's hours."""
+def _counted(case: Any, s: dict[str, Any], w: dict[str, Any]) -> bool:
+    """Whether a session of week ``w`` counts toward its hours."""
     if s["sport"] in ("mobility", "core"):
         return False
     from vibesynergy.query import plan_week_hours
 
-    return plan_week_hours.counts(s, case.fixed, _covers(case))
+    return plan_week_hours.counts(s, case.fixed, _covers(case), bool(w.get("own_lengths")))
 
 
 def _covers(case: Any) -> str:
@@ -802,7 +802,7 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                 )
             )
         elif not (w["races"] or w["kind"] == "race"):
-            sessions = sum(s["minutes"] for s in w["sessions"] if _counted(case, s)) / 60
+            sessions = sum(s["minutes"] for s in w["sessions"] if _counted(case, s, w)) / 60
             slack = ROUND_MIN * max(len(w["sessions"]), 1) / 60
             if sessions > cap + slack:
                 out.append(
@@ -829,7 +829,7 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
                     deviation=(targets - w["hours"]) / w["hours"] if w["hours"] else None,
                 )
             )
-        planned = sum(s["minutes"] for s in w["sessions"] if _counted(case, s))
+        planned = sum(s["minutes"] for s in w["sessions"] if _counted(case, s, w))
         target = w["hours"] * 60
         slack = ROUND_MIN * max(len(w["sessions"]), 1)
         if planned > target + slack:
@@ -2074,7 +2074,7 @@ def _race_week_load(ctx, case, season, plan, kb) -> list[Failure]:
             continue
         first = min(b_races)
         mine = [s for s in w["sessions"] if not s.get("fixed") and s["sport"] not in LIGHT]
-        before = [s for s in w["sessions"] if _day(s) < first and _counted(case, s)]
+        before = [s for s in w["sessions"] if _day(s) < first and _counted(case, s, w)]
         planned = sum(s["minutes"] for s in before)
         slack = ROUND_MIN * max(len(before), 1)
         if planned > w["hours"] * 60 + slack:

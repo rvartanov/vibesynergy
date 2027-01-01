@@ -3,7 +3,8 @@ schedule).
 
 What is copied: every planned session of the season (key ``vs:session:<id>``, its name on
 its day), every race (``vs:race:<id>``, its name and priority) and every other event
-(``vs:event:<id>``, over its days), from today up to ``PLAN_LOOKAHEAD_DAYS`` ahead. All-day
+(``vs:event:<id>``, over its days) that has no planned session
+of its own (then that is the copy), from today up to ``PLAN_LOOKAHEAD_DAYS`` ahead. All-day
 events: the plan has days, not start times. The plan is VibeSynergy's own data, so every
 read of it is complete: the mirror may write and delete as far as the plan reaches.
 
@@ -828,11 +829,12 @@ def plan_coverage(today: date) -> date:
 def load_desired(engine, today: date) -> tuple[list[Desired], int]:
     """The plan's sessions, races and events from today on (the second value, the Garmin
     items without a key, is always 0 now: every plan item has its own id)."""
-    from vibesynergy.query import plan_model, races
+    from vibesynergy.query import plan_model, race_events, races
     from vibesynergy.store.schema import plan_session
 
     last = plan_coverage(today)
     desired: list[Desired] = []
+    sessions: dict[str, date] = {}
     plan_id = plan_model.current_plan_id(engine)
     if plan_id:
         with engine.connect() as conn:
@@ -843,6 +845,7 @@ def load_desired(engine, today: date) -> tuple[list[Desired], int]:
                     plan_session.c.date.between(today, last),
                 )
             ).all()
+        sessions = {str(r.id): r.date for r in rows}
         desired += [Desired(f"{PLAN_PREFIX}session:{r.id}", r.date, r.name) for r in rows]
     for r in races.rows(engine, today, since=today, until=last):
         name = r["title"] if not r.get("priority") else f"{r['title']} ({r['priority']})"
@@ -850,6 +853,8 @@ def load_desired(engine, today: date) -> tuple[list[Desired], int]:
     for e in races.event_rows(engine, today, last):
         if e["date"] < today:
             continue  # it started before today: a past copy stays as it is
+        if race_events.shown_as(e["workout_id"], e["date"], sessions):
+            continue  # its session is there that day, as in the iCal feed
         end = date.fromisoformat(e["extra"]["end"])
         desired.append(Desired(f"{PLAN_PREFIX}event:{e['source_id']}", e["date"], e["title"], end))
     return desired, 0
