@@ -542,7 +542,10 @@ def register(kit: PortalKit) -> None:
         item = race_events.public(found)
         states = race_events.session_states(engine, [found])
         if race_id in states:
+            from vibesynergy.query import calendar_items
+
             item["session"] = states[race_id]
+            item["can_skip"] = calendar_items.can_skip(states[race_id], found["date"], today())
             if states[race_id].get("session_id"):
                 # The linked workout's steps, for the sheet to show and edit (#424).
                 item["session"]["description"] = race_events.workout_text(

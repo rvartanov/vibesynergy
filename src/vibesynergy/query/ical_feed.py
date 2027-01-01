@@ -6,7 +6,8 @@ One feed: the whole season of the current plan, generated on request (RFC 5545):
   description the sport, the planned duration, the full workout text and, beyond the plan
   horizon, that it is planned but can still change;
 - every race and event as an all-day event (an event over several days spans them); an
-  event that links a planned session (a RunSynergy training with its workout, ``workout_id``)
+  event that has a planned session (a RunSynergy training with its workout, a club training
+  the plan made a session of: ``workout_id``)
   is that session, with the event's name and start time in its description, and a coaching
   event on a day whose plan has its own "Training geven" session is that session too, so a
   training is never in the calendar twice;

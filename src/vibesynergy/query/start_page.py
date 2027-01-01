@@ -113,8 +113,31 @@ def _unit(metric: str) -> str:
 # Coming up -------------------------------------------------------------------------------------
 
 
-def _shown(item: dict[str, Any]) -> dict[str, Any] | None:
-    """A plan item as the start page shows it; None for one it leaves out."""
+def _with_strides(engine: Engine, items: list[dict[str, Any]]) -> set[str]:
+    """The ids of the sessions that are an easy run with strides, by the workout they were
+    made from (its ``structure`` in the knowledge base), never by what their steps look like."""
+    from vibesynergy.query import workout_method
+    from vibesynergy.store.schema import plan_session
+
+    wanted = [str(i["session_id"]) for i in items if i.get("session_id")]
+    if not wanted:
+        return set()
+    method = workout_method.load(engine)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.id, plan_session.c.workout).where(plan_session.c.id.in_(wanted))
+        ).all()
+    stamps = {str(i): (workout or {}).get("template") or {} for i, workout in rows}
+    return {
+        i
+        for i, stamp in stamps.items()
+        if method.values(str(stamp.get("id") or "")).get("structure") == "strides"
+    }
+
+
+def _shown(item: dict[str, Any], strides: frozenset[str] | set[str]) -> dict[str, Any] | None:
+    """A plan item as the start page shows it; None for one it leaves out. ``strides``: the
+    sessions that are an easy run with strides."""
     kind = item["kind"]
     if kind in plan_q.TRAINING_KINDS:
         shown = "workout"
@@ -132,6 +155,7 @@ def _shown(item: dict[str, Any]) -> dict[str, Any] | None:
         # The planned workout's text from VibeSynergy's plan, so the start page can
         # open it to its steps (#181); a done one links to its activity instead.
         "workout": item.get("description") if shown == "workout" and not done else None,
+        "strides": str(item.get("session_id")) in strides,
     }
 
 
@@ -142,16 +166,14 @@ def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str
     window = Window(today, today + timedelta(days=days - 1))
     reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
     by_day: dict[str, list[dict[str, Any]]] = {str(d): [] for d in window.days()}
-    from vibesynergy.query import event_gone
-
-    # A fixed moment (a club training) the plan has as a session is that session, once.
-    moments = event_gone.moment_sessions(engine, window.start, window.end)
+    # An event the plan has a session for (a club training) is that session, once.
     planned = {str(i["session_id"]) for i in reply["items"] if i.get("session_id")}
+    strides = _with_strides(engine, reply["items"])
     for item in reply["items"]:
-        ident = (str(item.get("source_id")), date.fromisoformat(str(item["date"])[:10]))
-        if item["kind"] == "event" and moments.get(ident) in planned:
+        carried = ((item.get("extra") or {}).get("session") or {}).get("session_id")
+        if item["kind"] == "event" and carried and str(carried) in planned:
             continue
-        shown = _shown(item)
+        shown = _shown(item, strides)
         if shown is None:
             continue
         day = str(item["date"])
@@ -162,15 +184,15 @@ def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str
         "start": str(window.start),
         "end": str(window.end),
         "days": [{"date": d, "items": items} for d, items in by_day.items()],
-        "next": _to_do(reply["items"], today) or _next_after(engine, today, window.end),
+        "next": _to_do(reply["items"], today, strides) or _next_after(engine, today, window.end),
     }
 
 
-def _to_do(items: list[dict[str, Any]], today: date) -> dict[str, Any] | None:
+def _to_do(items: list[dict[str, Any]], today: date, strides: set[str]) -> dict[str, Any] | None:
     """The first day with a workout or race still to do, and what is on it."""
     days: dict[str, list[dict[str, Any]]] = {}
     for item in items:
-        shown = _shown(item)
+        shown = _shown(item, strides)
         if shown is None or shown["kind"] == "event":
             continue
         day = max(str(item["date"]), str(today))  # an event of several days that began earlier
@@ -192,7 +214,7 @@ def _next_after(engine: Engine, today: date, end: date) -> dict[str, Any] | None
     """The first of them after ``end``: a plan can start weeks from now."""
     window = Window(end + timedelta(days=1), today + timedelta(days=NEXT_DAYS))
     reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
-    return _to_do(reply["items"], today)
+    return _to_do(reply["items"], today, _with_strides(engine, reply["items"]))
 
 
 # Best running efforts --------------------------------------------------------------------------

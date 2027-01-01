@@ -71,7 +71,8 @@ def exists(rows: dict[str, dict[str, Any]], event_id: str) -> bool:
     return day in race_series.dates(series["repeat"], _as_date(series["date"]), day, day)
 
 
-def _tie_of_stamp(workout: Any) -> str | None:
+def moment_of(workout: Any) -> str | None:
+    """The id of the event (or date of one) a planned session was made of as a fixed moment."""
     stamp = (workout or {}).get("template") or {}
     key = str(stamp.get("moment") or "") if stamp.get("id") == "fixed" else ""
     return key[len(MOMENT_PREFIX) :] if key.startswith(MOMENT_PREFIX) else None
@@ -79,8 +80,9 @@ def _tie_of_stamp(workout: Any) -> str | None:
 
 def moment_sessions(engine: Engine, first: date, last: date) -> dict[tuple[str, date], str]:
     """Per event (or date of one) and day, the planned session that stands for it as a fixed
-    moment: the calendar and Today show the two as one. A session the athlete moved to another
-    day is no longer that moment, so the day is part of the key."""
+    moment. A session the athlete moved to another day is no longer that moment, so the day is
+    part of the key. ``race_events.session_states`` reads it: a moment the plan has as a
+    session carries that session as its workout, for every reader."""
     plan_id = plan_model.leading_plan(engine)
     if plan_id is None:
         return {}
@@ -92,7 +94,7 @@ def moment_sessions(engine: Engine, first: date, last: date) -> dict[tuple[str, 
                 plan_session.c.date.between(first, last),
             )
         ).all()
-    return {(tie, day): str(i) for i, day, workout in rows if (tie := _tie_of_stamp(workout))}
+    return {(tie, day): str(i) for i, day, workout in rows if (tie := moment_of(workout))}
 
 
 def _linked_workouts(rows: dict[str, dict[str, Any]]) -> dict[str, str]:
@@ -151,7 +153,7 @@ def gone(
     skip = set() if undone else _undone(engine, plan_id)
     out: list[dict[str, Any]] = []
     for s in sessions:
-        event_id = _tie_of_stamp(s["workout"]) or links.get(str(s["id"]))
+        event_id = moment_of(s["workout"]) or links.get(str(s["id"]))
         if event_id is None or s["id"] in skip or exists(rows, event_id):
             continue
         series_id, _day = race_series.split_id(event_id)
@@ -166,7 +168,7 @@ def gone(
                 "event": named.get("name") or s["name"],
                 "seconds": s["duration_s"],
                 "counts": ((s["workout"] or {}).get("template") or {}).get("counts"),
-                "moment": _tie_of_stamp(s["workout"]) is not None,
+                "moment": moment_of(s["workout"]) is not None,
             }
         )
     return out

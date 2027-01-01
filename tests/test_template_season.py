@@ -851,6 +851,33 @@ def test_a_goal_time_that_is_not_judged_says_so(runtime, on, chosen, why):
     assert "for your goal." not in text
 
 
+def test_a_swim_time_is_not_judged_by_an_old_css(runtime, on):
+    """As an old run is left out of a prediction."""
+    _swims_rides_and_runs(runtime)
+    swim = {"sport": "swim", "type": "pool", "distance": "1500m", "method": "css"}
+    _goal_race(runtime, "0:18:00", **swim)
+    for age, words in ((84, "is not realistic"), (85, "too old to go by")):
+        day = TODAY - timedelta(days=age)
+        thresholds.set_value(
+            runtime.engine, sport="swim", metric="css", value=125 + age / 10, today=day
+        )
+        assert words in (_first_line(runtime) or "")
+
+
+@pytest.mark.parametrize(
+    ("said", "goal", "likely", "now", "words"),
+    [
+        ("ambitious", 2890, 2906, (2800, 3000), "about 0:49:00 is likely"),
+        ("too_far", 1202, 1204, (1100, 1300), "about 0:20:10 is"),
+        ("easy", 2990, 2800, (2700, 2980), "about 0:45:00 to 0:49:00 now"),
+        ("ambitious", 2700, 2906, (2800, 3000), "about 0:48:00 is likely"),
+    ],
+)
+def test_a_rounded_time_stays_on_its_side_of_the_goal(said, goal, likely, now, words):
+    flag = {"said": said, "goal_s": goal, "likely_s": likely, "now_s": list(now)}
+    assert words in plan_texts.goal_time_first(flag, "en", None)
+
+
 def test_a_swim_time_out_of_reach_is_said(runtime, on):
     _swims_rides_and_runs(runtime)
     thresholds.set_value(runtime.engine, sport="swim", metric="css", value=125, today=TODAY)

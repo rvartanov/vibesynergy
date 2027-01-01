@@ -694,20 +694,35 @@ def session_states(engine: Engine, rows: list[dict[str, Any]]) -> dict[str, dict
     then name it, and it is delivered like every planned session. The link is written when
     the workout is made or attached (``make_workout``, the RunSynergy sync); it is no
     longer guessed from the day and the sport. An empty one is only these facts: it is
-    never sent to a watch or to intervals.icu as a workout."""
-    from vibesynergy.query import plan_model
+    never sent to a watch or to intervals.icu as a workout.
+
+    A fixed moment (a club training) the plan made a session of has that session as its
+    workout without a stored link: the session names its moment (``event_gone``). Then
+    ``moment`` is true, and the session can be skipped like any other of the plan. An event
+    whose workout was taken off is no such moment any more, also before the plan is rebuilt."""
+    from vibesynergy.query import event_gone, fixed_events, item_sports, plan_model
     from vibesynergy.store.schema import plan_session
 
-    wanted = [r for r in rows if r.get("session")]
+    days = [r["date"] for r in rows if (r.get("kind") or RACE) != RACE]
+    moments = event_gone.moment_sessions(engine, min(days), max(days)) if days else {}
+    event = {str(r["id"]): str(r.get("series_id") or r["id"]) for r in rows}
+    bare = {i for (i, _) in moments if i in event}
+    kept = fixed_events.linked(engine, {event[i] for i in bare})
+    wanted = [
+        r
+        for r in rows
+        if r.get("session")
+        or ((str(r["id"]), r["date"]) in moments and event[str(r["id"])] in kept)
+    ]
     if not wanted:
         return {}
     plan_id = plan_model.leading_plan(engine)
-    linked = {str(r["workout_id"]) for r in wanted if r.get("workout_id")}
+    linked = {str(r["workout_id"]) for r in wanted if r.get("workout_id")} | set(moments.values())
     found: dict[str, dict[str, Any]] = {}
     if plan_id is not None and linked:
         with engine.connect() as conn:
             for s in conn.execute(
-                select(plan_session.c.id, plan_session.c.name).where(
+                select(plan_session.c.id, plan_session.c.name, plan_session.c.sport).where(
                     plan_session.c.plan_id == plan_id,
                     plan_session.c.status == "planned",
                     plan_session.c.id.in_(sorted(linked)),
@@ -716,10 +731,14 @@ def session_states(engine: Engine, rows: list[dict[str, Any]]) -> dict[str, dict
                 found[str(s["id"])] = dict(s)
     out: dict[str, dict[str, Any]] = {}
     for r in wanted:
-        item: dict[str, Any] = {**r["session"], "state": "empty"}
+        item: dict[str, Any] = {**(r.get("session") or {}), "state": "empty"}
         hit = found.get(str(r.get("workout_id") or ""))
+        if hit is None and (own := moments.get((str(r["id"]), r["date"]))) is not None:
+            hit = found.get(own)
+            item["moment"] = hit is not None
         if hit is not None:
             item.update(state="filled", session_id=hit["id"], name=hit["name"])
+            item.setdefault("sport", r.get("sport") or item_sports.of_plan(hit["sport"]))
         out[str(r["id"])] = item
     return out
 

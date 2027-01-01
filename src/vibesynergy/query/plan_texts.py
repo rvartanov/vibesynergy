@@ -15,6 +15,7 @@ portal, else Dutch.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -685,17 +686,23 @@ def _race_clock(seconds: float) -> str:
     return f"{minutes // 60}:{minutes % 60:02d}:{rest:02d}"
 
 
-def _about(seconds: float) -> str:
+def _about(seconds: float, goal: float) -> str:
     """A prediction as a clock time, no more exact than it is: in whole minutes, and for a
-    short race in tens of seconds."""
+    short race in tens of seconds. It stays on its own side of the goal time: what is slower
+    than the goal never reads as faster, or the other way round."""
     step = 10 if seconds < 1800 else 60
-    return _race_clock(round(seconds / step) * step)
+    shown = round(seconds / step) * step
+    if seconds > goal >= shown:
+        shown = math.ceil(seconds / step) * step
+    elif seconds < goal <= shown:
+        shown = math.floor(seconds / step) * step
+    return _race_clock(shown)
 
 
 def _template_goal_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """What the goal time is next to what the athlete can do now, and what the sessions do."""
-    goal, likely = _race_clock(flag["goal_s"]), _about(flag["likely_s"])
-    fast, slow = (_about(x) for x in flag["now_s"])
+    goal, likely = _race_clock(flag["goal_s"]), _about(flag["likely_s"], flag["goal_s"])
+    fast, slow = (_about(x, flag["goal_s"]) for x in flag["now_s"])
     if flag["said"] == "easy":
         return tr(
             "Your goal time of {goal} is easy for you: you can do about {fast} to {slow} now. "
@@ -736,12 +743,13 @@ def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> s
         why = {
             "kind": tr("the app cannot estimate a time for this kind of race"),
             "css": tr("your threshold pace in the water (CSS) is not known"),
+            "css_old": tr("your threshold pace in the water (CSS) is too old to go by"),
             "little": tr("too little is known about what you can do now"),
         }[flag["why"]]
         text = tr("Your goal time of {goal} was not judged: {why}.", goal=goal, why=why)
         return f"{finish} {text}"
     if flag["said"] == "easy":
-        fast, slow = (_about(x) for x in flag["now_s"])
+        fast, slow = (_about(x, flag["goal_s"]) for x in flag["now_s"])
         text = tr(
             "Your goal time of {goal} is easy for you: you can do about {fast} to {slow} now.",
             goal=goal,
@@ -749,7 +757,7 @@ def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> s
             slow=slow,
         )
     else:
-        likely = _about(flag["likely_s"])
+        likely = _about(flag["likely_s"], flag["goal_s"])
         text = (
             tr(
                 "Your goal time of {goal} is not realistic by then: with good training about "

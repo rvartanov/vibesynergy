@@ -24,7 +24,14 @@ from test_template_season import (  # noqa: F401 - fixtures
 )
 from tests_helpers import add_race
 
-from vibesynergy.query import plan_model, plan_templates, plan_week_choice, template_season
+from vibesynergy.query import (
+    plan_checks,
+    plan_model,
+    plan_templates,
+    plan_week_choice,
+    plan_week_hours,
+    template_season,
+)
 from vibesynergy.store.schema import plan_week
 
 RUN: dict[str, Any] = {"sport": "run", "hours_max": 10}
@@ -126,6 +133,46 @@ def test_strength_is_an_hour_of_its_own_and_never_one_of_running(runtime, on, se
     assert minutes["WeightTraining"]
     assert hours["run"] * 60 == pytest.approx(minutes["Run"], abs=1)
     assert hours["strength"] * 60 == pytest.approx(minutes["WeightTraining"], abs=1)
+
+
+@pytest.mark.parametrize("covers", ["all", "endurance"])
+def test_a_club_run_that_counts_is_running_in_the_target_and_the_check(
+    runtime,
+    on,  # noqa: F811
+    seeded,  # noqa: F811
+    covers,
+):
+    _full_life(runtime, "10k", hours_covers=covers)
+    first = [r for r in _rows(runtime) if r["date"] < MONDAY + timedelta(days=7)]
+    runs = sum(r["duration_s"] for r in first if r["sport"] == "Run") / 60
+    lifts = sum(r["duration_s"] for r in first if r["sport"] == "WeightTraining") / 60
+    week = MONDAY.isoformat()
+    assert _targets(runtime)[week]["run"] * 60 == pytest.approx(runs, abs=1)
+    found = plan_model.hours_details(runtime.engine, runtime.settings.data_dir, "season")
+    assert found is not None
+    counted = runs + (lifts if covers == "all" else 0)
+    assert found[week]["counted_min"] == pytest.approx(counted, abs=1)
+
+
+def test_a_week_of_the_week_calculation_counts_a_club_run_as_it_did():
+    """Its hours are shared out without a club run when they cover the endurance sports only."""
+    club = {"sport": "Run", "minutes": 60, "fixed": True, "counts": True}
+    assert plan_week_hours.counts(club, (), "endurance") is False
+    assert plan_week_hours.counts(club, (), "endurance", True) is True
+
+
+def test_only_the_weeks_of_the_template_have_their_own_lengths(runtime, on, seeded):  # noqa: F811
+    """The weeks after the goal, on the way to a later race, are the week calculation's."""
+    race = _settings(runtime, **{**GOALS["10k"], "strength": True})
+    add_race(runtime.engine, "Made-up Later", race + timedelta(weeks=8), "B", distance_m=10000.0)
+    _apply(runtime)
+    record = template_season.stored(runtime.engine, "season")
+    assert record is not None and record["kind"] == "template"
+    found = plan_checks.stored(runtime.engine, runtime.settings.data_dir, plan_id="season")
+    own = {w["start"]: bool(w.get("own_lengths")) for w in found.season["weeks"]}
+    after = {start: mine for start, mine in own.items() if start > race.isoformat()}
+    assert after and not any(after.values())
+    assert all(mine for start, mine in own.items() if MONDAY.isoformat() <= start <= str(race))
 
 
 def test_a_week_the_athlete_makes_too_full_is_still_said(runtime, on, seeded):  # noqa: F811

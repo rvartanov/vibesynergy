@@ -63,11 +63,13 @@ test("the same step and rest written out several times becomes one line", () => 
 
 test("a few accelerations do not make an easy run a hard one", () => {
   set();
-  const strides = (times, rest = "- 32m Z2 HR") => `${rest}\n\n${times}x\n- Stride (RPE 8-9) 20s free\n- 1m free intensity=recovery`;
-  assert.equal(hardestFeel(strides(6), "Run"), "Feel 3 of 10");
-  // Many of them are the workout, and so are they when there is nothing else.
-  assert.equal(hardestFeel(strides(20), "Run"), "Feel 8 to 9 of 10");
-  assert.equal(hardestFeel("6x\n- Stride (RPE 8-9) 20s free\n- 1m free intensity=recovery", "Run"), "Feel 8 to 9 of 10");
+  const text = (times, effort = "RPE 8-9", seconds = 20) => `- 32m Z2 HR\n\n${times}x\n- Fast (${effort}) ${seconds}s free\n- 1m free intensity=recovery`;
+  assert.equal(hardestFeel(text(6), "Run", { strides: true }), "Feel 3 of 10");
+  // Only what the plan says is an easy run with strides: short intervals stay what they are.
+  assert.equal(hardestFeel(text(6), "Run"), "Feel 8 to 9 of 10");
+  assert.equal(hardestFeel(text(8, "RPE 10"), "Run"), "Feel 10 of 10");
+  assert.equal(hardestFeel(text(8, "RPE 9", 30), "Ride"), "Feel 9 of 10");
+  assert.equal(hardestFeel("6x\n- Fast (RPE 8-9) 20s free\n- 1m free intensity=recovery", "Run", { strides: true }), "Feel 8 to 9 of 10");
 });
 
 test("nothing is claimed about a step that does not say how hard it is", () => {

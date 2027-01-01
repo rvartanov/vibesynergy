@@ -75,14 +75,29 @@ def moment_key(moment: dict[str, Any]) -> str:
     return f"{moment.get('kind')}:{moment.get('day')}:{moment.get('name')}"
 
 
-def counts(session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL) -> bool:
+def _endurance(sport: str) -> str:
+    """``sport``, a type of an endurance sport ("Run", "VirtualRide") as that sport."""
+    from vibesynergy.query.plan import family
+
+    found = family(sport)
+    return found if found in ENDURANCE else sport
+
+
+def counts(
+    session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL, own_lengths: bool = False
+) -> bool:
     """Whether a session counts toward the week's hours. Core and mobility never do, and with
     ``covers`` = ``endurance`` no session of another sport (strength, a class) does either; a
     fixed moment only when it was chosen to (the session's own ``counts``, else the moment its
-    key names, else the moment its name is part of, for a plan stored before the key)."""
+    key names, else the moment its name is part of, for a plan stored before the key).
+
+    A fixed moment has its type as sport ("Run"). In a week of a template (``own_lengths``) a
+    club run is running. The week calculation shares its hours without it when they cover the
+    endurance sports only, and its weeks keep being checked that way."""
     if session["sport"] in NON_COUNTING_SPORTS:
         return False
-    if covers == COVERS_ENDURANCE and session["sport"] not in ENDURANCE:
+    sport = _endurance(session["sport"]) if own_lengths else session["sport"]
+    if covers == COVERS_ENDURANCE and sport not in ENDURANCE:
         return False
     if not session.get("fixed"):
         return True
@@ -104,7 +119,7 @@ def per_sport(
 
     minutes: dict[str, float] = dict.fromkeys(sports, 0)
     for s in sessions:
-        if counts(s, (), covers):
+        if counts(s, (), covers, True):
             sport = family(s["sport"]) or s["sport"]  # a fixed moment has its type: "Run"
             minutes[sport] = minutes.get(sport, 0) + s["minutes"]
     return {sport: round(total / 60, 2) for sport, total in minutes.items()}
@@ -146,7 +161,7 @@ def week_hours(
     ``limit``: ``plan_builder.WeekLimits`` of the week, or None (no KB limits). ``covers``:
     what the hours cover (``COVERS``). ``own_lengths``: a template gave the sessions their
     length, which is then the least they take."""
-    counting = [s for s in sessions if counts(s, moments, covers)]
+    counting = [s for s in sessions if counts(s, moments, covers, own_lengths)]
     spread = [_bounds(s, limit, own_lengths) for s in counting]
     least = sum(b[0] for b in spread)
     most = None if any(b[1] is None for b in spread) else sum(b[1] or 0 for b in spread)

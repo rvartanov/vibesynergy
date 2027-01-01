@@ -712,15 +712,17 @@ def stored(
         # One rule for what counts toward the week's hours (``plan_week_hours.counts``): a
         # coaching or group session counts like every other, per its moment (#789).
         covers = plan_week_hours.covers_of(chosen)
+        made = of_template and template_season.made_week(record, week["start"])
+        if made:
+            week["own_lengths"] = True
         planned = sum(
-            x["minutes"] for x in week["sessions"] if plan_week_hours.counts(x, case.fixed, covers)
+            x["minutes"]
+            for x in week["sessions"]
+            if plan_week_hours.counts(x, case.fixed, covers, made)
         )
         week["hours"] = round(sum(sports.values()), 2) if sports else round(planned / 60, 2)
         if not sports:
             week["no_target"] = True  # its hours are only what its sessions add up to
-        # The weeks a template made; the ones before it are of the plan it took over.
-        if of_template and week["start"] >= str(record.get("first") or ""):
-            week["own_lengths"] = True
         week["hours_detail"] = plan_week_hours.for_week(
             week,
             ctx.season_kb(season_plan) if season_plan is not None else ctx.kb,

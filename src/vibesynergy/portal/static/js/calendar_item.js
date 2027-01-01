@@ -205,6 +205,11 @@ function workoutBlockHtml(v, { fromSource = false } = {}) {
       <p class="item-eff item-pad" id="item-counts-hint">${esc(t("Off: this training comes on top of the hours you chose. Your plan follows the next time it is built."))}</p>` : ""}
       ${session?.session_id ? linkedWorkoutHtml(session) : ""}
       ${session?.session_id ? libraryBoxHtml(session.session_id) : ""}
+      ${session?.session_id && v.can_skip ? `<div class="item-row"><button class="btn small" type="button" data-workout-skip aria-expanded="false" aria-controls="item-skip-ask">${esc(t("Skip this session"))}</button></div>
+      <div class="item-more" id="item-skip-ask" data-workout-skip-ask role="group" aria-labelledby="item-skip-hint" hidden>
+      <p class="item-eff item-pad" id="item-skip-hint">${esc(t("Only this training leaves your plan and linked services; the item stays in your calendar."))}</p>
+        <div class="item-row"><button class="btn small" type="button" data-workout-skip-yes>${esc(t("Skip this session"))}</button> <button class="btn small" type="button" data-workout-skip-no>${esc(t("Cancel"))}</button></div>
+      </div>` : ""}
       ${fromSource && session ? `<p class="item-eff item-pad">${esc(t("Delete the workout and it is not on your watch. You can have it made again later."))}</p>` : ""}
       <div class="item-choose" data-workout-choose role="group" aria-label="${esc(t("Add a workout to this item"))}" hidden>
         <button class="btn" type="button" data-workout-mode="build">${esc(t("Build it now"))}</button>
@@ -1064,6 +1069,21 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     }
   }
 
+  // The session the plan made of this moment, skipped as every session of the plan is.
+  async function skipWorkout(button) {
+    const { session_id: sessionId, name } = item.session;
+    button.disabled = true;
+    try {
+      await post("plan/session/skip", { session_id: sessionId });
+    } catch (error) {
+      button.disabled = false;
+      return fail(t("Not saved: {error}", { error: t(error.message) }));
+    }
+    notice = { html: `${esc(t("Skipped: {name}. It leaves your plan and linked services.", { name: name || item.name }))} <button class="btn small" type="button" data-plan-put-back="${esc(sessionId)}">${esc(t("Put back"))}</button>` };
+    close();
+    await done();
+  }
+
   // The same list as Training → Workouts (#443): the link leaves the sheet without dropping
   // what was typed, which the calendar offers back (as after a reload).
   dialog.addEventListener("click", (event) => {
@@ -1124,6 +1144,13 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       button.setAttribute("aria-expanded", String(!box.hidden));
       if (!box.hidden) box.querySelector("button").focus();
     } else if (button.dataset.workoutMode) await chooseMode(button.dataset.workoutMode);
+    else if (button.matches("[data-workout-skip], [data-workout-skip-no]")) {
+      const open = button.matches("[data-workout-skip]");
+      const opener = form.querySelector("[data-workout-skip]");
+      form.querySelector("[data-workout-skip-ask]").hidden = !open;
+      opener.setAttribute("aria-expanded", String(open));
+      (open ? form.querySelector("[data-workout-skip-no]") : opener).focus();
+    } else if (button.matches("[data-workout-skip-yes]")) await skipWorkout(button);
     else if (button.matches("[data-workout-remove]")) {
       unlinkWorkout();
       changedSome();

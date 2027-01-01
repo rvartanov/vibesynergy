@@ -73,7 +73,7 @@ export async function mountNextWorkout(host, { today, stale, card = true, load =
 
 function nextItemHtml(item, when, heading) {
   const name = plainName(item.title) || sportName(item.sport) || t("Workout");
-  const feel = hardestFeel(item.workout, item.sport);
+  const feel = hardestFeel(item.workout, item.sport, { strides: item.strides });
   const steps = item.workout ? workoutHtml(item.workout, item.sport) : "";
   return `<${heading}>${withSportIcon(item.sport, esc(when + name))}</${heading}>
     ${feel ? `<p class="sub">${esc(feel)}</p>` : ""}

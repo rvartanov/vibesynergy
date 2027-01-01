@@ -3,7 +3,8 @@ schedule).
 
 What is copied: every planned session of the season (key ``vs:session:<id>``, its name on
 its day), every race (``vs:race:<id>``, its name and priority) and every other event
-(``vs:event:<id>``, over its days), from today up to ``PLAN_LOOKAHEAD_DAYS`` ahead. All-day
+(``vs:event:<id>``, over its days) that has no planned session
+of its own (then that is the copy), from today up to ``PLAN_LOOKAHEAD_DAYS`` ahead. All-day
 events: the plan has days, not start times. The plan is VibeSynergy's own data, so every
 read of it is complete: the mirror may write and delete as far as the plan reaches.
 
@@ -847,9 +848,12 @@ def load_desired(engine, today: date) -> tuple[list[Desired], int]:
     for r in races.rows(engine, today, since=today, until=last):
         name = r["title"] if not r.get("priority") else f"{r['title']} ({r['priority']})"
         desired.append(Desired(f"{PLAN_PREFIX}race:{r['race_id']}", r["date"], name))
+    copied = {d.origin_id for d in desired}
     for e in races.event_rows(engine, today, last):
         if e["date"] < today:
             continue  # it started before today: a past copy stays as it is
+        if f"{PLAN_PREFIX}session:{e['workout_id']}" in copied:
+            continue  # its session is there already, as in the iCal feed
         end = date.fromisoformat(e["extra"]["end"])
         desired.append(Desired(f"{PLAN_PREFIX}event:{e['source_id']}", e["date"], e["title"], end))
     return desired, 0
