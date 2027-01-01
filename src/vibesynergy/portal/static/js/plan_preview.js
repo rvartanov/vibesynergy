@@ -341,15 +341,11 @@ export const cannotApply = (data) => Boolean(data.blocked || data.stays || (data
 
 const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
 
-// A build that would put the sessions of two plans in one week is refused (`plan_guard`).
-const twoPlans = (monday) => t("Nothing was changed: the week of {date} would get the sessions of two plans. Your plan stays as it is.", { date: longDate(monday) });
-
-export function summaryText(data) {
+function summaryText(data) {
   if (data.answers_only) return t("Your answers are kept. They change nothing in the plan you have now.");
   if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   // No goal yet is a step to take, not a fault: its sentence says what to choose.
   if (data.error === NO_GOAL) return t(NO_GOAL);
-  if (data.broken_week) return twoPlans(data.broken_week);
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: plainError(data.error) });
   const n = data.counts;
   if (nothing(data) && !data.unchanged) return t("Your calendar stays as it is. Your choices count from the next change of your plan on.");
@@ -368,6 +364,15 @@ export function summaryText(data) {
     sessions: sessions || t("none"),
   });
 }
+
+/** How many trainings a new build leaves as they are, and how to have those built again too. */
+export function agreedText(data) {
+  if (!data.agreed) return "";
+  const stay = data.agreed === 1 ? t("1 training you agreed to or changed stays as it is.") : t("{n} trainings you agreed to or changed stay as they are.", { n: data.agreed });
+  return `${stay} ${t("Ask your AI coach if agreed trainings should be built again too.")}`;
+}
+
+const agreedHtml = (data) => (data.agreed ? `<p class="muted">${esc(agreedText(data))}</p>` : "");
 
 function longestText(longest) {
   const time = Object.fromEntries(Object.entries(longest).map(([sport, minutes]) => [sport, lengthText({ seconds: minutes * 60 })]));
@@ -495,7 +500,7 @@ function firstPlanHtml(data) {
   // A plan that is made again changes every week: that is what was asked.
   const whole = (w) => data.template?.fresh && w.kind === "large_beyond_horizon";
   const rest = data.warnings.filter((w) => !toKnow(w) && w.kind !== "hours_cap" && !whole(w));
-  return `${templateHtml(data)}<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
+  return `${templateHtml(data)}${agreedHtml(data)}<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
     ${toKnowHtml(data)}
     ${newSportsHtml(data)}${data.template ? firstWeeksHtml(data) : ""}
     ${data.template ? "" : chartHtml(data)}
@@ -520,7 +525,7 @@ export function bodyHtml(data) {
   if (data.blocked) return blockedHtml(data.blocked, { first: data.new_plan });
   if (data.no_race) return `<p class="notice" data-no-race>${noRaceHtml()}</p>`;
   if (data.stays) return `<div class="notice warning plan-preview-blocked"><p>${esc(data.stays.text)}</p></div>`;
-  return `<p>${esc(summaryText(data))}</p>${templateHtml(data)}
+  return `<p>${esc(summaryText(data))}</p>${agreedHtml(data)}${templateHtml(data)}
     ${startPointHtml(data)}
     ${warningsHtml(data)}
     ${newSportsHtml(data)}
@@ -554,7 +559,6 @@ function dialog() {
 /** The error a change call gave, in words for the page (a race error keeps its code). */
 export function changeProblem(error) {
   if (error?.code === "not_whole") return t("Your current plan stays as it is: with this change it would not fit your goal.");
-  if (error?.code === "plan_broken" && error.values?.week) return twoPlans(error.values.week);
   if (error?.code === "template_stays" && error.values?.text) return error.values.text;
   if (error?.code === "duplicate") {
     return t("{name} on {date} is already in your races and events. Change that one instead.", {

@@ -1,10 +1,11 @@
-"""A plan made again after an undo: never the sessions of two plans in one week, whatever
-builds it, with the plan templates on and off. All names, dates and data are synthetic."""
+"""A plan made again after an undo: an undo agrees to nothing, so no week gets the sessions of
+two plans; and what the athlete or the AI coach agreed on or changed stays, one session at a
+time. With the plan templates on and off. All names, dates and data are synthetic."""
 
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -12,17 +13,19 @@ from test_plan_form import _commit, _look, _stored
 from test_template_season import HALF, MONDAY, TODAY, _rows, _settings, _trained
 from tests_helpers import add_race
 
-from vibesynergy.coach_runner import replan
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     kb_seeds,
+    limits,
     plan_builder,
     plan_changes,
-    plan_guard,
     plan_model,
     plan_replan,
     plan_revision,
     template_season,
+    workout_library,
+    workout_method,
+    workout_rerender,
 )
 
 FIRST, SECOND = [1, 3, 6], [0, 2, 5]
@@ -30,8 +33,8 @@ SECOND_WEEK = MONDAY + timedelta(weeks=1)
 
 
 @pytest.fixture(params=["off", "on"])
-def undone(runtime, monkeypatch, request):
-    """A plan on three days, made again on three others, and that undone in the portal."""
+def planned(runtime, monkeypatch, request):
+    """A plan on three days."""
     kb_seeds.sync(runtime.engine, create_only=True)
     if request.param == "on":
         monkeypatch.setenv(template_season.ENV, "1")
@@ -41,11 +44,20 @@ def undone(runtime, monkeypatch, request):
     builder = "template" if request.param == "on" else ""
     _settings(runtime, **{**HALF, "builder": builder, "training_days": [0, 1, 2, 3, 4, 5, 6]})
     assert _commit(runtime, TODAY, training_days=FIRST)["revision"]
-    done = _commit(runtime, TODAY, training_days=SECOND)
-    plan_revision.revert(runtime.engine, done["revision"], author="portal", today=TODAY)
-    template_season.restore(runtime.engine, runtime.settings.data_dir, done["revision"])
-    assert _days(runtime) <= set(FIRST)
     return runtime
+
+
+@pytest.fixture
+def undone(planned):
+    """That plan, made again on three other days, and that undone in the portal."""
+    _undo(planned, _commit(planned, TODAY, training_days=SECOND)["revision"])
+    assert _days(planned) <= set(FIRST)
+    return planned
+
+
+def _undo(rt: Any, revision: int) -> None:
+    plan_revision.revert(rt.engine, revision, author="portal", today=TODAY)
+    template_season.restore(rt.engine, rt.settings.data_dir, revision)
 
 
 def _season(rt: Any) -> list[dict[str, Any]]:
@@ -142,12 +154,13 @@ def _by_release(rt: Any) -> None:
 
 
 @pytest.mark.parametrize("build", [_by_settings, _by_replan, _by_builder, _by_window, _by_release])
-def test_a_week_is_kept_whole_or_built_whole(undone, build):
+def test_an_undo_is_no_agreement_whatever_builds_next(undone, build):
     before = _per_week(undone)
     _choose(undone, training_days=SECOND)
     build(undone)
     _one_set(undone, before)
-    assert _days(undone) == set(SECOND if build is _by_release else FIRST)
+    if build is not _by_window:
+        assert _days(undone) == set(SECOND)
 
 
 def test_a_limit_holds_in_a_week_an_undo_put_back(undone):
@@ -175,46 +188,202 @@ def test_a_later_holiday_is_kept_free(undone):
     _one_set(undone, before)
 
 
-def test_a_change_that_waited_gives_the_whole_plan_too(undone, monkeypatch):
+def test_two_undone_one_after_the_other(planned):
+    """Each undo gives back the plan before it, and that is no agreement either."""
+    before = _per_week(planned)
+    second = _commit(planned, TODAY, training_days=SECOND)["revision"]
+    third = _commit(planned, TODAY, training_days=[0, 3, 5])["revision"]
+    _undo(planned, third)
+    _undo(planned, second)
+    assert _per_week(planned) == before and _days(planned) == set(FIRST)
+    assert _commit(planned, TODAY, training_days=SECOND)["revision"]
+    assert _days(planned) == set(SECOND)
+    _one_set(planned, before)
+
+
+def test_what_was_undone_is_made_again_and_undone_again(undone):
     before = _per_week(undone)
+    for _ in range(2):
+        again = _commit(undone, TODAY, training_days=SECOND)
+        assert _days(undone) == set(SECOND)
+        _one_set(undone, before)
+        _undo(undone, again["revision"])
+        assert _per_week(undone) == before
     _choose(undone, training_days=SECOND)
-    who = {"author": "athlete", "today": TODAY, "release_agreed": True}
-    with monkeypatch.context() as busy:
-        busy.setattr(replan, "running", lambda rt: {"revision": 1})
-        assert plan_changes.follow(undone, settings=["training_days"], **who)["behind"]
-    assert replan.release(undone, datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=UTC))
+    _by_replan(undone)
     assert _days(undone) == set(SECOND)
-    _one_set(undone, before)
 
 
-def test_a_week_of_two_plans_is_refused(undone, monkeypatch):
-    """Whatever would bring it about: nothing is stored, and the preview says so."""
-    monkeypatch.setattr(plan_builder, "two_sets", lambda *a: [SECOND_WEEK.isoformat()])
-    before = _per_week(undone)
-    seen = _look(undone, TODAY, training_days=SECOND)
-    assert seen["broken"] and seen["broken_week"] == SECOND_WEEK.isoformat()
-    with pytest.raises(plan_guard.Broken, match="two plans"):
-        _by_builder(undone)
-    with pytest.raises(plan_changes.ChangeError) as refused:
+def test_a_plan_that_was_doubled_before_is_cleaned(undone, monkeypatch):
+    """The old fault: the undo counted as a yes, and the new plan came beside the old one."""
+    with monkeypatch.context() as old:
+        old.setattr(plan_builder, "standing", lambda *a: lambda version, *key: version)
         _commit(undone, TODAY, training_days=SECOND)
-    assert refused.value.code == "plan_broken"
-    assert refused.value.values == {"week": SECOND_WEEK.isoformat()}
-    assert _per_week(undone) == before
+    assert _days(undone) == set(FIRST) | set(SECOND)
+    mine = next(r for r in _season(undone) if r["sport"] == "Run" and r["date"].weekday() == 3)
+    friday = mine["date"] + timedelta(days=1)
+    who = {"reason": "made up", "author": "portal"}
+    plan_model.move_session(undone.engine, session_id=mine["id"], day=friday, **who)
+    _by_replan(undone)
+    now = {r["id"]: r for r in _season(undone)}
+    assert now.pop(mine["id"])["date"] == friday
+    assert {r["date"].weekday() for r in now.values()} == set(SECOND)
 
 
-def test_two_sets_are_told_from_the_athletes_own_sessions():
-    def row(n: int, **more: Any) -> dict[str, Any]:
-        day = MONDAY + timedelta(days=n)
-        return {"id": f"s{n}", "date": day, "status": "planned", **more}
+# --- what stays, one session at a time --------------------------------------------------------
 
-    week = {"start": MONDAY.isoformat(), "sessions": [{"sport": "run"}] * 3}
-    stored, new = [row(n) for n in FIRST], [row(n) for n in SECOND]
-    there = (stored, new, [week])
-    assert plan_builder.two_sets(*there, set(), MONDAY, None) == [MONDAY.isoformat()]
-    assert plan_builder.two_sets(*there, {"s1", "s3", "s6"}, MONDAY, None) == []
-    gone = [*new, *({"id": r["id"], "date": r["date"], "remove": True} for r in stored)]
-    assert plan_builder.two_sets(stored, gone, [week], set(), MONDAY, None) == []
-    assert plan_builder.two_sets(*there, set(), MONDAY + timedelta(days=1), None) == []
+
+def _change(rt: Any, rows: list[dict[str, Any]], how: str) -> set[str]:
+    """Each of these trainings made easier: through an approved proposal, or by the AI coach
+    with its reason."""
+    sessions = [
+        {
+            "id": r["id"],
+            "date": r["date"],
+            "name": f"{r['name']} (easier)",
+            "sport": r["sport"],
+            "description": plan_model.session_text(r),
+            "slot": r["slot"],
+            "template": {
+                **r["workout"]["template"],
+                "params": {**(r["workout"]["template"].get("params") or {}), "minutes": 20},
+            },
+            "layer": "season",
+        }
+        for r in rows
+    ]
+    _revise(rt, sessions, how)
+    return {r["id"] for r in rows}
+
+
+def _revise(rt: Any, sessions: list[dict[str, Any]], how: str) -> None:
+    approved = how == "proposal"
+    plan_revision.apply(
+        rt.engine,
+        reason="Easier (approved by the athlete, proposal 1)" if approved else "Easier",
+        author="client:coach-runner",
+        cause={"kind": "comment"},
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=8),
+        sessions=sessions,
+        own=not approved,
+    )
+
+
+def _runs(rt: Any, weeks: int) -> list[dict[str, Any]]:
+    """One run of each of the first weeks."""
+    found: dict[date, dict[str, Any]] = {}
+    for r in _season(rt):
+        if r["sport"] == "Run":
+            found.setdefault(r["date"] - timedelta(days=r["date"].weekday()), r)
+    return [found[monday] for monday in sorted(found)[:weeks]]
+
+
+def _no_running(rt: Any) -> str:
+    until = (MONDAY + timedelta(days=34)).isoformat()
+    saved = limits.add(
+        rt.engine, f"no running until {until}", author="portal", today=TODAY, confirm_sports=True
+    )
+    assert "run" in limits.paused_sports(limits.active_rows(rt.engine), MONDAY)
+    followed = limits.follow(rt, saved, author="portal", today=TODAY)
+    assert followed and followed["revision"] and not followed["error"]
+    return saved["limit"]["id"]
+
+
+def test_a_pause_takes_every_run_but_the_agreed_ones(planned):
+    agreed = _change(planned, _runs(planned, 5), "proposal")
+    _no_running(planned)
+    last = MONDAY + timedelta(days=34)
+    left = {r["id"] for r in _season(planned) if r["sport"] == "Run" and r["date"] <= last}
+    assert left == agreed
+
+
+@pytest.mark.parametrize("how", ["coach", "proposal"])
+def test_the_runs_come_back_beside_the_swims_of_the_pause(planned, how):
+    before = _per_week(planned)
+    ident = _no_running(planned)
+    plan_id = plan_model.current_plan_id(planned.engine)
+    days = [MONDAY + timedelta(weeks=w, days=d) for w in range(5) for d in (2, 4)]
+    method = workout_method.load(None)
+    swims = []
+    for day in days:
+        done = workout_library.render("swim_endurance", "en", method, on=day)
+        swims.append(
+            {
+                "id": f"{plan_id}:{day.isoformat()}:swim",
+                "date": day,
+                "name": done["name"],
+                "sport": done["type"],
+                "description": done["text"],
+                "slot": "swim",
+                "template": workout_rerender.stamp(done, method, "en"),
+                "layer": "season",
+            }
+        )
+    _revise(planned, swims, how)
+    ended = limits.end(planned.engine, ident, author="portal", today=TODAY)
+    followed = limits.follow(planned, ended, author="portal", today=TODAY)
+    assert followed and followed["revision"] and not followed["error"]
+    now = _per_week(planned)
+    assert all(now[monday]["Run"] == found["Run"] for monday, found in before.items())
+    assert {r["date"] for r in _season(planned) if r["sport"] == "Swim"} == set(days)
+
+
+def test_a_holiday_clears_all_but_the_agreed_session(planned):
+    (run,) = [r for r in _runs(planned, 2) if r["date"] >= SECOND_WEEK]
+    agreed = _change(planned, [run], "proposal")
+    away = [SECOND_WEEK + timedelta(days=n) for n in range(7)]
+    add_race(planned.engine, "Away", away[0], None, kind="unavailable", end_date=away[-1])
+    _by_builder(planned)
+    assert {r["id"] for r in _season(planned) if r["date"] in away} == agreed
+
+
+@pytest.mark.parametrize("how", ["coach", "proposal"])
+def test_the_form_keeps_what_was_agreed_and_says_how_many(planned, how):
+    kept = _change(planned, _runs(planned, 3), how)
+    # The coach's reason holds while the day still has that training.
+    chosen = {"training_days": SECOND} if how == "proposal" else {"strength": False}
+    seen = _look(planned, TODAY, **chosen)
+    assert not seen["error"] and seen["agreed"] == len(kept)
+    assert _commit(planned, TODAY, **chosen)["revision"]
+    now = {r["id"]: r for r in _season(planned)}
+    assert all("(easier)" in now[i]["name"] for i in kept)
+    if how == "proposal":
+        assert {r["date"].weekday() for i, r in now.items() if i not in kept} == set(SECOND)
+    _by_release(planned)
+    assert not [r for r in _season(planned) if "(easier)" in r["name"]]
+
+
+def test_one_agreed_session_leaves_its_week_free_for_other_days(planned):
+    agreed = _change(planned, _runs(planned, 1), "proposal")
+    _choose(planned, training_days=SECOND)
+    _by_settings(planned)
+    now = {r["id"]: r["date"].weekday() for r in _season(planned)}
+    assert agreed <= set(now)
+    assert {day for i, day in now.items() if i not in agreed} == set(SECOND)
+
+
+def test_an_agreed_session_an_undo_put_back_is_still_agreed(planned):
+    """It was agreed before the change that was undone."""
+    agreed = _change(planned, _runs(planned, 2), "proposal")
+    _choose(planned, training_days=SECOND)
+    plan_replan.apply(
+        planned.engine,
+        planned.settings.data_dir,
+        TODAY,
+        reason="made up",
+        author="coach",
+        release_agreed=True,
+    )
+    assert not agreed & {r["id"] for r in _season(planned) if "(easier)" in r["name"]}
+    _undo(planned, plan_revision.latest(planned.engine, 1)[0]["id"])
+    _by_replan(planned)
+    now = {r["id"]: r for r in _season(planned)}
+    assert all("(easier)" in now[i]["name"] for i in agreed)
+    assert {r["date"].weekday() for i, r in now.items() if i not in agreed} == set(SECOND)
+
+
+# --- the hours the preview says ---------------------------------------------------------------
 
 
 def test_the_preview_counts_what_stays_and_what_is_skipped():

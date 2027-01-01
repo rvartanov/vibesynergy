@@ -1,3 +1,5 @@
 {
- "Nothing was changed: the week of {date} would get the sessions of two plans. Your plan stays as it is.": "Er is niets veranderd: de week van {date} zou de trainingen van twee schema's krijgen. Je schema blijft zoals het is."
+ "1 training you agreed to or changed stays as it is.": "1 training die je hebt afgesproken of aangepast, blijft zoals die is.",
+ "{n} trainings you agreed to or changed stay as they are.": "{n} trainingen die je hebt afgesproken of aangepast, blijven zoals ze zijn.",
+ "Ask your AI coach if agreed trainings should be built again too.": "Vraag het je AI-coach als ook de afgesproken trainingen opnieuw gebouwd moeten worden."
 }

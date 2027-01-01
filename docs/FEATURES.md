@@ -745,6 +745,9 @@ Details: [SOURCES.md](SOURCES.md).
   which leaves the item in the calendar. A done session opens its activity. The
   same items, in one shape, are at `/api/calendar-items` and the MCP tool
   `vibesynergy_calendar_items`.
+  A training that was missed has an icon for it on its day, also as the workout of a club training, and a
+  club training whose workout was skipped or moved has its own icon instead of counting as planned;
+  a skipped one is not in what is ahead on Today.
 - **Route** (#315): a planned run or ride outdoors has a Route in its sheet when a route
   router is set up (INSTALL.md). **Make route** compares four directions from your start
   point and keeps the best fit: the planned length, no traffic lights or busy roads to cross
@@ -938,11 +941,10 @@ Details: [SOURCES.md](SOURCES.md).
   (with what was done instead). One undo ("Herstellen") reverts the whole revision; the athlete
   can comment on it ("Commentaar geven") and the AI coach reads the comments. A rebuild keeps
   past days, agreements (a plan version with the athlete's yes, or his own change) and hand
-  edits (a session not from a template). Who asks for a plan in the plan form gets that whole
-  plan: only what they set, moved or skipped one by one stays, and an undo is no such edit. In
-  any other rebuild a week that was agreed or put back by an undo stays whole, or is built
-  whole (after an undo, when a limit or a holiday came later); it never holds the sessions of
-  two plans, and a build that would bring that about is refused. A settings change that is only about mobility or
+  edits (a session not from a template), one session at a time; the rest of the week is built
+  again. An undo agrees to nothing: what it puts back is built again like the rest, unless it
+  was agreed or changed by the athlete before the undone change. The preview of a change says
+  how many agreed or changed sessions stay. A settings change that is only about mobility or
   core concerns only those sessions: the revision changes them and nothing else, so no week
   and no other day of the season moves. The plan model leaves out sessions a revision took
   out unless asked (`include_superseded`). Season sessions beyond the plan horizon are not
@@ -1267,7 +1269,7 @@ Details: [SOURCES.md](SOURCES.md).
   the plan audit checks the title, the per-sport targets and the summed sessions against the
   maximum in that same definition. A week above the maximum is flagged or it fails the audit
   (`week.hours_cap`; `week.hours_agree` for title against targets). Weeks you agreed to
-  (your own edits and approved proposals) are not rebuilt by a settings change outside the plan form: when your hours
+  (your own edits and approved proposals) are not rebuilt by a settings change: when your hours
   do not reach them, the revision carries one flag (`hours_cap`) naming those weeks, so you
   keep them or have them changed. Saying yes has a route: your own agent, or the primary AI
   coach on your request, replans with `release_agreed` (`vibesynergy_plan_replan_preview` lists

@@ -788,12 +788,9 @@ def preview(
     *,
     horizon_end: date | None = None,
     drawn: dict[str, Any] | None = None,
-    form: bool = True,
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
-    the edits applied in memory. Nothing is written. ``form``: as the athlete's own plan form
-    carries it out, whole (``commit``); False: as a replan after a settings change does, which
-    leaves the weeks the athlete agreed to. ``drawn`` takes what the season chart
+    the edits applied in memory. Nothing is written. ``drawn`` takes what the season chart
     draws the plan before and after from (``season_chart.compare``), beside the answer: the
     token is made from the answer alone."""
     from vibesynergy.query import (
@@ -826,6 +823,7 @@ def preview(
         "from_day": None,
         "counts": {"weeks": 0, "targets": 0, "sessions": 0},
         "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
+        "agreed": 0,  # sessions that stay as the athlete or the AI coach changed them
         "weeks": [],
         "races": [],
         "warnings": [],
@@ -872,7 +870,6 @@ def preview(
                 horizon_end=horizon_end,
                 dry_run=True,
                 create=out["new_plan"],
-                release_agreed=form and chosen is not None,
             )
         except ValueError as exc:
             out["error"] = str(exc)
@@ -896,7 +893,6 @@ def preview(
                 if blocked := template_season.blocked(exc.flag, plan_language(data_dir)):
                     out["stays"]["blocked"] = blocked
             out["broken"] = isinstance(exc, plan_guard.Broken)
-            out["broken_week"] = exc.week if isinstance(exc, plan_guard.Broken) else None
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
@@ -926,6 +922,9 @@ def preview(
     if template is not None and out["glance"]:
         out["first_weeks"] = _first_weeks(engine, changes, first)
     _summarise(out, done)
+    whose = ("agreement", "hand_edit", "coach")
+    kept = [k for k in done.get("kept") or [] if k.get("session") and k["why"] in whose]
+    out["agreed"] = sum(1 for k in kept if k["date"] >= out["from_day"])
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(
         done["flags"], plan_language(data_dir)
@@ -1044,9 +1043,7 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
     if found["blocked"]:
         raise ChangeError(found["error"], code="not_whole", values=found["blocked"])
     if found["broken"]:
-        week = found.get("broken_week")
-        values = {"week": week} if week else None
-        raise ChangeError(found["error"], code=plan_guard.Broken.code, values=values)
+        raise ChangeError(found["error"], code=plan_guard.Broken.code)
 
 
 # What only means something together: a newer choice in one of these was made with the others
@@ -1092,9 +1089,9 @@ def take_back(
     the plan, and the caller hears why. ``wrote``: the settings as this change saved them."""
     if followed.get("refused"):
         put_back(data_dir, before, wrote)
-        week = followed.get("broken_week")
-        values = {"week": week} if week else followed.get("stays")
-        raise ChangeError(str(followed["error"]), code=followed["refused"], values=values)
+        raise ChangeError(
+            str(followed["error"]), code=followed["refused"], values=followed.get("stays")
+        )
 
 
 def save_settings(
@@ -1334,7 +1331,6 @@ def follow(
     agreements_before: dict[str, Any] | None = None,
     agreements_after: dict[str, Any] | None = None,
     choice: dict[str, Any] | None = None,
-    release_agreed: bool = False,
     queue: bool = True,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
@@ -1353,8 +1349,6 @@ def follow(
     wrote them: ``agreements_after``, so its undo leaves a newer choice alone).
     ``choice``: the settings before and after the change (``template_season.choice``), so the
     undo of the plan it makes puts them back.
-    ``release_agreed``: the athlete asked for this plan in the form, so they get it whole; only
-    what they set, moved or skipped one by one stays (``plan_builder.merge``).
     ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
@@ -1442,7 +1436,6 @@ def follow(
                 "agreements_before": agreements_before,
                 "agreements_after": agreements_after,
                 **({"choice": choice} if choice else {}),
-                **({"release_agreed": True} if release_agreed else {}),
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
@@ -1556,7 +1549,6 @@ def follow(
                 horizon_end=horizon_end,
                 into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
                 create=first_plan,
-                release_agreed=release_agreed and bool(settings),
             )
 
         try:
@@ -1572,8 +1564,6 @@ def follow(
                 out["refused"] = getattr(exc, "code", "plan_moved")
             if isinstance(exc, plan_builder.Stays):
                 out["stays"] = {"text": exc.said(plan_language(data_dir))}
-            if isinstance(exc, plan_guard.Broken) and exc.week:
-                out["broken_week"] = exc.week
         else:
             out["revision"] = done.get("revision")
             out["new_plan"] = first_plan
@@ -1720,7 +1710,6 @@ def commit(
         today=today,
         interrupted=interrupted,
         choice=template_season.choice(chosen_before or {}, wrote) if build else None,
-        release_agreed=build,
     )
     if only:
         followed["answers_only"] = True

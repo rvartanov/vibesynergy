@@ -2562,18 +2562,14 @@ class _Maker:
         assert self.plan_id is not None
         agreed = plan_builder.agreements(self.engine, self.plan_id, release=self.release)
         single, _, undone = plan_builder.own_edits(self.engine, self.plan_id)
-        free: set[str] = set()
-        if not self.release:
-            soon = self.today + timedelta(days=1)
-            whole = plan_builder.kept_whole
-            _, free = whole(self.engine, self.plan_id, self.rows, soon, limit=self.limit)
+        stands = plan_builder.standing(self.engine, self.plan_id)
         with self.engine.connect() as conn:
             asked = chat_approval.asked_sessions(conn, self.plan_id)
         methods = workout_method.versions(self.engine)
         return {
             r["id"]
             for r in self.rows
-            if (r["version"] in agreed and r["id"] not in free)
+            if stands(r["version"], "session", r["id"]) in agreed
             or r["id"] in asked
             or (r["version"] in undone and r["id"] in single)
             or _is_moment(r)

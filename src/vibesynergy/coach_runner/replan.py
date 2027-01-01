@@ -2112,7 +2112,6 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
             equipment_before=before,
             agreements_before=agreed,
             agreements_after=agreed_to[-1] if agreed_to else None,
-            release_agreed=any(i.get("release_agreed") for i in follows),
             choice={"before": chosen[0]["before"], "after": chosen[-1]["after"]}
             if chosen
             else None,
