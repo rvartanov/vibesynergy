@@ -12,7 +12,8 @@ assemblers (``plan_templates``, ``triathlon_templates``) lay the week out with t
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -24,6 +25,7 @@ SPORTS = {"triathlon": ("swim", "ride", "run"), "duathlon": ("run", "ride")}
 PRIORITIES = ("B", "C")
 GAVE = "gave"  # in a week: its sessions that made way for a race
 AS_LONG = "as_long"  # with one of those: the race is the long session of the week
+NAMED = ("key", "long", "test", "brick", "css")  # the sessions that never go without a word
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,7 @@ class Race:
     strength: bool = True  # strength in the days after it
     lighter: float | None = None  # the week after it is a recovery week, its long one at most this
     test_days: int = 0  # days on either side of it without a test
+    easy_weeks: int = 1  # with ``lighter``: how many weeks after it are recovery weeks
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,7 @@ class Week:
     no_test: frozenset[str] = frozenset()
     races: tuple[Race, ...] = ()  # in this week
     after_long: float | None = None  # the week after a long race: its long session at most this
+    eve: frozenset[str] = frozenset()  # the day before a B race: a short easy one at most
 
     @property
     def closed(self) -> frozenset[str]:
@@ -82,6 +86,10 @@ class Week:
     @property
     def _own(self) -> float:
         return sum(r.own for r in self.races)
+
+    def raced(self, sport: str) -> float:
+        """The minutes of ``sport`` in races that are a training of this week."""
+        return sum(r.own for r in self.races if sport in r.sports)
 
     @property
     def _most(self) -> float:
@@ -122,6 +130,10 @@ def races(
     monday = goal - timedelta(days=goal.weekday())
     out = []
     for r in sorted(found, key=lambda r: r["date"]):
+        if r.get("priority") == "A":
+            if behind := _behind(kb, r, monday, lacking):
+                out.append(behind)
+            continue
         priority = r.get("priority") if r.get("priority") in PRIORITIES else "C"
         r = {**r, "priority": priority}
 
@@ -164,6 +176,27 @@ def races(
     return tuple(out)
 
 
+def _behind(kb: dict[str, Any], r: dict[str, Any], monday: date, lacking: set[str]) -> Race | None:
+    """An A race just before the season: its recovery weeks (``[races.A] recovery_weeks``) come
+    first, with easy training only, as in the week calculation."""
+    from vibesynergy.query import season_method
+
+    weeks = season_method.number(kb, "races", "A", "recovery_weeks")
+    if weeks is None:
+        lacking.add("races.A.recovery_weeks")
+    if not weeks:
+        return None
+    return Race(
+        day=(r["date"] - monday).days,
+        priority="A",
+        after=WEEK * (int(weeks) + 1) - 1 - r["date"].weekday(),
+        strength=False,
+        # Its first long session is no longer than after a B race.
+        lighter=season_method.number(kb, "races", "B", "recovery_week_long_share") or 1.0,
+        easy_weeks=int(weeks),
+    )
+
+
 def week(found: Sequence[Race], left: int) -> Week:
     """What the races mean for the week ``left`` weeks before that of the goal."""
     if not found:
@@ -174,7 +207,7 @@ def week(found: Sequence[Race], left: int) -> Week:
         return frozenset(name for n, name in days.items() if any(near(r, n - r.day) for r in found))
 
     here = tuple(r for r in found if r.day in days)
-    last = [r for r in found if r.lighter is not None and r.day + WEEK in days]
+    last = [r for r in found if r.lighter is not None and -left in _easy_weeks(r)]
     return Week(
         shut=named(lambda r, n: n == 0),
         calm=named(lambda r, n: n and -r.before <= n <= r.after),
@@ -184,7 +217,13 @@ def week(found: Sequence[Race], left: int) -> Week:
         no_test=named(lambda r, n: abs(n) <= r.test_days),
         races=here,
         after_long=min((r.lighter for r in last if r.lighter is not None), default=None),
+        eve=named(lambda r, n: n == -1 and r.priority == "B"),
     )
+
+
+def _easy_weeks(race: Race) -> range:
+    """The recovery weeks after a long race, counted from the week of the goal."""
+    return range(race.day // WEEK + 1, race.day // WEEK + 1 + race.easy_weeks)
 
 
 def rhythm(
@@ -196,12 +235,13 @@ def rhythm(
     for r in found:
         if r.lighter is None:
             continue
-        after = -(r.day // WEEK) - 1  # weeks before the goal
-        at = next((n for n, (left, _, _) in enumerate(out) if left == after), None)
-        if at is None or at == 0 or out[at][1] != "load":
+        after = [-n for n in _easy_weeks(r)]  # weeks before the goal
+        easy = [n for n, (left, kind, _) in enumerate(out) if left in after and kind == "load"]
+        if not easy:
             continue
-        out[at] = (after, "recovery", out[at][2])
-        since = 0
+        for n in easy:
+            out[n] = (out[n][0], "recovery", out[n][2])
+        at, since = easy[-1], 0
         for n in range(at + 1, len(out)):
             left, kind, phase = out[n]
             if kind not in ("load", "recovery"):
@@ -220,6 +260,64 @@ def strength(near: Week, method: Any, day: str, ident: str) -> str | None:
         easier = values.get("easier")
         return str(easier) if easier and method.has(easier) else None
     return ident
+
+
+def name_missing(
+    plain: Sequence[dict[str, Any]],
+    weeks: Sequence[dict[str, Any]],
+    near: Callable[[int], Week],
+    sport: str = "",
+) -> None:
+    """Names (``GAVE``) in every week to come what the season without the races has there and
+    this one has not: each key, long, test and brick session, as long as it was. ``plain``:
+    the weeks of that season; ``sport``: that of sessions which do not say theirs. So no session
+    is ever gone without a word, whatever took it.
+
+    A long race starts the rhythm of the recovery weeks again: of the weeks that became a load
+    or a recovery week by that, only what the season lacks in all is missing."""
+    later = Counter[tuple[str, str]]()  # what such weeks have more
+    for was, now in reversed(list(zip(plain, weeks, strict=True))):
+        if now["past"]:
+            continue
+        here = near(now["to_race"])
+        held = [*now["sessions"], *now["off"]]  # what a limit takes out is named by the limit
+        gone, rest = _unmatched(was["sessions"], held)
+        if was["kind"] != now["kind"]:
+            kept = []
+            for s in gone:
+                if s["role"] != "test" and later[_kind(s)]:
+                    later[_kind(s)] -= 1
+                else:
+                    kept.append(s)
+            gone = kept
+            later.update(_kind(s) for s in rest)
+        now[GAVE] = [_named(s, here, sport) for s in gone]
+
+
+def _kind(s: dict[str, Any]) -> tuple[str, str]:
+    return s["role"], s.get("sport") or ""
+
+
+def _unmatched(was: list[Any], held: list[Any]) -> tuple[list[Any], list[Any]]:
+    """The sessions of ``was`` without one of their role and sport in ``held``, and those of
+    ``held`` that ``was`` has not; of two key sessions the one with the same rank fits."""
+    gone = [s for s in was if s["role"] in NAMED]
+    rest = [s for s in held if s["role"] in NAMED]
+    for same in (lambda a, b: _kind(a) == _kind(b) and a["rank"] == b["rank"], None):
+        for s in list(gone):
+            fits = same or (lambda a, b: _kind(a) == _kind(b))
+            found = next((x for x in rest if fits(s, x)), None)
+            if found is not None:
+                gone.remove(s)
+                rest.remove(found)
+    return gone, rest
+
+
+def _named(s: dict[str, Any], near: Week, sport: str) -> dict[str, Any]:
+    row, minutes = dict(s), s["params"].get("minutes")
+    if s["role"] == "long" and minutes and not near.long(s.get("sport") or sport, minutes):
+        row[AS_LONG] = True
+    return row
 
 
 def heavy_days(found: Sequence[Race], weeks: int) -> set[int]:

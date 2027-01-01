@@ -30,6 +30,7 @@ from vibesynergy.query import (
     kb_seeds,
     plan_changes,
     plan_week_hours,
+    strength_load,
     template_life,
     template_season,
     workout_method,
@@ -46,10 +47,18 @@ CASES = {
 NOW = MONDAY + timedelta(days=9)  # the Wednesday of the plan's second week
 
 
-@pytest.fixture(autouse=True)
-def on(monkeypatch, runtime):
+def switch_on(monkeypatch, runtime) -> None:
+    """The templates on, with the knowledge base. Every strength session that is stored reads
+    the whole method for its weights, most of the time of a test: here it is read once."""
     monkeypatch.setenv(template_season.ENV, "1")
     kb_seeds.sync(runtime.engine, create_only=True)
+    checker = strength_load.Checker(runtime.engine)
+    monkeypatch.setattr(strength_load, "Checker", lambda engine: checker)
+
+
+@pytest.fixture(autouse=True)
+def on(monkeypatch, runtime):
+    switch_on(monkeypatch, runtime)
 
 
 def _made(rt, today: date = TODAY) -> dict[str, Any]:

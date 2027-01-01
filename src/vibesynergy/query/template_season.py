@@ -610,7 +610,7 @@ def _read(
         method=method,
         key=key,
         upcoming=[r for r in own_races.rows(engine, today, since=start) if r["date"] >= start],
-        between=[r for r in rows if r["date"] < race and r["priority"] != "A"],
+        between=[r for r in rows if r["date"] < race],
         left=_left_out(current, key),
     )
     return asked if asked.weeks >= 1 else TOO_CLOSE
@@ -1331,8 +1331,10 @@ class _Maker:
         )
 
         self.gone: list[str] = []  # what there is and the athlete leaves out of the plan
-        if self._without(asked, RACE_BETWEEN, asked.between):
-            asked = replace(asked, between=[])
+        # An A race just before the season is behind the athlete: that one is no choice.
+        behind = [r for r in asked.between if r["priority"] == "A"]
+        if self._without(asked, RACE_BETWEEN, [r for r in asked.between if r not in behind]):
+            asked = replace(asked, between=behind)
         self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
         self.data_dir = data_dir
         self.origin, self.plan_id = origin, plan_id
@@ -1581,7 +1583,7 @@ class _Maker:
                 log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
                 why.append(FAULTS)
             elif lacking and (own is not None or not self._safe_first(outlook)):
-                if self.origin is None and self.races and self._reached_without(size, athlete):
+                if self.origin is None and self._reached_without(size, athlete):
                     return [RACE_BETWEEN]  # there is time enough: the other races take it
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
@@ -1615,7 +1617,10 @@ class _Maker:
     def _reached_without(self, size: str, athlete: Any) -> bool:
         """Whether a new season reaches its goal when the athlete has no other race."""
         module: Any = tt if self.asked.three else pt
-        found = self._template(size, replace(athlete, races=()), [])
+        behind = tuple(r for r in self.races if r.priority == "A")
+        if behind == self.races:
+            return False
+        found = self._template(size, replace(athlete, races=behind), [])
         outlook = module.outlook(self.kb, self.base, found)
         return not module.faults(self.kb, self.base, found) and outlook["state"] != NOT_ENOUGH
 

@@ -86,12 +86,14 @@ def races(
 ) -> tuple[tuple[template_races.Race, ...], list[dict[str, Any]]]:
     """The races before the goal as a season from ``first`` takes them, with what the season
     method and the training method say of a B and a C race, and a note per value they lack.
-    One just before the season still asks for easy days in it."""
+    One just before the season still asks for easy days in it, and an A race there for its
+    recovery weeks."""
     from vibesynergy.query import plan_builder as pb
     from vibesynergy.query import plan_methods, season_method
 
     since = first - timedelta(days=pb.RACE_BEHIND_DAYS)
     found = [r for r in found if since <= r["date"] < goal]
+    found = [r for r in found if r["priority"] != "A" or r["date"] < first]
     if not found:
         return (), []
     kb = season_method.load(engine)

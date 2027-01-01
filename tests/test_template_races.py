@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import itertools
 import random
+from collections import Counter
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import cache
@@ -15,9 +16,10 @@ from typing import Any
 import pytest
 import template_replay as replay
 from sqlalchemy import delete
-from test_template_life import LIGHT, NOW, _made
+from test_template_life import LIGHT, NOW, _made, switch_on
 from test_template_season import (
     HALF,
+    MONDAY,
     RUN_10K,
     TODAY,
     _answer,
@@ -34,6 +36,7 @@ from tests_helpers import add_race
 from vibesynergy.query import (
     kb_seeds,
     plan_builder,
+    plan_model,
     plan_templates,
     season_method,
     template_races,
@@ -57,6 +60,8 @@ DAYS = {
     5: ("tue", "wed", "fri", "sat", "sun"),
     7: plan_templates.DAYS,
 }
+# Also on these, in a test of their own.
+ON = {**DAYS, 4: ("tue", "thu", "sat", "sun"), 6: plan_templates.DAYS[1:]}
 RACES = (("run", 5), ("run", 10), ("run", 21.1), ("run", 42.2), ("ride", 40), ("ride", 120))
 MULTI = (*RACES, ("triathlon", 25.7), ("triathlon", 51.5), ("swim", 2))
 
@@ -92,13 +97,13 @@ def _races(*found: tuple[int, str, str, float]) -> tuple[template_races.Race, ..
 def _who(goal: str, runner: str, days: int, found: Any = ()) -> Any:
     longest, week, quality = RUNNERS[runner]
     if _tools()[0]["goals"][goal]["sport"] == "run":
-        return Start(longest, week, quality, days=DAYS[days], races=found)
+        return Start(longest, week, quality, days=ON[days], races=found)
     sports = {
         "swim": Start(longest / 2, week / 3, 0),
         "ride": Start(1.6 * longest, 1.4 * week, quality),
         "run": Start(0.7 * longest, 0.6 * week, quality),
     }
-    return Athlete(sports=sports, days=DAYS[days], races=found)
+    return Athlete(sports=sports, days=ON[days], races=found)
 
 
 def _laid(method: str, goal: str, runner: str, days: int, weeks: int, *found: Any):
@@ -120,6 +125,48 @@ def _roles(week: dict[str, Any], *roles: str) -> list[str]:
     return [s["day"] for s in week["sessions"] if s["role"] in roles]
 
 
+def _asked(sessions: list[dict[str, Any]]) -> Counter[tuple[str, str]]:
+    roles = ("key", "long", "test", "brick", "css")
+    return Counter((s["role"], s.get("sport", "")) for s in sessions if s["role"] in roles)
+
+
+def unnamed(plain: dict[str, Any], season: dict[str, Any]) -> list[Any]:
+    """The key, long, test and brick sessions of the season without races, events and moments
+    that this one has not and does not name (``gave``): always none. A long race starts the
+    rhythm again: what one such week has less, another may have more, but for a test."""
+    lost: list[Any] = []
+    more = Counter[tuple[str, str]]()
+    for was, now in zip(plain["weeks"], season["weeks"], strict=True):
+        asked, held = _asked(was["sessions"]), _asked(now["sessions"])
+        shifted = was["kind"] != now["kind"]
+        gone = asked - held - _asked(now["gave"])
+        lost += [(now["to_race"], shifted and s[0] != "test", s) for s in gone.elements()]
+        more += held - asked if shifted else Counter()
+    out = []
+    for week, shifted, s in lost:
+        if shifted and more[s]:
+            more[s] -= 1
+        else:
+            out.append((week, s))
+    return out
+
+
+def no_longer(plain: dict[str, Any], season: dict[str, Any], left: int) -> bool:
+    """Whether no easy ride or run of a week is longer than the longest without the race."""
+    found = []
+    for x in (plain, season):
+        easy = [s for s in _at(x, left)["sessions"] if s["role"] == "easy"]
+        found.append(
+            {
+                sport: max(s["params"]["minutes"] for s in easy if s.get("sport", "run") == sport)
+                for sport in ("ride", "run")
+                if any(s.get("sport", "run") == sport for s in easy)
+            }
+        )
+    was, now = found
+    return all(now[sport] <= was[sport] for sport in now if sport in was)
+
+
 def _minutes(module: Any, season: dict[str, Any]) -> dict[int, float]:
     return {r["to_race"]: r["minutes"] for r in module.card(*_tools(), season)}
 
@@ -135,7 +182,12 @@ def test_a_b_race_has_an_easier_week_before_it_and_recovery_after_it():
     assert "sun" not in {s["day"] for s in week["sessions"]}
     was, now = _minutes(module, plain), _minutes(module, season)
     assert now[6] <= 0.8 * was[6]
-    assert [s["role"] for s in week["gave"]] == ["long"]
+    # The long run and the second key session make way, and are named as long as they were.
+    gave = [s for s in _at(plain, 6)["sessions"] if s["role"] == "long" or s["rank"] == 4]
+    assert len(gave) == 2 and week["gave"] == gave
+    # No other run gets longer for it, and the one on the day before the race is short.
+    easy = {s["day"]: s["params"]["minutes"] for s in week["sessions"] if s["role"] == "easy"}
+    assert no_longer(plain, season, 6) and easy["sat"] == 20 < easy["wed"]
     # Two days without hard work or strength; the key session of the week after waits a day.
     assert _roles(_at(plain, 5), "key", "strength") == ["tue", "tue"]
     assert _roles(after, "key", "strength") == ["wed", "wed"]
@@ -147,11 +199,8 @@ def test_a_b_race_has_an_easier_week_before_it_and_recovery_after_it():
 
 def test_a_c_race_is_the_key_session_of_its_week():
     who = ("pyramidal", "half", "trains", 4, 20)
-    days = {**DAYS, 4: ("tue", "thu", "sat", "sun")}
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(DAYS, 4, days[4])
-        _, plain = _laid(*who)
-        _, season = _laid(*who, (42, "C", "run", 10))
+    _, plain = _laid(*who)
+    _, season = _laid(*who, (42, "C", "run", 10))
     week = _at(season, 6)
     assert _roles(_at(plain, 6), "key") == ["tue"] and not _roles(week, "key")
     # The long run keeps its length and takes a free day, two days or more before the race.
@@ -189,6 +238,83 @@ def test_after_a_long_race_comes_a_recovery_week_and_the_rhythm_starts_again():
     assert 0 < longs[13] <= 0.5 * max(v for n, v in longs.items() if n > 13) + 5
     # Seven days without anything hard after a race of more than four hours.
     assert not _roles(_at(season, 13), "key", "test", "strength")
+
+
+def test_what_makes_way_in_any_week_is_named():
+    """A test in a recovery week, and the race pace two weeks before a marathon."""
+    who = ("pyramidal", "half", "trains", 5, 20)
+    week = _at(_laid(*who, (28, "C", "run", 5))[1], 4)
+    assert week["kind"] == "recovery" and [s["role"] for s in week["gave"]] == ["test"]
+    who = ("pyramidal", "marathon", "experienced", 7, 20)
+    (gone,) = _at(_laid(*who, (14, "C", "run", 10))[1], 2)["gave"]
+    assert (gone["role"], gone["template"]) == ("key", "run_race_blocks")
+    # In a triathlon too: the sessions of its sport that the race stands in for.
+    who = ("friel", "half_tri", "experienced", 7, 20)
+    week = _at(_laid(*who, (42, "C", "ride", 40))[1], 6)
+    assert ("key", "ride") in {(s["role"], s["sport"]) for s in week["gave"]}
+
+
+def test_no_test_and_no_heavy_strength_in_the_week_before_a_b_race():
+    who, base = ("pyramidal", "half", "trains", 5, 20), _tools()[1]
+    plain = _laid(*who)[1]
+
+    def heavy(season: dict[str, Any], *weeks: int) -> int:
+        idents = [s["template"] for n in weeks for s in _at(season, n)["sessions"]]
+        return sum((base.values(x) or {}).get("load") == "hard" for x in idents if "str" in x)
+
+    # A race on a Sunday: that whole week has the lighter form of its strength.
+    season = _laid(*who, (77, "B", "run", 10))[1]
+    assert heavy(plain, 11) and not heavy(season, 11) and heavy(season, 13) == heavy(plain, 13)
+    assert _roles(_at(season, 11), "strength")
+    # The test of four weeks to go is on a Friday or a Tuesday: a race within a week takes it.
+    assert _roles(_at(plain, 4), "test")
+    assert _roles(_at(_laid(*who, (23, "B", "run", 5))[1], 4), "test") == ["tue"]
+    for days in (28, 33):
+        week = _at(_laid(*who, (days, "B", "run", 5))[1], 4)
+        assert not _roles(week, "test") and "test" in [s["role"] for s in week["gave"]], days
+
+
+def test_the_week_of_a_b_race_loses_a_fifth_and_a_c_race_its_own_minutes():
+    (b, c) = _races((42, "B", "run", 10), (21, "C", "run", 10))
+    week = template_races.week
+    assert week((b, c), 6).minutes(300) == pytest.approx(240)
+    assert week((b, c), 3).minutes(300) == pytest.approx(300 - c.minutes) and c.minutes > 30
+
+
+def test_an_a_race_just_before_the_season_asks_for_recovery_first():
+    """An easy week without anything fast or any strength, as the week calculation has it."""
+    who = ("pyramidal", "10k", "experienced", 5, 16)
+    module, plain = _laid(*who)
+    behind = _races((112, "A", "run", 42.2))  # the day before the first Monday
+    kb, base = _tools()
+    start = replace(_who("10k", "experienced", 5), races=behind)
+    size = module.size_for(kb, "10k", start)
+    season = module.season(kb, base, "pyramidal", "10k", size, weeks=16, start=start)
+    assert module.faults(kb, base, season) == [] and unnamed(plain, season) == []
+    first, then = season["weeks"][:2]
+    assert (first["kind"], then["kind"]) == ("recovery", "load")
+    assert {s["template"] for s in first["sessions"]} <= {"run_easy", "run_long"}
+    assert _minutes(module, season)[15] < 0.75 * _minutes(module, plain)[15]
+    assert _roles(then, "strength")
+    athlete = replace(_who("olympic_tri", "trains", 6), races=behind)
+    size = triathlon_templates.size_for(kb, "olympic_tri", athlete)
+    more = {"weeks": 16, "athlete": athlete}
+    season = triathlon_templates.season(kb, base, "friel", "olympic_tri", size, **more)
+    roles = {s["role"] for s in season["weeks"][0]["sessions"]}
+    assert roles <= {"easy", "long"} and triathlon_templates.faults(kb, base, season) == []
+
+
+def test_a_run_race_right_after_a_brick_takes_its_run():
+    """In the peak week the long run comes before the long ride, and the race after both."""
+    who = ("friel", "olympic_tri", "trains", 6, 16)
+    _, plain = _laid(*who)
+    module, season = _laid(*who, (14, "C", "run", 10))
+    week, was = _at(season, 2), _at(plain, 2)
+    assert was["kind"] == "peak" and _roles(was, "brick") and not _roles(week, "brick")
+    assert "brick" in [s["role"] for s in week["gave"]]
+    ride = next(s for s in week["sessions"] if s["role"] == "long" and s["sport"] == "ride")
+    assert ride["template"] == "ride_long"  # easy, without the race pace of a brick
+    assert module.faults(*_tools(), season) == []
 
 
 @pytest.mark.parametrize("days", [7, 14, 21])
@@ -229,6 +355,10 @@ def test_races_anywhere_in_any_season_leave_no_fault(method, goal):
         ]
         module, season = _laid(method, goal, runner, days, weeks, *found)
         assert module.faults(*_tools(), season) == [], (runner, days, weeks, found)
+        plain = _laid(method, goal, runner, days, weeks)[1]
+        assert unnamed(plain, season) == [], (runner, days, weeks, found)
+        raced = {n for r in season["start"].races if (n := -(r.day // 7)) < weeks}
+        assert all(no_longer(plain, season, left) for left in raced), (runner, days, weeks, found)
         states.append(module.outlook(*_tools(), season)["state"])
     assert {"on_course", "tight"} & set(states)
 
@@ -283,8 +413,7 @@ def test_a_little_around_a_race_is_never_worse_than_nothing(goal):
 
 @pytest.fixture
 def on(monkeypatch, runtime):
-    monkeypatch.setenv(template_season.ENV, "1")
-    kb_seeds.sync(runtime.engine, create_only=True)
+    switch_on(monkeypatch, runtime)
 
 
 def _days(rows: list[dict[str, Any]], day: date) -> list[str]:
@@ -301,6 +430,9 @@ def test_a_plan_with_another_race_is_made_and_stays(runtime, on, priority, km):
     rows = _rows(runtime)
     assert not _days(rows, day)  # nothing on the race day, no mobility either
     assert template_season.stored(runtime.engine, "season")["kind"] == "template"
+    (week,) = (w for w in _made(runtime)["weeks"] if w["races"])
+    (load,) = week["race_load"]
+    assert load["priority"] == (priority or "C") and load["minutes"] > 20
     assert [n["why"] for n in _notes(out, "incomplete")] and not _notes(out, "kb_rule_missing")
     before = _plan(runtime)
     assert _apply(runtime, whole=True)["revision"] is None and _plan(runtime) == before
@@ -325,6 +457,49 @@ def test_a_race_added_and_taken_out_under_way_changes_only_what_is_around_it(run
     keys = ("date", "slot", "name", "duration_s")
     then, again = ([[r[k] for k in keys] for r in x] for x in (before.values(), _rows(runtime)))
     assert sorted(again) == sorted(then)
+
+
+def test_a_key_session_comes_on_the_day_of_a_skipped_easy_run(runtime, on):
+    """Skipped is the easy run, not what the week after a race brings to that day."""
+    race = _settings(runtime, **{**HALF, "training_days": [1, 2, 4, 5, 6]})
+    _trained(runtime)
+    _apply(runtime)
+    day = race - timedelta(weeks=6)
+    wednesday = day + timedelta(days=3)
+    (easy,) = (r for r in _rows(runtime) if r["date"] == wednesday and r["sport"] == "Run")
+    skip = {"reason": "skipped", "author": "portal"}
+    plan_model.skip_session(runtime.engine, session_id=easy["id"], **skip)
+    _apply(runtime, whole=True)
+    assert not _days(_rows(runtime), wednesday)  # the same easy run stays skipped
+    add_race(runtime.engine, "Made-up Trial", day, "B", sport="run", distance_m=10000.0)
+    _apply(runtime, whole=True)
+    (key,) = (r for r in _rows(runtime) if r["date"] == wednesday and r["sport"] == "Run")
+    assert key["workout"]["template"]["measured"]["role"] == "key"
+    before = _plan(runtime)
+    assert _apply(runtime, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+def test_what_makes_way_is_named_under_way_too(runtime, on):
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    day = race - timedelta(weeks=5)
+    add_race(runtime.engine, "Made-up Trial", day, "B", sport="run", distance_m=10000.0)
+    _apply(runtime)
+    for today in (TODAY, NOW):
+        (week,) = (w for w in _answer(runtime, today).season["weeks"] if w["races"])
+        assert "long" in {c["role"] for c in week["checks"]}, today
+
+
+def test_an_a_race_behind_the_athlete_is_read(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    plain = _made(runtime)
+    last = MONDAY - timedelta(days=1)
+    add_race(runtime.engine, "Made-up Big", last, "A", sport="run", distance_m=42195.0)
+    season = _made(runtime)
+    first = season["weeks"][0]
+    assert first["kind"] == "recovery" and first["hours"] < plain["weeks"][0]["hours"]
+    assert {s["sport"] for s in first["sessions"]} == {"run"}
 
 
 def test_races_that_take_the_room_for_the_goal_are_the_reason(runtime, on):

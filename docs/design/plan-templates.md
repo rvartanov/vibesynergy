@@ -532,19 +532,25 @@ plan template made; any other run keeps such a step without a target, as before.
   - *Every race*: no training on its day, no key, long, test or strength session on the easy days
     before it and in its recovery days, and never within 48 hours. A race that takes as long as the
     long session of its sport is that week's long session. After a race longer than
-    `recovery_week_over_minutes` comes a recovery week, and the rhythm starts again there.
+    `recovery_week_over_minutes` comes a recovery week, easy only, and the rhythm starts again
+    there. No easy run or ride gets longer for what a race takes out.
   - *A B race*: its week keeps `week_hours_share` of its minutes and at most one hard session per
-    sport. Nothing moves to another day: what cannot stay goes.
+    sport. Nothing moves to another day: what cannot stay goes. The day before it is short.
   - *A C race* is a training: it takes the place of the key session of its sport, and that session
     comes back a week later. The long session keeps its length and moves to a free day. In a
-    triathlon plan a race without a key session of its own sport takes the other one on land.
+    triathlon plan a race without a key session of its own sport takes the other one on land, and
+    a race with running so soon after the brick takes the run of that brick.
+  - *An A race just before the season* gives its recovery weeks (`[races.A] recovery_weeks`) first.
   - The outlook counts what the races take. When a new season reaches its goal without them and not
-    with them, the reason is `race_between`, and the week calculation builds the plan. A session
-    that makes way for a race is named in the notes.
+    with them, the reason is `race_between`, and the week calculation builds the plan.
+  - *Every session that makes way is named*, as long as it was: the season is laid out without the
+    races too, and each key, long, test and brick session that is in that one and not in this one
+    is in the notes.
   - *A race after the goal*: the template ends with its goal, and the weeks after it are those of
     the week calculation, up to the last race.
   - Added, moved or taken out under way, a race changes the weeks around it at the next rebuild.
     The races of the weeks behind stay in the season from the start, so they never read as missed.
+    A key or long session that moves to the day of an easy one the athlete skipped is still there.
 - **Agreements and equipment are held.** Agreements about exercises, exercises without the
   equipment for them, swim drills and the length of the pool work as in any plan: the workout is
   written with what the athlete wants and has. Without a power meter the ride takes the next
