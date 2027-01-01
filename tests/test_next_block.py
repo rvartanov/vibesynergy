@@ -502,6 +502,29 @@ def test_an_easy_run_on_the_day_of_the_test_is_no_test(who):
     assert "geen test herkend" in _waiting(who)[0]["why"]
 
 
+def test_a_test_moved_forward_brings_the_proposal_in_the_last_week(who):
+    """Not before: the next block would otherwise begin within the one there is."""
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import plan_session
+
+    (test,) = [s for s in who.sessions(LAST, END) if "test" in s["name"].lower()]
+    day = test["date"] - timedelta(weeks=2)
+    with who.rt.engine.begin() as conn:
+        conn.execute(update(plan_session).where(plan_session.c.id == test["id"]).values(date=day))
+    who.live(day + timedelta(days=1), lambda _row: 1.0)
+    _threshold(who, 290, day)
+    who.night()
+    assert _state(who)["state"] == "better"
+    assert _waiting(who) == [] and who.get("plan/form")["offer"] is None
+    who.at(LAST)
+    who.night()
+    (found,) = _waiting(who)
+    assert found["change"]["first"] == str(AFTER)
+    _yes(who)
+    assert _key(who) == f"run:block:fit:stayfit:{found['change']['date']}"
+
+
 def test_a_test_of_another_sport_is_not_the_test_of_this_block(who):
     from sqlalchemy import insert, select
 

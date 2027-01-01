@@ -443,7 +443,7 @@ sizes and key sessions they have.
   form offers to go toward that race. A smaller race is planned around as in any season.
 
 **What comes next** (`query/plan_next_block.py`) is one decision in the inbox, `next_block`. It
-comes when the test is done, else on the last two days. It is tried out first (a dry run of the
+comes in the last week when the test is done, else on the last two days. It is tried out first (a dry run of the
 change), so a yes always makes a plan.
 
 - It proposes the same block again from next Monday. Only an A race that came into the calendar

@@ -1,8 +1,8 @@
 """What comes after a block without a race (#1226, docs/design/plan-templates.md, "A block
 without a race"): one proposal near its end, and the same offer in the plan form.
 
-A plan without a race ends; nothing follows by itself. When its test is done, or on its last two
-days, the athlete gets one decision in the inbox: the same kind of block again from next Monday,
+A plan without a race ends; nothing follows by itself. When its test is done in the last week, or
+on its last two days, the athlete gets one decision in the inbox: the same kind of block again from next Monday,
 or the way to a race that came into the calendar since. Its reason is the outcome of the test and
 what was really done in the last weeks; the block itself starts from that as well, as every new
 plan from a template does (``start_answers``). A yes makes the plan as one change with undo, a no
@@ -314,7 +314,9 @@ def _offer(engine: Engine, data_dir: Any, today: date, language: str) -> dict[st
         return None
     first = date.fromisoformat(block["first"])
     outcome = test_outcome(engine, block["sport"], first, block["until"], today)
-    tested = outcome["state"] not in NOT_TESTED
+    # A test that was moved forward waits for the last week: the next block begins after this one.
+    last_week = ts.next_start(today) > block["until"]
+    tested = last_week and outcome["state"] not in NOT_TESTED
     ends = tested or today >= block["until"] - timedelta(days=LAST_DAYS)
     found = _next(engine, data_dir, today, block, ends, language)
     if found is None:
