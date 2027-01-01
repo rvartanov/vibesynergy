@@ -85,6 +85,11 @@ Put the `--against` overview (resolved cases first) in the pull request descript
 weekly full run (`tests/test_plan_audit_full.py`) keeps per method and invariant the number
 of failing cases and how many of them fail as an error; it fails when either grows.
 
+The Plan audit workflow can also be started by hand, with `templates` to put the plan templates'
+switch on: `what: audit` is the full audit, `what: suite` the whole test suite with the browser
+tests, and `what: seasons` lives through a season for every goal and method that has a plan
+template (`tests/test_templates_switch_on.py`) and keeps what the athletes saw as an artifact.
+
 Small pull requests, one theme each; say in the description which checks you ran.
 
 A review bot's findings are answered before the merge: fix it and name the commit in the
