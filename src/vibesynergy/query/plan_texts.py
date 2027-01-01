@@ -432,10 +432,9 @@ TEMPLATE_NOTES = (
     "template_lighter_own",
     "template_threshold",
     "template_off",
-    "after_plan",
-    "goes_on",
-    "coach_strength",
 )
+# What a new plan does with an earlier one, whatever builds it (``plan_builder.merge``).
+EARLIER_NOTES = ("after_plan", "goes_on", "coach_strength")
 
 
 def _template_unfit(
@@ -1114,7 +1113,7 @@ def shown(flag: dict[str, Any]) -> bool:
     standard distance a custom one was built as (a distance he chose himself is no news)."""
     kind = flag.get("kind")
     return bool(flag.get("text")) and (
-        kind in ("minima", "recent_floor", "race_rhythm", *TEMPLATE_NOTES)
+        kind in ("minima", "recent_floor", "race_rhythm", *TEMPLATE_NOTES, *EARLIER_NOTES)
         or (kind == "goal_build" and bool(flag.get("custom_km")))
     )
 

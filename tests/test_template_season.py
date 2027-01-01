@@ -3100,8 +3100,8 @@ def test_every_note_of_a_template_is_shown_with_its_sentence():
     assert made - no_notes == set(plan_texts.TEMPLATE_NOTES)
     page = (src.parent / "portal/static/js/plan_flags.js").read_text()
     said = set(re.findall(r'"(\w+)"', page[page.index("const SAID") : page.index("]);")]))
-    assert set(plan_texts.TEMPLATE_NOTES) <= said
-    for kind in plan_texts.TEMPLATE_NOTES:
+    assert {*plan_texts.TEMPLATE_NOTES, *plan_texts.EARLIER_NOTES} <= said
+    for kind in (*plan_texts.TEMPLATE_NOTES, *plan_texts.EARLIER_NOTES):
         assert kind in plan_texts._BUILD, kind
 
 

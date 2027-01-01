@@ -429,7 +429,7 @@ def register(kit: PortalKit) -> None:
         lang = "en" if body.lang == "en" else "nl"
         choice = _ready_choice(body.start, body.race, body.days, body.long_day)
         if body.plan not in ready_plans.offered():
-            raise ValueError(f"there is no ready-made plan {body.plan!r}")
+            raise ValueError("This ready-made plan is not there to choose.")
         try:
             return ready_plans.apply(
                 engine,
