@@ -1079,8 +1079,10 @@ def season(
             # as it keeps an even share of the week.
             less = long - max(math.ceil((used + lack * low - room) / to), 0) * to
             if less >= room / often:
+                # What both hold, not their minutes: a swim lasts a little less than those.
+                used -= _minutes(any_measure, sessions[0]["template"], sessions[0]["params"], css)
                 sessions[0]["params"] = {"minutes": less}
-                used -= long - less
+                used += _minutes(any_measure, sessions[0]["template"], sessions[0]["params"], css)
                 wanted = max(wanted, used + lack * low)
         taken = {s["day"] for s in sessions}
         free = [d for d in day["easy"] if d not in taken]

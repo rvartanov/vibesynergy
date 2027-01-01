@@ -310,6 +310,24 @@ def test_who_swims_now_and_then_gets_a_plan_that_follows(goal, css):
         assert sum(w.planned for w in found) <= sum(w.planned for w in whole) + 1e-6
 
 
+@pytest.mark.parametrize("goal", ["1500m", "3800m", "5k_swim"])
+def test_a_slow_swimmer_who_does_the_plan_keeps_the_plan(goal):
+    """A swim lasts a little less than its minutes. Also where the long swim makes room for
+    another one, a plan done as it was laid out stays that plan."""
+    start = Start(css=180, longest=30, week=80)
+    player = replay.Replay(*_tools(), ("css", goal, "middle"))
+    whole = player.look(None, start, [])["weeks"]
+    done = [
+        [
+            s if s["role"] == "strength" else {**s, "did": player.session(s, start)[1]}
+            for s in w["sessions"]
+        ]
+        for w in whole[:4]
+    ]
+    weeks = player.look(None, start, done)["weeks"]
+    assert [w["sessions"] for w in weeks[4:]] == [w["sessions"] for w in whole[4:]]
+
+
 # --- in the app: the checks of the plan audit -------------------------------------------------
 
 
