@@ -536,6 +536,9 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
 - **A recovery week is a share of the season.** Its long ride and run are a share of what the
   season reached by then, never of what an athlete who is further once did, and the check
   refuses a recovery week that asks more than every load week around it.
+  Long moments of the athlete's own can leave a load week less room for training than a
+  recovery week has. The recovery week then holds no more than the largest load week of its
+  block, and no longer ride or run: its easy session gets shorter before it goes.
 - **One swim grows until there is room for two.** For a slow swimmer two of the shortest swims
   can be more than the week may hold. Then the one that stays takes the room there is, before
   hard work, so the week grows to two swims.

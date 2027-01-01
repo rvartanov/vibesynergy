@@ -1,0 +1,2 @@
+- In a season a key session keeps the size of the week before when only the rounding of the week's minutes made it smaller: a swim of 11 times 100 metres no longer became 9 times in the next, equally long week (#1182).
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): with long fixed sessions of your own in the week, a recovery week is never the largest week of its block any more (#1182).
