@@ -11,11 +11,12 @@ is kept, and a proposal for a plan that is no longer there is taken back.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, or_, select, update
+from sqlalchemy import Engine, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core import localisation
@@ -29,6 +30,10 @@ NEXT = "next_block"  # in the arguments of the proposal: the key of the block th
 LAST_DAYS = 1  # without a test that was done: from the day before the last one on
 # A block that ended longer ago gets no first proposal any more; the form still has the offer.
 LATE_DAYS = 28
+REJECTED = "rejected"
+OWN_VALUES = ("test", "manual")  # the thresholds a test can be compared with
+# The outcomes of a test that leave the block under way until its last days.
+NOT_TESTED = ("none", "skipped", "open", "unclear")
 # Per sport the threshold its test measures, and whether a higher value is the better one.
 MEASURES = {"run": ("threshold_pace", False), "ride": ("ftp", True), "swim": ("css", False)}
 
@@ -47,47 +52,74 @@ def ending(engine: Engine, data_dir: Any) -> dict[str, Any] | None:
     until = date.fromisoformat(current["goal"][plan_blocks.UNTIL])
     if record["key"] != plan_blocks.key(current, until):
         return None
-    return {"key": record["key"], "until": until, "settings": current, "sport": current["sport"]}
+    return {
+        "key": record["key"],
+        "first": record["first"],
+        "until": until,
+        "settings": current,
+        "sport": current["sport"],
+    }
 
 
 # --- what was done ----------------------------------------------------------------------------
 
 
-def test_outcome(engine: Engine, sport: str, until: date, today: date) -> dict[str, Any]:
-    """The test in the last week of a block: ``state`` is ``none`` (there is none in the plan),
-    ``open`` (not done), ``done`` (done, with nothing worked out from it yet), ``first`` (no
-    threshold to compare it with), or ``better``, ``same`` or ``lower`` than the one before.
+def test_outcome(
+    engine: Engine, sport: str, first: date, until: date, today: date
+) -> dict[str, Any]:
+    """The test at the end of a block, by what there is to show for it: a threshold that came out
+    of a test, or the athlete's own word. A workout of the sport on that day is not enough: it
+    can be an easy one. ``state``:
+
+    - ``better``, ``same``, ``lower`` than before, or ``first``: nothing to compare it with. Only
+      an earlier test or a threshold the athlete set is; what a watch estimates is another kind.
+    - ``typed``: the athlete set the threshold after it. ``declined``: they did not take it over.
+    - ``done``: the athlete calls the workout a test, and nothing was worked out from it.
+    - ``unclear``: a workout on that day in which no test was found. ``open``: not even that.
+    - ``skipped``, or ``none``: there is no test in the plan.
+
     ``confirmed``: whether the athlete took the new threshold over."""
-    from vibesynergy.query import race_test_marks
     from vibesynergy.store.schema import athlete_threshold as t
 
-    days = [until - timedelta(days=n) for n in range(6, -1, -1)]
-    planned = [d for d in days if race_test_marks.test_sessions(engine, d)]
-    if not planned:
-        return {"state": "none"}
-    done = [d for d in planned if d <= today and race_test_marks.tests_done(engine, d)]
-    if not done:
-        return {"state": "open"}
     metric, higher = MEASURES[sport]
     names = ("ride", "bike") if sport == "ride" else (sport,)
     with engine.connect() as conn:
         rows = conn.execute(
-            select(t.c.value, t.c.date_set, t.c.method, t.c.status)
-            .where(
-                t.c.sport.in_(names),
-                t.c.metric == metric,
-                or_(t.c.status != "rejected", t.c.status.is_(None)),
-            )
+            select(t.c.value, t.c.date_set, t.c.method, t.c.status, t.c.source_device)
+            .where(t.c.sport.in_(names), t.c.metric == metric, t.c.date_set.is_not(None))
             .order_by(t.c.date_set.desc(), t.c.id.desc())
         ).all()
-    day = done[-1]
-    new = next((r for r in rows if r.method == "test" and r.date_set and r.date_set >= day), None)
+    planned = _tests(engine, sport, first, until)
+    days = [s["date"] for s in planned if (s["status"] or "planned") != "skipped"]
+    day = max((d for d in days if d <= today), default=None)
+    since = min([until - timedelta(days=6), *days])
+    came = [r for r in rows if r.method == "test" and since <= r.date_set <= today]
+    did = _workouts(engine, sport, day) if day else []
+    typed = [r for r in rows if day and did and r.method == "manual" and r.date_set >= day]
+    new = next((r for r in came if r.status != REJECTED), None)
+    if new is None and typed:
+        now = _value(metric, typed[0].value)
+        return {"state": "typed", "now": now, "confirmed": True, "metric": metric}
+    if new is None and came:
+        return {"state": "declined"}
     if new is None:
-        return {"state": "done"}
+        if day and did:
+            return {"state": "done" if any(did) else "unclear"}
+        if days:
+            return {"state": "open"}
+        return {"state": "skipped" if planned else "none"}
     now = _value(metric, new.value)
     out = {"now": now, "confirmed": new.status != "proposed", "metric": metric}
     was = next(
-        (r for r in rows if r.date_set and r.date_set < day and r.status != "proposed"), None
+        (
+            r
+            for r in rows
+            if r.date_set < new.date_set
+            and r.status not in ("proposed", REJECTED)
+            and r.method in OWN_VALUES
+            and (not r.source_device or r.source_device == (new.source_device or r.source_device))
+        ),
+        None,
     )
     if was is None:
         return {**out, "state": "first"}
@@ -95,6 +127,50 @@ def test_outcome(engine: Engine, sport: str, until: date, today: date) -> dict[s
     # As the athlete reads both numbers: a difference that is not seen is none.
     state = "same" if before == now else "better" if (new.value > was.value) == higher else "lower"
     return {**out, "state": state, "was": before}
+
+
+def _tests(engine: Engine, sport: str, first: date, until: date) -> list[dict[str, Any]]:
+    """The tests of this sport in a block: the one of the template wherever it was moved to, and
+    in the last week also one by its name."""
+    from vibesynergy.query import plan_model, race_test_marks
+    from vibesynergy.query.plan import family
+    from vibesynergy.store.schema import plan_session as p
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(p.c.date, p.c.sport, p.c.name, p.c.status, p.c.workout).where(
+                p.c.plan_id == plan_model.current_plan_id(engine), p.c.date.between(first, until)
+            )
+        ).mappings()
+        found = [dict(r) for r in rows if family(r["sport"]) == sport]
+
+    def own(row: dict[str, Any]) -> bool:
+        stamp = (row["workout"] or {}).get("template")
+        made = stamp.get(ts.MEASURED) if isinstance(stamp, dict) else None
+        return isinstance(made, dict) and made.get("role") == "test"
+
+    last = until - timedelta(days=6)
+    named = race_test_marks.TEST_NAME
+    return [r for r in found if own(r) or (r["date"] >= last and named.search(r["name"] or ""))]
+
+
+def _workouts(engine: Engine, sport: str, day: date) -> list[bool]:
+    """Per workout of this sport that the athlete did on ``day``: whether they say themselves
+    that it was a test. The automatic mark (``race_test_marks``) only says what was planned."""
+    from vibesynergy.query import session_purpose
+    from vibesynergy.query.plan import family
+    from vibesynergy.store.schema import activity_unified as a
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(a.c.sport, a.c.purpose, a.c.sources).where(a.c.local_date == day)
+        ).all()
+        return [
+            r.purpose == "test"
+            and not session_purpose.mark_state(conn, list(r.sources or []))["automatic"]
+            for r in rows
+            if family(r.sport) == sport and r.purpose != session_purpose.COACHED
+        ]
 
 
 def _value(metric: str, value: float) -> str:
@@ -116,71 +192,173 @@ def _done(engine: Engine, data_dir: Any, sport: str, today: date) -> dict[str, A
 # --- what comes next --------------------------------------------------------------------------
 
 
-def _toward(
-    engine: Engine, data_dir: Any, today: date, method: str | None
-) -> dict[str, Any] | None:
-    """The first race in the calendar there is a template for, with the method: that of the
-    block when it has one for this race."""
-    from vibesynergy.query import plan_start
+def _new_goals(engine: Engine, today: date, block: dict[str, Any]) -> set[str]:
+    """The A races after the block that came into the calendar since its plan was made: a goal
+    the athlete did not have when they chose to train without one."""
+    from vibesynergy.query import plan_model, races
+    from vibesynergy.store.schema import calendar_item, plan_revision
 
-    goals = plan_start.races_of(engine, data_dir, today)
-    for goal in sorted(goals, key=lambda g: g["date"]):
-        if goal["reason"] is None:
-            fits = [m["id"] for m in goal["methods"] if m["reason"] is None]
-            return {**goal, "method": method if method in fits else goal["method"]}
+    later = {
+        r["source_id"]
+        for r in races.rows(engine, today, since=block["until"] + timedelta(days=1))
+        if r["priority"] == "A"
+    }
+    if not later:
+        return set()
+    with engine.connect() as conn:
+        causes = conn.execute(
+            select(plan_revision.c.created_at, plan_revision.c.cause)
+            .where(plan_revision.c.plan_id == plan_model.current_plan_id(engine))
+            .order_by(plan_revision.c.id)
+        )
+        made = next(
+            at for at, c in causes if ((c or {}).get(ts.RECORD) or {}).get("key") == block["key"]
+        )
+        rows = conn.execute(
+            select(calendar_item.c.id).where(
+                calendar_item.c.id.in_(later), calendar_item.c.created_at > made
+            )
+        )
+        return {r.id for r in rows}
+
+
+def _fits(
+    engine: Engine, data_dir: Any, today: date, settings: dict[str, Any], language: str
+) -> dict[str, Any] | None:
+    """Whether these settings make a plan: a dry run of the change itself, so a proposal is
+    always one that can be accepted. ``settings``: with what a template cannot hold left out, as
+    the athlete did for the block before, or new since; ``leaves``: the latter, to be said.
+    None when no plan comes of it."""
+    from vibesynergy.query import plan_builder, plan_changes, plan_texts
+
+    before = (plan_builder.chosen_settings(data_dir).get(ts.LEAVE_OUT) or {}).get("what") or []
+    what: set[str] = set()
+    for _ in range(3):  # leaving one thing out can show the next
+        edit = {"subject": plan_changes.SETTINGS, "settings": settings}
+        found = plan_changes.preview(engine, data_dir, today, [edit])
+        if not found["error"]:
+            new = [code for code in sorted(what) if code not in before]
+            alone = plan_blocks.asked(settings) is not None
+            said = plan_texts.unfit(new, language, alone=alone) if new else ""
+            return {"settings": settings, "leaves": said}
+        leave = ((found.get("stays") or {}).get("blocked") or {}).get("leave_out")
+        if not leave or set(leave["what"]) <= what:
+            return None
+        what |= set(leave["what"])
+        settings = {**settings, ts.LEAVE_OUT: {**leave, "what": sorted(what)}}
     return None
 
 
-def offer(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any] | None:
-    """What the plan form offers first on a plan without a race: the way to a race that is in
-    the calendar, at any moment; else, near the end and after it, the next block. None when
-    there is nothing to offer."""
-    block = ending(engine, data_dir)
-    if block is None:
-        return None
-    race = _toward(engine, data_dir, today, block["settings"].get("method"))
-    outcome = test_outcome(engine, block["sport"], block["until"], today)
-    tested = outcome["state"] not in ("none", "open")
-    ends = tested or today >= block["until"] - timedelta(days=LAST_DAYS)
-    if race is None and not ends:
-        return None
-    tr = i18n.translator(language)
-    first = ts.next_start(today)
-    out: dict[str, Any] = {
-        "ends": ends,
-        "until": block["until"].isoformat(),
-        "first": first.isoformat(),
-        "method": race["method"] if race else block["settings"].get("method"),
-        "why": _reason(outcome, _done(engine, data_dir, block["sport"], today), tr),
-        "key": block["key"],
-    }
-    if race:
-        return {
-            **out,
-            "goal": race["id"],
-            "kind": race["kind"],
-            "name": race["name"],
-            "date": race["date"],
+# The last answer of ``_next``, for as long as the day and the plan, settings and races it rests
+# on are the same: the page and the nightly work ask for it again and again.
+_last: dict[str, Any] = {}
+
+
+def _next(
+    engine: Engine, data_dir: Any, today: date, block: dict[str, Any], ends: bool, language: str
+) -> dict[str, Any] | None:
+    """What can come after the block, tried out: the way to a new goal race there is a template
+    and enough time for; else, when the block ``ends``, the same kind of block again."""
+    from vibesynergy.query import plan_changes
+
+    rests = plan_changes.base_version(engine, data_dir, today)
+    asked = json.dumps([str(engine.url), today, ends, language, rests], sort_keys=True, default=str)
+    if _last.get("asked") != asked:
+        found = _tried(engine, data_dir, today, block, ends, language)
+        _last.update(asked=asked, found=found)
+    return _last["found"]
+
+
+def _tried(
+    engine: Engine, data_dir: Any, today: date, block: dict[str, Any], ends: bool, language: str
+) -> dict[str, Any] | None:
+    from vibesynergy.query import plan_start
+
+    method = block["settings"].get("method")
+    new = _new_goals(engine, today, block)
+    goals = plan_start.races_of(engine, data_dir, today) if new else []
+    for goal in sorted(goals, key=lambda g: g["date"]):
+        if goal["id"] not in new or goal["reason"] is not None:
+            continue
+        fits = [m["id"] for m in goal["methods"] if m["reason"] is None]
+        found = {
+            "goal": goal["id"],
+            "kind": goal["kind"],
+            "name": goal["name"],
+            "date": goal["date"],
+            "method": method if method in fits else goal["method"],
             "race": True,
         }
-    what = block["settings"]["goal"][plan_blocks.BLOCK]
-    return {
-        **out,
+        asks = change(engine, data_dir, today, found)
+        if made := _fits(engine, data_dir, today, asks, language):
+            return {**found, **made}
+    if not ends:
+        return None
+    what, tr = block["settings"]["goal"][plan_blocks.BLOCK], i18n.translator(language)
+    found = {
         "goal": f"{plan_blocks.ANSWER}:{what}",
         "kind": block["sport"],
         "name": plan_blocks.title(what, block["sport"], tr),
-        "date": plan_blocks.last_day(engine, first).isoformat(),
+        "date": plan_blocks.last_day(engine, ts.next_start(today)).isoformat(),
+        "method": method,
         "race": False,
     }
+    made = _fits(engine, data_dir, today, change(engine, data_dir, today, found), language)
+    return {**found, **made} if made else None
+
+
+def _offer(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any] | None:
+    """``offer``, with the ``settings`` that carry it out."""
+    block = ending(engine, data_dir)
+    if block is None:
+        return None
+    first = date.fromisoformat(block["first"])
+    outcome = test_outcome(engine, block["sport"], first, block["until"], today)
+    tested = outcome["state"] not in NOT_TESTED
+    ends = tested or today >= block["until"] - timedelta(days=LAST_DAYS)
+    found = _next(engine, data_dir, today, block, ends, language)
+    if found is None:
+        return None
+    tr = i18n.translator(language)
+    why = _reason(outcome, _done(engine, data_dir, block["sport"], today), tr)
+    if found["leaves"]:
+        why += " " + tr("This plan does not take into account: {what}.", what=found["leaves"])
+    return {
+        **found,
+        "ends": ends,
+        "until": block["until"].isoformat(),
+        "first": ts.next_start(today).isoformat(),
+        "why": why,
+        "key": block["key"],
+    }
+
+
+def offer(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str, Any] | None:
+    """What the plan form offers first on a plan without a race: the way to a goal race that
+    came into the calendar since, at any moment; else, near the end and after it, the next
+    block. None when there is nothing to offer."""
+    found = _offer(engine, data_dir, today, language)
+    return found and {k: v for k, v in found.items() if k not in ("settings", "leaves")}
 
 
 def _reason(outcome: dict[str, Any], done: dict[str, Any], tr: i18n.Translator) -> str:
     """Why this proposal: the test, and what was done. The next block starts from both."""
     said = {
-        "none": tr("There was no test in this block."),
+        "none": tr("There is no test in the last week of this block."),
+        "skipped": tr("You skipped the test of this block."),
+        "unclear": tr(
+            "There is a workout on the day of your test, but no test was recognised in it."
+        ),
+        "typed": tr(
+            "After your test you set your threshold yourself: {now}.", now=outcome.get("now", "")
+        ),
+        "declined": tr("You did your test and did not take its result over."),
         "open": tr("Your test is not done yet, or no workout was found for it."),
         "done": tr("You did your test; no new threshold came out of it yet."),
-        "first": tr("Your test gave {now}.", now=outcome.get("now", "")),
+        "first": tr(
+            "Your test gave {now}. There is no earlier test to compare it with.",
+            now=outcome.get("now", ""),
+        ),
         "better": tr(
             "Your test was better: {now}, it was {was}.",
             now=outcome.get("now", ""),
@@ -256,20 +434,13 @@ def sync(engine: Engine, data_dir: Any, today: date) -> None:
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
     tr = i18n.translator(language)
     block = ending(engine, data_dir)
-    found = offer(engine, data_dir, today, language) if block else None
+    found = _offer(engine, data_dir, today, language) if block else None
     if found and not found["ends"]:
         found = None
     with engine.connect() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         rows = _rows(conn)
-        for r in rows:
-            gone = block is None or r["arguments"][NEXT] != block["key"]
-            waits = r["status"] == plan_proposals.OPEN
-            # The one that is being decided at this moment is left to that decision.
-            if gone and waits and not plan_proposals.claimed(r["decided_at"]):
-                text = tr("There is another plan since, so this proposal no longer fits.")
-                result = {"withdrawn": True, "text": text}
-                plan_proposals.close(conn, r["id"], result, ts.OFFERED_BY)
+        _take_back(conn, rows, block, tr)
         if found and block:
             mine = next(
                 (
@@ -309,6 +480,56 @@ def sync(engine: Engine, data_dir: Any, today: date) -> None:
         conn.commit()
 
 
+def _take_back(conn: Any, rows: list[Any], block: dict[str, Any] | None, tr: Any) -> None:
+    """Close what waits for another plan than the one there is."""
+    from vibesynergy.query import plan_proposals
+
+    for r in rows:
+        gone = block is None or r["arguments"][NEXT] != block["key"]
+        waits = r["status"] == plan_proposals.OPEN
+        # The one that is being decided at this moment is left to that decision.
+        if gone and waits and not plan_proposals.claimed(r["decided_at"]):
+            text = tr("There is another plan since, so this proposal no longer fits.")
+            plan_proposals.close(conn, r["id"], {"withdrawn": True, "text": text}, ts.OFFERED_BY)
+
+
+def after_change(engine: Engine, data_dir: Any) -> None:
+    """Right after a change of the plan: a proposal for the block that was there before goes
+    away at once."""
+    from vibesynergy.query import plan_changes
+
+    if not ts.enabled():
+        return
+    with engine.connect() as conn:
+        rows = _rows(conn)
+    if not rows:
+        return
+    block = ending(engine, data_dir)
+    with engine.begin() as conn:
+        _take_back(conn, rows, block, i18n.translator(plan_changes.plan_language(data_dir)))
+
+
+def announces(engine: Engine, data_dir: Any, today: date, end: date) -> date | None:
+    """The last day of a block that ends before or in the week after ``end``, when the athlete
+    hears what comes next from its one proposal: then no other notice says that the plan runs
+    out. None for any other plan, and also for a block that has no proposal once it ends: one
+    the AI coach made, one with the plan templates switched off since, or one nothing can follow
+    on."""
+    from vibesynergy.query import plan_model
+
+    until = plan_blocks.last_day_of(engine, plan_model.leading_plan(engine))
+    if until is None or until >= end + timedelta(days=7):
+        return None
+    block = ending(engine, data_dir)
+    if block is None:
+        return None
+    if today < until:  # it is made by then
+        return until
+    with engine.connect() as conn:
+        mine = [r for r in _rows(conn) if r["arguments"][NEXT] == block["key"]]
+    return until if any(not (r["result"] or {}).get("withdrawn") for r in mine) else None
+
+
 def after_derive(rt: Any) -> None:
     """Called by ``Runtime.derive`` and with the alerts; a failure never stops either."""
     from vibesynergy.core.timeutil import today_in
@@ -328,7 +549,7 @@ def accept(rt: Any, arguments: dict[str, Any], summary: dict[str, Any], reason: 
 
     engine, data_dir = rt.engine, rt.settings.data_dir
     today = today_in(rt.settings.timezone)
-    found = offer(engine, data_dir, today, plan_changes.plan_language(data_dir))
+    found = _offer(engine, data_dir, today, plan_changes.plan_language(data_dir))
     # Another plan, or another goal than the athlete read: not what the yes was for.
     seen = (summary.get("race"), summary.get("name"))
     if (
@@ -341,7 +562,7 @@ def accept(rt: Any, arguments: dict[str, Any], summary: dict[str, Any], reason: 
             "Your plan or your calendar changed since this proposal. Make your next plan in the "
             "plan form."
         )
-    edit = {"subject": plan_changes.SETTINGS, "settings": change(engine, data_dir, today, found)}
+    edit = {"subject": plan_changes.SETTINGS, "settings": found["settings"]}
     try:
         done = plan_changes.commit(
             rt, [edit], author="portal", builder_author="athlete", today=today, reason=reason

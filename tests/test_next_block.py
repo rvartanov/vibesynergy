@@ -37,13 +37,14 @@ def who(tmp_path, monkeypatch, env):
     rt.close()
 
 
-def _make(who: Life, goal: str, method: str, **settings: Any) -> dict[str, Any]:
+def _make(who: Life, goal: str, method: str, days: str = "1356", **settings: Any) -> dict[str, Any]:
     """The answers of the form, as its page sends them, through the preview to the calendar."""
     start = who.get("plan/form")["start"]
+    left = {k: settings.pop(k) for k in ("leave_out",) if k in settings}  # of a later screen
     answers = {
         "goal": goal,
         "method": method,
-        "days": ["1", "3", "5", "6"],
+        "days": [*days],
         "details": {
             "settings": {
                 "builder": "template",
@@ -54,7 +55,7 @@ def _make(who: Life, goal: str, method: str, **settings: Any) -> dict[str, Any]:
         },
     }
     made = who.ask("chat/functions/plan/settings", {"answers": answers})
-    edits = [{"subject": "settings", "settings": made["settings"]}]
+    edits = [{"subject": "settings", "settings": made["settings"] | left}]
     seen = who.ask("plan/preview", {"edits": edits})
     assert seen.get("token"), seen
     return who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
@@ -70,25 +71,47 @@ def _test_day(who: Life) -> date:
     return found["date"]
 
 
-def _threshold(who: Life, value: float, day: date, *, confirm: bool = True) -> None:
+def _threshold(
+    who: Life, value: float, day: date, *, confirm: bool = True, method: str = "test"
+) -> None:
     row = athlete_threshold.propose_threshold(
         who.rt.engine,
         sport="run",
         metric="threshold_pace",
         value=value,
         unit="s_per_km",
-        method="test",
+        method=method,
         date_set=day,
     )
     if confirm:
         athlete_threshold.confirm_threshold(who.rt.engine, row["id"])
 
 
-def _to_test(who: Life) -> date:
-    """Everything done until and with the test."""
+def _to_test(who: Life, gave: float | None = 300) -> date:
+    """Everything done until and with the test, and the threshold that came out of it."""
     day = _test_day(who)
     who.live(day + timedelta(days=1), lambda _row: 1.0)
+    if gave:
+        _threshold(who, gave, day)
     return day
+
+
+def _race(who: Life, weeks: int, km: float = 10, priority: str = "A") -> str:
+    """A run on the Sunday so many weeks after the block began."""
+    body = {"name": "Made-up Race", "date": str(MONDAY + timedelta(weeks=weeks, days=6))}
+    body |= {"sport": "run", "priority": priority}
+    return str(who.ask("races", body | {"distance_km": km})["race"]["id"])
+
+
+def _yes(who: Life) -> None:
+    (found,) = _waiting(who)
+    who.ask(f"plan_proposals/{found['id']}/approve", {})
+    assert who.said[-1][2] == 200, who.said[-1]
+
+
+def _behind(who: Life) -> bool:
+    """Whether the ordinary notice says that the plan runs out."""
+    return "horizon_behind" in {n["kind"] for n in who.get("inbox")["notices"]}
 
 
 def _key(who: Life) -> str:
@@ -116,8 +139,7 @@ def test_no_proposal_comes_before_the_end(who):
 
 
 def test_the_test_brings_one_proposal_with_its_outcome_and_what_was_done(who):
-    day = _to_test(who)
-    _threshold(who, 290, day)
+    _to_test(who, 290)
     for _ in range(3):
         who.night()
     (found,) = _waiting(who)
@@ -135,9 +157,9 @@ def test_the_test_brings_one_proposal_with_its_outcome_and_what_was_done(who):
     [(290, True, "better"), (300, True, "same"), (310, True, "lower"), (290, False, "better")],
 )
 def test_the_outcome_is_the_new_threshold_next_to_the_one_before(who, value, confirm, state):
-    day = _to_test(who)
+    day = _to_test(who, None)
     _threshold(who, value, day, confirm=confirm)
-    found = plan_next_block.test_outcome(who.rt.engine, "run", END, who.day)
+    found = plan_next_block.test_outcome(who.rt.engine, "run", MONDAY, END, who.day)
     assert (found["state"], found["confirmed"]) == (state, confirm)
 
 
@@ -153,8 +175,7 @@ def test_a_test_that_was_not_done_still_gets_the_proposal_at_the_end(who):
 
 
 def test_a_yes_makes_the_next_block_as_one_change_with_undo(who):
-    day = _to_test(who)
-    _threshold(who, 290, day)
+    day = _to_test(who, 290)
     who.night()
     (found,) = _waiting(who)
     before = len(who.get("plan/revisions")["revisions"])
@@ -254,7 +275,8 @@ def test_a_race_added_later_is_offered_in_the_form_from_where_the_athlete_is(who
 
 
 def test_near_the_end_the_one_proposal_is_the_way_to_that_race(who):
-    who.race(MONDAY + timedelta(weeks=24, days=6), "run", 10)
+    who.live(MONDAY + timedelta(weeks=2), lambda _row: 1.0)
+    _race(who, 24)
     _to_test(who)
     who.night()
     (found,) = _waiting(who)
@@ -307,3 +329,260 @@ def test_going_on_keeps_the_last_day_and_starting_again_moves_it(who):
     assert found["goal"]["until"] == str(END)
     _make(who, "block:fit:run", "stayfit")
     assert _key(who) == f"run:block:fit:stayfit:{who.day + timedelta(weeks=13, days=-1)}"
+
+
+# --- which race may take the place of the next block -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("weeks", "km", "priority"),
+    [(20, 5, "C"), (29, 10, "B"), (15, 42.195, "A"), (8, 10, "C")],
+    ids=["a small one", "a second one", "too soon after", "inside the block"],
+)
+def test_another_race_leaves_the_next_block_as_the_proposal(who, weeks, km, priority):
+    """Only a goal the athlete can still reach takes its place, and the yes always works."""
+    who.live(MONDAY + timedelta(weeks=2), lambda _row: 1.0)
+    _race(who, weeks, km, priority)
+    assert who.get("plan/form")["offer"] is None
+    _to_test(who)
+    who.night()
+    (found,) = _waiting(who)
+    assert not found["change"]["race"]
+    assert who.get("plan/form")["offer"]["goal"] == "block:fit"
+    _yes(who)
+    assert _key(who).startswith("run:block:fit:stayfit:")
+    assert who.sessions(AFTER, AFTER + timedelta(days=6))
+
+
+def test_a_main_race_within_the_next_block_is_said_to_be_left_out(who):
+    who.live(MONDAY + timedelta(weeks=2), lambda _row: 1.0)
+    _race(who, 15, 42.195)
+    _to_test(who)
+    who.night()
+    (found,) = _waiting(who)
+    assert "een wedstrijd in deze weken" in found["why"], found["why"]
+
+
+def test_a_race_that_was_there_before_the_block_is_no_news(tmp_path, monkeypatch, env):
+    monkeypatch.setenv("VIBESYNERGY_DATA_DIR", str(tmp_path / "me"))
+    monkeypatch.setenv(template_season.ENV, "1")
+    rt = Runtime.open(load_settings())
+    rt.migrate()
+    me = Life(rt, monkeypatch)
+    me.trained(**RUNS)
+    me.thresholds("pace")
+    _race(me, 29)
+    assert _make(me, "block:fit:run", "stayfit")["revision"]
+    me.live(MONDAY + timedelta(weeks=2), lambda _row: 1.0)
+    assert me.get("plan/form")["offer"] is None
+    _to_test(me)
+    me.night()
+    (found,) = _waiting(me)
+    assert not found["change"]["race"]
+    rt.close()
+
+
+# --- a yes that works, and an end that is never silent ----------------------------------------
+
+
+def test_what_the_athlete_left_out_goes_along_to_the_next_block(who):
+    """ "A calm start" has no place in a template: left out of this block by the athlete."""
+    key = f"run:block:fit:stayfit:{END}"
+    left = {"goal": key, "what": ["calm_start", "recent"]}
+    done = _make(who, "block:fit:run", "stayfit", calm_start=True, recent=False, leave_out=left)
+    assert not done["error"], done
+    _to_test(who)
+    who.night()
+    _yes(who)
+    assert _key(who) == f"run:block:fit:stayfit:{AFTER + timedelta(weeks=12, days=-1)}"
+
+
+def test_a_week_without_weekend_training_ends_as_quietly(who):
+    assert _make(who, "block:fit:run", "stayfit", days="024")["revision"]
+    for day in range(-16, 15):
+        who.at(END + timedelta(days=day))
+        who.night()
+        assert not _behind(who), who.day
+
+
+def test_the_end_of_a_block_of_the_ai_coach_gets_the_ordinary_notice(who):
+    from sqlalchemy import text
+
+    with who.rt.engine.begin() as conn:
+        conn.execute(
+            text(
+                "update plan_revision set cause = json_set(cause, '$.builder.kind', 'weeks', "
+                "'$.builder.by', 'coach') where json_extract(cause, '$.builder') is not null"
+            )
+        )
+    who.at(END)
+    who.night()
+    assert _waiting(who) == []
+    assert _behind(who)
+
+
+def test_with_the_switch_off_the_ordinary_notice_comes_and_a_setting_says_why(who, monkeypatch):
+    monkeypatch.delenv(template_season.ENV)
+    who.at(END - timedelta(weeks=3))
+    said = str(who.settings(hours_max=5))
+    assert "no main race" not in said and "geen hoofdwedstrijd" not in said, said
+    assert "stays as it is" in said or "blijft zoals het is" in said, said
+    who.at(END)
+    who.night()
+    assert _behind(who)
+
+
+@pytest.mark.parametrize("day", [LAST + timedelta(days=2), AFTER + timedelta(days=2)])
+def test_a_setting_in_the_last_week_and_after_it_points_to_the_next_block(who, day):
+    who.at(day)
+    said = str(who.settings(hours_max=5))
+    assert "next block" in said or "volgende blok" in said, said
+
+
+def test_making_the_next_block_in_the_form_takes_the_proposal_away_at_once(who):
+    _to_test(who)
+    who.night()
+    assert len(_waiting(who)) == 1
+    offer = who.get("plan/form")["offer"]
+    assert _make(who, f"{offer['goal']}:{offer['kind']}", offer["method"])["revision"]
+    assert _waiting(who) == []
+
+
+# --- only true sentences ------------------------------------------------------------------------
+
+
+def _state(who: Life) -> dict[str, Any]:
+    return plan_next_block.test_outcome(who.rt.engine, "run", MONDAY, END, who.day)
+
+
+def test_a_skipped_test_is_called_skipped(who):
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import plan_session
+
+    (test,) = [s for s in who.sessions(LAST, END) if "test" in s["name"].lower()]
+    with who.rt.engine.begin() as conn:
+        conn.execute(
+            update(plan_session).where(plan_session.c.id == test["id"]).values(status="skipped")
+        )
+    who.at(END)
+    assert _state(who)["state"] == "skipped"
+    who.night()
+    assert "overgeslagen" in _waiting(who)[0]["why"]
+
+
+def test_a_threshold_typed_in_after_the_test_is_named_so(who):
+    _to_test(who, None)
+    _threshold(who, 290, who.day, method="manual")
+    assert _state(who)["state"] == "typed"
+    who.night()
+    (found,) = _waiting(who)
+    assert "4:50" in found["why"] and "zelf" in found["why"], found["why"]
+
+
+def test_a_result_that_was_not_taken_over_is_named_so(who):
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import athlete_threshold as table
+
+    day = _to_test(who, None)
+    _threshold(who, 290, day, confirm=False)
+    with who.rt.engine.begin() as conn:
+        conn.execute(update(table).where(table.c.status == "proposed").values(status="rejected"))
+    assert _state(who)["state"] == "declined"
+
+
+def test_an_easy_run_on_the_day_of_the_test_is_no_test(who):
+    _to_test(who, None)
+    who.night()
+    assert _state(who)["state"] == "unclear"
+    assert _waiting(who) == []
+    who.at(END - timedelta(days=1))
+    who.night()
+    assert "geen test herkend" in _waiting(who)[0]["why"]
+
+
+def test_a_test_of_another_sport_is_not_the_test_of_this_block(who):
+    from sqlalchemy import insert, select
+
+    from vibesynergy.store.schema import plan_session
+
+    day = _test_day(who)
+    with who.rt.engine.begin() as conn:
+        row = dict(
+            conn.execute(
+                select(plan_session).where(
+                    plan_session.c.date == day, plan_session.c.name.ilike("%test%")
+                )
+            )
+            .mappings()
+            .one()
+        )
+        row |= {"id": "made-up-ride-test", "sport": "Ride", "name": "FTP-test", "workout": None}
+        conn.execute(insert(plan_session).values(row))
+    who.live(day, lambda _row: 1.0)
+    who.act(day, "cycling", 60)
+    who.at(day + timedelta(days=1))
+    who._read(day, who.day)
+    assert _state(who)["state"] == "open"
+
+
+@pytest.mark.parametrize(
+    ("method", "state"),
+    [("test", "better"), ("manual", "better"), ("device_auto", "first"), ("estimate", "first")],
+)
+def test_a_test_is_compared_with_a_test_or_the_athletes_own_threshold(who, method, state):
+    from sqlalchemy import update
+
+    from vibesynergy.store.schema import athlete_threshold as table
+
+    with who.rt.engine.begin() as conn:
+        conn.execute(update(table).where(table.c.metric == "threshold_pace").values(method=method))
+    _to_test(who, 290)
+    assert _state(who)["state"] == state
+    who.night()
+    assert ("niets om hem mee te vergelijken" in _waiting(who)[0]["why"]) == (state == "first")
+
+
+FEW = (
+    ("block:fit:run", "stayfit"),
+    ("block:fit:ride", "stayfit"),
+    ("block:fit:swim", "stayfit"),
+    ("block:base:run", "pyramidal"),
+    ("block:base:ride", "coggan"),
+    ("block:base:swim", "css"),
+)
+
+
+@pytest.mark.parametrize(("goal", "method"), FEW)
+@pytest.mark.parametrize("hours", [1, 2, 2.5, 3])
+def test_few_hours_are_never_refused_and_strength_gets_less_first(who, goal, method, hours):
+    """Within the hours from two a week on; with less the plan says which weeks are over them."""
+    done = _make(who, goal, method, hours_max=hours, strength=True)
+    assert done["revision"], done
+    weeks = [
+        who.sessions(MONDAY + timedelta(weeks=n), MONDAY + timedelta(weeks=n, days=6))
+        for n in range(12)
+    ]
+    sport = {"run": "Run", "ride": "Ride", "swim": "Swim"}[goal.rpartition(":")[2]]
+    assert all(any(s["sport"] == sport for s in week) for week in weeks)
+    counted = [[s for s in w if s["sport"] == sport or _strong(s)] for w in weeks]
+    most = max(sum(s["duration_s"] for s in week) for week in counted) / 3600
+    flags = who.get("plan/revisions")["revisions"][0]["flags"]
+    over = [f for f in flags if f.get("kind") == "template_hours"]
+    assert over or most <= hours + 0.25, most
+    assert hours < 2 or not over, (most, over)
+    strong = max(sum(_strong(s) for s in week) for week in weeks)
+    assert strong <= 1 or hours > 2, strong
+    assert strong == 1 or hours != 2.5 or sport == "Ride", strong  # it stays as long as it fits
+
+
+def _strong(s: dict[str, Any]) -> bool:
+    """A strength workout; core and mobility do not count in the hours."""
+    return s["sport"] == "WeightTraining" and s["name"].startswith("Kracht")
+
+
+def test_the_note_of_the_plan_names_its_method(who):
+    revision = who.get("plan/revisions")["revisions"][0]
+    flags = [f for f in revision["flags"] if f.get("kind") == "goal_build"]
+    assert flags and "met methode Fit blijven" in flags[0]["text"], flags

@@ -111,9 +111,9 @@ Bronnen:
 - De langste loop van de marathon stopt op tijd en niet op afstand. Wie over de marathon vijf uur doet, loopt in 150 minuten ongeveer de helft; langer lopen kost dan vooral herstel. Dat laatste is oordeel, geen onderzoek.
 - De leeftijd verandert een sjabloon niet. De grenzen volgen op wat iemand nu echt doet, en dat telt op elke leeftijd. Wie meer herstel nodig heeft (`evidence-masters-athletes`), kiest minder dagen.
 - Gepolariseerd past het best bij wie minstens vijf dagen loopt. Met drie of vier dagen blijft er één harde sessie per week over. Voor een eerste marathon is piramidaal de veiligste keuze.
-- Fit blijven doet alleen de methode Fit blijven: één stevige training per week (FIT-3), elke vier weken een andere vorm (FIT-4), twee keer kracht, en de week blijft even groot zodra hij past. Onder 150 minuten per week (FIT-1) komt er ook een blok; het zegt erbij dat het minder is dan het advies.
+- Fit blijven doet alleen de methode Fit blijven: één stevige training per week (FIT-3), elke vier weken een andere vorm (FIT-4), twee keer kracht, en de week blijft even groot zodra hij past. Bij weinig uren gaat eerst de kracht van twee naar één keer (FIT-5: één keer houdt vast wat er is), dan wordt de sport korter, en pas als de eerste stappen niet passen vervalt de kracht. Die volgorde is oordeel. Weinig uren worden nooit geweigerd. Onder 150 minuten per week (FIT-1) komt er ook een blok; het zegt erbij dat het minder is dan het advies.
 - Een basis houden of opbouwen doen de methodes die een eigen basisperiode hebben. De andere zijn gemaakt om naar een wedstrijd toe te werken.
-- Twaalf weken voor een blok is onze eigen keuze, binnen de 6 tot 12 weken tussen twee testen van FIT-7. De test mag 30% van de laatste week zijn in plaats van 20%, omdat er daarna niets zwaars meer komt. Anders kreeg wie twee uur per week traint nooit een test. Een kortere vorm van deze testen kent de kennisbank niet. Is de week ook daarvoor te klein, dan is er geen test en zegt het plan dat.
+- Twaalf weken voor een blok is onze eigen keuze. Regel FIT-7 van `evidence-stay-fit` adviseert een vaste test om de zes tot twaalf weken (bewijskracht C: een advies, geen gemeten grens). Daaruit leiden wij af dat een blok niet langer dan twaalf weken zonder test hoort te zijn; over de lengte van een blok zegt de regel niets. De test mag 30% van de laatste week zijn in plaats van 20%, omdat er daarna niets zwaars meer komt. Anders kreeg wie twee uur per week traint nooit een test. Een kortere vorm van deze testen kent de kennisbank niet. Is de week ook daarvoor te klein, dan is er geen test en zegt het plan dat.
 - Wat niet bekend is, begint met de eerste stappen van een beginner, per sport. Wie een sport helemaal niet doet ook, en dat staat per sport in het oordeel (`from_nothing`). Wie minder doet dan die eerste stappen, begint daar ook: een beetje trainen levert niet minder op dan niets.
 - De kortste techniekzwemles past altijd, ook voor wie weinig en langzaam zwemt: daar begint het zwemmen en groeit het vandaan. Zolang de week geen plek heeft voor twee keer zwemmen, wordt die ene keer langer, voor hard werk uit, tot er twee passen. Eigen keuze.
 - Wie ooit lang fietste of liep maar weinig traint, houdt naast de lange sessie plek voor de kortste rustige van die sport: alleen een lange sessie per week is geen opbouw. Eigen keuze.
@@ -1565,7 +1565,8 @@ easy_metres = { load = [1300, 3600], recovery = [700, 3600], peak = [1300, 3600]
 # Blokken zonder wedstrijd (#1226): fit blijven (`level = true`) en een basis houden of opbouwen. Geen
 # wedstrijd, dus geen opbouwfase, piek, taper of racetempo: alleen de basis van de methode in haar eigen
 # ritme (3:1, met weken 4, 8 en 12 als herstelweek) en een test in de laatste week. Twaalf weken is onze
-# eigen keuze, binnen de 6 tot 12 weken tussen twee testen van FIT-7. `of`: het doel waarvan de maten
+# eigen keuze: FIT-7 (`evidence-stay-fit`, C) adviseert een test om de zes tot twaalf weken, en wij lezen
+# dat als het langste blok. Over de lengte van een blok zegt die regel niets. `of`: het doel waarvan de maten
 # komen; `sizes`: welke daarvan; `like` en `keys_of`: van wie een methode de rest en de basis overneemt.
 [blocks]
 weeks = 12

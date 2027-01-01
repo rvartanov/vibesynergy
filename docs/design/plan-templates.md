@@ -433,7 +433,8 @@ sizes and key sessions they have.
   until: "<Sunday>"}` with `sport`. `until` is set by the server. The plan's key holds it, so every
   block is a plan of its own.
 - **No week is above the athlete's most hours.** A block has no goal that asks for more, so the
-  sport gets less until everything fits. Less than is useful is said and never refused.
+  strength goes from two sessions to one and the sport gets less until everything fits. Few hours are
+  never refused: the smallest block says which weeks are over them.
 - **The test** is left out when tests are off in the settings, or when the last week is too small
   for it. The plan then says so.
 - **Its end is shown**: a note on the last day in the calendar, a mark in the season chart, and a
@@ -442,18 +443,25 @@ sizes and key sessions they have.
   form offers to go toward that race. A smaller race is planned around as in any season.
 
 **What comes next** (`query/plan_next_block.py`) is one decision in the inbox, `next_block`. It
-comes when the test is done, else on the last two days.
+comes when the test is done, else on the last two days. It is tried out first (a dry run of the
+change), so a yes always makes a plan.
 
-- It proposes the same block again from next Monday, or the way to a race that came into the
-  calendar since and has a template. The reason names the outcome of the test (the new threshold
+- It proposes the same block again from next Monday. Only an A race that came into the calendar
+  since the block was made, lies after it, and has a template and enough time takes its place.
+  What the athlete left out of the block stays out; what else a template cannot hold is named.
+- A test counts when a threshold came out of it or the athlete says it was one: a workout on that
+  day can be an easy one. It is compared only with an earlier test or a threshold the athlete set.
+  The reason names the outcome of the test (the new threshold
   next to the one before) and what was done in the last four weeks. The new plan starts from that,
   as every new plan does.
 - "Put it in my calendar" makes the plan then, as one change with undo. "Change my answers first"
   opens the form with the goal and method filled in. "No, thank you" is kept: it is asked once.
 - While it waits its text and dates stay up to date, without another notice. It is taken back when
-  another plan takes the place of the block.
+  another plan takes the place of the block, at once.
+- The ordinary notice that a plan runs out stays away only for a block that has this proposal. A
+  block the AI coach made, or one with the templates switched off since, ends with that notice.
 - Without an answer the calendar is empty after the block. The form keeps the offer at the top. A
-  race that is added half way is offered there as well, and nowhere else until the end.
+  new goal race is offered there half way as well, and nowhere else until the end.
 
 ## A season that is under way
 

@@ -8,6 +8,7 @@ one to the templates as a goal, so there is no second engine.
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 from typing import Any
 
@@ -59,10 +60,9 @@ def into(kb: dict[str, Any], goal: str) -> dict[str, Any]:
 
 def kept(kb: dict[str, Any], goal: str) -> dict[str, float]:
     """What the record of a block holds of the athlete's hours."""
-    from vibesynergy.query.plan_templates import MOST_WEEK
+    from vibesynergy.query.plan_templates import LESS_STRENGTH, MOST_WEEK
 
-    most = kb["goals"][goal].get(MOST_WEEK)
-    return {MOST_WEEK: most} if most else {}
+    return {k: kb["goals"][goal][k] for k in (MOST_WEEK, LESS_STRENGTH) if k in kb["goals"][goal]}
 
 
 TRIES = 6  # how often a block is made smaller to fit the hours
@@ -71,26 +71,51 @@ TRIES = 6  # how often a block is made smaller to fit the hours
 def within_hours(maker: Any) -> list[str]:
     """Make the block of a ``template_season`` maker so that no week is above the athlete's most
     hours. What else counts in them (strength, fixed moments) is known once the weeks are
-    there, so the sport gets less until all of it fits."""
-    from vibesynergy.query.plan_templates import MOST_WEEK
+    there, so what there is gets less until all of it fits. Strength goes from two to one
+    session before the sport itself is less than is useful (FIT-5: one keeps what there is), and
+    goes altogether when the first steps of the sport would not fit otherwise. Few hours are
+    never refused: the smallest block is then made, and it says which weeks are over them."""
+    from vibesynergy.query import plan_templates as pt
+    from vibesynergy.query.plan_builder import HOURS_TOLERANCE
 
-    goal, whole = maker.asked.goal, maker.kb
+    goal, whole, origin = maker.asked.goal, maker.kb, maker.origin or {}
     given = maker.asked.current.get("hours_max")
-    most = float((maker.origin or {}).get(MOST_WEEK) or 0) or None
-    if not given and not most:
+    limit = 60 * float(given) if given else math.inf
+    begin = min(float(origin.get(pt.MOST_WEEK) or math.inf), limit)
+    if begin == math.inf:
         return list(maker._make())
-    limit = 60 * float(given) if given else None
-    most = min(x for x in (most, limit) if x)
-    why: list[str] = []
-    for _ in range(TRIES):
-        block = {**whole["goals"][goal], MOST_WEEK: most}
+    first = float(pt.rules_of(whole, goal)["first_week_minutes"])
+    useful = whole["goals"][goal]["enough"].get("minutes") or min(
+        z["week_minutes"][0] for z in whole["goals"][goal]["sizes"].values()
+    )
+    usual = pt.method_of(whole, maker.asked.method, whole["goals"][goal]["sport"])["strength"]
+    fewer: list[int | None] = [None]
+    if maker.strength is None:  # of the athlete's own choice; else there is none to take out
+        fewer += [n for n in (1, 0) if n < max(usual.values())]
+    if origin.get(pt.LESS_STRENGTH) in fewer:
+        fewer = fewer[fewer.index(origin.get(pt.LESS_STRENGTH)) :]
+
+    def made(most: float, strength: int | None) -> list[str]:
+        block = {**whole["goals"][goal], pt.MOST_WEEK: most}
+        if strength is not None:
+            block[pt.LESS_STRENGTH] = maker.strength = strength
         maker.kb = {**whole, "goals": {**whole["goals"], goal: block}}
-        why = list(maker._make())
-        above = 60 * maker.fullest - limit if limit else 0
-        if above <= 0 or min(most, maker.in_sport) - above < whole["rules"]["first_week_minutes"]:
-            break
-        most = min(most, maker.in_sport) - above
-    return why
+        return list(maker._make())
+
+    for strength in fewer:
+        why, above = list[str](), 0.0
+        most, least = begin, first if strength is not None or len(fewer) == 1 else useful
+        for _ in range(TRIES):
+            why = made(most, strength)
+            above = 60 * maker.fullest - limit  # also of a plan under way, which is always made
+            less = min(most, maker.in_sport) - above
+            if above <= 0 or most <= least:
+                break
+            most = max(less, least)
+        if set(why) - {"hours"} or above <= 60 * HOURS_TOLERANCE:
+            return why
+    maker.over_hours = True
+    return made(min(first, begin), fewer[-1])
 
 
 def _method(
@@ -255,7 +280,7 @@ def form(
             "method": first,
             "methods": methods,
             "reason": None if first else ts.METHOD,
-            "lacks": plan_texts.unfit(codes, language) if codes else None,
+            "lacks": plan_texts.unfit(codes, language, alone=True) if codes else None,
         }
 
     out: list[dict[str, Any]] = []
@@ -283,6 +308,26 @@ def form(
 def form_goal(current: dict[str, Any]) -> str | None:
     """The goal of the settings as the form names it, when it is a block."""
     return f"{ANSWER}:{current['goal'][BLOCK]}" if asked(current) else None
+
+
+def no_weeks(current: dict[str, Any]) -> Exception | None:
+    """Why the plan without a race of these settings is not made again; None when another
+    builder can answer for it."""
+    from vibesynergy.query import plan_builder, template_season
+
+    if asked(current) is None:
+        return None
+    if not template_season.enabled():
+        return plan_builder.InputError(
+            "Your plan without a race stays as it is until its last day: making it again is "
+            "switched off here. You can still change single workouts in the calendar."
+        )
+    if current.get(template_season.SETTING) != template_season.TEMPLATE:
+        return None
+    return plan_builder.InputError(
+        "No full week is left in your block. Make your next block in the plan form: your change "
+        "counts from there."
+    )
 
 
 def last_day_of(engine: Engine, plan_id: str | None) -> date | None:

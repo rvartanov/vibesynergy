@@ -6639,6 +6639,8 @@ def _season_once(
     # The kilometres of a custom distance pick its band (#802); a goal beyond them is refused.
     current, custom = plan_custom_distance.read(race_formats.load(engine), current)
     race = _race_date(current, info["races"])
+    if over := plan_blocks.no_weeks(current):
+        raise over
     if (current.get("goal") or {}).get("none"):
         # A plan without a race (#339, #287) is made by the AI coach from the method's
         # article; this builder only builds towards a race.

@@ -904,7 +904,10 @@ def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
         return None
     can = flag.get(FOR) and all(r in LEAVABLE for r in reasons)
     return {
-        "what": [plan_texts.unfit([r], language) for r in reasons],
+        "what": [
+            plan_texts.unfit([r], language, alone=plan_blocks.is_key(str(flag.get(FOR) or "")))
+            for r in reasons
+        ],
         "leave_out": {"goal": flag[FOR], "what": sorted(reasons)} if can else None,
         "calendar": any(r in IN_CALENDAR for r in reasons),
         "settings": any(r in UNUSED for r in reasons),
@@ -1222,7 +1225,7 @@ def answer(
     kb, outlook, made_now = plan_blocks.load(engine, current), None, None
     asked = _read(engine, kb, info, race, start, key, today)
     if asked == TOO_CLOSE and running is not None:
-        raise plan_builder.too_close()
+        raise plan_blocks.no_weeks(current) or plan_builder.too_close()
     unfit = [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
     reasons = unfit
     waits = [] if isinstance(asked, str) else [code for code in unfit if code not in asked.left]
@@ -1236,6 +1239,8 @@ def answer(
         if reasons and all(code in LEAVABLE for code in reasons):
             reasons = list(dict.fromkeys([*reasons, *unfit]))  # with what is left out already
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
+    if plan_blocks.is_key(key):
+        note["alone"] = True
     if unfit and not waits:
         note["chosen"] = True
     if made_now is not None and not reasons:
@@ -1323,7 +1328,8 @@ def shown(season: dict[str, Any], language: str) -> dict[str, Any] | None:
         tested = not any(r["code"] == "no_test" for r in (outlook or {}).get("reasons", ()))
         out["block"] = {"until": record["key"].rpartition(":")[2], "test": tested}
     if reasons := [r for r in record.get("reasons") or [] if r != NOT_ENOUGH]:
-        out["why"] = plan_texts.unfit(reasons, language)
+        alone = plan_blocks.is_key(record["key"])
+        out["why"] = plan_texts.unfit(reasons, language, alone=alone)
     return out
 
 
@@ -1475,6 +1481,7 @@ class _Maker:
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = False
+        self.over_hours = False  # a block that cannot be smaller is made all the same
         self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
@@ -1902,7 +1909,7 @@ class _Maker:
                     return []
                 why.append(HOURS)
                 self.needs.append(max(w["hours"] for w in weeks))
-                if self.origin is not None:
+                if self.origin is not None or self.over_hours:
                     own = (made, over)  # the smallest one comes closest
             if self.origin is not None and (own is None or self.partial):
                 break  # a smaller size is only for fewer hours
@@ -1918,6 +1925,8 @@ class _Maker:
             "max": plan_builder.high_hours(self.asked.current),
             "covers": plan_week_hours.covers_of(self.asked.current),
         }
+        if self.asked.block:
+            flag["alone"] = True
         if not self.partial:
             made[4].append(plan_texts.with_text(flag))
         self._finish(*made)
@@ -2223,11 +2232,19 @@ class _Maker:
                     ),
                 }
             )
-        notes = [plan_builder.goal_note(self.asked.current, None, None)]
+        notes = [plan_builder.goal_note(self.asked.current, None, self._named())]
         notes += self.race_notes + plan_builder.completeness_notes(out, 0, {})
         self.blocks.count_eased(out)
         notes += self.blocks.notes(self.lang)
         return out, notes + light.notes() + limits.season_notes(self.limits, counts)
+
+    def _named(self) -> Any:
+        """The training method for the note on the goal of a plan without a race."""
+        from vibesynergy.query import plan_methods
+
+        if not self.asked.block:
+            return None
+        return plan_methods.season_plan(self.engine, self.asked.current, self.base)[0]
 
     def _running_lost(self, found: dict[str, Any], behind: int) -> list[dict[str, Any]]:
         """The long and hard sessions of the running week on a day the athlete is away: that

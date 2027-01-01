@@ -95,6 +95,7 @@ def status(
     mark: str | dict[str, str] | None = None,
     copy_on: bool = True,
     pool_m: float = equipment.POOL_M,
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     end = today + timedelta(days=days - 1)
     calendar = plan_q.plan(engine, Window(today, end), today, include_sync_status=False)
@@ -143,7 +144,9 @@ def status(
     missing = sorted(no_steps + missing, key=lambda e: e["date"])
     outdated = _outdated(engine, today, end, vibesynergy_sports, now, mark, pool_m)
     has_plan = bool(checked) or _has_plan(engine, today)
-    fill = _fill(engine, today, end) if has_plan else {"planned_through": None, "behind": False}
+    fill = {"planned_through": None, "behind": False}
+    if has_plan:
+        fill = _fill(engine, today, end, data_dir)
     level = "ok" if not (missing or duplicates or outdated or fill["behind"]) else "warn"
     return {
         "level": level,
@@ -376,23 +379,21 @@ def _day(value: Any) -> date:
     return value if isinstance(value, date) else date.fromisoformat(str(value))
 
 
-def _fill(engine: Any, today: date, end: date) -> dict[str, Any]:
+def _fill(engine: Any, today: date, end: date, data_dir: Any = None) -> dict[str, Any]:
     """Does the plan go on past the window's end (one rest day at the end is fine)?
     ``planned_through`` is the plan's real last day. A race in the window counts as a planned
     day, and with the next session soon after that last day the days between are rest (#991)."""
     if engine is None:
         return {"planned_through": None, "behind": False}
-    from vibesynergy.query import plan_blocks, plan_model, races
+    from vibesynergy.query import plan_model, plan_next_block, races
 
     own = plan_model.leading_plan(engine)
     if not own:
         return {"planned_through": None, "behind": True}
     # A plan without a race ends by itself (#1226): what is after it is not missing, and the
     # athlete has one proposal for it.
-    if (ends := plan_blocks.last_day_of(engine, own)) is not None and ends < end:
-        if ends <= today:
-            return {"planned_through": ends.isoformat(), "behind": False}
-        end = ends
+    if ends := plan_next_block.announces(engine, data_dir, today, end):
+        return {"planned_through": ends.isoformat(), "behind": False}
     last = plan_model.last_planned_day(engine, own, today, end)
     if last is not None:
         last = max([last, *(_day(r["date"]) for r in races.rows(engine, today, last, end))])
@@ -441,6 +442,7 @@ def for_runtime(rt: Any, day: date) -> dict[str, Any] | None:
             tuple(stored.get("garmin_delivery") or ()),
             mark=garmin_strength.marks_from(stored),
             pool_m=garmin_strength.pool_of(rt.settings.data_dir),
+            data_dir=rt.settings.data_dir,
         )
     except Exception:  # a page or brief must still answer
         return None

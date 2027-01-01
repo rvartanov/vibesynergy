@@ -337,7 +337,7 @@ def _horizon_args(rt) -> tuple:
 
     marks = garmin_strength.marks_from(stored)
     copied, pool = plan_model.copy_enabled(data_dir), garmin_strength.pool_of(data_dir)
-    return prefs.horizon_days(data_dir), sports, None, marks, copied, pool
+    return prefs.horizon_days(data_dir), sports, None, marks, copied, pool, data_dir
 
 
 def _shown_day(day: Any) -> str:

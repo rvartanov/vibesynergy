@@ -1637,6 +1637,7 @@ def commit(
     from vibesynergy.query import (
         equipment_plan,
         plan_model,
+        plan_next_block,
         race_events,
         season_chart,
         standing_agreements,
@@ -1720,6 +1721,8 @@ def commit(
             **follow(rt, races=races, author=builder_author, today=today, interrupted=interrupted),
             **why,
         }
+    if followed.get("revision"):
+        plan_next_block.after_change(engine, rt.settings.data_dir)
     jobs = getattr(rt, "jobs", None)
     if jobs is not None and races:
         plan_model.mirror_soon(jobs)  # the races' own copies in intervals.icu
