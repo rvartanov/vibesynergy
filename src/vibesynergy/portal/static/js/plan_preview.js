@@ -391,6 +391,17 @@ function lastsText(g, data) {
   return g.weeks === 1 ? t("1 week to your race on {date}.", vars) : t("{n} weeks to your race on {date}.", vars);
 }
 
+const ON_TOP = { strength: N("strength training"), core: N("core"), mobility: N("mobility") };
+
+/** What the hours of a plan for a race do not count, while the chart above shows it. */
+function onTopText(more) {
+  if (!more) return "";
+  const names = more.what.map((kind) => (ON_TOP[kind] ? t(ON_TOP[kind]) : sportLabel(kind)));
+  const last = names.pop();
+  const what = names.length ? `${names.join(", ")} ${t("and")} ${last}` : last;
+  return t("On top of that: {what}, up to {time} a week.", { what, time: hoursMinutes(more.minutes * 60) });
+}
+
 /** A first plan in a few sentences: how long, the hours it starts and peaks at next to what
  * you do now, and the longest sessions. */
 export function glanceText(data) {
@@ -402,6 +413,7 @@ export function glanceText(data) {
       lastsText(g, data),
       from === to ? t("You start with {from} a week.", { from }) : t("You start with {from} a week, and grow to {to}.", { from, to }),
       g.fixed_min ? t("Your fixed trainings come on top of that: up to {time} a week.", { time: hoursMinutes(g.fixed_min * 60) }) : "",
+      onTopText(g.on_top),
       longestText(g.longest),
     ].filter(Boolean);
   }

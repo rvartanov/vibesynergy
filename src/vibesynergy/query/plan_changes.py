@@ -465,18 +465,29 @@ def _pair_moves(item: dict[str, Any]) -> dict[str, Any]:
     return {**item, "added": added, "removed": removed, "moved": moved}
 
 
-def _week_line(item: dict[str, Any], *, sessions: bool) -> dict[str, Any]:
-    def side(state: dict[str, Any] | None) -> dict[str, Any] | None:
+def _week_line(
+    item: dict[str, Any], drawn: tuple[dict[str, Any], dict[str, Any]] | None, *, sessions: bool
+) -> dict[str, Any]:
+    """One week of the preview's list. ``drawn``: the week before and after as the season chart
+    counts it, core and mobility included; the list has those hours. A week of which only the
+    workouts change is said too when that changes its hours."""
+    was, now = drawn or (None, None)
+    alone = not item["before"] and not item["after"]
+    if alone and was and now and was["hours"] != now["hours"]:
+        item = {**item, "before": was, "after": now}
+
+    def side(state: dict[str, Any] | None, seen: dict[str, Any] | None) -> dict[str, Any] | None:
         if not state:
             return None
-        return {"phase": state.get("phase"), "kind": state.get("kind"), "hours": _week_hours(state)}
+        hours = seen["hours"] if seen else _week_hours(state)
+        return {"phase": state.get("phase"), "kind": state.get("kind"), "hours": hours}
 
     counts = {k: len(item[k]) for k in ("added", "moved", "changed", "removed")}
     out = {
         "monday": item["monday"],
         "week": item["week"],
-        "before": side(item["before"]),
-        "after": side(item["after"]),
+        "before": side(item["before"], was),
+        "after": side(item["after"], now),
         "sessions": counts,
     }
     if sessions:
@@ -720,15 +731,17 @@ def _new_sports(engine: Engine, season: dict[str, Any], current: dict[str, Any])
     return out
 
 
-def _summarise(out: dict[str, Any], done: dict[str, Any]) -> None:
+def _summarise(engine: Engine, today: date, out: dict[str, Any], done: dict[str, Any]) -> None:
     """The counts and the per-week lines of a dry run, into the preview ``out``."""
-    from vibesynergy.query import plan_revision
+    from vibesynergy.query import plan_revision, season_chart
 
     out["counts"] = done["counts"]
+    drawn = season_chart.week_states(engine, done["changes"], today)
     listed = 0
     for item in map(_pair_moves, plan_revision.week_summary(done["changes"])):
         has = any(item[k] for k in ("added", "moved", "changed", "removed"))
-        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
+        few = has and listed < LIST_WEEKS
+        out["weeks"].append(_week_line(item, drawn.get(item["monday"]), sessions=few))
         listed += 1 if has else 0
         for k in out["sessions"]:
             out["sessions"][k] += len(item[k])
@@ -921,7 +934,7 @@ def preview(
         out["glance"] = (done.get("season") or {}).get("glance")
     if template is not None and out["glance"]:
         out["first_weeks"] = _first_weeks(engine, changes, first)
-    _summarise(out, done)
+    _summarise(engine, today, out, done)
     whose = ("agreement", "hand_edit", "coach")
     kept = [k for k in done.get("kept") or [] if k.get("session") and k["why"] in whose]
     out["agreed"] = sum(1 for k in kept if k["date"] >= out["from_day"])

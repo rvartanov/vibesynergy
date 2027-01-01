@@ -216,6 +216,9 @@ test("the month says the plan's week in words, and a week without a plan keeps i
   assert.match(html({ number: 9, phase: "base", kind: "load" }), />Week 9 · Base · Load week</);
   assert.match(html({ number: 9, phase: "base", kind: "load", hours: 5.75 }), />Week 9 · Base · Load week · ~5.8 h</);
   assert.match(html({}), />Wk 9 · base · load</);
+  // With workouts in it the week has the total of the chart and the week view: all of them.
+  const data = { weeks: [{ start, number: 9, phase: "base", kind: "load", hours: 4.05 }], week_goal_s: { [start]: 4 * 3600 + 58 * 60 } };
+  assert.match(weekSummaryHtml(start, data), />Week 9 · Base · Load week · 4 h 58 min</);
 });
 
 // A weekly club training the plan made a session of: one thing, in the week and in the month.

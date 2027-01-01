@@ -1266,7 +1266,13 @@ def _plan_methods(rt, day, cache):
     """The training methods the knowledge base has, with whether each is on offer for the
     athlete's sport and distance and why not, the article to read, and the builder's
     one-line explanations; the method chosen in the form with its card text."""
-    from vibesynergy.query import plan_builder, plan_custom_distance, plan_methods, workout_method
+    from vibesynergy.query import (
+        plan_blocks,
+        plan_builder,
+        plan_custom_distance,
+        plan_methods,
+        workout_method,
+    )
 
     current = {
         **plan_builder.defaults(rt.engine, day),
@@ -1277,9 +1283,10 @@ def _plan_methods(rt, day, cache):
         rt.engine, judged.get("sport"), judged.get("distance"), workout_method.load(rt.engine)
     )
     chosen = cache.get("method")
+    told = plan_blocks.told(current, plan_builder.chosen_settings(rt.settings.data_dir))
     out: dict[str, Any] = {
         "sport": current.get("sport"),
-        "distance": current.get("distance"),
+        **({"distance": current.get("distance")} if "distance" in told else {}),
         "methods": [
             {
                 "id": m["id"],
@@ -1305,10 +1312,10 @@ def _plan_settings(rt, day, cache):
     """What the plan builder has stored: sport, distance, goal, training days, hours, fixed
     moments, day preferences, strength, mobility and core, method. Facts to start from; the
     athlete's request and choices in the chat come first."""
-    from vibesynergy.query import plan_builder
+    from vibesynergy.query import plan_blocks, plan_builder
 
     chosen = plan_builder.chosen_settings(rt.settings.data_dir)
-    current = {**plan_builder.defaults(rt.engine, day), **chosen}
+    current = plan_blocks.told_now(rt.engine, chosen, day)
     keys = (
         "goal",
         "sport",
@@ -1321,6 +1328,7 @@ def _plan_settings(rt, day, cache):
         "taper_weeks",
         "training_days",
         "strength",
+        "strength_a_week",
         "mobility",
         "core",
         "agreements",
@@ -1333,7 +1341,7 @@ def _plan_settings(rt, day, cache):
     )
     # Fixed moments are repeating events since #424: the AI coach reads them with the events.
     return {
-        "chosen_by_athlete": sorted(chosen),
+        "chosen_by_athlete": sorted(plan_blocks.told(chosen, chosen)),
         **{k: current.get(k) for k in keys if k in current},
     }
 

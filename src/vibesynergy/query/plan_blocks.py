@@ -58,25 +58,76 @@ def into(kb: dict[str, Any], goal: str) -> dict[str, Any]:
     return {**kb, "goals": {**kb["goals"], goal: lent}, "methods": methods}
 
 
-def kept(kb: dict[str, Any], goal: str) -> dict[str, float]:
+def kept(kb: dict[str, Any], goal: str) -> dict[str, Any]:
     """What the record of a block holds of the athlete's hours."""
-    from vibesynergy.query.plan_templates import LESS_STRENGTH, MOST_WEEK
+    from vibesynergy.query.plan_templates import LESS_STRENGTH, MOST_WEEK, NO_LIGHT
 
-    return {k: kb["goals"][goal][k] for k in (MOST_WEEK, LESS_STRENGTH) if k in kb["goals"][goal]}
+    own = kb["goals"][goal]
+    return {k: own[k] for k in (MOST_WEEK, NO_LIGHT, LESS_STRENGTH) if k in own}
 
 
-TRIES = 6  # how often a block is made smaller to fit the hours
+LIGHT = ("core", "mobility")
+TRIES = 6  # how often a block is made smaller to fit the hours, the last time to its least
+ROUNDING = 0.01  # of an hour: a week's hours are kept in two decimals
+
+
+def _own_light(maker: Any) -> list[str]:
+    """The light work the method adds by itself, when the hours cover all training. What the
+    athlete switched on follows what the hours cover (``plan_week_hours.counts``)."""
+    from vibesynergy.query import plan_week_hours
+
+    now = maker.asked.current
+    if plan_week_hours.covers_of(now) != plan_week_hours.COVERS_ALL:
+        return []
+    return [k for k in LIGHT if (now.get(k) or {}).get("on") and k not in maker.asked.chosen]
+
+
+def light_of(maker: Any) -> dict[str, Any]:
+    """The settings with the light work of this block: without what its hours left no room for."""
+    from vibesynergy.query.plan_templates import NO_LIGHT
+
+    out = maker.kb["goals"][maker.asked.goal].get(NO_LIGHT) or ()
+    return {**maker.asked.current, **{k: {"on": False} for k in out}}
+
+
+def full(maker: Any, week: dict[str, Any]) -> float:
+    """The hours of a week of a block next to the athlete's most: what counts in them, and the
+    light work the method adds by itself."""
+    own = _own_light(maker)
+    light = sum(s["minutes"] for s in week["sessions"] if s["sport"] in own)
+    return float(week["hours"]) + light / 60
+
+
+def on_top(maker: Any, weeks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What comes on top of the athlete's hours, when a week is longer than those with it: the
+    most minutes a week, and of what. A reason of the outlook, so the preview says it."""
+    from vibesynergy.query import plan_week_hours
+
+    given = maker.asked.current.get("hours_max")
+    if not given:
+        return []
+    covers, most, what = plan_week_hours.covers_of(maker.asked.current), 0.0, set[str]()
+    for week in weeks:
+        beside = [s for s in week["sessions"] if not plan_week_hours.counts(s, (), covers, True)]
+        minutes = sum(s["minutes"] for s in beside)
+        if week["hours"] + minutes / 60 > float(given) + ROUNDING:
+            most = max(most, minutes)
+            what |= {s["sport"] if s["sport"] in (*LIGHT, "strength") else "fixed" for s in beside}
+    if not most:
+        return []
+    return [{"code": "on_top", "minutes": round(most), "hours": float(given), "what": sorted(what)}]
 
 
 def within_hours(maker: Any) -> list[str]:
     """Make the block of a ``template_season`` maker so that no week is above the athlete's most
-    hours. What else counts in them (strength, fixed moments) is known once the weeks are
-    there, so what there is gets less until all of it fits. Strength goes from two to one
-    session before the sport itself is less than is useful (FIT-5: one keeps what there is), and
-    goes altogether when the first steps of the sport would not fit otherwise. Few hours are
-    never refused: the smallest block is then made, and it says which weeks are over them."""
+    hours. What else counts in them (strength, fixed moments, the core and mobility the method
+    adds by itself) is known once the weeks are there, so what there is gets less until all of it
+    fits: first that core and mobility go, then strength goes from two to one session (FIT-5: one
+    keeps what there is), and then the sport itself is less than is useful or than the athlete
+    does now. Strength goes altogether when the first steps of the sport would not fit otherwise.
+    Few hours are never refused: the smallest block is then made, and it says which weeks are
+    over them."""
     from vibesynergy.query import plan_templates as pt
-    from vibesynergy.query.plan_builder import HOURS_TOLERANCE
 
     goal, whole, origin = maker.asked.goal, maker.kb, maker.origin or {}
     given = maker.asked.current.get("hours_max")
@@ -84,38 +135,48 @@ def within_hours(maker: Any) -> list[str]:
     begin = min(float(origin.get(pt.MOST_WEEK) or math.inf), limit)
     if begin == math.inf:
         return list(maker._make())
-    first = float(pt.rules_of(whole, goal)["first_week_minutes"])
+    rules = pt.rules_of(whole, goal)
+    first, grid = float(rules["first_week_minutes"]), float(rules["round_minutes"])
     useful = whole["goals"][goal]["enough"].get("minutes") or min(
         z["week_minutes"][0] for z in whole["goals"][goal]["sizes"].values()
     )
+    useful = max(useful, maker._athlete().week or 0)
     usual = pt.method_of(whole, maker.asked.method, whole["goals"][goal]["sport"])["strength"]
-    fewer: list[int | None] = [None]
+    own = _own_light(maker)
+    steps: list[tuple[list[str], int | None]] = [([], None)]
+    if own:
+        steps = [(own, None)] if origin.get(pt.NO_LIGHT) else [*steps, (own, None)]
     if maker.strength is None:  # of the athlete's own choice; else there is none to take out
-        fewer += [n for n in (1, 0) if n < max(usual.values())]
-    if origin.get(pt.LESS_STRENGTH) in fewer:
-        fewer = fewer[fewer.index(origin.get(pt.LESS_STRENGTH)) :]
+        steps += [(own, n) for n in (1, 0) if n < max(usual.values())]
+    if (was := origin.get(pt.LESS_STRENGTH)) is not None:
+        steps = [s for s in steps if s[1] is not None and s[1] <= was] or steps
 
-    def made(most: float, strength: int | None) -> list[str]:
+    def made(most: float, light: list[str], strength: int | None) -> list[str]:
         block = {**whole["goals"][goal], pt.MOST_WEEK: most}
+        if light:
+            block[pt.NO_LIGHT] = light
         if strength is not None:
             block[pt.LESS_STRENGTH] = maker.strength = strength
         maker.kb = {**whole, "goals": {**whole["goals"], goal: block}}
         return list(maker._make())
 
-    for strength in fewer:
+    for light, strength in steps:
         why, above = list[str](), 0.0
-        most, least = begin, first if strength is not None or len(fewer) == 1 else useful
-        for _ in range(TRIES):
-            why = made(most, strength)
+        last = strength is not None or (light, strength) == steps[-1]
+        most, least = begin, first if last else useful
+        for n in range(1, TRIES + 1):
+            why = made(most, light, strength)
             above = 60 * maker.fullest - limit  # also of a plan under way, which is always made
             less = min(most, maker.in_sport) - above
-            if above <= 0 or most <= least:
+            if above <= 60 * ROUNDING or most <= least:
                 break
-            most = max(less, least)
-        if set(why) - {"hours"} or above <= 60 * HOURS_TOLERANCE:
+            # A few minutes less make the same rounded workouts: each step is larger than the one
+            # before, and nothing else is taken out before the smallest block was tried.
+            most = max(min(less, most - n * grid), least) if n < TRIES - 1 else least
+        if set(why) - {"hours"} or above <= 60 * ROUNDING:
             return why
     maker.over_hours = True
-    return made(min(first, begin), fewer[-1])
+    return made(min(first, begin), *steps[-1])
 
 
 def _method(
@@ -337,6 +398,56 @@ def last_day_of(engine: Engine, plan_id: str | None) -> date | None:
     record = template_season.stored(engine, plan_id) or {}
     found = str(record.get("key") or "")
     return date.fromisoformat(found.rpartition(":")[2]) if is_key(found) else None
+
+
+RACE_ONLY = ("distance", "type", "custom", "taper_weeks")  # settings that say how to race
+
+
+def told(settings: dict[str, Any], given: Any = ()) -> dict[str, Any]:
+    """Builder settings as an AI coach may read them: a plan without a race has no distance, kind
+    of course or taper. Those are defaults, or left over from a race before. In a plan without a
+    race that is no block, what the athlete chose (``given``) still counts."""
+    goal = settings.get("goal") or {}
+    if not goal.get("none"):
+        return settings
+    given = () if goal.get(BLOCK) else given
+    return {k: v for k, v in settings.items() if k not in RACE_ONLY or k in given}
+
+
+def told_now(
+    engine: Engine, chosen: dict[str, Any], today: date, lang: str = "nl"
+) -> dict[str, Any]:
+    """The settings as the plan is made from them: what the athlete did not choose is what the
+    method adds by itself, without what the hours of a block left no room for."""
+    from vibesynergy.query import plan_builder, plan_custom_distance, plan_methods, plan_model
+    from vibesynergy.query import plan_next_block as pn
+    from vibesynergy.query import template_season as ts
+    from vibesynergy.query.plan_templates import LESS_STRENGTH, NO_LIGHT
+
+    current = {**plan_builder.defaults(engine, today), **chosen}
+    defn = plan_methods.get(engine, current.get("method"))
+    if defn is not None:
+        judged = plan_custom_distance.shown(engine, current)
+        about = plan_methods.card_info(defn, judged.get("sport"), judged.get("distance"), lang)
+        plan_builder.complete_options(current, chosen, about)
+    plan_id = plan_model.current_plan_id(engine)
+    record = ts.stored(engine, plan_id) or {}
+    if asked(current):  # a block ends with a test, also of a method that has none in a season
+        current["tests"] = bool(chosen.get("tests", True))
+    elif "taper_weeks" not in chosen and (taper := ts.taper_of(engine, plan_id, record, current)):
+        current["taper_weeks"] = taper
+    if asked(current) and record.get("key") == key(
+        current, until := date.fromisoformat(current["goal"][UNTIL])
+    ):
+        first = date.fromisoformat(record["first"])
+        found = pn.tests_in(engine, current["sport"], first, until)
+        current["tests"] = any((s["status"] or "planned") != "skipped" for s in found)
+        for light in record.get(NO_LIGHT) or ():
+            if light not in chosen:
+                current[light] = {"on": False, "left_out": "no room in the hours"}
+        if record.get(LESS_STRENGTH) is not None:
+            current["strength_a_week"] = record[LESS_STRENGTH]
+    return told(current, chosen)
 
 
 # --- words ------------------------------------------------------------------------------------

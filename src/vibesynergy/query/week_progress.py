@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import Engine, select
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import activity_effort, horizon, training
+from vibesynergy.query import activity_effort, horizon, training, week_goals
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified
 
@@ -406,7 +406,8 @@ def _sum(values) -> float:
 def goal_s_of(target_s, required_s, optional_s) -> float:
     """What the week is planned at, per sport: the week target without the optional
     sessions (the target counts them in; the athlete may skip them), or else the required
-    sessions. The one rule behind the total row of "plan against done" and the week bar."""
+    sessions. ``target_s`` is the sport's own time (``week_goals.own_s``). The one rule behind
+    the total row of "plan against done" and the week bar."""
     return max(0.0, target_s - optional_s) if target_s else required_s
 
 
@@ -442,7 +443,7 @@ def _sports(
         )
         required = [s for s in planned if not s.get("optional")]
         planned_s = _sum((s["planned"] or {}).get("duration_s") for s in required)
-        goal_s = goal_s_of(target_s, planned_s, optional_s)
+        goal_s = goal_s_of(week_goals.own_s(target), planned_s, optional_s)
         # The same three figures in metres (SI): the plan's distance goal of the sport (the
         # week target, else the required sessions that carry a distance), and where the
         # plan says you should be by now. None where the plan sets no distance for the sport.

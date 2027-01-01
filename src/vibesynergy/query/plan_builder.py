@@ -8108,6 +8108,7 @@ def merge(
     only: frozenset[str] | None = None,
     release_agreed: bool = False,
     until: date | None = None,
+    no_strength: bool = False,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes), hand edits (a session without a template, or one
@@ -8123,7 +8124,9 @@ def merge(
     ``until`` (#807): the last day of the change window (a B or C race, ``window_end``), which
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
-    is recomputed inside the window only."""
+    is recomputed inside the window only.
+    ``no_strength``: the athlete has strength training switched off, so its goals go, also one
+    the AI coach set; else a goal that somebody set by hand stays."""
     from sqlalchemy import or_, select
 
     from vibesynergy.query import (
@@ -8132,6 +8135,7 @@ def merge(
         plan_revision,
         sport_types,
         standing_agreements,
+        week_goals,
         workout_method,
         workout_rerender,
     )
@@ -8198,11 +8202,15 @@ def merge(
     held: list[tuple[date, float, float]] = []  # (monday, stored hours, hours the settings give)
     with engine.connect() as conn:
         day_of = {w["n"]: monday.isoformat() for monday, w in weeks.items()}
+        stored_goals = conn.execute(
+            select(plan_target).where(plan_target.c.plan_id == plan_id)
+        ).all()
         goals = {
             (r.week, r.sport)
-            for r in conn.execute(select(plan_target).where(plan_target.c.plan_id == plan_id))
+            for r in stored_goals
             if is_agreed(r.version, "target", day_of.get(r.week), r.sport)
         }
+        by_hand = week_goals.by_hand(conn, plan_id, {r.version for r in stored_goals})
         # Asked for in a chat and written again since (new values, a limit): still his.
         asked = chat_approval.asked_sessions(conn, plan_id)
         asked_weeks = chat_approval.asked_weeks(conn, plan_id)
@@ -8232,7 +8240,20 @@ def merge(
                 "hours_detail": w.get("hours_detail"),
             }
         )
-        for sport, hours in w["sports"].items():
+        # A sport the week no longer has leaves no goal of a builder behind. One set by hand
+        # goes only when strength is switched off: a week does not always name strength apart.
+        gone = {
+            r.sport: 0.0
+            for r in stored_goals
+            if row is not None
+            and r.week == row["n"]
+            and r.sport not in w["sports"]
+            and (
+                (no_strength and r.sport == week_goals.STRENGTH)
+                or (r.sport in (row.get("hours") or {}) and r.version not in by_hand)
+            )
+        }
+        for sport, hours in {**w["sports"], **gone}.items():
             if row is not None and (row["n"], sport) in goals:
                 continue  # a weekly goal the athlete set
             out["targets"].append(
@@ -8622,9 +8643,11 @@ def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> di
     week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
     Weeks after the goal race (toward a later race) do not count. A season from a plan
     template counts its own workouts; ``fixed_min``: what the athlete's fixed trainings take
-    at most of a week on top of them (the chart's weeks have both). ``beside``: the minutes a
+    at most of a week on top of them (the chart's weeks have both). Work outside the hours
+    (core and mobility) is in the totals of a block, whose hours are to hold it; for a race it
+    is said apart as ``on_top``. ``beside``: the minutes a
     week will really hold more or less than the season gives it (``merge``)."""
-    from vibesynergy.query import template_season
+    from vibesynergy.query import plan_blocks, template_season
 
     if beside:
         weeks = [
@@ -8651,22 +8674,27 @@ def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> di
         + [round(w["hours_detail"]["counted_min"] / 60, 1) for w in over if w.get("hours_detail")]
     )
     first, more = loads[0]["hours"], {}
-    if (season.get(template_season.RECORD) or {}).get("kind") == template_season.TEMPLATE:
-        fixed = [
-            sum(
-                x["minutes"]
-                for x in w["sessions"]
-                if x.get("fixed")
-                and plan_week_hours.counts(
-                    x, (), w["hours_detail"]["covers"], bool(w.get("own_lengths"))
-                )
-            )
-            for w in loads
-        ]
-        own = [w["hours"] - took / 60 for w, took in zip(loads, fixed, strict=True)]
-        first, peak = round(own[0], 2), round(max(own), 2)
+    record = season.get(template_season.RECORD) or {}
+    if record.get("kind") == template_season.TEMPLATE:
+        block = plan_blocks.is_key(str(record.get("key")))
+        # What comes on top is at most so much in any week: a recovery week can hold more of it.
+        own, fixed, light, what = dict[int, float](), list[float](), list[float](), set[str]()
+        for n, w in enumerate(weeks):
+            covers, lengths = w["hours_detail"]["covers"], bool(w.get("own_lengths"))
+            out = [x for x in w["sessions"] if not plan_week_hours.counts(x, (), covers, lengths)]
+            set_by_athlete = [x for x in w["sessions"] if x.get("fixed")]
+            fixed.append(sum(x["minutes"] for x in set_by_athlete))
+            counted = sum(x["minutes"] for x in set_by_athlete if x not in out)
+            besides = [x for x in out if not x.get("fixed")]
+            light.append(sum(x["minutes"] for x in besides))
+            what |= {x["sport"] for x in besides}
+            own[n] = w["hours"] - counted / 60 + (light[-1] / 60 if block else 0)
+        of_loads = [own[n] for n, w in enumerate(weeks) if w in loads]
+        first, peak = round(of_loads[0], 4), round(max(of_loads), 4)
         if took := round(max(fixed)):
             more["fixed_min"] = took
+        if (took := round(max(light))) and not block:
+            more["on_top"] = {"minutes": took, "what": sorted(what)}
     return {
         "weeks": len(weeks),
         "race_date": goal,
@@ -8784,6 +8812,7 @@ def apply(
         only=only,
         release_agreed=release_agreed,
         until=until,
+        no_strength=chosen_settings(data_dir).get("strength") is False,
     )
     if until is not None and only is None:
         beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)

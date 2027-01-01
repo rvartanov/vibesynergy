@@ -1,0 +1,20 @@
+{
+  "On top of that: {what}, up to {time} a week.": "Daar komt nog bij: {what}, tot {time} per week.",
+  "On top of your {hours} hours comes {what}: up to {minutes} minutes a week.": "Boven op je {hours} uur komt {what}: tot {minutes} minuten per week.",
+  "This plan does not reach your goal yet": "Dit schema haalt je doel nog niet",
+  "This plan does not reach your goal yet, so it was not made: {lacks}.": "Dit schema haalt je doel nog niet, dus het is niet gemaakt: {lacks}.",
+  "To fit your hours there is no {what} in it.": "Om in je uren te passen zit er geen {what} in.",
+  "With your hours you do not safely reach what this goal asks:": "Met je uren haal je niet veilig wat dit doel vraagt:",
+  "With your training days you do not safely reach what this goal asks:": "Met je trainingsdagen haal je niet veilig wat dit doel vraagt:",
+  "You do not safely reach what this goal asks:": "Je haalt niet veilig wat dit doel vraagt:",
+  "You get as far as is safe, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it.": "Je komt zo ver als veilig kan, en dat is minder dan je doel vraagt. De wedstrijd wordt daardoor zwaarder. Dit geldt alleen voor dit schema, en het schema blijft het zeggen.",
+  "You have too few hours a week for this goal": "Je hebt te weinig uren per week voor dit doel",
+  "You have too few hours a week for this goal, so no plan was made: {lacks}.": "Je hebt te weinig uren per week voor dit doel, dus er is geen schema gemaakt: {lacks}.",
+  "You have too few training days for this goal": "Je hebt te weinig trainingsdagen voor dit doel",
+  "You have too few training days for this goal, so no plan was made: {lacks}.": "Je hebt te weinig trainingsdagen voor dit doel, dus er is geen schema gemaakt: {lacks}.",
+  "core": "core",
+  "mobility": "mobiliteit",
+  "strength training": "krachttraining",
+  "your fixed training": "je vaste training",
+  "{name} on {date} is in your calendar too, but with the time and the hours you have you do not get there safely yet.": "{name} op {date} staat ook in je kalender, maar met de tijd en de uren die je hebt haal je dat nog niet veilig."
+}

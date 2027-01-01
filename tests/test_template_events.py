@@ -774,7 +774,8 @@ def _refused(rt, *codes: str) -> dict[str, Any]:
     for x in (text, said):
         assert all(str(n) in x for k, n in helps.items() if k == "days")
         assert ("this distance from" in x) == ("from" in helps)
-    assert plan_texts.unfit([*codes], "nl") in stays.value.said("nl")
+    named = ["Made-up event"]  # an event by its own name
+    assert plan_texts.unfit([*codes], "nl", events=named) in stays.value.said("nl")
     assert not _rows(rt)
     _choose(rt, leave_out=shown["leave_out"])
     assert _answer(rt).season is not None

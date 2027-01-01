@@ -342,7 +342,7 @@ def test_the_ai_coach_hears_that_the_athlete_knows_there_is_too_little_time(runt
     key = _no_time(runtime)["stays"]["short_of_goal"]
     details = functions.clean_details({"settings": {"short_of_goal": key}})
     said = functions.plan_describe({"details": details}, {"options": {}})
-    assert "te weinig tijd voor dit doel" in said and key not in said
+    assert "het doel is nu niet haalbaar" in said and key not in said
 
 
 # --- not enough time for the goal --------------------------------------------------------------

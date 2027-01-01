@@ -435,8 +435,11 @@ TEMPLATE_NOTES = (
 )
 
 
-def _template_unfit(codes: list[str], tr: i18n.Translator, alone: bool = False) -> str:
-    """What a plan template cannot hold, in words; ``alone``: of a plan without a race."""
+def _template_unfit(
+    codes: list[str], tr: i18n.Translator, alone: bool = False, events: Any = ()
+) -> str:
+    """What a plan template cannot hold, in words; ``alone``: of a plan without a race.
+    ``events``: what the athlete calls the events, when those are known."""
     words = {
         "too_far": tr("a race more than two years away"),
         "goal": tr("this distance"),
@@ -448,7 +451,7 @@ def _template_unfit(codes: list[str], tr: i18n.Translator, alone: bool = False) 
         else tr("another race before your main race"),
         "race_after": tr("another race after your main race"),
         "fixed_moments": tr("fixed training moments"),
-        "events": tr("an event in these weeks"),
+        "events": ", ".join(events) or tr("an event in these weeks"),
         "race_blocks": tr("a training block for another race"),
         "mobility": tr("mobility sessions"),
         "core": tr("core sessions"),
@@ -471,9 +474,9 @@ def _alone(flag: dict[str, Any]) -> bool:
     return bool(flag.get("alone")) or plan_blocks.is_key(str(flag.get("for") or ""))
 
 
-def unfit(codes: list[str], language: str, *, alone: bool = False) -> str:
+def unfit(codes: list[str], language: str, *, alone: bool = False, events: Any = ()) -> str:
     """``_template_unfit`` in ``language``, for a page that makes the sentence around it."""
-    return _template_unfit(codes, i18n.translator(language), alone)
+    return _template_unfit(codes, i18n.translator(language), alone, events)
 
 
 def beside(what: str, flag: dict[str, Any], language: str) -> str:
@@ -739,8 +742,20 @@ def _more_time(more: dict[str, Any], tr: i18n.Translator) -> str:
     return tr("this distance with {what}", what=what)
 
 
+def short_of(helps: dict[str, Any]) -> str:
+    """What is too little for the goal, by what does work (``template_season._Maker.helps``):
+    the ``time`` until the race, the training ``days`` or the ``hours`` a week; ``mix`` when it
+    is not one of them alone."""
+    more = helps.get("more") or {}
+    if helps.get("from"):
+        return "mix" if more else "time"
+    if more.get("from") or bool(more.get("days")) == bool(more.get("hours")):
+        return "mix"
+    return "days" if more.get("days") else "hours"
+
+
 def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
-    """There is not enough time for the goal, so no plan was made: why, and what works."""
+    """The goal is out of reach, so no plan was made: why, and what works."""
     helps = flag["helps"]
     works = []
     if helps.get("from"):
@@ -759,10 +774,23 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
                 distance=_shorter(helps["goal"], flag["short_of_goal"].startswith("tri"), tr),
             )
         )
-    out = tr(
-        "There is not enough time for this goal, so no plan was made: {lacks}.",
-        lacks=_template_lacks(flag["lacks"], tr),
-    )
+    lacks = _template_lacks(flag["lacks"], tr)
+    out = {
+        "time": tr(
+            "There is not enough time for this goal, so no plan was made: {lacks}.", lacks=lacks
+        ),
+        "days": tr(
+            "You have too few training days for this goal, so no plan was made: {lacks}.",
+            lacks=lacks,
+        ),
+        "hours": tr(
+            "You have too few hours a week for this goal, so no plan was made: {lacks}.",
+            lacks=lacks,
+        ),
+        "mix": tr(
+            "This plan does not reach your goal yet, so it was not made: {lacks}.", lacks=lacks
+        ),
+    }[short_of(helps)]
     if works:
         out += " " + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
     return (
@@ -877,6 +905,18 @@ def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> s
     return f"{finish} {text} {what}"
 
 
+def _light_words(what: list[str], tr: i18n.Translator, *, without: bool = False) -> str:
+    words = {
+        "strength": tr("strength training"),
+        "core": tr("core"),
+        "mobility": tr("mobility"),
+        "fixed": tr("your fixed training"),
+    }
+    *most, last = [str(words[k]) for k in words if k in what]
+    joined = tr("or") if without else tr("and")
+    return f"{', '.join(most)} {joined} {last}" if most else last
+
+
 def _block_outlook(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """What to know of a block without a race. There is no goal it can fall short of."""
     out = []
@@ -909,6 +949,22 @@ def _block_outlook(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
                 tr("To fit your hours there is one strength workout a week in it, not two.")
                 if r["left"]
                 else tr("Your hours leave no room for strength training in it.")
+            )
+        elif r["code"] == "no_light":
+            out.append(
+                tr(
+                    "To fit your hours there is no {what} in it.",
+                    what=_light_words(r["what"], tr, without=True),
+                )
+            )
+        elif r["code"] == "on_top":
+            out.append(
+                tr(
+                    "On top of your {hours} hours comes {what}: up to {minutes} minutes a week.",
+                    hours=_number(r["hours"], tr),
+                    what=_light_words(r["what"], tr),
+                    minutes=r["minutes"],
+                )
             )
         elif r["code"] == "missed":
             out.append(
@@ -957,10 +1013,12 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
 def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
     from vibesynergy.query import template_season
 
-    if _alone(flag):  # nothing else makes a plan without a race
+    alone = _alone(flag)
+    what = _template_unfit(flag["reasons"], tr, alone, flag.get("events") or ())
+    if alone:  # nothing else makes a plan without a race
         return tr(
             "No plan was made: a plan template cannot hold {what}. Leave that out of this plan.",
-            what=_template_unfit(flag["reasons"], tr, True),
+            what=what,
         )
     if flag.get("lacks"):
         works = _works_beside(flag, tr)
@@ -968,7 +1026,7 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
             works.append(tr("leaving it out of this plan"))
         out = tr(
             "No plan was made: with {what} in it the season does not reach your goal: {lacks}.",
-            what=_template_unfit(flag["reasons"], tr),
+            what=what,
             lacks=_template_lacks(flag["lacks"], tr),
         )
         if works:
@@ -987,13 +1045,13 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
         return tr(
             "No plan was made: a plan template cannot hold {what}. You can take the template "
             "back: your weeks are then calculated without your answers about where you start.",
-            what=_template_unfit(flag["reasons"], tr),
+            what=what,
         )
     return tr(
         "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
         "take the template back: your weeks are then calculated without your answers about "
         "where you start.",
-        what=_template_unfit(flag["reasons"], tr),
+        what=what,
     )
 
 
