@@ -15,7 +15,7 @@ from test_template_life import switch_on
 from test_template_season import HALF, MONDAY, OLYMPIC, TODAY, _answer, _choose, _settings
 from tests_helpers import add_race
 
-from vibesynergy.query import plan_builder, plan_texts, template_season
+from vibesynergy.query import plan_builder, plan_templates, plan_texts, template_season
 from vibesynergy.query.template_season import (
     CALM_START,
     EVENTS,
@@ -128,6 +128,36 @@ def _advice(flag: dict[str, Any], days: list[int]) -> dict[str, dict[str, Any]]:
             id="main-race-and-few-hours",
         ),
         pytest.param(
+            {**HALF, "weeks": 12, **ALL_DAYS},
+            WEEKLY,
+            [],
+            None,
+            [
+                (10, "B", "swim", 1.5),
+                (9, "B", "triathlon", 51.5),
+                (8, "B", "ride", 100),
+                (6, "B", "run", 42.2),
+                (5, "B", "duathlon", 25),
+                (4, "B", "trail", 30),
+            ],
+            {RACE_BETWEEN},
+            id="races-of-every-sport-make-the-template-unsound",
+        ),
+        pytest.param(
+            {**OLYMPIC, "weeks": 12, "hours_max": 8, "training_days": [0, 1, 2, 3, 4, 5]}
+            | {"rhythm": "2:1"},
+            FIT,
+            [],
+            None,
+            [
+                *((weeks, "B", "ride", 100) for weeks in (10, 9, 8, 7)),
+                (5, "B", "run", 42.2),
+                (3, "B", "triathlon", 51.5),
+            ],
+            {RACE_BETWEEN},
+            id="races-make-the-triathlon-template-unsound",
+        ),
+        pytest.param(
             {**HALF, "weeks": 18, "hours_max": 12, "training_days": [1, 3, 6]},
             WEEKLY,
             [(3, "run", 75, "easy")],
@@ -229,3 +259,32 @@ def test_when_one_day_more_helps_on_some_days_only_the_number_that_always_helps_
         _choose(runtime, **settings)
         assert _answer(runtime).season is not None, name
         _choose(runtime, **{key: before.get(key) for key in settings})
+
+
+@pytest.mark.parametrize("later", [True, False], ids=["a-later-race-works", "nothing-works"])
+def test_a_season_that_does_not_build_up_says_so_and_what_works(runtime, on, monkeypatch, later):
+    """Never an empty refusal, and never the fault itself."""
+    _settings(runtime, **{**HALF, **ALL_DAYS})
+    said = dict(zip(("longest", "week", "quality"), WEEKLY, strict=True))
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": said})
+    real = plan_templates.faults
+
+    def faults(kb, base, season):
+        sound = later and len(season["weeks"]) > HALF["weeks"]
+        return real(kb, base, season) if sound else ["made-up inner fault"]
+
+    monkeypatch.setattr(plan_templates, "faults", faults)
+    flag = _refused(runtime)
+    for text in (
+        plan_texts.build(flag, "en"),
+        *template_season.blocked(flag, "en")["what"],
+    ):
+        assert "leave no season that builds up well to your goal" in text
+        assert "fault" not in text and "eave that out" not in text
+        assert ("What does work: this distance from" in text) == later
+        assert ("we found no change that solves it" in text) == (not later)
+    advice = _advice(flag, ALL_DAYS["training_days"])
+    assert set(advice) == ({"from"} if later else set())
+    for settings in advice.values():
+        _choose(runtime, **settings)
+        assert _answer(runtime).season is not None

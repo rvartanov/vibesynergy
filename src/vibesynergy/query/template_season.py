@@ -863,6 +863,11 @@ def _stays(
     return plan_builder.Stays(flag)
 
 
+def _without_faults(reasons: list[str]) -> list[str]:
+    """The faults of one size are no reason when another size is sound and lacks only this."""
+    return [r for r in reasons if r != FAULTS or not {HOURS, NOT_ENOUGH} & set(reasons)]
+
+
 def _blocked(
     asked: _Asked,
     reasons: list[str],
@@ -882,6 +887,8 @@ def _blocked(
     flag = {"kind": "template_blocked", "reasons": reasons, FOR: asked.key}
     if outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS, HOURS}:
         flag |= {"lacks": outlook["reasons"], "helps": helps or {}}
+    elif reasons == [FAULTS]:
+        flag |= {"helps": helps or {}}
     if more:
         flag |= {"more": more, "max": asked.current["hours_max"]}
     return plan_builder.Stays(flag)
@@ -902,6 +909,8 @@ def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
     what = [plan_texts.unfit([r], language) for r in reasons]
     if flag.get("lacks"):
         what = [plan_texts.beside(", ".join(what), flag, language)]
+    elif reasons == [FAULTS] and "helps" in flag:
+        what = [plan_texts.unsound(flag, language)]
     return {
         "what": what,
         "leave_out": {"goal": flag[FOR], "what": sorted(reasons)} if can else None,
@@ -1233,7 +1242,7 @@ def answer(
         made_now.release = release_agreed
         made_now.own = own and running is not None and _asked(engine, key)
         made_now.agreed = agreed
-        reasons, outlook = made_now.make(), made_now.outlook
+        reasons, outlook = _without_faults(made_now.make()), made_now.outlook
         unfit = list(dict.fromkeys([*unfit, *made_now.gone]))
         if reasons and all(code in LEAVABLE for code in reasons):
             reasons = list(dict.fromkeys([*reasons, *unfit]))  # with what is left out already
@@ -1266,9 +1275,10 @@ def answer(
             # said at once, so leaving out what is named here does give a plan.
             without = replace(asked, left=asked.left | {*waits})
             one = _Maker(engine, data_dir, today, kb, without, None, plan_id)
-            reasons = list(dict.fromkeys([*reasons, *one.make()]))
+            reasons = _without_faults(list(dict.fromkeys([*reasons, *one.make()])))
         helps = None
-        if made_now and outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS, HOURS} and not more:
+        lacking = outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS, HOURS} and not more
+        if made_now and (lacking or reasons == [FAULTS]):
             helps = made_now.beside()
         raise _blocked(asked, reasons, outlook, more, helps)
     if (  # made, and short of the goal by this alone: never another plan without a word
@@ -1915,7 +1925,8 @@ class _Maker:
                 break  # a smaller size is only for fewer hours
         if own is None:
             new = self.origin is None and not self.only_whether
-            if short and new and HOURS not in why and (taken := self._in_the_way()):
+            tried = (short or FAULTS in why) and new and HOURS not in why
+            if tried and (taken := self._in_the_way()):
                 return taken  # there is time enough: the rest of the season takes it
             return list(dict.fromkeys(why))
         made, over = own

@@ -606,6 +606,9 @@ plan template made; any other run keeps such a step without a target, as before.
   really made as the plan it gives, with the same settings (`_Maker._in_the_way`), so who
   follows the advice never gets a second refusal. When leaving it out is not enough, because of
   too few hours or too little time, that is named with it and leaving out is not offered.
+  A season that does not build up well (`faults`) gets the same tries, and then one training day
+  more and a later race. Where nothing works, one sentence says so; the fault itself is only in
+  the log.
 - **Not enough time is an answer.** When there is a template for the goal and the method and the
   season does not reach the goal, no plan is made, not by the week calculation either: that one
   would fill the same weeks with harder work and not say so. The athlete reads what is lacking and

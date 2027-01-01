@@ -1,0 +1,1 @@
+- Plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): when other races or settings leave no season that builds up well, the refusal names what to leave out, or what does work, or says plainly that no change was found that solves it (#1233).
