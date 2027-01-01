@@ -587,14 +587,23 @@ OLYMPIC_16: dict[str, Any] = {**OLYMPIC, "weeks": 16}
 
 
 @pytest.mark.parametrize("minutes", [30, 45, 60])
-def test_a_short_club_run_leaves_an_olympic_plan_possible(runtime, on, minutes):
+def test_a_short_club_run_leaves_an_olympic_plan_possible(runtime, on, monkeypatch, minutes):
     """Without hard running before the plan the first weeks are easy, with strides in them: a
-    club run that took those kept all hard running out of the season."""
+    club run that took those kept all hard running out of the season, whatever its size."""
+    read, states = triathlon_templates.outlook, {}
+
+    def noted(kb: Any, base: Any, season: dict[str, Any]) -> dict[str, Any]:
+        found = read(kb, base, season)
+        states[season["size"]] = found["state"]
+        return found
+
+    monkeypatch.setattr(triathlon_templates, "outlook", noted)
     _swims_rides_and_runs(runtime)
     _settings(runtime, **OLYMPIC_16)
     _club(runtime, MONDAY + timedelta(days=3), minutes=minutes)
     answer = _answer(runtime)
     assert answer.reasons == ()
+    assert states["large"] == "on_course" and "not_enough" not in states.values()
     runs = Counter(
         s["role"] for w in answer.season["weeks"] for s in w["sessions"] if s["sport"] == "run"
     )
@@ -665,6 +674,13 @@ def test_a_long_run_is_not_next_to_a_club_run_that_is_a_long_day_too():
     assert module.faults(*_tools(), season) == []
     found = [d for w in season["weeks"] for d in _roles(w, "long")]
     assert found and "sat" not in found and "mon" not in found
+    # The same for a club run on the day before the long run, as long as a day is free that is
+    # not beside the key session either: on five days there is none.
+    before = Events(moments=_every_week(5, "run", 90, "moderate"))
+    for days, on_day in ((7, "thu"), (5, "sun")):
+        module, season = _laid(*HALF_PLAN[:3], days, 20, before)
+        assert module.faults(*_tools(), season) == []
+        assert {d for w in season["weeks"] for d in _roles(w, "long")} == {on_day}
     # A short one is no long day: the long run stays beside it.
     short = Events(moments=_every_week(6, "run", 30, "moderate"))
     assert "sat" in [d for w in _laid(*HALF_PLAN, short)[1]["weeks"] for d in _roles(w, "long")]
