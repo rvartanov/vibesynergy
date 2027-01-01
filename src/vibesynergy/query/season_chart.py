@@ -74,6 +74,11 @@ def _blank(monday: date) -> dict[str, Any]:
     }
 
 
+def _put_away(weeks: dict[date, dict[str, Any]], away: set[date]) -> None:
+    for monday in away & set(weeks):
+        weeks[monday]["away"] = True
+
+
 def _weeks(first: date, last: date) -> dict[date, dict[str, Any]]:
     out, monday = {}, first
     while monday <= last:
@@ -368,6 +373,7 @@ def season(
         for note in plan_model.week_rows(engine, own, first, last)[0]:
             if note["date"] in weeks:
                 weeks[note["date"]].update(n=note["number"], phase=note["phase"], kind=note["kind"])
+    _put_away(weeks, races.away_weeks(engine, first, last))
     _put_races(weeks, races.rows(engine, today, since=first, until=end))
     for week in weeks.values():
         week["sessions"].sort(key=lambda s: (s["date"], s["id"] or "~", s["family"]))
@@ -479,7 +485,7 @@ def _planned_weeks(
 
 def _new_keys(engine: Engine, data_dir: Any, drawn: dict[str, Any]) -> frozenset[str]:
     """The key sessions of the plan as it would be; none when its roles cannot be read."""
-    from vibesynergy.query import plan_checks, plan_preferences
+    from vibesynergy.query import plan_checks
 
     try:
         found = plan_checks.stored(
@@ -490,12 +496,7 @@ def _new_keys(engine: Engine, data_dir: Any, drawn: dict[str, Any]) -> frozenset
             overlay=drawn["changes"],
             new_plan=drawn["new_plan"],
         )
-        return frozenset(
-            str(s["id"])
-            for week in found.season["weeks"]
-            for s in week["sessions"]
-            if plan_preferences.is_key(s)
-        )
+        return key_sessions.of_season(found.season)
     except Exception:
         log.warning("reading the key sessions of a preview failed", exc_info=True)
         return frozenset()
@@ -548,6 +549,9 @@ def compare(
         loads,
         _new_keys(engine, data_dir, drawn),
     )
+    away = races.away_weeks(engine, first, last)
+    _put_away(old, away)
+    _put_away(new, away)
     _put_races(old, drawn["races_before"])
     _put_races(new, drawn["races_after"])
     if has_plan:

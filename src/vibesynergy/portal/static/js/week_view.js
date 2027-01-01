@@ -21,11 +21,10 @@ import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
 import { phaseText } from "./plan_phase.js";
+import { weekKind } from "./season_data.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
 import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
 import { choose, doneText, fitRequest, hoursLineHtml, undo } from "./plan_hours_line.js";
-
-const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 
 const hours = (seconds) => number((seconds || 0) / 3600, 1);
 const hoursText = (seconds) => t("{n} h", { n: hours(seconds) });
@@ -43,6 +42,16 @@ export async function loadWeek(day) {
   return { start, data: calendar.data, timezone: calendar.meta?.timezone, progress, planning };
 }
 
+/** A week of the plan in words: "Week 9", and "Base · Load week"; `hours` its planned hours,
+ * "~6 h". */
+export function planWeekWords(planWeek) {
+  return {
+    name: isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "",
+    meta: [phaseText(planWeek?.phase), weekKind(planWeek)].filter(Boolean).join(" · "),
+    hours: isNum(planWeek?.hours) ? `~${t("{n} h", { n: number(planWeek.hours, 1) })}` : planWeek?.hours_label || "",
+  };
+}
+
 // The week's text from the plan (it was the Week tab), as one closed bar: on top of the week
 // view, and at the start of every week in the month's Overview. The summary says it in a few
 // words: the week's number, phase and kind, and the hours planned. Every bar is in one group
@@ -54,9 +63,8 @@ export function weekBarHtml(start, data, planWeek, { always = false, below = "",
   const focus = note ? richSummary(note) : "";
   const targets = (week?.targets || []).filter((x) => isNum(x.time_s) && x.time_s > 0);
   if (!always && !week?.title && !note && !targets.length && !planWeek) return "";
-  const name = isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "";
+  const { name, meta } = planWeekWords(planWeek);
   const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
-  const meta = [phaseText(planWeek?.phase), planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
   const planned = Object.values(data.week_planned?.[start] || {});
   // The total comes from the query layer (`week_goal_s`), the same rule as the Σ row of
   // "plan against done": the week targets without optional sessions, else the required ones.
@@ -154,8 +162,19 @@ export function carriersOn(events) {
   return new Map(events.filter((e) => e.workout_id).map((e) => [e.workout_id, e]));
 }
 
+/** Whether a planned session was done: then the activity stands for it, and for the item that
+ * carries it. */
+export const isDone = (p) => Boolean((p.done || []).length) || p.status === "done" || p.status === "changed";
+
+/** The items of a day without those whose planned session was done: these show as done. */
+export function openEvents(day, events) {
+  const done = new Set(day.planned.filter(isDone).map((p) => p.session_id));
+  return events.filter((e) => !e.workout_id || !done.has(e.workout_id));
+}
+
 /** Every item of a day, in one shape: kind, sport, title, time, origin, status. A planned
- * session an item of the day carries is that item, once (#424 phase d2). */
+ * session an item of the day carries is that item, once (#424 phase d2): the item while it is
+ * to do, the activity once it was done. */
 export function dayItems(day, data, { today, missing = new Set() }) {
   const out = [];
   for (const r of data.races.filter((x) => x.date === day.date)) {
@@ -163,23 +182,26 @@ export function dayItems(day, data, { today, missing = new Set() }) {
   }
   const events = eventsOn(day.date, data);
   const carriers = carriersOn(events);
-  const planOf = new Map(day.planned.filter((p) => carriers.has(p.session_id) && !(p.done || []).length).map((p) => [p.session_id, p]));
-  for (const e of events) {
+  const planOf = new Map(day.planned.filter((p) => carriers.has(p.session_id) && !isDone(p)).map((p) => [p.session_id, p]));
+  for (const e of openEvents(day, events)) {
     const waiting = e.runsynergy && e.rs_role === "athlete" && e.kind === "group_training" && e.date >= today;
     const workout = planOf.get(e.workout_id);
-    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, key: workout?.key, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
+    // A class the item has no sport of its own for (Pilates) has that of its session.
+    const sport = workout && (!e.sport || e.sport === "other") ? sportKey(workout.sport) : e.sport;
+    out.push({ kind: e.kind || "other", sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, key: workout?.key, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : missing.has(e.workout_id) ? "no_watch" : "" });
   }
   for (const p of day.planned) {
     if (planOf.has(p.session_id)) continue;
     const did = (p.done || [])[0];
     const done = p.status === "done" || p.status === "changed";
+    const carrier = carriers.get(p.session_id);
     out.push({
       id: planItemId(p, data, carriers),
-      kind: "workout",
+      kind: carrier?.kind || "workout",
       sport: sportKey(p.sport),
       plan: true,
       key: p.key,
-      title: p.title || did?.name || sportLabel(p.sport),
+      title: carrier?.title || p.title || did?.name || sportLabel(p.sport),
       seconds: did?.moving_s ?? p.planned_s,
       startUtc: did?.start_utc,
       origin: "plan",

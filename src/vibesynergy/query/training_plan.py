@@ -70,6 +70,9 @@ def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> d
         targets[row["date"]].append(row)
     mondays = sorted(set(notes) | set(targets))
     done = _done(engine, mondays, today)
+    from vibesynergy.query import races as own_races
+
+    away = own_races.away_weeks(engine, mondays[0], mondays[-1]) if mondays else set()
     weeks = []
     for start in mondays:
         note = notes.get(start)
@@ -101,6 +104,7 @@ def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> d
                 "title": note.get("name") if note else None,
                 "text": note.get("description") if note else None,
                 **parsed,
+                **({"away": True} if start in away else {}),
                 "targets": goals,
                 "time_s": round(sum(planned), 1) if planned else None,
                 "done_s": round(sum(g["done_s"] or 0 for g in goals), 1)
@@ -125,8 +129,6 @@ def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> d
             )
     end = today + timedelta(days=(upcoming_days or prefs.HORIZON_DEFAULT) - 1)
     calendar = plan_q.plan(engine, Window(today, end), today, include_sync_status=False)
-    from vibesynergy.query import races as own_races
-
     return {
         "today": str(today),
         "plan_start": calendar["plan_start"],

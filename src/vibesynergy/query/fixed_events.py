@@ -212,6 +212,22 @@ def _link(engine: Engine, ident: str, moment: dict[str, Any] | None) -> None:
         conn.execute(update(calendar_item).where(calendar_item.c.id == ident).values(links=links))
 
 
+def linked(engine: Engine, idents: set[str]) -> set[str]:
+    """Which of these events stand for a fixed moment of the plan form: these are a training
+    of the plan without a workout of their own too."""
+    from vibesynergy.store.schema import calendar_item
+
+    if not idents:
+        return set()
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(calendar_item.c.id, calendar_item.c.links).where(
+                calendar_item.c.id.in_(sorted(idents))
+            )
+        ).all()
+    return {str(i) for i, links in rows if isinstance((links or {}).get(LINK), dict)}
+
+
 def undo(engine: Engine, data_dir: Any, *, author: str) -> dict[str, Any]:
     """Take back the conversion: the events it made go (each through its own undo), the
     events it linked lose the link. The fixed moments do not come back into the plan: the

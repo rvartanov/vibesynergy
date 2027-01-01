@@ -6,7 +6,8 @@ One feed: the whole season of the current plan, generated on request (RFC 5545):
   description the sport, the planned duration, the full workout text and, beyond the plan
   horizon, that it is planned but can still change;
 - every race and event as an all-day event (an event over several days spans them); an
-  event that links a planned session (a RunSynergy training with its workout, ``workout_id``)
+  event that has a planned session (a RunSynergy training with its workout, a club training
+  the plan made a session of: ``workout_id``)
   is that session, with the event's name and start time in its description, and a coaching
   event on a day whose plan has its own "Training geven" session is that session too, so a
   training is never in the calendar twice;
@@ -36,7 +37,7 @@ from sqlalchemy import Engine, select
 
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import plan_model, races
+from vibesynergy.query import plan_model, race_events, races
 from vibesynergy.store.schema import plan_session, plan_week
 
 STORE = "ical_feed"
@@ -243,14 +244,13 @@ def _absorbed(
     events: list[dict[str, Any]], sessions: list[dict[str, Any]], is_coached: Any
 ) -> dict[str, list[dict[str, Any]]]:
     """Per planned session id, the events that are the same moment: the events that link it
-    (``workout_id``), and a coaching event on a day without a link whose plan has a "Training
-    geven" session of its own. The feed shows these once, as the session."""
-    by_id = {str(s["id"]): s for s in sessions}
+    (``workout_id``) on its day, and a coaching event on a day without a link whose plan has a
+    "Training geven" session of its own. The feed shows these once, as the session."""
+    days = {str(s["id"]): s["date"] for s in sessions}
     out: dict[str, list[dict[str, Any]]] = {}
     for e in events:
-        hit = by_id.get(str(e.get("workout_id") or ""))
-        if hit is not None:
-            out.setdefault(str(hit["id"]), []).append(e)
+        if hit := race_events.shown_as(e.get("workout_id"), e["date"], days):
+            out.setdefault(hit, []).append(e)
     claimed = set(out)
     for e in events:
         if e.get("event_kind") != "coaching_session" or e.get("workout_id"):

@@ -17,6 +17,7 @@ The rows have the shape of a ``planned_item`` event (``source`` ``vibesynergy``,
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -207,6 +208,22 @@ def rows(
     ]
 
 
+AWAY_DAYS = 4  # away on so many days of a week, and it is no load week
+
+
+def away_weeks(engine: Engine, first: date, last: date) -> set[date]:
+    """The Mondays from ``first`` to ``last`` of the weeks the athlete is not available for the
+    most part (a holiday). A repeating moment without time to train is part of every week."""
+    days: set[date] = set()
+    for r in event_rows(engine, first, last + timedelta(days=6), first):
+        if r["event_kind"] != "unavailable" or r.get("series_id"):
+            continue
+        end = date.fromisoformat(r["extra"]["end"])  # the day after its last
+        days |= {r["date"] + timedelta(days=n) for n in range((end - r["date"]).days)}
+    count = Counter(d - timedelta(days=d.weekday()) for d in days)
+    return {m for m, n in count.items() if n >= AWAY_DAYS and first <= m <= last}
+
+
 def event_rows(
     engine: Engine,
     since: date | None = None,
@@ -257,7 +274,8 @@ def event_rows(
         row["rs_role"] = runsynergy.calendar_role(links)
         row["origin"] = race_events.shown_origin(r)
         row["event_start"] = r.get("start_time")
-        row["workout_id"] = r.get("workout_id")
+        # Its planned session: the stored link, or the one the plan made of this moment.
+        row["workout_id"] = r.get("workout_id") or states.get(str(r["id"]), {}).get("session_id")
         row["effect"] = effects[str(r["id"])]
         row["extra"] = {
             **row["extra"],
