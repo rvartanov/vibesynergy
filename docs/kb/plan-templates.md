@@ -36,11 +36,11 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - 80/20 naast piramidaal voor de marathon: herstelweken, taper en racetempo in de laatste lange lopen zijn gelijk, want die vraagt de afstand. Het harde werk verschilt. Piramidaal begint de basis met tempo en blijft in de opbouw op de drempel. 80/20 heeft geen tempo, begint op de drempel en gaat in de opbouw naar korte snelle herhalingen. Zo is hooguit een derde van de belastingsweken hetzelfde. Dat dit verschil je sneller maakt, is niet onderzocht.
 - Hooguit 10 % langer per keer: een loop die meer dan 10 % langer was dan de langste van de laatste 30 dagen ging samen met meer blessures (Schuster Brandt Frandsen 2025, doi:10.1136/bjsports-2024-109380).
 - Hele triatlon: lange combinaties volgens `evidence-brick-training` (BRICK-2), eten oefenen volgens `evidence-long-course-fuelling-pacing`. Racetempo op de fiets (65 tot 75 % van FTP) komt uit `workout-method`. De uren, de lengtes, het om en om van lange rit en lange loop en wat genoeg is, zijn praktijk en oordeel.
-- Fietsen, trainingsverdeling: getrainde fietsers reden 7,5 tot 11,7 uur per week, meestal piramidaal of gepolariseerd (Galán-Rioja 2023, doi:10.1123/ijspp.2022-0302). Recreatieve rijders van lange toertochten kwamen op ongeveer 8 uur (Sitko 2020, doi:10.20960/nh.03103). De maten liggen daaromheen; de kleinste is oordeel.
-- Coggan: in de basis tempo en sweetspot, in de opbouw drempel en VO2max, elke 4 tot 6 weken een FTP-test (`method-coggan`). Ongeveer driekwart is rustig; vanaf 8 uur per week minstens 80 % (`evidence-intensity-distribution`). Dat sweetspot beter werkt dan andere verdelingen is niet aangetoond.
+- Fietsen, trainingsverdeling: getrainde fietsers reden 7,5 tot 11,7 uur per week, meestal piramidaal of gepolariseerd (Galán-Rioja 2023, doi:10.1123/ijspp.2022-0302). In een onderzoek naar een dieet reden 26 getrainde mannen ongeveer 8 uur per week (Sitko 2020, doi:10.20960/nh.03103). De maten liggen daaromheen; de kleinste is oordeel.
+- Coggan: in de basis tempo en sweetspot, in de opbouw drempel en VO2max, elke 4 tot 6 weken een FTP-test (`method-coggan`). Onze sjablonen testen om de 8 weken, in een herstelweek. Ongeveer driekwart is rustig; vanaf 8 uur per week minstens 80 % (`evidence-intensity-distribution`). Dat sweetspot beter werkt dan andere verdelingen is niet aangetoond.
 - Coggan zonder vermogensmeter: dezelfde sessies op hartslag (`[ride_power]` in `workout-method`) of op gevoel. Bij herhalingen van 3 tot 5 minuten loopt de hartslag achter; ga daar op gevoel.
-- Drempel en VO2max op de fiets: 8 keer 4 minuten op 85 % van het piekvermogen gaf de grootste winst op een tijdrit van 40 km, 2,8 % (Stepto 1999, doi:10.1097/00005768-199905000-00018). Zes tot twaalf sessies van 6 tot 9 keer 5 minuten maakten getrainde fietsers in 4 tot 7 weken ook sneller (Lindsay 1996, doi:10.1097/00005768-199611000-00013; Westgarth-Taylor 1997, doi:10.1007/s004210050164). Dat waren kleine groepen getrainde fietsers..
-- Racevermogen op de fiets: tijdrit 95 tot 100, wegwedstrijd 85 tot 95 en gran fondo 72 tot 80 % van FTP. De eerste twee volgen Coggans intensiteit per soort rit, uit de tweede hand; de gran fondo is oordeel, net onder zijn 75 tot 85 % omdat de dag langer duurt. Hoe zwaar het telt (99, 94 en 84) is ons oordeel.
+- Drempel en VO2max op de fiets: 8 keer 4 minuten op 85 % van het piekvermogen gaf de grootste winst op een tijdrit van 40 km, 2,8 % (Stepto 1999, doi:10.1097/00005768-199905000-00018). Zes tot twaalf sessies van 6 tot 9 keer 5 minuten maakten getrainde fietsers in 4 tot 7 weken ook sneller (Lindsay 1996, doi:10.1097/00005768-199611000-00013; Westgarth-Taylor 1997, doi:10.1007/s004210050164). Dat waren kleine groepen getrainde fietsers, op 80 % van hun piekvermogen. Bij ons staat er hooguit 5 keer 5 minuten, want onze zone loopt door tot 120 % van FTP. Dat is oordeel. Wie nog geen hard werk deed, krijgt ook in een kort seizoen eerst twee keer tempo of sweetspot.
+- Racevermogen op de fiets: tijdrit 95 tot 100, wegwedstrijd 85 tot 95 en gran fondo 72 tot 80 % van FTP. De eerste twee volgen Coggans intensiteit per soort rit, uit de tweede hand; de gran fondo is oordeel, net onder zijn 75 tot 85 % omdat de dag langer duurt. Die 95 tot 100 % past bij een tijdrit van ongeveer een uur. Een kortere gaat harder: FTP is hier 95 % van wat je 20 minuten volhoudt, dus in een tijdrit van 20 minuten is dat ongeveer 105 %. Hoe zwaar het telt (99, 94 en 84) is ons oordeel.
 - Piramidaal en Friel voor de gran fondo: minstens 80 % rustig en één sleutelsessie per week. Piramidaal gaat van tempo naar drempel; Friel begint met kracht op de fiets en tempo, dan sweetspot, dan lange blokken rond de drempel. De volgorde per week is van ons.
 - Wat genoeg is voor een fietsrace is oordeel: 90 minuten en 4 uur per week voor een tijdrit, 2,5 en 5,5 uur voor een wegwedstrijd, 4 en 7 uur voor een gran fondo. Schema's voor een rit van 160 km hebben een langste rit van 4 tot 6 uur. Van niets duurt het minstens 12 weken tot een wegwedstrijd en 16 tot een gran fondo.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
@@ -712,6 +712,9 @@ second_kept_share = 0.8
 # Een herstelweek is een deel van de zwaarste van de laatste drie belastingsweken zoals die uitkwamen:
 # een kleine week valt op de fiets vaak groter uit, omdat een sleutelsessie al een uur duurt. Eigen keuze.
 recovery_of_weeks = true
+# Wie nog geen hard werk deed, begint met zoveel sleutelsessies uit de basis (tempo, sweetspot), ook
+# als die in een kort seizoen in de opbouw vallen. Oordeel.
+base_first = 2
 # De FTP-test: 5 minuten vooraf en 20 minuten voluit.
 test_minutes = 25
 # De drie sporten samen. Per sport gelden de grenzen hierboven en hieronder ook.
@@ -1792,7 +1795,8 @@ build_weeks = 6
 easy_share_week = 78
 recovery_long_share = 0.7
 long_race_share = 0.5
-tests = [32, 28, 24, 20, 16, 12, 8]
+# Om de 8 weken, in een herstelweek.
+tests = [36, 28, 20, 12, 4]
 week_shares = { recovery = 0.65, peak = 0.87, taper = 0.55, race = 0.3 }
 intro_weeks = 0
 sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 2 }
@@ -1888,7 +1892,7 @@ peak = ["ride_race_blocks", 2, 15]
 base = [["ride_sweetspot", 3, 15], ["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 20], ["ride_sweetspot", 3, 20], ["ride_sweetspot", 4, 15]]
 second_base = [["ride_tempo", 2, 15], ["ride_tempo", 2, 18], ["ride_tempo", 2, 20], ["ride_tempo", 2, 20], ["ride_tempo", 3, 15], ["ride_tempo", 3, 16]]
 build = [["ride_threshold", 4, 12], ["ride_threshold", 3, 18], ["ride_race_blocks", 2, 25], ["ride_race_blocks", 3, 20]]
-second = [["ride_vo2", 6, 3], ["ride_vo2", 5, 4], ["ride_vo2", 6, 4], ["ride_vo2", 6, 5]]
+second = [["ride_vo2", 6, 3], ["ride_vo2", 5, 4], ["ride_vo2", 6, 4], ["ride_vo2", 5, 5]]
 peak = ["ride_race_blocks", 2, 20]
 [methods.coggan.keys.road_race.small]
 base = [["ride_sweetspot", 3, 10], ["ride_sweetspot", 3, 12], ["ride_sweetspot", 2, 20], ["ride_sweetspot", 3, 14], ["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 18]]
@@ -1899,14 +1903,14 @@ peak = ["ride_vo2", 4, 4]
 [methods.coggan.keys.road_race.middle]
 base = [["ride_sweetspot", 3, 12], ["ride_sweetspot", 2, 20], ["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 20]]
 second_base = [["ride_tempo", 2, 15], ["ride_tempo", 2, 15], ["ride_tempo", 2, 18], ["ride_tempo", 2, 18], ["ride_tempo", 2, 20], ["ride_tempo", 2, 20]]
-build = [["ride_threshold", 4, 10], ["ride_threshold", 3, 15], ["ride_vo2", 6, 4], ["ride_vo2", 6, 5]]
+build = [["ride_threshold", 4, 10], ["ride_threshold", 3, 15], ["ride_vo2", 6, 4], ["ride_vo2", 5, 5]]
 second = [["ride_vo2", 5, 4], ["ride_vo2", 6, 4]]
 peak = ["ride_vo2", 5, 4]
 [methods.coggan.keys.road_race.large]
 base = [["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 20], ["ride_sweetspot", 3, 20], ["ride_sweetspot", 4, 15], ["ride_sweetspot", 4, 18]]
 second_base = [["ride_tempo", 2, 20], ["ride_tempo", 2, 20], ["ride_tempo", 3, 15], ["ride_tempo", 3, 16], ["ride_tempo", 3, 18], ["ride_tempo", 3, 18]]
-build = [["ride_threshold", 3, 18], ["ride_threshold", 4, 15], ["ride_vo2", 6, 5], ["ride_vo2", 7, 5]]
-second = [["ride_vo2", 6, 4], ["ride_vo2", 6, 5]]
+build = [["ride_threshold", 3, 18], ["ride_threshold", 4, 15], ["ride_vo2", 5, 5], ["ride_vo2", 5, 5]]
+second = [["ride_vo2", 6, 4], ["ride_vo2", 5, 5]]
 peak = ["ride_vo2", 6, 4]
 [methods.coggan.keys.gran_fondo.small]
 base = [["ride_sweetspot", 3, 12], ["ride_sweetspot", 2, 20], ["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 20]]
@@ -1924,6 +1928,6 @@ peak = ["ride_threshold", 3, 10]
 base = [["ride_sweetspot", 3, 18], ["ride_sweetspot", 3, 20], ["ride_sweetspot", 4, 16], ["ride_sweetspot", 4, 16], ["ride_sweetspot", 4, 18], ["ride_sweetspot", 4, 18]]
 second_base = [["ride_tempo", 2, 20], ["ride_tempo", 3, 15], ["ride_tempo", 3, 18], ["ride_tempo", 3, 20], ["ride_tempo", 3, 20], ["ride_tempo", 3, 20]]
 build = [["ride_threshold", 3, 20], ["ride_threshold", 4, 15], ["ride_threshold", 3, 20], ["ride_threshold", 3, 20]]
-second = [["ride_vo2", 6, 4], ["ride_vo2", 6, 5]]
+second = [["ride_vo2", 6, 4], ["ride_vo2", 5, 5]]
 peak = ["ride_threshold", 3, 12]
 ```

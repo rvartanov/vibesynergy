@@ -2902,3 +2902,25 @@ def test_a_start_from_nothing_is_said_in_words():
         text = plan_texts.with_text({**tight, "reasons": reasons})["text"]
         assert ("20 minuten achter elkaar" in text) is named
         assert ("Beginnen met wandelen en lopen" in text) is named
+
+
+def test_too_few_hours_for_a_ride_plan_leaves_no_other_plan_in_its_place(runtime, on, seeded):
+    _settings(
+        runtime,
+        20,
+        sport="ride",
+        distance="time_trial",
+        method="coggan",
+        hours_min=1,
+        hours_max=5,
+        training_days=[1, 3, 5, 6],
+        starting_point={
+            "day": TODAY.isoformat(),
+            "ride": {"longest": 90, "week": 240, "quality": 20},
+        },
+    )
+    with pytest.raises(plan_builder.Stays) as refused:
+        _answer(runtime)
+    assert refused.value.flag["kind"] == "template_blocked"
+    assert refused.value.flag["reasons"] == ["hours"]
+    assert not _rows(runtime)

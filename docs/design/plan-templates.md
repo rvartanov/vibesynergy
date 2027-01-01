@@ -131,6 +131,8 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   still holds what the goal asks and most of what it would hold without (`second_kept_share`). Without a long day of the athlete's own, the long ride goes to the
   other day of the weekend when only that leaves 48 hours around two key sessions. When hard
   work has to wait, both key sessions get shorter before the second one goes.
+- Somebody without hard work behind them starts with two key sessions of tempo or sweet spot,
+  also when those weeks fall in the build of a short season (`base_first`).
 - An FTP test comes every 8 weeks: a recovery week comes every 4, and two tests are at least 6
   weeks apart (`season-method`).
 - Every session works by power, by heart rate and by feel.
