@@ -29,6 +29,7 @@ from typing import Any
 from sqlalchemy import Engine
 
 from vibesynergy.query import (
+    goal_time,
     season_method,
     template_events,
     template_races,
@@ -294,10 +295,19 @@ def _swim_words(kb: dict[str, Any], race: str) -> dict[Any, dict[str, Any]]:
 
 
 def measured(
-    kb: dict[str, Any], base: Method, sport: str, measure: str, race: str, shift: float = 0.0
+    kb: dict[str, Any],
+    base: Method,
+    sport: str,
+    measure: str,
+    race: str,
+    shift: float = 0.0,
+    pace: dict[str, Any] | None = None,
 ) -> Method:
-    """The workout method with the templates' workouts, every step in ``measure``."""
+    """The workout method with the templates' workouts, every step in ``measure``. ``pace``:
+    what race pace is next to the goal time (``goal_time.paced``); the workouts with race pace
+    say so."""
     templates = {**base.templates, **kb["workouts"]}
+    told = goal_time.words(kb, pace)
     paced = _swim_words(kb, race) if sport == "swim" else {}
     for ident, efforts in kb["steps"].items():
         values = templates[ident]
@@ -310,8 +320,20 @@ def measured(
             # Counted as easy, so the athlete reads that it is easy.
             steps["work"] = {**steps["work"], "cue": words["work"], "rpe": words["rpe"]}
             values = {**values, "cue": words["cue"]}
+        if told and "race" in efforts.values():
+            own = values["cue"]
+            values = {**values, "cue": {k: f"{own[k]} {x}" for k, x in told["line"].items()}}
+            # Steered by pace, the step has that as its target.
+            if "step" in told and measure != "pace":
+                steps = {
+                    k: {**s, "cue": told["step"]} if s.get(EFFORT) == "race" else s
+                    for k, s in steps.items()
+                }
         templates[ident] = {**values, "steps": steps}
     table = targets(kb, sport, measure, race, shift)
+    if "step" in told and measure != "pace":
+        # With how it feels: else the zone of the target speaks, which has another pace.
+        table["race"] = {"rpe": kb["measures"][sport]["race"][race]["rpe"], **table["race"]}
     table = {name: {**found, "counts": effort(kb, name, race)} for name, found in table.items()}
     settings = {**base.settings, EFFORT: table}
     if "swim_time" in kb:
@@ -1301,7 +1323,8 @@ def _season(
     ]
     usual = g.get("weeks", m["weeks"])
     kinds = _kinds(m, g["taper_weeks"], weeks or usual)
-    kinds = template_races.rhythm(kinds, start.races, m["recovery_every"])
+    tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
+    kinds, tests = template_events.rhythm(kinds, start, m, tests)
     # A template at its own length shows its own faults; every other season keeps to the rules.
     strict = not template or len(kinds) < usual
     work = [left for left, kind, _ in kinds if kind in ("load", "peak")]
@@ -1321,7 +1344,6 @@ def _season(
     easy_first = _calm_weeks(rules) if nothing else 0
     ran: list[bool] = []  # per week: was there any running
     hard_work = _hard_work(rules, None if template else start.quality or 0)
-    tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
     ladder = {
         "base": _Ladder(
             _entry(keys["base"], start.quality, css), per_phase["base"] - intro, m, start

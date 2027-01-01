@@ -788,10 +788,19 @@ def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
     record = _record(runtime)
     assert record.get("goal_time") == (None if goal is None else _seconds(goal))
     # 10 km in 50 minutes, and 3% more after twelve weeks: about 48:30, or 291 s/km.
-    top = plan_templates.targets(plan_templates.load(), "run", "pace", "10k", record["shift"])[
-        "race"
-    ]["target"]["high"]
-    assert goal is None or 300 * 100 / top >= 290
+    found = plan_templates.targets(plan_templates.load(), "run", "pace", "10k", record["shift"])
+    target = found["race"]["target"]
+    assert goal is None or 300 * 200 / (target["low"] + target["high"]) >= 290
+    if goal is not None:  # the workouts with race pace say which pace it is, and stay so
+        rows = [r for r in _rows(runtime) if "Wedstrijdtempo" in r["name"]]
+        line = {None: "is dat van je doeltijd", "easy": "komt van je methode"}
+        assert rows
+        for row in rows:
+            stamp = row["workout"]["template"]
+            assert line.get(said, "haalbaar voor de wedstrijd") in row["description"]
+            method = template_season.method_for(stamp, workout_method.load(None), runtime.engine)
+            again = workout_library.render(stamp["id"], "nl", method, **stamp["params"])
+            assert line.get(said, "haalbaar voor de wedstrijd") in again["text"]
     _same_again(runtime)
 
 

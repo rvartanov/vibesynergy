@@ -451,8 +451,34 @@ def test_only_what_says_enough_now_counts(kb):
 def test_race_pace_is_never_faster_than_what_is_feasible(kb, goal, threshold):
     found = _judge(kb, goal, threshold_pace=threshold)
     target = plan_templates.targets(kb, "run", "pace", "half", found["shift"])["race"]["target"]
-    fastest = threshold * 100 / target["high"]  # seconds per kilometre
-    assert fastest >= found["feasible"]["normal"] / 21.0975 - 0.01
+    middle = threshold * 200 / (target["low"] + target["high"])  # seconds per kilometre
+    assert middle >= found["feasible"]["normal"] / 21.0975 - 0.01
+
+
+@pytest.mark.parametrize("threshold", [295.0, 300.0])
+def test_race_pace_lies_around_a_realistic_goal_else_around_what_is_feasible(kb, base, threshold):
+    """By heart rate too: then the step and the workout name the pace."""
+    feasible = _judge(kb, None)["feasible"]["normal"]
+    for goal, source, pace in (
+        (feasible, "goal", feasible),
+        (feasible + 90, "goal", feasible + 90),
+        (feasible * 0.97, "feasible", feasible),
+        (feasible * 0.8, "feasible", feasible),
+    ):
+        found = _judge(kb, goal, threshold_pace=threshold)
+        target = plan_templates.targets(kb, "run", "pace", "half", found["shift"])["race"]["target"]
+        slow, fast = (threshold * 100 / target[k] for k in ("low", "high"))
+        assert fast < pace / 21.0975 < slow
+        said = goal_time.paced(found, goal, "half")
+        assert said and said["from"] == source and said["pace"] == round(pace / 21.0975)
+        method = plan_templates.measured(
+            kb, base, "run", "heart_rate", "half", found["shift"], said
+        )
+        text = workout_library.render("run_race_blocks", "en", method, reps=2, work_min=8)["text"]
+        clock = f"{said['pace'] // 60}:{said['pace'] % 60:02d}"
+        assert f"Race pace, around {clock}/km (RPE 6-7) 8m" in text
+        words = "is that of your goal time" if source == "goal" else "feasible by the race"
+        assert words in text.split("Warmup")[0]
 
 
 def test_a_goal_far_from_race_pace_is_said(kb):

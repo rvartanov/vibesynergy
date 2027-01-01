@@ -255,7 +255,9 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **A taper of several weeks goes down step by step**: a goal can give each week before the race
   its own share (`taper_2`, `taper_1`), for the week and for the long run.
 - **Goal time**: what the athlete can do now comes with a band; what training adds is a scenario.
-  Race pace in the sessions follows the goal, never faster than the normal scenario. A goal time
+  The middle of race pace in the sessions is that of the goal, and for a goal faster than the
+  normal scenario that of the normal scenario. Each workout with race pace says which
+  (`[goal_time.words]`), with the pace per km, also when it is steered by heart rate. A goal time
   never adds hours. With too little known there is no judgement; an old result never takes the
   place of a recent one. A goal too far from the method's race pace does not set the pace of the
   sessions, and that is said. For a running plan the goal time of the race is read when the plan
@@ -623,7 +625,11 @@ plan template made; any other run keeps such a step without a target, as before.
   - *A day off* (a holiday, a trip, the rest after it) has no training. In a week with other days
     left, the key and long sessions move to a free day and the easy sessions of the days off go, so
     the other days get no fuller. A session with no day left goes and is named. A week without
-    any day counts as missed: the weeks after it build up again. After a hard day the day after
+    any day to train takes the place of the recovery week right before or after it
+    (`template_events.rhythm`, as `missed_is_recovery` in the week calculation): that one is a load week,
+    and one that comes after fewer load weeks than the method has comes a week later, never as the
+    last week before the peak. A test moves along. The weeks behind keep the kind they were stored with. What the
+    week off costs counts as missed: the weeks after it build up again. After a hard day the day after
     it stays easy, and no hard session is within 48 hours of it.
   - *A fixed moment* is the athlete's own training: it keeps its day, length and load, and counts
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one

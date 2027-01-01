@@ -175,7 +175,7 @@ class _Season:
         self.behind: set[str] = set()  # whose long session is not where the season has it
         self.before: int | None = None  # the last hard or long day of the week before
         self.kinds = plan_templates._kinds(self.m, self.g["taper_weeks"], weeks or self.m["weeks"])
-        self.kinds = template_races.rhythm(self.kinds, self.athlete.races, self.m["recovery_every"])
+        self.kinds, _ = template_events.rhythm(self.kinds, self.athlete, self.m, ())
         self.near = template_races.NONE  # what other races mean for this week
         self.most: float | None = None  # and the minutes they leave for the training
         self.as_long: set[str] = set()  # the sports whose long session one of them is
@@ -365,8 +365,9 @@ class _Season:
         the easy week after a long race."""
         if self.near.after_long is not None:
             return None
-        order = self.m["test_order"]
-        sport = order[(left // self.m["recovery_every"] - 1) % len(order)]
+        order, away = self.m["test_order"], template_events.rests(self.athlete)
+        later = sum(x < left and k == "recovery" and x not in away for x, k, _ in self.kinds)
+        sport = order[later % len(order)]
         return None if left == self.kinds[0][0] or self.intro[sport] else sport
 
     def drills(self) -> list[list[int]]:

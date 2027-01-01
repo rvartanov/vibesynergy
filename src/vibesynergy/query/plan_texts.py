@@ -700,14 +700,14 @@ def _template_goal_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     if flag["said"] == "too_far":
         return tr(
             "Your goal time of {goal} is not realistic by the race: with good training about "
-            "{likely} is. Race pace in your plan is not set faster than that.",
+            "{likely} is. Race pace in your plan lies around that.",
             goal=goal,
             likely=likely,
         )
     if flag["said"] == "ambitious":
         return tr(
             "Your goal time of {goal} is ambitious: with good training about {likely} is "
-            "likely. Race pace in your plan is not set faster than that.",
+            "likely. Race pace in your plan lies around that.",
             goal=goal,
             likely=likely,
         )

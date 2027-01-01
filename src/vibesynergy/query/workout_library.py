@@ -912,7 +912,11 @@ def render(
         from vibesynergy.query import swim_drills
 
         plan = method.settings[workout_method.SWIM_DRILLS]
-        intro = swim_drills.intro(plan, swim_drills.focus_for_week(plan, int(values["week"])), lang)
+        each = v.entry("drill").get("cue_repeat") or 1
+        held = -(-int(values["drills"]) // each)
+        intro = swim_drills.intro(
+            plan, swim_drills.focus_for_week(plan, int(values["week"])), lang, held
+        )
     # A ride without a power meter goes by heart rate (#256); a test of FTP stays as it is.
     power = method.settings.get(workout_method.RIDE_POWER)
     if found.sport == "ride" and power and method.equipment and not v.get("evaluation"):

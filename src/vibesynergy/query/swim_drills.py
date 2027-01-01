@@ -64,9 +64,11 @@ def hundred_cue(
     return _pick(hundred, lang)
 
 
-def intro(plan: Plan, focus: str, lang: str = "nl") -> str:
+def intro(plan: Plan, focus: str, lang: str = "nl", drills: int | None = None) -> str:
+    """The focus and its drills explained. ``drills``: how many of them the session holds,
+    counted from the first; what it does not hold is not named."""
     name = _pick(plan["focus"][focus]["name"], lang)
-    lines = [f"• {cue}: {text}" for cue, text in how(plan, focus, lang) if text]
+    lines = [f"• {cue}: {text}" for cue, text in how(plan, focus, lang)[:drills] if text]
     head = _pick(plan["intro"], lang).replace("{focus}", name)
     label = _pick(plan["drills_label"], lang)
     return head + (f"\n{label}\n" + "\n".join(lines) if lines else "")

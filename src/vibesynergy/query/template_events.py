@@ -15,7 +15,7 @@ an event takes, and what a moment weighs, is read by the week calculation's own 
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
@@ -35,6 +35,7 @@ class Events:
     moments: tuple[Moment, ...] = ()
     room: int = 2  # the days between two hard days
     lent: tuple[tuple[int, float], ...] = ()  # per week to the race, minutes for a race block
+    behind: tuple[tuple[int, bool], ...] = ()  # per week behind, whether it was a recovery week
 
     @property
     def heavy(self) -> frozenset[int]:
@@ -53,6 +54,65 @@ class Who(Protocol):
 
     @property
     def events(self) -> Events: ...
+
+    @property
+    def days(self) -> tuple[str, ...]: ...
+
+
+Kinds = list[tuple[int, str, str]]  # per week: weeks to the race, its kind, its phase
+
+
+def rests(who: Who) -> frozenset[int]:
+    """The weeks, in weeks to the race, without one day to train: a week off."""
+    off, own = who.events.off, [n for n, d in enumerate(DAYS) if not who.days or d in who.days]
+    weeks = {-(day // WEEK) for day in off}
+    return frozenset(w for w in weeks if w >= 0 and all(n - WEEK * w in off for n in own))
+
+
+def rhythm(
+    kinds: Kinds, who: Who, m: dict[str, Any], tests: Collection[int]
+) -> tuple[Kinds, Collection[int]]:
+    """The weeks of a season and those with a test, with what its long races and weeks off do to
+    the rhythm.
+
+    A week off takes the place of the recovery week right before or after it, which trains on.
+    One that comes after fewer load weeks than the method has comes a week later, but not as
+    the last week before the peak, which would leave the load nothing to build to. The weeks
+    nearer to the race keep their place, and the weeks behind what they were. The test of a
+    recovery week that moved goes along, or to the next one."""
+    every, behind = m["recovery_every"], dict(who.events.behind)
+    was = template_races.rhythm(kinds, who.races, every)
+    away, fixed = rests(who), {left for r in who.races for left in template_races.eased(r)}
+    usual = {left: kind for left, kind, _ in was}
+    order = [left for left, kind, _ in was if kind in ("load", "recovery")]
+    names = usual | {n: "recovery" if behind[n] else "load" for n in order if n in behind}
+
+    def gives_way(left: int) -> bool:
+        """Whether this is a recovery week that can be a load week, or was one already."""
+        rest = usual.get(left) == "recovery" and left not in away and left not in fixed
+        return rest and not behind.get(left, False)
+
+    for off in (left for left in order if left in away):
+        for beside in filter(gives_way, (off + 1, off - 1)):
+            names |= {beside: "load", off: "recovery"}
+        if off - 1 in away:  # the next week is off too: what comes after that one counts
+            continue
+        for left in range(off - 2, off - every, -1):
+            if usual.get(left) == "recovery":
+                free = left - 1 not in away and left - 1 not in fixed and left - 2 in order
+                if gives_way(left) and free:
+                    names |= {left: "load", left - 1: "recovery"}
+                break
+    out = [(left, names[left], phase) for left, _, phase in was]
+    if not away:
+        return out, tests
+    moved = []
+    for test in tests:
+        if test in order and (names[test] != "recovery" or test in away):
+            later = (n for n in order if n < test and names[n] == "recovery" and n not in away)
+            test = next((n for n in later if n not in tests), test)
+        moved.append(test)
+    return out, moved
 
 
 def week(who: Who | None, left: int) -> Week:

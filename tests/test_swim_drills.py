@@ -37,6 +37,17 @@ def test_technique_workout_names_each_drill_and_round_trips() -> None:
     )
 
 
+def test_a_short_session_names_only_the_drills_it_holds() -> None:
+    """Every drill that is explained is a step, and every step is explained."""
+    for week in range(1, 6):
+        for drills in (2, 4, 6, 8):
+            text = workout_library.render("swim_technique", "nl", week=week, drills=drills)["text"]
+            named = [x[2:].split(":")[0] for x in text.splitlines() if x.startswith("• ")]
+            assert len(named) == drills // 2
+            assert all(text.count(f"{cue} 50mtr") == 2 for cue in named), (week, drills)
+            assert text.count(" 50mtr") == drills
+
+
 def test_every_drill_has_instructions_in_both_languages() -> None:
     """the drills come with their instructions."""
     for focus in PLAN["focus"].values():
