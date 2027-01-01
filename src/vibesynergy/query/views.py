@@ -469,6 +469,8 @@ def activities(
             )
         ]
     loads = training.own_loads(engine, window, ids)
+    # The second record of a session stays in the list and says so; the totals count it once.
+    second = training.second_records(engine, window.start, window.end, *where[1:])
     chosen = select(*[t.c[f] for f in ACTIVITY_FIELDS])
     column = SORTS[sort]
     if column is None:
@@ -485,6 +487,8 @@ def activities(
         )
     for row in rows:
         row["load"] = loads.get(row["group_id"])
+        if row["group_id"] in second:
+            row["recorded_twice"] = True
     with engine.connect() as conn:
         for row in rows:
             weight_kg = None
@@ -509,7 +513,7 @@ def activities(
                 func.sum(t.c.distance_m),
                 func.sum(t.c.ascent_m),
                 func.sum(t.c.training_load),
-            ).where(and_(*where))
+            ).where(and_(*where), t.c.group_id.not_in(second))
         ).one()
     # A multisport is a holder with its parts: the rows say which is which, and the
     # totals count the parts, not the holder as well.
@@ -542,8 +546,8 @@ def activities(
         elif gid in part_of:
             row["part_of"] = part_of[gid]
     held = [r for r in spans if r[0] in holders]
-    rows_total = int(totals[0])  # pagination is over rows, holders included
-    total = rows_total - len(held)
+    rows_total = len(ids)  # pagination is over rows, holders and second records included
+    total = int(totals[0]) - len(held)
 
     def minus(value, index):
         if value is None:
@@ -558,7 +562,9 @@ def activities(
             "distance_m": minus(totals[2], 5),
             "ascent_m": minus(totals[3], 6),
             "training_load": minus(totals[4], 7),
-            "load": sum(v for k, v in loads.items() if k not in holders) if loads else None,
+            "load": sum(v for k, v in loads.items() if k not in holders and k not in second)
+            if loads
+            else None,
         },
         "next_offset": offset + limit if offset + limit < rows_total else None,
     }
@@ -1467,11 +1473,12 @@ def intensity_distribution(
             if g["kind"] == "coaching":
                 coaching_total[zone] = coaching_total.get(zone, 0.0) + seconds
 
-    from vibesynergy.query import zone_times
+    from vibesynergy.query import training, zone_times
 
+    second = training.second_records(engine, window.start, window.end)
     counted_zones = zone_times.for_window(engine, parquet, window, basis, athlete)
     for g in groups:
-        if g["kind"] == "coaching" and not include_coaching:
+        if g["group_id"] in second or (g["kind"] == "coaching" and not include_coaching):
             continue
         zones = counted_zones.get(g["group_id"])
         if zones:

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from pytest import MonkeyPatch
@@ -11,6 +12,21 @@ if TYPE_CHECKING:
 
 def add_public_url(config: Path, url: str = "https://server.example.ts.net") -> None:
     config.write_text(config.read_text() + f'\n[server]\npublic_url = "{url}"\n')
+
+
+def free_start(engine: Any, day: date, sport: str) -> datetime:
+    """When a made-up session of ``day`` begins: at eight, or half an hour after the last one
+    of that sport. Two sessions at one moment would be one session that was recorded twice."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import activity_unified as a
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(a.c.start_utc, a.c.elapsed_s).where(a.c.local_date == day, a.c.sport == sport)
+        ).all()
+    ends = [r.start_utc + timedelta(seconds=float(r.elapsed_s or 0), minutes=30) for r in rows]
+    return max(ends, default=datetime.combine(day, time(8), UTC))
 
 
 def free_port() -> int:

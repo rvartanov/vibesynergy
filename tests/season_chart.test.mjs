@@ -259,7 +259,7 @@ test("how a workout went is an icon with its name, and its second recording says
   const html = parts["[data-sc-overview]"].innerHTML;
   for (const name of ["Missed", "Changed", "Optional", "Not in the plan"]) assert.match(html, new RegExp(`role="img" aria-label="${name}"`));
   assert.doesNotMatch(html, /class="chip"/);
-  assert.match(html, /recorded twice, load counted once/);
+  assert.match(html, /Recorded twice, counted once/);
   assert.doesNotMatch(html, /load not known/);
 });
 

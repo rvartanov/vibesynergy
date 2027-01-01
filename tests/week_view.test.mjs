@@ -185,3 +185,17 @@ test("the week bar's planned hours come from the query layer's week total", () =
   assert.match(html, /9 h 17 min planned/);
   assert.doesNotMatch(html, /11 h 07 min planned/);
 });
+
+test("the second record of a session is in the day, says so, and is in no sum", () => {
+  const ride = { id: "r1", name: "Loop", sport: "cycling", moving_s: 3600 };
+  const copy = { id: "r2", name: "Loop copy", sport: "indoor_cycling", moving_s: 3500, recorded_twice: true };
+  const data = { ...week.data, days: week.data.days.map((d) => (d.date === "2026-12-09" ? { ...d, done: [ride, copy] } : d)) };
+  const html = weekViewHtml(
+    { ...week, data },
+    { today: "2026-12-10", canEdit: true, phone: true, list: true }
+  );
+  assert.equal(html.split('aria-label="Recorded twice, counted once"').length - 1, 2, "on the copy, and in the legend");
+  assert.ok(html.includes("Loop copy"));
+  assert.ok(!html.includes("1:58"), "3600 and 3500 s together");
+  assert.deepEqual(dayItems(data.days[2], data, { today: "2026-12-10" }).map((i) => Boolean(i.twice)), [false, true]);
+});

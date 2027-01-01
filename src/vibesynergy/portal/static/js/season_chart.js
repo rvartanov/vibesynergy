@@ -19,7 +19,7 @@ import { N, t } from "./i18n.js";
 import { iconSvg } from "./ds_icons.js";
 import { messageIcon, sportIcon, sportKey } from "./symbols.js";
 import { phaseText } from "./plan_phase.js";
-import { calIcon, keyIcon } from "./calendar_icons.js";
+import { TWICE_LABEL, calIcon, keyIcon } from "./calendar_icons.js";
 import { COACHING, METRICS, WEEK_KINDS, allUnknown, amount, anyKnown, currentIndex, familiesIn, familyLabel, figure, firstMetric, hardDays, isEstimate, longest, metricLabel, missing, missingText, phaseRuns, scale, sentence, total, valueOf, wasOf, weekName } from "./season_data.js";
 
 const KEEP = "vibesynergy-season-metric";
@@ -188,7 +188,7 @@ function weekSentence(s, i) {
 
 function sessionHtml(x) {
   const got = x.done || x.planned || {};
-  const bits = [isNum(got.s) ? hoursMinutes(got.s) : "", isNum(got.m) ? km(got.m, 1) : "", isNum(got.load) ? t("load {n}", { n: number(got.load) }) : got.twin ? t("recorded twice, load counted once") : t("load not known")].filter(Boolean);
+  const bits = [isNum(got.s) ? hoursMinutes(got.s) : "", isNum(got.m) ? km(got.m, 1) : "", isNum(got.load) ? t("load {n}", { n: number(got.load) }) : got.twin ? "" : t("load not known"), got.twin ? t(TWICE_LABEL) : ""].filter(Boolean);
   const [icon, name] = statusOf(x) || [];
   const state = icon ? calIcon(icon, t(name), { cls: `cal-status is-${icon}` }) : "";
   return `<li data-sport="${colour(x.family)}">${familyIcon(x.family)}<span class="visually-hidden">${esc(familyLabel(x.family))}: </span><span class="sc-title">${esc(x.title || familyLabel(x.family))} ${keyIcon(x.key)}</span> ${state}<span class="sub">${esc(bits.join(" · "))}</span></li>`;
