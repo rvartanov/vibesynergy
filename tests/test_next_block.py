@@ -908,3 +908,22 @@ def test_switching_core_on_shows_in_the_hours_of_every_week_of_the_list(who):
         for side, drawn in (("before", week["was"]), ("after", week)):
             total = sum(x["s"] or 0 for x in drawn["planned"].values())
             assert row[side] and round(60 * row[side]["hours"]) == round(total / 60), row
+
+
+def test_a_block_is_no_smaller_than_its_hours_ask(who):
+    """Running 147 minutes a week now: at three hours the running of week 1 is what two hours
+    have, with the strength beside it, and not less because the steps down were large."""
+    run = {"week": 147, "longest": 60, "quality": 15}
+    start = {"day": str(who.day), "run": run}
+    weeks = {}
+    for hours in (2, 3):
+        chosen = {"hours_min": None, "hours_max": hours, "strength": True}
+        season = _seasons(who, training_days=[1, 3, 6], starting_point=start, **chosen)
+        weeks[hours] = [w["sessions"] for w in season["weeks"]]
+        assert max(sum(s["minutes"] for s in w) for w in weeks[hours]) <= 60 * hours
+
+    def running(hours: int) -> int:
+        return sum(s["minutes"] for s in weeks[hours][0] if s["sport"] == "run")
+
+    assert running(3) >= running(2) > 90
+    assert any(s["sport"] == "strength" for s in weeks[3][0])

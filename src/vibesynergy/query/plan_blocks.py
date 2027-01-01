@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, timedelta
+from functools import partial
 from typing import Any
 
 from sqlalchemy import Engine
@@ -68,6 +69,7 @@ def kept(kb: dict[str, Any], goal: str) -> dict[str, Any]:
 
 LIGHT = ("core", "mobility")
 TRIES = 6  # how often a block is made smaller to fit the hours, the last time to its least
+CLOSE = 1.0  # minutes: a block that fits is made larger again until it is this near to what did not
 ROUNDING = 0.01  # of an hour: a week's hours are kept in two decimals
 
 
@@ -163,20 +165,36 @@ def within_hours(maker: Any) -> list[str]:
     for light, strength in steps:
         why, above = list[str](), 0.0
         last = strength is not None or (light, strength) == steps[-1]
-        most, least = begin, first if last else useful
+        most, least, over = begin, first if last else useful, None
         for n in range(1, TRIES + 1):
             why = made(most, light, strength)
             above = 60 * maker.fullest - limit  # also of a plan under way, which is always made
             less = min(most, maker.in_sport) - above
             if above <= 60 * ROUNDING or most <= least:
                 break
+            over = most  # this much is too much
             # A few minutes less make the same rounded workouts: each step is larger than the one
             # before, and nothing else is taken out before the smallest block was tried.
             most = max(min(less, most - n * grid), least) if n < TRIES - 1 else least
+        if not set(why) - {"hours"} and above <= 60 * ROUNDING and over is not None:
+            return _larger(maker, partial(made, light=light, strength=strength), most, over, limit)
         if set(why) - {"hours"} or above <= 60 * ROUNDING:
             return why
     maker.over_hours = True
     return made(min(first, begin), *steps[-1])
+
+
+def _larger(maker: Any, made: Any, fits: float, over: float, limit: float) -> list[str]:
+    """The largest block that fits between one that does (``fits``, its minutes of the sport) and
+    one that does not (``over``): the steps down are large, so they can go past it."""
+    while over - fits > CLOSE:
+        middle = (fits + over) / 2
+        why = made(middle)
+        if not set(why) - {"hours"} and 60 * maker.fullest - limit <= 60 * ROUNDING:
+            fits = middle
+        else:
+            over = middle
+    return list(made(fits))
 
 
 def _method(
