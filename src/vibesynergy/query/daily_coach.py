@@ -372,6 +372,9 @@ def _day_activities(rt, conn, day: date) -> list[dict]:
         )
         .order_by(activity_unified.c.start_utc)
     ).mappings()
+    second = training.second_records(
+        snapshot.SnapshotReader(conn), day, day, assessments.own_training()
+    )
     found = []
     for r in rows:
         ref = next(iter(r["sources"] or []), None)
@@ -387,6 +390,7 @@ def _day_activities(rt, conn, day: date) -> list[dict]:
                 "sport": r["sport"],
                 "moving_s": r["moving_s"],
                 "distance_m": r["distance_m"],
+                **({"recorded_twice": True} if r["group_id"] in second else {}),
                 "assessment_state": saved["state"],
                 "assessment_version": saved["input_version"],
                 "assessment": saved["advice"],

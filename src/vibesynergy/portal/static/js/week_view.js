@@ -14,7 +14,7 @@ import { addDays, clockOfMinutes, clockOfText, esc, hoursMinutes, isNum, km as k
 import { N, t } from "./i18n.js";
 import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
-import { calIcon, iconLegendHtml, keyIcon, kindIcon, originIcon, statusIcon } from "./calendar_icons.js";
+import { calIcon, iconLegendHtml, keyIcon, kindIcon, originIcon, statusIcon, twiceIcon } from "./calendar_icons.js";
 import { watchRowHtml } from "./garmin_watch.js";
 import { richSummary, richTextHtml } from "./rich_text.js";
 import { plainName } from "./workout_read.js";
@@ -186,11 +186,12 @@ export function dayItems(day, data, { today, missing = new Set() }) {
       status: done ? "done" : missing.has(p.session_id) ? "no_watch" : "",
       session: p,
       activity: did?.id,
+      twice: did?.recorded_twice,
       date: day.date,
     });
   }
   for (const d of day.done) {
-    out.push({ kind: "workout", sport: sportKey(d.sport), plan: true, title: d.name || sportLabel(d.sport), seconds: d.moving_s, startUtc: d.start_utc, origin: "own", status: "done", activity: d.id });
+    out.push({ kind: "workout", sport: sportKey(d.sport), plan: true, title: d.name || sportLabel(d.sport), seconds: d.moving_s, startUtc: d.start_utc, origin: "own", status: "done", activity: d.id, twice: d.recorded_twice });
   }
   return out;
 }
@@ -236,7 +237,7 @@ export function shownItems(date, data, { today, missing, timezone }) {
 export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
   const meta = [item.when ?? clockOfText(item.time), isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
-  const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
+  const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${keyIcon(item.key)}${originIcon(item.origin)}${twiceIcon(item.twice)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(plainName(item.title))}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
   const attrs = `class="wv-item" data-kind="${esc(item.kind)}" data-sport="${esc(sportKey(item.sport || "other"))}"${item.status ? ` data-status="${esc(item.status)}"` : ""}${style ? ` style="${esc(style)}"` : ""}`;
@@ -265,7 +266,7 @@ export function dayLinkHtml(date) {
 }
 
 function sumSeconds(items) {
-  return items.reduce((sum, i) => sum + (isNum(i.seconds) ? i.seconds : 0), 0);
+  return items.reduce((sum, i) => sum + (isNum(i.seconds) && !i.twice ? i.seconds : 0), 0);
 }
 
 function iconRow(items) {

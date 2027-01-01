@@ -968,7 +968,9 @@ Differences from the specification below:
   oldest known before that; LTHR 90 % of max heart rate until one is known). Without a watch
   brand's zones the max heart rate is the confirmed one, else the highest the workouts of the
   last 12 months show, so load and fitness need no brand's own figures. A session stored
-  twice (Garmin and Strava not merged) counts once. Fitness and fatigue are 42/7-day EWMAs with
+  twice (Garmin and Strava not merged) counts once, here and in every other total (time,
+  distance, count; `query/training.py`, `second_records`); in the lists its second record has
+  `recorded_twice: true`. Fitness and fatigue are 42/7-day EWMAs with
   weights `1 - e^(-1/n)`, form = same-day CTL - ATL, and `current.form_zone` is the zone on
   form % of fitness (`transition` > +20, `fresh` +5..+20, `grey` -10..+5, `optimal` -30..-10,
   `high_risk` < -30). `history` says how many days of training there are (`days`, `needed_days`

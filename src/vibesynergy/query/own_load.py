@@ -198,16 +198,25 @@ def fingerprint(method: str | None, fam: str, row: dict[str, Any], inputs: Input
 _QUALITY = {"power": 4, "hr_stream": 3, "pace": 2, "hr": 1, None: 0}
 
 
+def _in_order(item: dict[str, Any]) -> tuple[bool, Any, str]:
+    return item.get("start") is None, item.get("start") or 0, str(item.get("id"))
+
+
+def _worth(item: dict[str, Any]) -> tuple[bool, int]:
+    return not item.get("given"), _QUALITY.get(item["method"], 0)
+
+
 def without_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One session stored twice (e.g. a Zwift ride from Garmin and from Strava that were not
     merged) counts once: two activities of the same family that overlap for more than half of
-    the shorter one keep the better-measured record."""
+    the shorter one keep the better-measured record. With ``given`` on the items a record of
+    your own wins from one marked as a training you give."""
     # Same result as comparing every pair, without the quadratic cost: each kept record
     # carries its start and end in seconds once, and a new one is compared only with the kept
     # records of its own family, in the order they were kept.
     keep: list[dict[str, Any]] = []
     spans: dict[str, list[tuple[float, float, float, int]]] = {}
-    for item in sorted(items, key=lambda x: (x.get("start") is None, x.get("start") or 0)):
+    for item in sorted(items, key=_in_order):
         start = item.get("start")
         if start is None:
             keep.append(item)
@@ -227,7 +236,7 @@ def without_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if twin is None:
             family.append((b0, b1, seconds, len(keep)))
             keep.append(item)
-        elif _QUALITY.get(item["method"], 0) > _QUALITY.get(keep[twin[1]]["method"], 0):
+        elif _worth(item) > _worth(keep[twin[1]]):
             keep[twin[1]] = item
             family[twin[0]] = (b0, b1, seconds, twin[1])
     return keep
