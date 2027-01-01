@@ -258,6 +258,26 @@ def test_another_plan_takes_the_proposal_back(who):
     assert _waiting(who) == []
 
 
+def test_a_proposal_nothing_can_come_of_any_more_is_taken_back(who):
+    """A swim block and then no pool: a yes could only fail, so the ordinary notice speaks."""
+    _make(who, "block:fit:swim", "stayfit")
+    who.live(END - timedelta(days=1), lambda _row: 1.0)
+    who.night()
+    assert len(_waiting(who)) == 1
+    who.settings(equipment={"off": ["pool"]})
+    assert who.said[-1][2] == 200, who.said[-1]
+    who.night()
+    assert _waiting(who) == []
+    who.at(END)
+    who.night()
+    assert _waiting(who) == [] and _behind(who)
+    # With a pool again there is a next block again.
+    who.settings(equipment={"off": []})
+    who.night()
+    assert len(_waiting(who)) == 1 and not _behind(who)
+    _yes(who)
+
+
 def test_a_race_added_later_is_offered_in_the_form_from_where_the_athlete_is(who):
     who.live(MONDAY + timedelta(weeks=4), lambda _row: 1.0)
     assert who.get("plan/form")["offer"] is None

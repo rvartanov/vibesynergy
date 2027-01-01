@@ -428,8 +428,9 @@ def _rows(conn: Any) -> list[Any]:
 
 def sync(engine: Engine, data_dir: Any, today: date) -> None:
     """Keep the one proposal in step with the plan: made once per block when it nears its end,
-    brought up to date while it waits, and taken back when that plan is no longer there. One
-    the athlete answered is never made again. Looking and writing are one transaction."""
+    brought up to date while it waits, and taken back when that plan is no longer there or
+    nothing can follow on it any more. One the athlete answered is never made again. Looking and
+    writing are one transaction."""
     from vibesynergy.mcp import roles
     from vibesynergy.query import plan_changes, plan_proposals
     from vibesynergy.store.schema import plan_proposal as p
@@ -438,12 +439,13 @@ def sync(engine: Engine, data_dir: Any, today: date) -> None:
     tr = i18n.translator(language)
     block = ending(engine, data_dir)
     found = _offer(engine, data_dir, today, language) if block else None
+    possible = found is not None
     if found and not found["ends"]:
         found = None
     with engine.connect() as conn:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         rows = _rows(conn)
-        _take_back(conn, rows, block, tr)
+        _take_back(conn, rows, block, possible, tr)
         if found and block:
             mine = next(
                 (
@@ -483,16 +485,26 @@ def sync(engine: Engine, data_dir: Any, today: date) -> None:
         conn.commit()
 
 
-def _take_back(conn: Any, rows: list[Any], block: dict[str, Any] | None, tr: Any) -> None:
-    """Close what waits for another plan than the one there is."""
+def _take_back(
+    conn: Any, rows: list[Any], block: dict[str, Any] | None, possible: bool, tr: Any
+) -> None:
+    """Close what waits for another plan than the one there is, and what a yes can no longer
+    carry out (``possible``)."""
     from vibesynergy.query import plan_proposals
 
     for r in rows:
         gone = block is None or r["arguments"][NEXT] != block["key"]
         waits = r["status"] == plan_proposals.OPEN
         # The one that is being decided at this moment is left to that decision.
-        if gone and waits and not plan_proposals.claimed(r["decided_at"]):
-            text = tr("There is another plan since, so this proposal no longer fits.")
+        if (gone or not possible) and waits and not plan_proposals.claimed(r["decided_at"]):
+            text = (
+                tr("There is another plan since, so this proposal no longer fits.")
+                if gone
+                else tr(
+                    "With your settings of now no plan can be made of this proposal. Make your "
+                    "next plan in the plan form."
+                )
+            )
             plan_proposals.close(conn, r["id"], {"withdrawn": True, "text": text}, ts.OFFERED_BY)
 
 
@@ -509,7 +521,8 @@ def after_change(engine: Engine, data_dir: Any) -> None:
         return
     block = ending(engine, data_dir)
     with engine.begin() as conn:
-        _take_back(conn, rows, block, i18n.translator(plan_changes.plan_language(data_dir)))
+        tr = i18n.translator(plan_changes.plan_language(data_dir))
+        _take_back(conn, rows, block, True, tr)  # the daily run looks at what is possible
 
 
 def announces(engine: Engine, data_dir: Any, today: date, end: date) -> date | None:

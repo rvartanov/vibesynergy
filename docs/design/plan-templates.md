@@ -457,7 +457,9 @@ change), so a yes always makes a plan.
 - "Put it in my calendar" makes the plan then, as one change with undo. "Change my answers first"
   opens the form with the goal and method filled in. "No, thank you" is kept: it is asked once.
 - While it waits its text and dates stay up to date, without another notice. It is taken back when
-  another plan takes the place of the block, at once.
+  another plan takes the place of the block, at once. It is also taken back by the daily run when
+  a yes can no longer make a plan, such as a swim block without a pool; the ordinary notice then
+  says that the plan runs out.
 - The ordinary notice that a plan runs out stays away only for a block that has this proposal. A
   block the AI coach made, or one with the templates switched off since, ends with that notice.
 - Without an answer the calendar is empty after the block. The form keeps the offer at the top. A
