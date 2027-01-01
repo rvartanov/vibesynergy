@@ -8098,6 +8098,21 @@ def _beside(
     return out
 
 
+def _too_much_strength(
+    seconds: float, week: dict[str, Any], cap: dict[str, Any] | None
+) -> str | None:
+    """``hours`` when ``seconds`` of strength make ``week`` longer than the athlete's hours. A week
+    that names no strength has it within the time of its sports; hours for the endurance
+    sports only say nothing about strength."""
+    from vibesynergy.query import plan_week_hours, week_goals
+
+    if not cap or not cap.get("max") or cap.get("covers") == plan_week_hours.COVERS_ENDURANCE:
+        return None
+    apart = week_goals.STRENGTH in week["sports"]
+    beside = sum(h for s, h in week["sports"].items() if apart and s != week_goals.STRENGTH)
+    return "hours" if seconds / 3600 + beside > cap["max"] + 1 / 60 else None
+
+
 def _of_earlier_plan(
     engine: Any,
     plan_id: str,
@@ -8170,6 +8185,7 @@ def merge(
 
     from vibesynergy.query import (
         chat_approval,
+        coach_changes,
         group_training,
         plan_revision,
         sport_types,
@@ -8246,6 +8262,8 @@ def merge(
     kept: list[dict[str, Any]] = []
     released: list[dict[str, Any]] = []  # agreed weeks built again at the athlete's request
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
+    lost: dict[date, str] = {}  # the weeks whose strength goal of the AI coach goes, and why
+    tuned = coach_changes.strength_goals(engine, plan_id)
     held: list[tuple[date, float, float]] = []  # (monday, stored hours, hours the settings give)
     with engine.connect() as conn:
         day_of = {w["n"]: monday.isoformat() for monday, w in weeks.items()}
@@ -8258,6 +8276,16 @@ def merge(
             if is_agreed(r.version, "target", day_of.get(r.week), r.sport)
         }
         by_hand = week_goals.by_hand(conn, plan_id, {r.version for r in stored_goals})
+        # The strength the AI coach set for a week stays while it fits.
+        coach = by_hand | tuned
+        coached = {
+            r.week: r.time_s
+            for r in stored_goals
+            if r.sport == week_goals.STRENGTH
+            and r.time_s
+            and (r.week, r.sport) not in goals
+            and r.version in coach
+        }
         # Asked for in a chat and written again since (new values, a limit): still his.
         asked = chat_approval.asked_sessions(conn, plan_id)
         asked_weeks = chat_approval.asked_weeks(conn, plan_id)
@@ -8300,9 +8328,20 @@ def merge(
                 or (r.sport in (row.get("hours") or {}) and r.version not in by_hand)
             )
         }
+        own = coached.get(row["n"]) if row is not None else None
+        stays_own = False
+        if own is not None:
+            why = "off" if no_strength else _too_much_strength(own, w, season.get("hours_cap"))
+            stays_own = why is None
+            if why is not None:
+                lost[monday] = why
+                if week_goals.STRENGTH not in w["sports"]:
+                    gone[week_goals.STRENGTH] = 0.0
         for sport, hours in {**w["sports"], **gone}.items():
             if row is not None and (row["n"], sport) in goals:
                 continue  # a weekly goal the athlete set
+            if sport == week_goals.STRENGTH and stays_own:
+                continue  # the AI coach's
             out["targets"].append(
                 {"monday": monday, "sport": sport, "time_s": round(hours * 3600) or None}
             )
@@ -8496,8 +8535,6 @@ def merge(
     season["notes"].extend(_simulation_test_notes(waited, test_free))
     if not release_agreed:
         # What the AI coach changed with a reason stays while its place in the season does.
-        from vibesynergy.query import coach_changes
-
         out, stays, gone = coach_changes.keep(
             engine, plan_id, out, current, weeks, held=protected_ids
         )
@@ -8505,6 +8542,10 @@ def merge(
         note = coach_changes.gone_note(gone)
         if note is not None:
             season["notes"].append(note)
+    written = {t["monday"] for t in out["targets"] if t["sport"] == week_goals.STRENGTH}
+    season["notes"].extend(
+        coach_changes.strength_notes({d: why for d, why in lost.items() if d in written})
+    )
     after = [
         r["date"]
         for r in (current if ends else outside)

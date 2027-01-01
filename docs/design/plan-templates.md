@@ -459,6 +459,9 @@ sizes and key sessions they have.
   the athlete or the AI coach agreed on. Is that later race still a main race, then nothing is taken
   out: the season goes on to it, and the preview says so. A rebuild the app does by itself, without
   a preview, takes nothing out.
+- **A strength goal the AI coach set** for a week stays at a rebuild, with a template or without. It
+  goes when strength is off or the week would be longer than the athlete's hours; the preview names
+  it (`coach_strength`).
 - **A race inside the block**: an A race, or one on its last day, is refused with the reason; the
   form offers to go toward that race. A smaller race is planned around as in any season.
 

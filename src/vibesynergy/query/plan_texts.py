@@ -434,6 +434,7 @@ TEMPLATE_NOTES = (
     "template_off",
     "after_plan",
     "goes_on",
+    "coach_strength",
 )
 
 
@@ -1449,6 +1450,23 @@ def _coach_gone(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     )
 
 
+def _coach_strength(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """A strength goal of the AI coach that goes, and why."""
+    days = ", ".join(format_user_date(date.fromisoformat(d)) for d in flag["days"][:5])
+    if len(flag["days"]) > 5:
+        days += ", …"
+    if flag["why"] == "off":
+        return tr(
+            "The strength time your AI coach set goes out, because strength is off. Weeks: {days}.",
+            days=days,
+        )
+    return tr(
+        "The strength time your AI coach set no longer fits in your hours a week, so the plan "
+        "sets it again. Weeks: {days}.",
+        days=days,
+    )
+
+
 def _hours_cap(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     from vibesynergy.query import plan_week_hours
 
@@ -1642,6 +1660,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "hours_cap": _hours_cap,
     "beyond_window": _beyond_window,
     "coach_gone": _coach_gone,
+    "coach_strength": _coach_strength,
     "recent": _recent,
     "template_stays": _template_stays,
     "template_lighter": _template_lighter,

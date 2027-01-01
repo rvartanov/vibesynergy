@@ -1049,3 +1049,37 @@ def test_a_rebuild_the_app_does_by_itself_takes_nothing_of_an_earlier_plan_out(w
     who.settings(goal={"race": new})
     left = [(s["id"], s["date"]) for s in who.sessions(after, after + timedelta(weeks=12))]
     assert left == later
+
+
+@pytest.mark.parametrize("how", ["fits", "off", "hours"])
+def test_the_strength_the_ai_coach_set_stays_in_a_template_plan_while_it_fits(who, how):
+    """Another number of hours builds the plan again. The goal goes when strength is off or the
+    week would be longer than the hours, and the preview says so."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_target as t
+
+    def goal(n: int) -> float | None:
+        with who.rt.engine.connect() as conn:
+            mine = (t.c.plan_id == who.plan_id(), t.c.week == n, t.c.sport == "strength")
+            return conn.execute(select(t.c.time_s).where(*mine)).scalar()
+
+    start = {"day": str(who.day), "run": {"week": 200, "longest": 75, "quality": 15}}
+    _make(who, _race(who, 16), "pyramidal", hours_max=7, strength=True, starting_point=start)
+    n = next(n for n in range(3, 12) if goal(n))
+    seconds = 18000 if how == "hours" else 5400
+    assert goal(n) != seconds
+    why = {"week": n, "sport": "strength", "reason": "more strength", "author": "client:agent-a"}
+    plan_model.set_target(who.rt.engine, time_s=seconds, **why)
+    change = {"strength": False} if how == "off" else {"hours_max": 5}
+    edits = [{"subject": "settings", "settings": change}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    done = who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+    assert done["revision"], done
+    told = _told(who, "coach_strength")
+    if how == "fits":
+        assert goal(n) == seconds and told == []
+    else:
+        assert goal(n) != seconds and len(told) == 1
+        assert ("uit staat" if how == "off" else "past niet meer") in told[0]

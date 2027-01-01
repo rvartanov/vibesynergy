@@ -435,7 +435,7 @@ export function glanceText(data) {
 
 // What the athlete should know before choosing: their own choices the plan could not follow.
 // Everything else the builder noted waits under Details.
-const TO_KNOW = new Set(["block", "equipment", "preference", "template_unfit", "after_plan", "goes_on"]);
+const TO_KNOW = new Set(["block", "equipment", "preference", "template_unfit", "after_plan", "goes_on", "coach_strength"]);
 // A setting counts only when the athlete chose it, not a value of the method.
 const toKnow = (w) => TO_KNOW.has(w.kind) || (w.kind === "setting" && !("from_method" in w));
 

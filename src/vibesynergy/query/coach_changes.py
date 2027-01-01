@@ -92,8 +92,35 @@ def _latest(engine: Engine, plan_id: str) -> dict[tuple[str, ...], dict[str, Any
                 key = (kind, item.get("id") or item["monday"], item.get("sport") or "")
                 before = out.get(key)
                 was = before["was"] if before and before["now"] == item["was"] else item["was"]
-                out[key] = {**item, "was": was, "reason": entry["reason"]}
+                more = {"reason": entry["reason"], "version": entry["version"]}
+                out[key] = {**item, "was": was, **more}
     return out
+
+
+def strength_goals(engine: Engine, plan_id: str) -> set[int]:
+    """The plan versions in which the coach's fine-tuning of a revision set a strength goal."""
+    return {
+        found["version"]
+        for (kind, _, sport), found in _latest(engine, plan_id).items()
+        if kind == "targets" and sport == "strength" and found["now"]
+    }
+
+
+def strength_notes(lost: dict[date, str]) -> list[dict[str, Any]]:
+    """The preview's lines about the coach's strength goals that go, by Monday: strength is
+    switched off (``off``), or the week would be longer than the athlete's hours (``hours``)."""
+    from vibesynergy.query import plan_texts
+
+    return [
+        plan_texts.with_text(
+            {
+                "kind": "coach_strength",
+                "why": why,
+                "days": [d.isoformat() for d, found in sorted(lost.items()) if found == why],
+            }
+        )
+        for why in sorted({*lost.values()})
+    ]
 
 
 def _same_place(was: dict[str, Any] | None, built: dict[str, Any] | None) -> bool:
