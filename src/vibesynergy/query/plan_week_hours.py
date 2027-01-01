@@ -22,6 +22,10 @@ revision diffs and the plan audit read the same numbers.
   is more than the target) or ``maxima_below_target`` (they cannot be longer than their
   maximum, together that is less than the target).
 
+A plan from a template gives each session its own length and the week's target is their sum.
+Such a week carries ``own_lengths``: the KB's limits per session, made for weeks that share out
+an hours target, do not say what it can hold, so only more work than the target gives a reason.
+
 The code only reports: the AI coach and the athlete decide what to do with a week whose
 target and feasible range differ.
 """
@@ -71,14 +75,29 @@ def moment_key(moment: dict[str, Any]) -> str:
     return f"{moment.get('kind')}:{moment.get('day')}:{moment.get('name')}"
 
 
-def counts(session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL) -> bool:
+def _endurance(sport: str) -> str:
+    """``sport``, a type of an endurance sport ("Run", "VirtualRide") as that sport."""
+    from vibesynergy.query.plan import family
+
+    found = family(sport)
+    return found if found in ENDURANCE else sport
+
+
+def counts(
+    session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL, own_lengths: bool = False
+) -> bool:
     """Whether a session counts toward the week's hours. Core and mobility never do, and with
     ``covers`` = ``endurance`` no session of another sport (strength, a class) does either; a
     fixed moment only when it was chosen to (the session's own ``counts``, else the moment its
-    key names, else the moment its name is part of, for a plan stored before the key)."""
+    key names, else the moment its name is part of, for a plan stored before the key).
+
+    A fixed moment has its type as sport ("Run"). In a week of a template (``own_lengths``) a
+    club run is running. The week calculation shares its hours without it when they cover the
+    endurance sports only, and its weeks keep being checked that way."""
     if session["sport"] in NON_COUNTING_SPORTS:
         return False
-    if covers == COVERS_ENDURANCE and session["sport"] not in ENDURANCE:
+    sport = _endurance(session["sport"]) if own_lengths else session["sport"]
+    if covers == COVERS_ENDURANCE and sport not in ENDURANCE:
         return False
     if not session.get("fixed"):
         return True
@@ -90,7 +109,25 @@ def counts(session: dict[str, Any], moments: Any = (), covers: str = COVERS_ALL)
     return bool(found and found.get("counts_toward_hours"))
 
 
-def _bounds(session: dict[str, Any], limit: Any) -> tuple[float, float | None]:
+def per_sport(
+    sessions: list[dict[str, Any]], sports: Any, covers: str = COVERS_ALL
+) -> dict[str, float]:
+    """The hours per sport of the sessions that count, the target a week from a template is
+    stored with: together they are the week's hours. Each sport (``sports``, also without a
+    session) keeps its own; strength and a class are entries of their own."""
+    from vibesynergy.query.plan import family
+
+    minutes: dict[str, float] = dict.fromkeys(sports, 0)
+    for s in sessions:
+        if counts(s, (), covers, True):
+            sport = family(s["sport"]) or s["sport"]  # a fixed moment has its type: "Run"
+            minutes[sport] = minutes.get(sport, 0) + s["minutes"]
+    return {sport: round(total / 60, 2) for sport, total in minutes.items()}
+
+
+def _bounds(
+    session: dict[str, Any], limit: Any, own_lengths: bool = False
+) -> tuple[float, float | None]:
     """(least, most) minutes this session can have within the KB's limits. The KB's own
     minimum and maximum hold whatever the session's length is now: a session outside them is
     what the feasible range must show. Only the builder's floor for a session without a KB
@@ -99,6 +136,8 @@ def _bounds(session: dict[str, Any], limit: Any) -> tuple[float, float | None]:
     sport, role = session["sport"], session.get("role")
     if session.get("fixed") or sport not in ENDURANCE or role not in SHARED_ROLES:
         return minutes, minutes  # a fixed length: it neither shrinks nor grows
+    if own_lengths:
+        return minutes, None
     bound = limit(sport, role) if limit is not None else None
     if bound is None:
         top = getattr(limit, "top", None)
@@ -115,13 +154,15 @@ def week_hours(
     limit: Any = None,
     moments: Any = (),
     covers: str = COVERS_ALL,
+    own_lengths: bool = False,
 ) -> dict[str, Any]:
     """The week's hours as separate fields (see the module text). ``sessions``: dicts with
     ``sport``, ``minutes`` and, where known, ``role``, ``fixed``, ``counts`` and ``moment``.
     ``limit``: ``plan_builder.WeekLimits`` of the week, or None (no KB limits). ``covers``:
-    what the hours cover (``COVERS``)."""
-    counting = [s for s in sessions if counts(s, moments, covers)]
-    spread = [_bounds(s, limit) for s in counting]
+    what the hours cover (``COVERS``). ``own_lengths``: a template gave the sessions their
+    length, which is then the least they take."""
+    counting = [s for s in sessions if counts(s, moments, covers, own_lengths)]
+    spread = [_bounds(s, limit, own_lengths) for s in counting]
     least = sum(b[0] for b in spread)
     most = None if any(b[1] is None for b in spread) else sum(b[1] or 0 for b in spread)
     counted = sum(s["minutes"] for s in counting)
@@ -155,7 +196,7 @@ def for_week(
 ):
     """``week_hours`` of a season week (the builder's shape, or a stored plan's): its target
     is the week's ``hours`` (none for a stored week without configured hours, ``no_target``),
-    its limits are the KB's for the week's keys."""
+    its limits are the KB's for the week's keys, or the sessions' own (``own_lengths``)."""
     from vibesynergy.query import plan_builder
 
     table = plan_builder.limits_table(kb, plan) if kb is not None else None
@@ -165,4 +206,6 @@ def for_week(
         else None
     )
     target = None if week.get("no_target") else week.get("hours")
-    return week_hours(target, week["sessions"], limit, moments, covers)
+    return week_hours(
+        target, week["sessions"], limit, moments, covers, bool(week.get("own_lengths"))
+    )

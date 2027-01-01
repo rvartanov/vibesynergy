@@ -81,12 +81,42 @@ def has_sport(kind: str | None) -> bool:
     return (kind or "race") in SPORT_KINDS
 
 
+# The plan's sport (intervals.icu's type) back to the item sport.
+_ITEM_SPORT = {
+    "Run": "run",
+    "TrailRun": "trail",
+    "VirtualRun": "treadmill",
+    "Ride": "ride",
+    "VirtualRide": "virtual_ride",
+    "MountainBikeRide": "mtb",
+    "GravelRide": "gravel",
+    "Swim": "swim",
+    "OpenWaterSwim": "open_water",
+    "WeightTraining": "strength",
+    "Walk": "walk",
+    "Hike": "hike",
+    "Yoga": "yoga",
+    "Rowing": "rowing",
+    "NordicSki": "nordic_ski",
+}
+
+
 def plan_type(sport: str | None, water: str | None = None) -> str:
     """The plan's sport (intervals.icu's type) of a workout or race of ``sport``. A swim in
     open water is ``OpenWaterSwim``; multisport and anything else ``Other``."""
     if sport == "swim" and water == "open_water":
         return "OpenWaterSwim"
     return _PLAN_TYPE.get(sport or "", "Other")
+
+
+def of_plan(plan_sport: str | None) -> str:
+    """The item sport of a planned session's sport ("Run" is ``run``)."""
+    from vibesynergy.query.plan import family
+
+    if plan_sport in _ITEM_SPORT:
+        return _ITEM_SPORT[plan_sport]
+    found = family(plan_sport)
+    return found if found in SPORTS else "other"
 
 
 def plan_family(row: dict[str, Any]) -> str | None:

@@ -740,7 +740,9 @@ Details: [SOURCES.md](SOURCES.md).
   calendar, intervals.icu and Garmin follow within minutes; the line after it offers **Undo**
   (the move back) or **Put back**. A plan workout has no Repeat, race fields, kind switch or
   delete: those belong to the calendar items you make. A planned session that a calendar item
-  carries as its workout shows once, as that item. A done session opens its activity. The
+  carries as its workout shows once, as that item. So does the session the plan made of a
+  fixed moment, such as a club training: your own item has its steps and **Skip this session**,
+  which leaves the item in the calendar. A done session opens its activity. The
   same items, in one shape, are at `/api/calendar-items` and the MCP tool
   `vibesynergy_calendar_items`.
 - **Route** (#315): a planned run or ride outdoors has a Route in its sheet when a route

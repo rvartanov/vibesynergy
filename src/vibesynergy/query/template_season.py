@@ -775,6 +775,14 @@ def next_start(today: date) -> date:
     return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
 
 
+def made_week(record: dict[str, Any], monday: str) -> bool:
+    """Whether the template of ``record`` made the week of ``monday``: from its first week to
+    its goal. What was before it is of the plan it took over, and the weeks after the goal
+    (``_go_on``) are those of the week calculation."""
+    goal_day = str(record.get("key") or "").rsplit(":", 1)[-1]
+    return str(record.get("first") or "") <= monday <= goal_day
+
+
 def _key(current: dict[str, Any], race: date) -> str:
     """What a plan is for: the goal, the method and the day of the race."""
     parts = [current.get(k) for k in ("sport", "distance", "type")]
@@ -1315,6 +1323,8 @@ def shown(season: dict[str, Any], language: str) -> dict[str, Any] | None:
         text = None
         if outlook["state"] != "on_course":
             text = plan_texts.build({"kind": "template_outlook", **outlook}, language)
+        if (said := season.get(GOAL_TIME)) and outlook["state"] != NOT_ENOUGH:
+            text = plan_texts.goal_time_first(said, language, text)
         out["outlook"] = {"state": outlook["state"], "text": text}
     if reasons := [r for r in record.get("reasons") or [] if r != NOT_ENOUGH]:
         out["why"] = plan_texts.unfit(reasons, language)
@@ -1490,7 +1500,7 @@ class _Maker:
             sport: pt.choose(kb, asked.method, sport, known_now[sport]) for sport in asked.sports
         }
         self.goal_s = _goal_seconds(asked)
-        self.goal_time = self._goal_time(known_now["run"].get("threshold_pace"))
+        self.goal_time = self._goal_time(known_now)
         self.shift = float((origin or {}).get("shift") or 0.0)
         before = (origin or {}).get(GOAL_TIME)
         if origin and GOAL_TIME not in origin:
@@ -1506,7 +1516,9 @@ class _Maker:
         if other and self.goal_time:
             self.shift = float(self.goal_time.get("shift") or 0.0)
         if origin is None or self.goal_s != before or (other and self.goal_time):
-            self.pace = goal_time.paced(self.goal_time, self.goal_s, race)
+            # A swim's race pace follows CSS, whatever the goal time.
+            run = asked.sports == ("run",)
+            self.pace = goal_time.paced(self.goal_time, self.goal_s, race) if run else None
             if self.pace and known:
                 self.pace["threshold"] = known
         self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
@@ -1626,15 +1638,23 @@ class _Maker:
         names = (asked.method, asked.goal)
         return pt.adapted(kb, *names, every, chosen["taper"], chosen["shares"], rested)
 
-    def _goal_time(self, threshold_pace: float | None) -> dict[str, Any] | None:
-        """The judgement on the athlete's goal time (``goal_time.assess``); None without one,
-        and for a triathlon or a trail race, for which there is no prediction."""
-        from vibesynergy.query import race_predictions
+    def _goal_time(self, known: dict[str, dict[str, float]]) -> dict[str, Any] | None:
+        """The judgement on the athlete's goal time (``goal_time.assess``, for a swim from
+        CSS); None without one, and for a race for which there is no prediction."""
+        from vibesynergy.query import plan_builder, race_predictions
 
         asked = self.asked
-        trail = asked.current.get("type") == "trail"
-        if self.goal_s is None or asked.sports != ("run",) or trail:
+        if self.goal_s is None or not self._judged():
             return None
+        if asked.sports == ("swim",):
+            css = known["swim"].get("css")
+            if not css or self._css_old():
+                return None
+            race = self.kb["goals"][asked.goal]["race"]
+            lengths = plan_builder._STANDARD_KM["swim"]  # pyright: ignore[reportPrivateUsage]
+            km = lengths[str(asked.current.get("distance"))]
+            dates = (self.today, asked.race)
+            return goal_time.assess_swim(self.kb, css, race, km * 1000, *dates, self.goal_s)
         return goal_time.assess(
             self.kb,
             race_predictions.evidence(self.engine, self.parquet, self.today),
@@ -1642,8 +1662,40 @@ class _Maker:
             self.today,
             asked.race,
             self.goal_s,
-            threshold_pace,
+            known["run"].get("threshold_pace"),
         )
+
+    def _css_old(self) -> bool:
+        """Whether the athlete's CSS is too old to judge a time by: as an old run is."""
+        from vibesynergy.query import race_predictions, thresholds
+
+        row = (thresholds.current_values(self.engine).get("swim") or {}).get("css") or {}
+        if not row.get("date_set"):
+            return True
+        age = (self.today - date.fromisoformat(str(row["date_set"])[:10])).days
+        return race_predictions.certainty(1.0, age) not in self.kb["goal_time"]["band"]
+
+    def _judged(self) -> bool:
+        """Whether a time can be predicted for this kind of race at all: not for a triathlon,
+        a bike race or a trail run."""
+        sports = self.asked.sports
+        return sports == ("swim",) or (
+            sports == ("run",) and self.asked.current.get("type") != "trail"
+        )
+
+    def _goal_time_said(self) -> dict[str, Any] | None:
+        """What the preview says first about the goal time: that it is easy, ambitious or not
+        realistic, or that it was not judged, and why. None without one, and for one that is
+        within reach: then "on course for your goal" is true."""
+        if self.goal_s is None:
+            return None
+        if self.goal_time and self.goal_time["now"]:
+            note = self._goal_time_note()
+            return note if note and note["said"] != "pace" else None
+        why = "little" if self._judged() else "kind"
+        if self.asked.sports == ("swim",):
+            why = "css_old" if self.css else "css"
+        return {"said": "not_judged", "why": why, "goal_s": round(self.goal_s)}
 
     def _goal_time_note(self) -> dict[str, Any] | None:
         """What is said about the goal time: when it is easier than what the athlete can do
@@ -2123,12 +2175,9 @@ class _Maker:
                 if "swim" not in limits.paused_sports(self.limits, date.fromisoformat(s["date"]))
             ]
             blocks = [s["sport"] for s in (*sessions, *dry) if s.get("block")]
-            sports = {
-                sport: round(sum(s["minutes"] for s in sessions if s["sport"] == sport) / 60, 2)
-                for sport in dict.fromkeys((*self.asked.sports, *blocks))
-            }
+            sports = plan_week_hours.per_sport(sessions, (*self.asked.sports, *blocks), covers)
             counted_min = sum(
-                s["minutes"] for s in sessions if plan_week_hours.counts(s, (), covers)
+                s["minutes"] for s in sessions if plan_week_hours.counts(s, (), covers, True)
             )
             hours = round(counted_min / 60, 2)
             out.append(
@@ -2157,7 +2206,10 @@ class _Maker:
                         {"priority": r.priority, "minutes": r.minutes or None} for r in near.races
                     ],
                     "race_hours": round(near.beside(counted_min) / 60, 2),
-                    "hours_detail": plan_week_hours.week_hours(hours, sessions, None, (), covers),
+                    "own_lengths": True,
+                    "hours_detail": plan_week_hours.week_hours(
+                        hours, sessions, None, (), covers, True
+                    ),
                 }
             )
         notes = [plan_builder.goal_note(self.asked.current, None, None)]
@@ -2360,6 +2412,7 @@ class _Maker:
             },
             RECORD: record,
             "outlook": outlook,
+            GOAL_TIME: self._goal_time_said(),
             "kept": found["kept"],
         }
         if running is not None:
@@ -2723,7 +2776,7 @@ class _Maker:
             and r["id"] not in self._stays
         }
         kept = [
-            {"sport": _kind(r), "minutes": (r["duration_s"] or 0) / 60}
+            {"sport": _kind(r), "minutes": (r["duration_s"] or 0) / 60, **_fixed(r)}
             for r in rows
             if r["id"] not in gone
         ]
@@ -2734,20 +2787,18 @@ class _Maker:
         ]
         every = [*kept, *new]
         covers = plan_week_hours.covers_of(self.asked.current)
-        counted = sum(s["minutes"] for s in every if plan_week_hours.counts(s, (), covers))
+        counted = sum(s["minutes"] for s in every if plan_week_hours.counts(s, (), covers, True))
         hours = round(counted / 60, 2)
         return {
             "start": monday.isoformat(),
             "phase": week["phase"],
             "kind": "load" if week["kind"] == "peak" else week["kind"],
             "hours": hours,
-            "sports": {
-                sport: round(sum(s["minutes"] for s in every if s["sport"] == sport) / 60, 2)
-                for sport in dict.fromkeys((*self.asked.sports, *blocks))
-            },
+            "sports": plan_week_hours.per_sport(every, (*self.asked.sports, *blocks), covers),
             "sessions": new,
             "keep": sorted(r["id"] for r in rows if r["id"] not in gone),
-            "hours_detail": plan_week_hours.week_hours(hours, every, None, (), covers),
+            "own_lengths": True,
+            "hours_detail": plan_week_hours.week_hours(hours, every, None, (), covers, True),
         }
 
     def _done(self, first: date, last: date) -> tuple[list[_Act], set[date]]:
@@ -3022,6 +3073,15 @@ def _kind(row: dict[str, Any]) -> str:
 
     slot = slot_head(row["slot"])
     return slot if slot in NON_COUNTING_SPORTS else family(row["sport"]) or "strength"
+
+
+def _fixed(row: dict[str, Any]) -> dict[str, Any]:
+    """Whether a stored session is a fixed moment, and then whether it counts, by the type it
+    is stored with: as the check of the stored week reads it."""
+    stamp = (row["workout"] or {}).get("template") or {}
+    if stamp.get("id") != "fixed":
+        return {}
+    return {"fixed": True, "counts": stamp.get("counts"), "sport": row["sport"] or ""}
 
 
 def _above(

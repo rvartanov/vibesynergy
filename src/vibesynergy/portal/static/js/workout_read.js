@@ -376,12 +376,15 @@ export function readLine(description, sport) {
     .join(" · ");
 }
 
-/** How the hardest part should feel: "Feel 7 of 10"; "" when nothing says so. */
-export function hardestFeel(description, sport) {
+/** How the hardest part should feel: "Feel 7 of 10"; "" when nothing says so. `strides`: the
+ * plan says it is an easy run with strides, so the repeated accelerations say nothing about
+ * the whole and the running around them does. */
+export function hardestFeel(description, sport, { strides = false } = {}) {
   const found = reading && readWorkout(description);
   if (!found) return "";
   const kind = sportOf(sport);
-  const efforts = found.parts.flatMap((p) => p.steps || [p]).filter((s) => !restful(s, kind)).map((s) => effortOf(s, kind));
+  const calm = strides ? found.parts.filter((p) => !p.steps) : [];
+  const efforts = (calm.length ? calm : found.parts).flatMap((p) => p.steps || [p]).filter((s) => !restful(s, kind)).map((s) => effortOf(s, kind));
   // A step that does not say how hard it is may be the hardest: then nothing is claimed.
   if (!efforts.length || efforts.includes(null)) return "";
   const hardest = efforts.reduce((a, b) => (b[1] > a[1] ? b : a));

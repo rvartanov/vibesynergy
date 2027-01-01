@@ -39,6 +39,50 @@ def _usable(effort: dict[str, Any], metres: float, today: date, band: dict[str, 
     return age >= 0 and known in band
 
 
+def _state(goal_s: float, now: float, feasible: dict[str, float], band: float) -> str:
+    if goal_s >= now:
+        return WITHIN_REACH
+    if goal_s >= feasible["normal"]:
+        return REALISTIC
+    return AMBITIOUS if goal_s >= feasible["favourable"] * (1 - band) else TOO_FAR
+
+
+def _feasible(rules: dict[str, Any], now: float, today: date, race_day: date) -> dict[str, float]:
+    """Per scenario the time on the race day, with good training until then."""
+    weeks = min(max((race_day - today).days / 7, 0), rules["gain_weeks_max"])
+    return {
+        name: now * (1 - gain * weeks / rules["gain_weeks"]) for name, gain in rules["gain"].items()
+    }
+
+
+def assess_swim(
+    kb: dict[str, Any],
+    css: float,
+    race: str,
+    metres: float,
+    today: date,
+    race_day: date,
+    goal_s: float,
+) -> dict[str, Any] | None:
+    """The judgement on a swim's goal time from CSS (seconds per 100 m): what the swimmer can
+    do now lies between the edges of the zone their race is swum in (``measures.swim.race``).
+    The pace of the sessions follows CSS, so it does not move. None without such a zone."""
+    from vibesynergy.query.thresholds import SWIM_PACE_PCT
+
+    zone = (kb["measures"]["swim"]["race"].get(race) or {}).get("pace_zone")
+    if not zone or not 2 <= zone[0] <= len(SWIM_PACE_PCT):
+        return None
+    slow, fast = (css / SWIM_PACE_PCT[zone[0] - n] * metres / 100 for n in (2, 1))
+    now = (fast + slow) / 2
+    feasible = _feasible(kb["goal_time"], now, today, race_day)
+    return {
+        "state": _state(goal_s, now, feasible, (slow - fast) / (slow + fast)),
+        "now": {"fast": fast, "likely": now, "slow": slow},
+        "feasible": feasible,
+        **_NO_PACE,
+    }
+
+
 def assess(
     kb: dict[str, Any],
     efforts: list[dict[str, Any]],
@@ -65,20 +109,8 @@ def assess(
     if row["seconds"] is None or band is None:
         return {"state": UNKNOWN, "now": None, "feasible": None, **_NO_PACE}
     now = float(row["seconds"])
-    weeks = min(max((race_day - today).days / 7, 0), rules["gain_weeks_max"])
-    feasible = {
-        name: now * (1 - gain * weeks / rules["gain_weeks"]) for name, gain in rules["gain"].items()
-    }
-    if goal_s is None:
-        state = None
-    elif goal_s >= now:
-        state = WITHIN_REACH
-    elif goal_s >= feasible["normal"]:
-        state = REALISTIC
-    elif goal_s >= feasible["favourable"] * (1 - band):
-        state = AMBITIOUS
-    else:
-        state = TOO_FAR
+    feasible = _feasible(rules, now, today, race_day)
+    state = None if goal_s is None else _state(goal_s, now, feasible, band)
     own = kb["measures"]["run"]["race"].get(race, {}).get("pace")
     pace = _NO_PACE
     if own and threshold_pace:

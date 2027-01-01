@@ -439,6 +439,28 @@ def test_too_little_known_gives_no_judgement(kb):
     assert _judge(kb, 6000, efforts=[old])["state"] == "unknown"
 
 
+@pytest.mark.parametrize(
+    ("race", "metres", "goal", "state"),
+    [
+        ("1500m", 1500, 1080, "too_far"),  # 18:00, with 2:05 per 100 m at threshold
+        ("1500m", 1500, 1900, "realistic"),
+        ("1500m", 1500, 1800, "ambitious"),
+        ("1500m", 1500, 2000, "within_reach"),
+        ("3800m", 3800, 5300, "within_reach"),
+        ("750m", 750, 600, "too_far"),
+    ],
+)
+def test_a_swim_time_is_judged_from_css(kb, race, metres, goal, state):
+    """What a swimmer can do now lies between the edges of the zone the race is swum in."""
+    found = goal_time.assess_swim(kb, 125.0, race, metres, TODAY, RACE, goal)
+    assert found and found["state"] == state
+    now = found["now"]
+    assert now["fast"] < now["likely"] < now["slow"]
+    if race == "1500m":  # from threshold pace to 6% slower
+        assert (round(now["fast"]), round(now["slow"])) == (1875, 1988)
+    assert (found["shift"], found["pace_from"]) == (0.0, None)
+
+
 def test_only_what_says_enough_now_counts(kb):
     """An old, faster effort or one from the future does not take the place of a recent one."""
     tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}

@@ -10,17 +10,15 @@ from test_plan_checks import CASES, applied, kb  # noqa: F401  (the fixture)
 from vibesynergy.query import calendar_items, key_sessions, plan_checks, plan_preferences, schedule
 
 
-def test_key_sessions_are_the_ones_whose_role_is_key(kb) -> None:  # noqa: F811
+def test_key_sessions_are_the_ones_whose_role_is_key_and_the_tests(kb) -> None:  # noqa: F811
     case = CASES["polarised"]
     with applied(kb, case) as (rt, _season):
         found = plan_checks.stored(rt.engine, rt.settings.data_dir, chosen=case.settings())
-        wanted = {
-            str(s["id"])
-            for w in found.season["weeks"]
-            for s in w["sessions"]
-            if plan_preferences.is_key(s)
-        }
-        assert wanted  # a plan of the method has key sessions
+        planned = [s for w in found.season["weeks"] for s in w["sessions"]]
+        hard = {str(s["id"]) for s in planned if plan_preferences.is_key(s)}
+        tests = {str(s["id"]) for s in planned if s.get("role") == "test"}
+        assert hard and tests - hard  # a plan of the method has both
+        wanted = hard | tests
         # The same ids through the shared reader, for the stored settings of the install.
         from vibesynergy.query import plan_builder
 
