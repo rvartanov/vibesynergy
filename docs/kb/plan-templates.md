@@ -778,7 +778,8 @@ hard_step_minutes = 20
 # schema's voor een rit van een dag hebben hem ook zo. Oordeel.
 long_week_share = 0.55
 # Een tweede sleutelsessie komt alleen als de week dan nog dit deel van zijn minuten haalt, of
-# genoeg blijft voor het doel en niet onder `second_kept_share` zakt van de week zonder. Oordeel.
+# genoeg blijft voor het doel en niet onder `second_kept_share` zakt van de week zonder; dat laatste
+# alleen als er nog een rustige training naast past. Oordeel.
 second_week_share = 0.9
 second_kept_share = 0.8
 # Een herstelweek is een deel van de zwaarste van de laatste drie belastingsweken zoals die uitkwamen:
@@ -1289,13 +1290,13 @@ taper_share = 0.6
 long = 90
 minutes = 240
 [goals.time_trial.sizes.small]
-# Een rustige rit tot 75 minuten: met twee keer kracht past de zwaarste week dan in 6 uur.
+# Een rustige rit tot 60 minuten: met twee keer kracht past de zwaarste week dan in 6 uur.
 days_min = 3
 long_from = 75
 long_to = 120
 week_minutes = [180, 300]
 sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
-easy_minutes = { load = [30, 75], recovery = [30, 60], peak = [45, 75], taper = [40, 60], race = [30, 45] }
+easy_minutes = { load = [30, 60], recovery = [30, 60], peak = [45, 75], taper = [40, 60], race = [30, 45] }
 [goals.time_trial.sizes.middle]
 days_min = 4
 long_from = 90

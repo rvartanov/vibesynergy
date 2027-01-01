@@ -131,8 +131,10 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   the growth and first steps of the sport in `[rules.by_sport.ride]` (`method_of`, `rules_of`).
 - Coggan has two key sessions a week, in the base too (`second_base`: tempo next to sweet spot),
   and at least 80% easy riding from 8 hours a week (`easy_share_over`). A second key session is
-  left out when the week would lose too much riding by it (`second_week_share`) unless it
-  still holds what the goal asks and most of what it would hold without (`second_kept_share`). Without a long day of the athlete's own, the long ride goes to the
+  left out when the week would lose too much riding by it (`second_week_share`), unless an
+  easy ride still fits next to it and the week holds what the goal asks and most of what it
+  would hold without (`second_kept_share`). On three rides a week more riding therefore gives
+  a longer easy ride and one key session, not less riding. Without a long day of the athlete's own, the long ride goes to the
   other day of the weekend when only that leaves 48 hours around two key sessions. When hard
   work has to wait, both key sessions get shorter before the second one goes.
 - Somebody without hard work behind them starts with two key sessions of tempo or sweet spot,

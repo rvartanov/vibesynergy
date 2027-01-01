@@ -187,6 +187,23 @@ def test_who_rides_much_gets_the_hard_days_of_the_method(goal, days, weeks, much
     assert 75 <= easy <= 89
 
 
+def test_three_rides_a_week_give_no_less_to_who_rides_more():
+    """The second key session took the place of the only easy ride, and the week fell to two
+    thirds of what somebody rode already."""
+    kb, base = _tools()
+    means = []
+    for week in range(240, 481, 30):
+        start = Start(longest=120, week=week, quality=25, days=DAYS[3])
+        found = plan_templates.season(
+            kb, base, "coggan", "time_trial", "small", weeks=16, start=start
+        )
+        rows = plan_templates.card(kb, base, found)
+        load = [r["minutes"] for r in rows if r["kind"] == "load"]
+        means.append(sum(load) / len(load))
+        assert week > 360 or min(load) >= 0.7 * week, week
+    assert all(a <= b <= 1.1 * a for a, b in pairwise(means)), means
+
+
 @pytest.mark.parametrize("goal", ["time_trial", "road_race"])
 @pytest.mark.parametrize("weeks", [8, 12, 16])
 def test_from_nothing_the_first_hard_rides_are_tempo_or_sweet_spot(goal, weeks):

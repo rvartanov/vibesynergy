@@ -1282,7 +1282,8 @@ def season(
                     long + held - _minutes(any_measure, *_key(second), css) + (spare + 1) * top
                 )
                 kept = rules["second_kept_share"] * min(without, wanted)
-                least = min(least, max(g["enough"]["minutes"], kept))
+                if spare:  # with no easy session left in it the week would fall too far
+                    least = min(least, max(g["enough"]["minutes"], kept))
                 second = second if long + held + spare * top >= least else None
         whole = bool(plain.whole) and phase != "base" and kind in ("load", "peak") and not calm
         grows = plain.whole and long and (whole or phase == "base")
