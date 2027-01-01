@@ -14,14 +14,16 @@ from typing import Any
 import pytest
 import template_replay as replay
 from test_template_life import LIGHT, NOW, _made
-from test_template_races import DAYS, PAIRS, RUNNERS, _at, _minutes, _roles, _tools, _who
+from test_template_races import DAYS, PAIRS, RUNNERS, _at, _left_out, _minutes, _roles, _tools, _who
 from test_template_season import (
     HALF,
     MONDAY,
     OLYMPIC,
     RUN_10K,
+    TODAY,
     _answer,
     _apply,
+    _choose,
     _notes,
     _plan,
     _rows,
@@ -33,6 +35,7 @@ from test_template_season import (
 
 from vibesynergy.query import (
     kb_seeds,
+    plan_builder,
     plan_templates,
     race_events,
     template_season,
@@ -319,6 +322,28 @@ def test_events_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
     first = race - timedelta(weeks=8)
     _event(runtime, "unavailable", first, end_date=(first + timedelta(weeks=5)).isoformat())
     assert _answer(runtime).reasons == (template_season.EVENTS,)
+    season = _left_out(runtime, template_season.EVENTS)
+    assert any(
+        w["sports"].get("run")
+        for w in season["weeks"]
+        if w["start"] == (first + timedelta(days=1)).isoformat()
+    )
+
+
+def test_a_club_training_and_a_trip_are_left_out_one_after_the_other(runtime, on):
+    """What was left out before stays out when something else stands in the way too."""
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    _club(runtime, MONDAY + timedelta(days=2), "run", 45)
+    current = plan_builder.settings(runtime.engine, runtime.settings.data_dir, TODAY)["settings"]
+    goal = template_season._key(current, race)
+    _choose(runtime, leave_out={"goal": goal, "what": [template_season.FIXED_MOMENTS]})
+    season = _answer(runtime).season
+    assert not any(s.get("fixed") for w in season["weeks"] for s in w["sessions"])
+    first = race - timedelta(weeks=8)
+    _event(runtime, "unavailable", first, end_date=(first + timedelta(weeks=5)).isoformat())
+    season = _left_out(runtime, template_season.EVENTS, template_season.FIXED_MOMENTS)
+    assert not any(s.get("fixed") for w in season["weeks"] for s in w["sessions"])
 
 
 def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):

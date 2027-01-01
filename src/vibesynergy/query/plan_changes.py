@@ -887,6 +887,10 @@ def preview(
                     # Not enough time for the goal: what the athlete stores to go on all the same.
                     **{k: exc.flag[k] for k in ("short_of_goal",) if k in exc.flag},
                 }
+                if no_time := template_season.no_time(engine, exc.flag, plan_language(data_dir)):
+                    out["stays"]["no_time"] = no_time
+                if blocked := template_season.blocked(exc.flag, plan_language(data_dir)):
+                    out["stays"]["blocked"] = blocked
             out["broken"] = isinstance(exc, plan_guard.Broken)
             return out
         now = plan_builder.chosen_settings(data_dir)
