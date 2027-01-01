@@ -192,6 +192,19 @@ def test_hours_never_given_are_no_limit_when_the_plan_goes_on(runtime):
     assert "hours_max" not in _stored(runtime)
 
 
+def test_the_hours_of_a_plan_of_before_are_no_limit_for_one_from_a_template(runtime):
+    _settings(runtime, weeks=20, distance="10k", hours_min=2, hours_max=3.5, builder="")
+    plan_builder.apply(
+        runtime.engine, runtime.settings.data_dir, TODAY, reason="built", author="athlete"
+    )
+    _settings(runtime, weeks=20, plan=False, distance="10k", hours_min="", hours_max="", builder="")
+    assert plan_builder.defaults(runtime.engine, LATER)["hours_max"] <= 3.5
+    said = _said(LATER, NEXT, longest=90, week=240, quality=10)
+    seen = _look(runtime, LATER, builder="template", starting_point=said)
+    assert not seen.get("stays"), seen["stays"]
+    assert seen["template"]["kind"] == "template" and seen["glance"]["peak_hours"] > 3.5
+
+
 def test_the_plan_is_not_read_back_as_the_hours_the_athlete_has(runtime):
     _without_hours(runtime)
     assert plan_builder.defaults(runtime.engine, LATER)["hours_max"] == 10.0
