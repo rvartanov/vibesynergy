@@ -523,12 +523,18 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
         parts.append(f"methode ({_source('method', answers, form)}): {name} (id {method})")
     details = answers.get("details") or {}
     if details.get("settings"):
-        rest = {k: v for k, v in details["settings"].items() if k != "starting_point"}
+        said = ("starting_point", "short_of_goal")
+        rest = {k: v for k, v in details["settings"].items() if k not in said}
         if rest:
             given = json.dumps(rest, ensure_ascii=False, sort_keys=True)
             parts.append(f"schema-instellingen ({CHOSEN_NOW}, gelden bij doorvoeren): {given}")
         if point := details["settings"].get("starting_point"):
             parts.append(_start_words(point))
+        if details["settings"].get("short_of_goal"):
+            parts.append(
+                f"te weinig tijd voor dit doel ({CHOSEN_NOW}): hij weet dat het schema het doel "
+                "niet haalt en wil het toch; bouw zo ver als veilig kan en zeg dat erbij"
+            )
     for sport, days in (details.get("long_days") or {}).items():
         chosen = ", ".join(DAY_WORDS[int(d)] for d in days) or "geen voorkeur"
         parts.append(f"dag van de lange training {SPORT_WORDS[sport]} ({CHOSEN_NOW}): {chosen}")
@@ -1607,7 +1613,7 @@ DETAIL_KEYS = (
     "equipment",
 )
 # What the plan form with the wizard (#1189) sends besides, while plan templates are on.
-WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength")
+WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength", "short_of_goal")
 # Next to those: ``long_days``, per sport the days of the long session he changed (his other day
 # preferences stay as they are when it is saved), and ``cleared``, the settings he took back.
 WIZARD_DETAILS = ("long_days", "cleared")
