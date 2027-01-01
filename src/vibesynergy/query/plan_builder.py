@@ -8053,7 +8053,15 @@ def _beside(
     first: date,
 ) -> dict[str, float]:
     """Per week (its Monday) the minutes the plan will really hold more, or less, than the
-    season gives it: what the athlete set, moved or skipped stays so."""
+    season gives it: what the athlete set, moved or skipped stays so. Only what the week's
+    hours count (``plan_week_hours.counts``): never core and mobility."""
+    from vibesynergy.query import template_season
+
+    def minutes(session: dict[str, Any], week: dict[str, Any]) -> float:
+        covers = (week.get("hours_detail") or {}).get("covers") or plan_week_hours.COVERS_ALL
+        own = bool(week.get("own_lengths"))
+        return session["minutes"] if plan_week_hours.counts(session, (), covers, own) else 0
+
     writes = {str(s["id"]): s for s in written}
     out = {}
     for w in wanted:
@@ -8064,7 +8072,7 @@ def _beside(
         ids = {i for i, s in writes.items() if s["date"] in days}
         season = {(s["date"], slot_head(s["sport"])) for s in w["sessions"]}
         more = sum(
-            (r["duration_s"] or 0) / 60
+            minutes({**template_season.counted(r), "minutes": (r["duration_s"] or 0) / 60}, w)
             for r in stored
             if r["status"] == "planned"
             and r["date"] in days
@@ -8081,7 +8089,7 @@ def _beside(
             if not s.get("remove")
         }
         less = sum(
-            s["minutes"] for s in w["sessions"] if (s["date"], slot_head(s["sport"])) not in there
+            minutes(s, w) for s in w["sessions"] if (s["date"], slot_head(s["sport"])) not in there
         )
         if round(more - less):
             out[w["start"]] = more - less

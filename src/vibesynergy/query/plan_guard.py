@@ -61,6 +61,12 @@ class Broken(ValueError):
         said = "; ".join(f["text"] for f in found[:3])
         super().__init__(f"nothing stored, the plan stays as it was: {said}")
 
+    @property
+    def week(self) -> str | None:
+        """The Monday of the first week that would hold two sets of sessions: the portal says
+        that in the athlete's language, with the date as they write it."""
+        return next((f["date"] for f in self.faults if f["kind"] == WEEK), None)
+
 
 def _leaves(steps: list[dict[str, Any]], times: int = 1) -> list[tuple[dict[str, Any], int]]:
     out: list[tuple[dict[str, Any], int]] = []

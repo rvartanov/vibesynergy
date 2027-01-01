@@ -3072,6 +3072,11 @@ def _fixed(row: dict[str, Any]) -> dict[str, Any]:
     return {"fixed": True, "counts": stamp.get("counts"), "sport": row["sport"] or ""}
 
 
+def counted(row: dict[str, Any]) -> dict[str, Any]:
+    """A stored session as ``plan_week_hours.counts`` reads one."""
+    return {"sport": _kind(row), **_fixed(row)}
+
+
 def _above(
     parquet: Path, key: str, bounds: tuple[tuple[str, float], ...]
 ) -> tuple[dict[str, float], float | None] | None:

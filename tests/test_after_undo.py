@@ -191,11 +191,14 @@ def test_a_week_of_two_plans_is_refused(undone, monkeypatch):
     """Whatever would bring it about: nothing is stored, and the preview says so."""
     monkeypatch.setattr(plan_builder, "two_sets", lambda *a: [SECOND_WEEK.isoformat()])
     before = _per_week(undone)
-    assert _look(undone, TODAY, training_days=SECOND)["broken"]
+    seen = _look(undone, TODAY, training_days=SECOND)
+    assert seen["broken"] and seen["broken_week"] == SECOND_WEEK.isoformat()
     with pytest.raises(plan_guard.Broken, match="two plans"):
         _by_builder(undone)
-    with pytest.raises(plan_changes.ChangeError):
+    with pytest.raises(plan_changes.ChangeError) as refused:
         _commit(undone, TODAY, training_days=SECOND)
+    assert refused.value.code == "plan_broken"
+    assert refused.value.values == {"week": SECOND_WEEK.isoformat()}
     assert _per_week(undone) == before
 
 
@@ -217,9 +220,17 @@ def test_two_sets_are_told_from_the_athletes_own_sessions():
 def test_the_preview_counts_what_stays_and_what_is_skipped():
     """The hours of a week are those of the plan as it will be, not of the season alone."""
 
-    def row(n: int, status: str = "planned") -> dict[str, Any]:
-        day = MONDAY + timedelta(days=n)
-        return {"id": f"s{n}", "date": day, "status": status, "slot": "run", "duration_s": 3600}
+    def row(n: int, status: str = "planned", slot: str = "run", **stamp: Any) -> dict[str, Any]:
+        sport = {"run": "Run", "strength": "WeightTraining"}.get(slot, "Yoga")
+        return {
+            "id": f"s{n}",
+            "date": MONDAY + timedelta(days=n),
+            "status": status,
+            "slot": slot,
+            "sport": sport,
+            "duration_s": 3600,
+            "workout": {"template": stamp} if stamp else {},
+        }
 
     def new(n: int) -> dict[str, Any]:
         day = (MONDAY + timedelta(days=n)).isoformat()
@@ -231,3 +242,17 @@ def test_the_preview_counts_what_stays_and_what_is_skipped():
     assert count([], writes, [week], MONDAY) == {}
     assert count([row(4)], writes, [week], MONDAY) == {MONDAY.isoformat(): 60}
     assert count([row(2, "skipped")], writes[:1], [week], MONDAY) == {MONDAY.isoformat(): -45}
+    # By the week's own rules: what its hours never held is not taken off or put on.
+    core = {**new(4), "sport": "core", "minutes": 20}
+    strength = {**new(4), "sport": "strength"}
+    endurance = {"hours_detail": {"covers": "endurance"}}
+    monday = MONDAY.isoformat()
+    assert count([], writes, [{**week, "sessions": [*week["sessions"], core]}], MONDAY) == {}
+    assert count([row(4, slot="core")], writes, [week], MONDAY) == {}
+    lifted = {**week, "sessions": [*week["sessions"], strength]}
+    assert count([], writes, [lifted], MONDAY) == {monday: -45}
+    assert count([], writes, [{**lifted, **endurance}], MONDAY) == {}
+    assert count([row(4, slot="strength")], writes, [{**week, **endurance}], MONDAY) == {}
+    club = {"id": "fixed", "counts": False}
+    assert count([row(4, **club)], writes, [week], MONDAY) == {}
+    assert count([row(4, **{**club, "counts": True})], writes, [week], MONDAY) == {monday: 60}

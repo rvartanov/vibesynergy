@@ -896,6 +896,7 @@ def preview(
                 if blocked := template_season.blocked(exc.flag, plan_language(data_dir)):
                     out["stays"]["blocked"] = blocked
             out["broken"] = isinstance(exc, plan_guard.Broken)
+            out["broken_week"] = exc.week if isinstance(exc, plan_guard.Broken) else None
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
@@ -1043,7 +1044,9 @@ def refuse_half(engine: Engine, data_dir: Any, today: date, edits: list[dict[str
     if found["blocked"]:
         raise ChangeError(found["error"], code="not_whole", values=found["blocked"])
     if found["broken"]:
-        raise ChangeError(found["error"], code=plan_guard.Broken.code)
+        week = found.get("broken_week")
+        values = {"week": week} if week else None
+        raise ChangeError(found["error"], code=plan_guard.Broken.code, values=values)
 
 
 # What only means something together: a newer choice in one of these was made with the others
@@ -1089,9 +1092,9 @@ def take_back(
     the plan, and the caller hears why. ``wrote``: the settings as this change saved them."""
     if followed.get("refused"):
         put_back(data_dir, before, wrote)
-        raise ChangeError(
-            str(followed["error"]), code=followed["refused"], values=followed.get("stays")
-        )
+        week = followed.get("broken_week")
+        values = {"week": week} if week else followed.get("stays")
+        raise ChangeError(str(followed["error"]), code=followed["refused"], values=values)
 
 
 def save_settings(
@@ -1569,6 +1572,8 @@ def follow(
                 out["refused"] = getattr(exc, "code", "plan_moved")
             if isinstance(exc, plan_builder.Stays):
                 out["stays"] = {"text": exc.said(plan_language(data_dir))}
+            if isinstance(exc, plan_guard.Broken) and exc.week:
+                out["broken_week"] = exc.week
         else:
             out["revision"] = done.get("revision")
             out["new_plan"] = first_plan

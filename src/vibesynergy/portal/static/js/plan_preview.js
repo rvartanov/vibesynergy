@@ -341,11 +341,15 @@ export const cannotApply = (data) => Boolean(data.blocked || data.stays || (data
 
 const NO_GOAL = N("Choose a race in the future first. For a plan without a race, ask your AI coach or take a ready-made plan.");
 
-function summaryText(data) {
+// A build that would put the sessions of two plans in one week is refused (`plan_guard`).
+const twoPlans = (monday) => t("Nothing was changed: the week of {date} would get the sessions of two plans. Your plan stays as it is.", { date: longDate(monday) });
+
+export function summaryText(data) {
   if (data.answers_only) return t("Your answers are kept. They change nothing in the plan you have now.");
   if (!data.plan && !data.new_plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   // No goal yet is a step to take, not a fault: its sentence says what to choose.
   if (data.error === NO_GOAL) return t(NO_GOAL);
+  if (data.broken_week) return twoPlans(data.broken_week);
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: plainError(data.error) });
   const n = data.counts;
   if (nothing(data) && !data.unchanged) return t("Your calendar stays as it is. Your choices count from the next change of your plan on.");
@@ -550,6 +554,7 @@ function dialog() {
 /** The error a change call gave, in words for the page (a race error keeps its code). */
 export function changeProblem(error) {
   if (error?.code === "not_whole") return t("Your current plan stays as it is: with this change it would not fit your goal.");
+  if (error?.code === "plan_broken" && error.values?.week) return twoPlans(error.values.week);
   if (error?.code === "template_stays" && error.values?.text) return error.values.text;
   if (error?.code === "duplicate") {
     return t("{name} on {date} is already in your races and events. Change that one instead.", {
