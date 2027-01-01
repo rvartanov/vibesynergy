@@ -657,7 +657,7 @@ plan template made; any other run keeps such a step without a target, as before.
     session gets shorter first, down to an easy one, and then the key session has fewer repeats.
     In a triathlon a long session that is still behind what the distance asks does not wait for
     that: then the key session makes way, and a long one that got shorter for a key session that
-    had no room in the end gets its minutes back. Beside a moment an easy run may be the
+    had no room in the end gets its minutes back when no other sport loses any. Beside a moment an easy run may be the
     shortest there is (20 minutes): without it the week stays a few minutes short of one more
     run, every week again. The long ride with a run after it takes a day without a moment, and
     the long swim without a stop is the last swim to go.

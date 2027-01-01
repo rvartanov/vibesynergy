@@ -697,7 +697,8 @@ class _Season:
 
     def lighten(self, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The week made light enough (:meth:`_lighten`). A long ride or run that got shorter
-        for a key session that had no room in the end either, gets its minutes back."""
+        for a key session that had no room in the end either, gets its minutes back, unless a
+        sport holds less that way."""
         found = self._lighten(sessions)
 
         def hard(rows: list[dict[str, Any]], sport: str) -> bool:
@@ -709,7 +710,12 @@ class _Season:
             return found
         self.no_key = lost
         other, self.no_key = self._lighten(sessions), set()
-        return other
+
+        def held(rows: list[dict[str, Any]], sport: str) -> float:
+            return sum(self.size(s)["minutes"] for s in rows if s["sport"] == sport)
+
+        # Never at the cost of another sport.
+        return other if all(held(other, x) >= held(found, x) for x in SPORTS) else found
 
     def _lighten(self, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The week, with less of it until it follows safely on the last weeks and is easy
