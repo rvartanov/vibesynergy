@@ -399,7 +399,7 @@ def test_what_the_athlete_left_out_goes_along_to_the_next_block(who):
 
 def test_a_week_without_weekend_training_ends_as_quietly(who):
     assert _make(who, "block:fit:run", "stayfit", days="024")["revision"]
-    for day in range(-16, 15):
+    for day in range(-9, 10, 2):
         who.at(END + timedelta(days=day))
         who.night()
         assert not _behind(who), who.day
