@@ -522,6 +522,7 @@ webhooks. The paths stay `/vibesynergy/...`; only the host changes.
 | Login keeps asking again from another device | You're on plain `http://`: use HTTPS (see above). |
 | `serve` refuses to start: old database | `vibesynergy db upgrade`, then start again. |
 | Port 8447 already in use | Container: change the left side of `127.0.0.1:8447:8447` (and use that port in the login link too). uv: `[portal] port = 8457` in the config. |
+| You want plans as they were made before plan templates | Set the environment variable `VIBESYNERGY_PLAN_TEMPLATES` to `0` and start again. Container: `VIBESYNERGY_PLAN_TEMPLATES: "0"` in `compose.yaml` (or `-e VIBESYNERGY_PLAN_TEMPLATES=0` with `docker run`). systemd: `Environment=VIBESYNERGY_PLAN_TEMPLATES=0` in the unit. The plan you have stays; the plan form, plans without a race and plans from a template are then off, and the ready-made 10 km and half marathon plans are back. |
 | Something else | **Report a bug** in the footer of every page (and under Settings → System) opens a bug report on GitHub. What it needs: [docs/REPORTING.md](docs/REPORTING.md). |
 
 For a bug report, `vibesynergy support bundle` writes one zip in the current folder: version,

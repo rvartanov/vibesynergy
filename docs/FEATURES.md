@@ -836,10 +836,8 @@ Details: [SOURCES.md](SOURCES.md).
   under **Earlier**, closed. **+ Race** and a tap on a card open the item sheet with Race
   chosen. A race draft is listed here too; Edit opens it in the sheet. Read-only on a share
   link.
-- **No race and no AI coach**: the plan builder only makes plans toward a race, so its button is
-  off with that reason and a link to the ready-made plans.
-- **Ready-made plans** (#430), on Build a plan below the form, without the AI coach: 10 km
-  (10 weeks), half marathon (14) and ride base (8). Choose a start or race date, your
+- **Ready-made plans** (#430), on Build a plan, without the AI coach: ride base (8 weeks) and
+  walking and running (14 weeks), each a goal in the form. Choose a start or race date, your
   training days and the long-session day; a plan that does not fit is greyed with its
   reason. The preview shows the weeks, the sessions and what else is in them (races,
   calendar items, limits). **Put in calendar** is one plan revision: it replaces the planned
@@ -849,10 +847,10 @@ Details: [SOURCES.md](SOURCES.md).
   feel, ending at 30 minutes without a break. After each week Today asks how to go on: to the
   next week, the same week again or a week back. The last two move the rest of the plan along,
   with undo; without an answer the plan goes on.
-- **One form for every plan** (#1189, only while plan templates are switched on with
-  `VIBESYNERGY_PLAN_TEMPLATES`; without it this page is as described above and below): what you
-  train for and the training method first, then a few plain questions about where you are now,
-  then **Make it directly** (without AI) or **With the AI coach**, who gets the same answers.
+- **One form for every plan** (#1189): what you train for (a race, or a block without one) and the
+  training method first, then a few plain questions about where you are now, then **Make it
+  directly** (without AI) or **With the AI coach**, who gets the same answers. An install can
+  switch this form and its plan templates off ([INSTALL.md](../INSTALL.md#problems)).
   - A goal or method without a plan template is grey with its reason. Ride base and walking and
     running are goals without a race; the fixed 10 km and half marathon plans make way for the
     templates. The former form is in the closed row **Another goal, or all plan settings**.
@@ -861,6 +859,8 @@ Details: [SOURCES.md](SOURCES.md).
     a careful start.
   - The preview shows where you start, what your goal asks, whether you get there and the first
     weeks. **Put in calendar** is one change; **Undo** brings back the plan and the settings.
+  - When your earlier plan was for a later race that is gone or is no longer a main race, its
+    workouts after the new plan go too. The preview says how many and from which day.
   - On a plan that is under way new answers about the start change nothing. The form says so
     and offers to start again from the next week, or to go on with the plan.
 - **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,
@@ -1535,7 +1535,7 @@ Details: [SOURCES.md](SOURCES.md).
   look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
   reliably from a stored plan (a hand-written session's role, a week without a kind) is
   skipped and listed as not checked, never guessed.
-  On a plan made from a plan template (`VIBESYNERGY_PLAN_TEMPLATES`, off) only the rules that
+  On a plan made from a plan template only the rules that
   hold for any builder run; those of the season method are listed as not checked.
   The checks include one hard session a day (`day.one_hard`; a method whose core is a double
   day, such as the Norwegian threshold pair with a morning and an evening session, counts that

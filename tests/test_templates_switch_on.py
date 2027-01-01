@@ -16,14 +16,19 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from season_life import IDS, Life
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from test_template_season import MONDAY, TODAY
 
 from vibesynergy.core.config import load_settings
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import (
+    best_source,
     garmin_strength,
     ical_feed,
+    kb_seeds,
     plan_checks,
     plan_methods,
     plan_model,
@@ -251,6 +256,75 @@ def test_a_plan_under_way_does_what_it_did(life, monkeypatch, sport, moment):
     _keep(f"switch-{sport}-{moment}", who.said)
     now = _said(who)
     assert was == now, _differ(was, now)
+
+
+def _stored(who: Life) -> dict[str, list[tuple[Any, ...]]]:
+    """Every row about the plan and the calendar, with its ids, versions and times."""
+    from vibesynergy.store.schema import metadata
+
+    names = [n for n in metadata.tables if n.startswith(("plan", "calendar_", "athlete_limit"))]
+    with who.rt.engine.connect() as conn:
+        return {
+            n: [tuple(r) for r in conn.execute(text(f"select * from {n} order by rowid"))]
+            for n in sorted(names)
+        }
+
+
+SEEN = ("today", "season", "planning", "chart", "revisions", "csv", "feed")
+
+
+@pytest.mark.parametrize("plan", ["run", "triathlon", "ready-made"])
+def test_the_update_that_switches_templates_on_leaves_a_plan_as_it_is(life, monkeypatch, plan):
+    """A plan and settings from before the update, and the app that starts again with templates
+    on by default: not a row of the plan, a setting or a page is another after the start, a
+    sync and the nights. A rebuild and an undo then do what they do with the switch off."""
+    after: dict[str, list[str]] = {}
+    body = {"plan": "run-10k", "days": [1, 3, 5, 6], "long_day": 6}
+    for switch in ("off", "on"):
+        who = life(switch)
+        _switch(monkeypatch, False)
+        who.at(TODAY)
+        if plan == "ready-made":
+            assert who.ask("plan/ready/apply", body | {"lang": "en"})["revision"]
+        else:
+            _begin(who, plan)
+        who.at(_monday(1))
+        who.night()
+        rows, pages = _stored(who), who.pages()
+        chosen = prefs.load(who.rt.settings.data_dir)
+        assert rows["plan_session"] and rows["plan_week"]
+        if switch == "on":
+            monkeypatch.delenv(template_season.ENV)
+            assert template_season.enabled()
+        kb_seeds.sync(who.rt.engine, create_only=False)
+        who.client = TestClient(create_portal_app(who.rt), base_url="http://localhost")
+        for _ in range(2):
+            best_source.rebuild(who.rt.engine, who.rt.settings)
+            who.night()
+        now = _stored(who)
+        assert {n for n in rows if rows[n] != now[n]} == set()
+        assert prefs.load(who.rt.settings.data_dir) == chosen
+        again = who.pages()
+        assert {n for n in SEEN if again[n] != pages[n]} == set()
+        after[switch] = []
+        who.said.clear()
+        where = (who.rt.engine, who.rt.settings.data_dir, who.day)
+        try:
+            done = plan_replan.apply(*where, reason="a look", author="athlete")
+            assert done["written"]
+        except ValueError as exc:
+            who.said.append((str(who.day), "replan", 400, str(exc)))
+        after[switch].append(who.state())
+        last = who.get("plan/revisions")["revisions"][0]["id"]
+        who.ask(f"plan/revisions/{last}/revert", {})
+        assert who.said[-1][2] == 200
+        after[switch] += [who.state(), _said(who)]
+        if plan == "ready-made":
+            assert not who.sessions(who.day, RACE)
+            who.ask("plan/ready/preview", body)
+            assert who.said.pop()[2] == (400 if switch == "on" else 200)
+    for was, is_now in zip(after["off"], after["on"], strict=True):
+        assert was == is_now, _differ(was, is_now)
 
 
 def _differ(one: str, two: str) -> str:
