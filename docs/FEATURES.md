@@ -1847,10 +1847,14 @@ Details: [SOURCES.md](SOURCES.md).
   in the workout's gear history (VibeSynergy, Strava or Garmin). The main item counts in the
   km totals at once. A session that was recorded twice counts once, on one item: your own
   choice on either record (the latest when they differ), else the gear a service gave, else
-  the sport's default. Totals a service reports itself stay as it gives them. An update
+  the sport's default. The page of either record names that item, and *Automatic* there
+  clears your choice on both. Totals a service reports itself stay as it gives them. An update
   corrects the history too, with the distance kept from each last service, so the distance
-  since that service stays true; `vibesynergy gear correct --dry-run` shows it without
-  writing, and `--undo` puts the old distances back.
+  since that service stays true. It changes a distance only when that was the gear's total at
+  that service, worked out from the gear list, the workouts and the gear history of then; any
+  other is left alone. `vibesynergy gear correct --dry-run` shows both without writing, and
+  `--undo` puts the old distances back. A maintenance item counts from the gear's total at the
+  moment you save it.
 
 ## Health
 

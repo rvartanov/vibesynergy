@@ -257,12 +257,12 @@ class GearServiceAdd(BaseModel):
     what: str = Field(min_length=1, max_length=80)
     every_km: float | None = Field(default=None, gt=0, lt=100_000)
     every_days: int | None = Field(default=None, gt=0, lt=3660)
-    km_now: float | None = Field(default=None, ge=0)
+    km_now: float | None = Field(default=None, ge=0, description="not used: the total counts")
 
 
 class GearServiceDone(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    km_now: float | None = Field(default=None, ge=0)
+    km_now: float | None = Field(default=None, ge=0, description="not used: the total counts")
 
 
 class CoachLogRevert(BaseModel):

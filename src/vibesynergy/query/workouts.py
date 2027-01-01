@@ -484,7 +484,7 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
             )
         }
         own = {r.source_ref: (r.ref, r.updated_at) for r in conn.execute(select(activity_gear))}
-        defaults = {r.sport: (r.ref, r.since) for r in conn.execute(select(gear_default))}
+        defaults = {r.sport: r for r in conn.execute(select(gear_default))}
         groups = conn.execute(
             select(
                 activity_unified.c.group_id,
@@ -508,9 +508,11 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
     out = []
     for group_id, sport, day, distance, sources, start, _seconds in groups:
         sources = sources or []
-        base = next((source_gear[s] for s in sources if s in source_gear), None)
+        base_from = next((s for s in sources if s in source_gear), None)
+        base = source_gear[base_from] if base_from else None
         mine = [own[s] for s in sources if s in own]
-        usual = defaults[sport][0] if sport in defaults and day >= defaults[sport][1] else None
+        default = defaults.get(sport)
+        usual = default.ref if default is not None and day >= default.since else None
         if mine:
             ref, how = gear_sessions.latest(mine), "own"
         elif base:
@@ -527,10 +529,12 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
                 "date": str(day),
                 "m": distance or 0,
                 "base": base,
+                "base_from": base_from,
                 "ref": ref,
                 "how": how,
                 "own": mine,
                 "default": usual,
+                "default_at": default.updated_at if default is not None else None,
                 "start": start,
                 "session": counts.get(group_id, group_id),
             }
@@ -543,20 +547,31 @@ def _adjustments(engine: Engine) -> dict[str, dict[str, Any]]:
     return gear_sessions.adjustments(_group_gear(engine))
 
 
+def counted_gear(engine: Engine, group_id: str) -> tuple[str | None, str | None]:
+    """The gear this activity counts on and how it got it. Of a session that was recorded
+    twice that can be the gear of the other record (``gear_sessions``)."""
+    rows = _group_gear(engine)
+    row = next((r for r in rows if r["group_id"] == group_id), None)
+    if row is None:
+        return None, None
+    session = [r for r in rows if r["session"] == row["session"]]
+    return gear_sessions.counted(session).get(group_id, (row["ref"], row["how"]))
+
+
 def activity_gear_of(
     engine: Engine, raw: RawStore, activity_id: str, today: date
 ) -> dict[str, Any]:
     """The gear of one activity, how it got it (source, own, default) and what you can pick."""
     group_id = views.resolve_activity(engine, activity_id)
-    row = next((r for r in _group_gear(engine) if r["group_id"] == group_id), None)
+    ref, how = counted_gear(engine, group_id)
     items = gear(engine, raw, today)["gear"]
     return {
-        "ref": row["ref"] if row else None,
-        "how": row["how"] if row else None,
+        "ref": ref,
+        "how": how,
         "options": [
             {"ref": g["ref"], "name": g["name"], "kind": g["kind"]}
             for g in items
-            if g["status"] != "retired" or (row and g["ref"] == row["ref"])
+            if g["status"] != "retired" or g["ref"] == ref
         ],
     }
 
@@ -658,10 +673,10 @@ def add_service(
     *,
     every_km: float | None,
     every_days: int | None,
-    km_now: float | None,
+    raw: RawStore,
     today: date,
 ) -> str:
-    """A maintenance item for one gear item, counted from now."""
+    """A maintenance item for one gear item, counted from its total now."""
     what = (what or "").strip()
     if not what or len(what) > 80:
         raise ValueError("say what the maintenance is (at most 80 characters)")
@@ -674,6 +689,7 @@ def add_service(
     import secrets
 
     service_id = "svc_" + secrets.token_hex(6)
+    total, now = _total_km(engine, raw, ref, today), utc_now()
     with engine.begin() as conn:
         conn.execute(
             gear_service.insert().values(
@@ -683,25 +699,38 @@ def add_service(
                 every_km=every_km,
                 every_days=every_days,
                 last_done=today,
-                last_km=km_now,
-                counted_once=True,
-                updated_at=utc_now(),
+                last_km=total,
+                counted_at=now,
+                updated_at=now,
             )
         )
     return service_id
 
 
-def service_done(engine: Engine, service_id: str, *, km_now: float | None, today: date) -> None:
+def _total_km(engine: Engine, raw: RawStore, ref: str, today: date) -> float | None:
+    """The gear's total of this moment: what a service is counted from. An open page can hold
+    an older one."""
+    items = gear(engine, raw, today)["gear"]
+    return next((g["total_km"] for g in items if g["ref"] == ref), None)
+
+
+def service_done(engine: Engine, service_id: str, *, raw: RawStore, today: date) -> None:
+    """The maintenance was done today, at the gear's total of this moment."""
+    with engine.connect() as conn:
+        ref = conn.scalar(select(gear_service.c.ref).where(gear_service.c.id == service_id))
+    if ref is None:
+        raise ValueError("no such maintenance item")
+    total, now = _total_km(engine, raw, ref, today), utc_now()
     with engine.begin() as conn:
         found = conn.execute(
             gear_service.update()
             .where(gear_service.c.id == service_id)
             .values(
                 last_done=today,
-                last_km=km_now,
+                last_km=total,
                 last_km_before=None,
-                counted_once=True,
-                updated_at=utc_now(),
+                counted_at=now,
+                updated_at=now,
             )
         )
     if found.rowcount != 1:

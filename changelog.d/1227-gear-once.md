@@ -1,2 +1,4 @@
 - The distance of your shoes and bikes counts a session that was recorded twice once, on one item: your own choice on either record, else the gear a service gave, else your default. The history is corrected too, so a distance can go down after this update, and a warning about worn shoes can go away. Totals that Strava reports itself stay the same (#1227).
-- The distance at the last service of a part is corrected along with it, so the distance since that service stays right. `vibesynergy gear correct --dry-run` shows the changes without writing them, and `--undo` puts the old distances back (#1227).
+- The distance at the last service of a part is corrected along with it, so the distance since that service stays right. Where it is not certain what that distance held, it stays as it is. `vibesynergy gear correct --dry-run` shows what changes and what is left alone without writing, and `--undo` puts the old distances back (#1227).
+- The page of a workout that was recorded twice names the gear it counts on, on both records (#1227).
+- A maintenance item counts from the total of the gear at the moment you save it, also from a page that was open for a while (#1227).

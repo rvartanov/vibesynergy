@@ -102,6 +102,15 @@ def current(engine: Engine, activity_id: str) -> dict[str, Any]:
     }
 
 
+def shown(engine: Engine, activity_id: str) -> dict[str, Any]:
+    """``current``, with the main item the workout counts on: of a session that was recorded
+    twice that can be the other record's. Only for showing; the sync with Strava and Garmin
+    goes by each record's own gear."""
+    state = current(engine, activity_id)
+    main, how = workouts.counted_gear(engine, state["group"])
+    return {**state, "main": main, "how": how}
+
+
 def refs_of(state: dict[str, Any]) -> list[str]:
     """The gear of a state as one list: the main item first, then the extras."""
     return ([state["main"]] if state.get("main") else []) + sorted(state.get("extras") or [])
@@ -273,6 +282,28 @@ def set_gear(
     history; with the text sync on, a published workout is passed on after a short wait."""
     extras = sorted(set(extras or []))
     _check(engine, raw, main, extras, today)
+    if main is None:
+        # Back to automatic is for the session: a choice on its other record would still count.
+        for other in _chosen_beside(engine, activity_id):
+            _link(engine, other, None, current(engine, other)["extras"], author)
+    return _link(engine, activity_id, main, extras, author)
+
+
+def _chosen_beside(engine: Engine, activity_id: str) -> list[str]:
+    """The other records of this session that have a choice of your own."""
+    group = views.resolve_activity(engine, activity_id)
+    rows = workouts._group_gear(engine)
+    session = next((r["session"] for r in rows if r["group_id"] == group), None)
+    return [
+        r["group_id"]
+        for r in rows
+        if r["session"] == session and r["group_id"] != group and r["own"]
+    ]
+
+
+def _link(
+    engine: Engine, activity_id: str, main: str | None, extras: list[str], author: str | None
+) -> dict[str, Any]:
     before = current(engine, activity_id)
     group = before["group"]
     write(engine, group, main, extras)
@@ -310,7 +341,7 @@ def page(rt, activity_id: str, today: date) -> dict[str, Any]:
     items = gear_map.catalog(engine, raw, today)
     by_ref = {i["ref"]: i for i in items}
     garmin = gear_map.garmin_of(engine)
-    state = current(engine, activity_id)
+    state = shown(engine, activity_id)
     group = state["group"]
     hint = suggest(engine, raw, group, today, items=items)
     linked = refs_of(state)

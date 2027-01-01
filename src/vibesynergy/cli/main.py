@@ -984,6 +984,8 @@ def serve(
         port = rt.settings.service_port
     _score_open_predictions(rt)
     _backfill_media_aliases(rt)
+    # A service the version before this one stored while `db upgrade` ran (#1227).
+    _count_gear_once(rt, upgraded=False)
     _move_icu_key_from_env(rt)
     from vibesynergy.coach_runner import restart as coach_restart
 
@@ -1683,7 +1685,8 @@ def gear_correct(
 ) -> None:
     """Count a session that was recorded twice once in the distance at each last service.
 
-    ``db upgrade`` does this by itself. Safe to run again: an item is corrected once. With
+    ``db upgrade`` does this by itself. Safe to run again: an item is corrected once. A
+    distance that is not surely the total of that moment is left alone, and named. With
     --dry-run also before the upgrade."""
     from vibesynergy.query import gear_sessions
 
@@ -1692,15 +1695,18 @@ def gear_correct(
     rt = _runtime(config, require_schema=not dry_run)
     if undo:
         count = gear_sessions.undo(rt.engine, say=_gear_line)
-        _gear_line(f"{count} put back. The next `vibesynergy db upgrade` corrects them again.")
+        _gear_line(
+            f"{count} put back. The next `vibesynergy db upgrade` or start of this version "
+            "corrects them again."
+        )
         return
     if not dry_run and not gear_sessions.waiting(rt.engine):
         _gear_line("nothing left to correct.")
         return
     found = gear_sessions.correct(rt.engine, rt.raw, dry_run=dry_run, say=_gear_line)
     _gear_line(
-        f"{found['services']} maintenance item(s) checked, {found['changed']} with a new distance"
-        + ("; nothing written (dry run)." if dry_run else ".")
+        f"{found['services']} maintenance item(s) checked, {found['changed']} with a new distance, "
+        f"{found['left']} left alone" + ("; nothing written (dry run)." if dry_run else ".")
     )
 
 
