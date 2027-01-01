@@ -24,8 +24,9 @@ TRIATHLETE = (("friel", "full", "middle"), 28, Athlete(sports=SPORTS))
 MARATHONER = (("pyramidal", "marathon", "middle"), 20, Start(longest=90, week=290, quality=20))
 OLYMPIC = (("friel", "olympic_tri", "middle"), 16, Athlete(sports=SPORTS))
 RIDER = (("coggan", "gran_fondo", "middle"), 20, Start(longest=150, week=400, quality=30))
-EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC, MARATHONER, RIDER]
-WHO = ["starter", "runner", "triathlete", "olympic", "marathoner", "rider"]
+SWIMMER = (("css", "1500m", "middle"), 16, Start(longest=50, week=160, quality=15))
+EVERYONE = [STARTER, RUNNER, TRIATHLETE, OLYMPIC, MARATHONER, RIDER, SWIMMER]
+WHO = ["starter", "runner", "triathlete", "olympic", "marathoner", "rider", "swimmer"]
 ORDER = ["not_enough", "tight", "on_course"]
 
 

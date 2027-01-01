@@ -157,12 +157,12 @@ class Week:
     def _most(self) -> float:
         return min((r.own_most for r in self.races if r.own), default=1.0)
 
-    def long(self, sport: str, minutes: float) -> float:
+    def long(self, sport: str, minutes: float, moments: bool = True) -> float:
         """What is left of a long session: nothing when a race or a moment of its sport is as
-        long."""
+        long. ``moments``: whether a moment can be the long session."""
         if any(r.sports == (sport,) and r.minutes >= minutes for r in self.races):
             return 0.0
-        if any(m.sport == sport and m.minutes >= minutes for m in self.moments):
+        if moments and any(m.sport == sport and m.minutes >= minutes for m in self.moments):
             return 0.0
         return minutes * min((r.long for r in self.races), default=1.0)
 

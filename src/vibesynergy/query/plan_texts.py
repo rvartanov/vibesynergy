@@ -460,6 +460,8 @@ def _each_lack(reasons: list[dict[str, Any]], tr: i18n.Translator) -> list[str]:
             out.append(tr("longest run {reached} of {wanted} minutes", **values))
         elif code == "ride":
             out.append(tr("longest ride {reached} of {wanted} minutes", **values))
+        elif code == "whole_swim":
+            out.append(tr("longest swim without a rest {reached} of {wanted} metres", **values))
         elif code == "minutes":
             out.append(tr("fullest week {reached} of {wanted} minutes", **values))
         elif code == "average":
@@ -637,7 +639,8 @@ def _first_steps(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     )
 
 
-KM = {"5k": "5 km", "10k": "10 km"}  # the distances that have no name of their own
+# The distances that have no name of their own.
+KM = {"5k": "5 km", "10k": "10 km", "750m": "750 m", "1500m": "1500 m", "3800m": "3800 m"}
 TRIATHLON = {
     "sprint": "sprint triathlon",
     "olympic": "Olympic triathlon",

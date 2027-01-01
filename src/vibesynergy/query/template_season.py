@@ -33,7 +33,7 @@ from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_templates as pt
-from vibesynergy.query import template_blocks, template_events, template_races
+from vibesynergy.query import template_blocks, template_events, template_races, workout_model
 from vibesynergy.query import template_match as tm
 from vibesynergy.query import triathlon_templates as tt
 from vibesynergy.query.stream_spans import MAX_GAP_S
@@ -42,7 +42,11 @@ from vibesynergy.query.workout_method import EFFORT, Method
 log = logging.getLogger(__name__)
 
 #: What an easy session of a sport is: its long one and any other.
-CALM = {"run": ("run_long", "run_easy"), "ride": ("ride_long", "ride_endurance")}
+CALM = {
+    "run": ("run_long", "run_easy"),
+    "ride": ("ride_long", "ride_endurance"),
+    "swim": ("swim_long", "swim_technique"),
+}
 ROW = "row"  # with a session of a week behind: the stored row it was read from
 RUNNING = "running"  # in a season: the days still to come of the week that is running
 
@@ -535,9 +539,16 @@ class _Asked:
 def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
     """The template's goal for the plan's sport and distance."""
     for name, g in kb["goals"].items():
-        if g["sport"] == current.get("sport") and g["race"] == current.get("distance"):
+        distance = g.get("distance", g["race"])  # a distance can be in two sports
+        if g["sport"] == current.get("sport") and distance == current.get("distance"):
             return str(name)
     return None
+
+
+def _farthest(goal: dict[str, Any]) -> float:
+    """The longest session a goal asks: minutes, and for a swim goal metres without a stop."""
+    enough = goal["enough"]
+    return float(enough["long"] if "long" in enough else enough["continuous"])
 
 
 def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
@@ -566,8 +577,8 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     if any(r["priority"] == "A" for r in before) or len(same) > 1:
         out.append(RACE_BETWEEN)
     kit = current.get("equipment") or {}
-    # Everything else has a stand-in; without any pool one of the three sports has no training.
-    if asked.three and kit.get("off"):
+    # Everything else has a stand-in; without any pool there is no swim training at all.
+    if "swim" in asked.sports and kit.get("off"):
         from vibesynergy.query import equipment, workout_method
 
         if equipment.lacks_pool(replace(workout_method.load(engine), equipment=kit)):
@@ -1343,8 +1354,8 @@ def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]
 
 
 class _Act(NamedTuple):
-    """What was done in one go: from when to when (``start`` and ``end``: moments), and the
-    stream it was recorded in."""
+    """What was done in one go: from when to when (``start`` and ``end``: moments), the
+    stream it was recorded in, and of a swim its metres when those are known."""
 
     day: date
     minutes: float
@@ -1352,6 +1363,7 @@ class _Act(NamedTuple):
     start: float
     stream: str | None
     end: float = 0.0
+    metres: float = 0.0
 
 
 class _Maker:
@@ -1424,7 +1436,8 @@ class _Maker:
             before = _goal_then(engine, asked, plan_id)
         if self.goal_s != before:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
-        self.css = known_now["swim"].get("css") if asked.three else None
+        self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
+        self.kb = kb = pt.for_swimmer(kb, self.css)
         self.run_pace = known_now["run"].get("threshold_pace")  # seconds per km
         race = kb["goals"][asked.goal]["race"]
         self.methods = {
@@ -1573,9 +1586,8 @@ class _Maker:
         chosen: dict[str, Any] = {
             "off": off | self._no_pool() if sport == "swim" else off,
             "long_day": self.long_days.get(sport, ""),
+            "css": self.css if sport == "swim" else None,
         }
-        if sport == "swim" and self.swim_days:
-            chosen["days"] = self.swim_days
         if not self.asked.three:
             chosen |= {
                 "days": self.days,
@@ -1585,6 +1597,8 @@ class _Maker:
                 "races": self.races,
                 "events": self.events,
             }
+        if sport == "swim" and self.swim_days:  # the pool's days go before the training days
+            chosen["days"] = self.swim_days
         if was is not None:
             return pt.Start(
                 longest=was.get("longest"),
@@ -1814,10 +1828,11 @@ class _Maker:
         mine = goals[self.asked.goal]
 
         def now(goal: str) -> dict[str, Any]:
-            return {**self.asked.current, "distance": goals[goal]["race"]}
+            g = goals[goal]
+            return {**self.asked.current, "distance": g.get("distance", g["race"])}
 
         def long(goal: dict[str, Any]) -> float:
-            return float(goal["enough"]["ride" if self.asked.three else "long"])
+            return float(goal["enough"]["ride"]) if self.asked.three else _farthest(goal)
 
         shorter = [
             g
@@ -2001,6 +2016,8 @@ class _Maker:
         sport = "strength" if strength else s.get("sport") or self.asked.sports[0]
         method = self.base if strength else self.methods[sport]
         n, ident, params = pt.DAYS.index(s["day"]), s["template"], s["params"]
+        if not strength:
+            params = pt.in_metres(self.plain[sport], ident, params, self.css)
         # A test of power on a day without a power meter: an easy ride of the same length.
         stand_in = workout_library.without_power(ident, params, method, monday + timedelta(days=n))
         ident, params = stand_in or (ident, params)
@@ -2154,7 +2171,12 @@ class _Maker:
         share = pt.tight_share(self.kb, self.asked.goal, under_way)
         if self.asked.three:
             return {sport: enough[sport] * share for sport in ("ride", "run")}
-        return {self.asked.sports[0]: enough["long"] * share}
+        sport = self.asked.sports[0]
+        if "continuous" in enough:  # metres: the time this swimmer needs for that session
+            return {
+                sport: pt.whole_minutes(self.plain[sport], enough["continuous"] * share, self.css)
+            }
+        return {sport: enough["long"] * share}
 
     def _pair(self) -> dict[str, Any] | None:
         """The long bricks the goal asks, as ``brick_pairs`` counts them."""
@@ -2466,7 +2488,7 @@ class _Maker:
             ident = tt.PLAIN_RIDE
         elif s["template"] == tt.RACE_RUN:
             ident = tt.PLAIN_RUN
-        elif sport == "swim":
+        elif sport == "swim" and self.asked.three:
             drills, sets = self.kb["goals"][self.asked.goal]["technique_steps"][0]
             ident, role, params = tt.EASY[sport], "easy", {"drills": drills, "sets": sets}
         else:
@@ -2548,6 +2570,7 @@ class _Maker:
                     a.c.elapsed_s,
                     a.c.start_utc,
                     a.c.stream_key,
+                    a.c.distance_m,
                 )
                 .where(a.c.local_date.between(first, until), a.c.group_id.not_in(second))
                 .order_by(a.c.start_utc, a.c.group_id)
@@ -2562,7 +2585,7 @@ class _Maker:
             over = min(read.date() - timedelta(days=2), until)
             days |= {first + timedelta(days=n) for n in range((over - first).days + 1)}
         out = []
-        for day, sport, moving, elapsed, start, stream in acts:
+        for day, sport, moving, elapsed, start, stream, distance in acts:
             days.add(day)
             if str(sport or "").lower() in own_load.PARENT_SPORTS:
                 continue
@@ -2570,7 +2593,10 @@ class _Maker:
             if found in self.asked.sports:
                 minutes, began = float(moving or elapsed or 0) / 60, start.timestamp()
                 end = began + float(max(moving or 0, elapsed or 0))
-                out.append(_Act(day, minutes, found, began, stream, end))
+                metres = float(distance or 0) if found == "swim" else 0.0
+                # A swim is asked in metres: who is faster than the plan counts on did no less.
+                minutes = max(minutes, pt.swim_minutes(self.kb, metres, self.css))
+                out.append(_Act(day, minutes, found, began, stream, end, metres))
         ended: dict[str, _Act] = {}  # per sport the recording before this one
         for n, act in enumerate(out):  # in the order they began
             before = ended.get(act.sport)
@@ -2613,6 +2639,9 @@ class _Maker:
             at = max(mine, key=lambda act: act.minutes)
             when = {"day": pt.DAYS[at.day.weekday()], "at": at.start}
             if n is None:  # done besides the plan
+                if sport == "swim" and all(act.metres for act in mine):
+                    swum = sum(act.metres for act in mine)
+                    minutes = pt.swim_minutes(self.kb, swum, self.css)
                 extra = {"sport": sport, "role": "easy", "rank": 9, "template": "", "params": {}}
                 did, planned = self._besides(extra, mine, self._easy(minutes)), self._easy(0)
                 out.append({**extra, **when, "did": did, "planned": planned})
@@ -2620,6 +2649,8 @@ class _Maker:
             session, planned, _ = past[n]
             found.add(n)
             hard = sum((seen[n][i] for i in parts), tm.Hard())
+            if sport == "swim":
+                minutes = self._swum(session, planned["minutes"], minutes, mine)
             did = self._really(_share(planned, minutes), planned["work"], hard)
             did = self._besides(session, mine, did)
             out.append({**session, **when, "did": did, "planned": planned})
@@ -2628,6 +2659,25 @@ class _Maker:
                 nothing = dict.fromkeys(planned, 0.0)
                 out.append({**session, "did": nothing, "planned": planned, pt.MISSED: True})
         return out
+
+    def _swum(
+        self, session: dict[str, Any], asked: float, minutes: float, acts: list[_Act]
+    ) -> float:
+        """The ``minutes`` of a swim session that were done, by its metres: all of them is all
+        of it and half of them is half, however long that took. A watch can miss metres of a
+        drill, so a technique session that took its time has a small margin (``drills_missed``)."""
+        try:
+            steps = pt.build(self.plain["swim"], session["template"], session["params"], self.css)
+        except (ValueError, KeyError, TypeError, LookupError):
+            return minutes
+        metres, swum = workout_model.total_metres(steps), sum(act.metres for act in acts)
+        if not metres or not all(act.metres for act in acts):
+            return minutes
+        done = asked * swum / metres
+        if session["template"] == pt.PLAIN["swim"].easy and done < asked:
+            missed = float(self.kb["swim_time"]["drills_missed"])
+            done = max(done, min(done / (1 - missed), minutes, asked))
+        return done
 
     def _besides(
         self, session: dict[str, Any], acts: list[_Act], did: dict[str, float]
@@ -2684,7 +2734,9 @@ class _Maker:
             return self._bounds[known]
         table = pt.targets(self.kb, session["sport"], measure, race, self.shift)
         try:
-            built = pt.build(self.plain[session["sport"]], session["template"], session["params"])
+            built = pt.build(
+                self.plain[session["sport"]], session["template"], session["params"], self.css
+            )
             names = {step.get(EFFORT) for step, _, _ in pt._pieces(built)}  # pyright: ignore[reportPrivateUsage]
         except (ValueError, KeyError, TypeError, LookupError):
             names = set()  # not a workout of the template

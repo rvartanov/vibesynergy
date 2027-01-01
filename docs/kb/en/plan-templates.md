@@ -43,6 +43,15 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - Race power on the bike: time trial 95 to 100, road race 85 to 95 and gran fondo 72 to 80% of FTP. The first two follow Coggan's intensity per kind of ride, second hand; the gran fondo is judgement, just under his 75 to 85% because the day is longer. That 95 to 100% fits a time trial of about an hour. A shorter one goes harder: FTP is taken here as 95% of what you hold for 20 minutes, so in a time trial of 20 minutes it is about 105%. How heavily it counts (99, 94 and 84) is our judgement.
 - Pyramidal and Friel for the gran fondo: at least 80% easy and one key session a week. Pyramidal goes from tempo to threshold; Friel starts with force on the bike and tempo, then sweet spot, then long blocks around threshold. The order per week is ours.
 - What is enough for a ride race is judgement: 90 minutes and 4 hours a week for a time trial, 2.5 and 5.5 hours for a road race, 4 and 7 hours for a gran fondo. Strength comes on top: the smallest time trial plan asks 5 to just over 6 hours in its heaviest week, depending on where you start. Who has no time for that gets no plan and reads why. Plans for a 160 km ride have a longest ride of 4 to 6 hours. From nothing it takes at least 12 weeks to a road race and 16 to a gran fondo.
+- Swimming with CSS: every week one session at the swim threshold, a long swim and technique, and a test every 8 weeks (`method-css`, Swim Smooth). From four days on there is a second key session; in the base it is easier than the threshold. That there are two is our judgement.
+- Eight trained swimmers kept up six times 5 minutes at 5% below critical swim speed, with 2.5 minutes of rest; at 5% above it only about 20 minutes (Dekerle 2016). That long rest differs from our 15 to 20 seconds, so the study does not support our sets. That a threshold session is at most 1800 m and at most 36 minutes at threshold, and the second one shorter, is judgement.
+- How far you swim without a stop grows step by step: first parts up to 400 m, then at most one and a half times the longest part so far. The first swim without any stop is at most 2.5 times as long as that part. That is judgement; we found no study.
+- In older swimmers too CSS lies close to the threshold (Rizzato 2018).
+- Division: the best open-water swimmers swim about 77% easy, 18% moderate and 5% hard (Baldassarre 2019). In our load weeks 65 to 92% is easy; Swim Smooth itself asks more hard work: of every three sessions one at CSS and one just below it. There is little research on this in recreational swimmers; in masters more volume helped over 400 and 2000 m and more intensity at the threshold and over 100 m (Pugliese 2015).
+- Race pace in swimming is judgement: 750 m just faster than CSS, 1500 m at CSS, 3800 m and 5 km below it (zone 3). How heavily it counts (103, 100, 90 and 88) too.
+- What is enough for a swim race is judgement: 750 and 1500 m once without a rest, for 3800 m 3000 and for 5 km 3800 m without a rest. Per week 3, 4.5, 7 and 8.5 km. From nothing it takes at least 20 weeks to 3800 m and 24 to 5 km. For 750 and 1500 m the long swim is longer than the 45 minutes of `season-method`: with a warm-up and cool-down 1500 m without a rest does not fit in that.
+- Heart rate steers a swim badly: heart rate and intended effort are not interchangeable in the water (Sixsmith 2023). Without CSS it goes by feel.
+- What you swam counts by its metres: half the metres is half the session, however long it took. Only in a technique session a watch may miss 15%, because it does not always measure drills. That is judgement.
 - Riding by heart rate: the conversion `[ride_power]` in `workout-method`.
 - Half marathon pace (95 to 98% of the pace you can hold for an hour): calculated with the formulas of Daniels and Gilbert, for runners of about 1:18 to 2:20 hours.
 - Threshold by heart rate: Friel. Power: an interpretation of the five zones in `workout-method`. Other bounds: interpretation.
@@ -74,6 +83,10 @@ Sources:
 - Etxebarria N, Mujika I, Pyne DB. Sports 2019;7:101. doi:10.3390/sports7050101
 - Friel J. The Triathlete's Training Bible (2016), and his article on interval workouts for triathlon (2011, updated 2024).
 - Coggan AR. Power Training Levels, TrainingPeaks. And: Allen H, Coggan A. Training and Racing with a Power Meter.
+- Baldassarre R et al. 2019. doi:10.1123/ijspp.2017-0845
+- Dekerle J 2016. doi:10.1123/ijspp.2015-0429. Rizzato A 2018. doi:10.23736/S0022-4707.17.07570-3
+- Pugliese L 2015. doi:10.1123/ijspp.2014-0171. Sixsmith H 2023. doi:10.1123/ijspp.2023-0009
+- Newsome P, Young A. Swim Smooth (Wiley, 2012).
 - Friel on race power, second hand: Tri247; The Power Meter Handbook (2012), reprint.
 
 ## Shape

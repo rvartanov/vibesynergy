@@ -392,7 +392,7 @@ PAIRS = _pairs()
 def test_races_anywhere_in_any_season_leave_no_fault(method, goal):
     """One to three races of every kind, on any day, for every start and number of days."""
     dice = random.Random(f"{method} {goal}")
-    pool = RACES if _tools()[0]["goals"][goal]["sport"] != "triathlon" else MULTI
+    pool = RACES if _tools()[0]["goals"][goal]["sport"] in ("run", "ride") else MULTI
     states = []
     for runner, days in itertools.product(RUNNERS, DAYS):
         weeks = dice.choice((8, 12, 16, 20, 30))
