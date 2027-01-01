@@ -8,7 +8,7 @@ import json
 import shutil
 import subprocess
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -272,3 +272,54 @@ def test_the_month_heading_says_the_weeks_planned_time(who):
     ).stdout
     minutes = round(_raw(who)[start])
     assert f"{minutes // 60}:{minutes % 60:02d}" in said or f"{minutes // 60} h" in said, said
+
+
+def _own(who: Life, start: str) -> tuple[float, float]:
+    """The run minutes of a week in the chart, and the week's own total there."""
+    week = next(w for w in who.get("season-chart")["weeks"] if w["start"] == start)
+    return week["planned"]["run"]["s"] / 60, sum(x["s"] or 0 for x in week["planned"].values()) / 60
+
+
+def _strength(who: Life, start: date) -> list[dict[str, Any]]:
+    rows = who.sessions(start, start + timedelta(days=6))
+    return [s for s in rows if s["sport"] == "WeightTraining" and s["slot"] != "core"]
+
+
+@pytest.mark.parametrize("change", ["move", "skip", "shorten"])
+def test_a_strength_workout_changed_by_hand_leaves_the_run_as_it_was(who, change):
+    """The strength within the running goal is that of the plan, not of the workouts there are
+    now: only the strength of the week changes."""
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, 6)]
+    here = next(d for d in days if _strength(who, d) and _strength(who, d + timedelta(weeks=1)))
+    there = here + timedelta(weeks=1)
+    before = {d: _own(who, str(d)) for d in (here, there)}
+    (one, *_) = _strength(who, here)
+    minutes, added = one["duration_s"] / 60, 0.0
+    if change == "move":
+        to = str(one["date"] + timedelta(weeks=1))
+        who.ask("plan/session/move", {"session_id": one["id"], "date": to})
+        added = minutes
+    elif change == "skip":
+        who.ask("plan/session/skip", {"session_id": one["id"]})
+    else:
+        text = '[garmin]\nDEAD_BUG sets=2 reps=10 rest=45s "Dead bug"'
+        plan_model.set_session(
+            who.rt.engine,
+            session_id=one["id"],
+            day=one["date"],
+            name=one["name"],
+            sport=one["sport"],
+            description=text,
+            reason="a short one",
+            author="portal",
+        )
+        now = sum(s["duration_s"] for s in _strength(who, here) if s["id"] == one["id"]) / 60
+        assert now < minutes
+        minutes -= now
+    after = {d: _own(who, str(d)) for d in (here, there)}
+    assert after[here] == pytest.approx((before[here][0], before[here][1] - minutes), abs=1)
+    assert after[there] == pytest.approx((before[there][0], before[there][1] + added), abs=1)
+    meant = {str(d): total for d, (_, total) in after.items()}
+    for name, weeks in _shown(who).items():
+        for start, total in meant.items():
+            assert weeks[start] == pytest.approx(total, abs=1), name
