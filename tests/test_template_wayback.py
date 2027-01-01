@@ -942,13 +942,14 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 # Two more (#1189): the first recovery week of who once rode far longer than the season goes is
 # a share of the season. And in the full distance the brick with race pace and a long ride or run
 # that is still short go before the key session (#1182). One more: a threshold swim is swum at CSS
-# pace, so it takes a little less time (#1217).
+# pace, so it takes a little less time (#1217). And a runner who wishes the long run on Saturday
+# gets it there, and no longer on the Sunday of the smallest size (#1209).
 BEFORE = {
     "run": (
         "41ba20af5d 0032409621 5b0109035c debf85b48b 9e0fa92908 d27c4114d8 a9c7fea34e 64ea9c7133 "
         "5764702fe8 bd05b716da 51a1867a3f 762010cae3 228220c76f d4e26d29be e6c2939f1b 014fd6f44b "
         "39b2c907be 381fc8a12a 7d11a4b49d a10045bd44 64a8e4da30 9eb862199e a6f7c4ac5b 63693d5ba9 "
-        "ca96d7436c 5bab465372 a33e122047 baea4a28ba 3c29d1496e 780c01a670 06b11502ef c2975b1696 "
+        "ca96d7436c 5bab465372 a33e122047 baea4a28ba 3d61f20ef9 780c01a670 06b11502ef c2975b1696 "
         "270b59abac f85ed3e4d2 3636a515d1 5e96e51c09 897bb5943a 41463302cc 7f0a1e8191 2ff99ec931 "
         "3419865e3c c1531836ef 8677403a24 2718da5475 8d6371b200 dda50092da fafde0ae7f 2e6f1b013d "
         "fc6766a241 e428646272 6514bd2be8 a1876b8367 cf65b642e2 72997384ef 013dfe1805 77f4ffa771 "
