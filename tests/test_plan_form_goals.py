@@ -169,15 +169,40 @@ def test_a_long_ride_is_no_triathlon_unless_its_name_says_so(runtime, name, spor
 
 
 @pytest.mark.parametrize("name", ["Austria Marathon", "Districts Run"])
-def test_three_letters_make_no_triathlon(name):
+def test_three_letters_make_no_triathlon(name, monkeypatch):
     assert plan_builder._guess_sport(name)["sport"] == "run"
     assert plan_builder._guess_sport("Made-up Tri")["sport"] == "triathlon"
+    # Without the switch a race that says no sport is read as it always was.
+    monkeypatch.delenv(template_season.ENV)
+    assert plan_builder._guess_sport(name)["sport"] == "triathlon"
 
 
-def test_a_run_race_is_a_run_whatever_its_name(runtime):
-    _race(runtime, "Full Moon Run", 20, priority="A", sport="run", distance_m=10 * 1000)
+OLYMPIC_RACE = STORED["olympic_tri"]
+
+
+@pytest.mark.parametrize("switch", ["off", "on"])
+@pytest.mark.parametrize(
+    ("name", "race", "expected"),
+    [
+        ("TriStar Made-up", OLYMPIC_RACE, ("triathlon", "olympic", "road")),
+        ("Zwintri", OLYMPIC_RACE, ("triathlon", "olympic", "road")),
+        ("Trisport Cross", OLYMPIC_RACE, ("triathlon", "olympic", "cross")),
+        ("Made-up Race", OLYMPIC_RACE, ("triathlon", "olympic", "road")),
+        ("Full Moon Run", STORED["10k"], ("run", "10k", "road")),
+        ("Austria Marathon", STORED["marathon"], ("run", "marathon", "road")),
+        ("Austria Ride", STORED["gran_fondo"], ("ride", "gran_fondo", "road")),
+        ("TriStar Made-up", {"sport": "other"}, None),
+    ],
+)
+def test_the_sport_stored_with_a_race_wins(runtime, monkeypatch, switch, name, race, expected):
+    if switch == "off":
+        monkeypatch.delenv(template_season.ENV)
+    _race(runtime, name, 20, priority="A", **race)
     found = plan_builder.defaults(runtime.engine, TODAY)
-    assert (found["sport"], found["distance"]) == ("run", "10k")
+    if expected:
+        assert (found["sport"], found["distance"], found["type"]) == expected
+    else:  # it says none: the name, as before without the switch
+        assert found["sport"] == ("triathlon" if switch == "off" else "run")
 
 
 def _sent(rt, name: str, distance: str) -> dict[str, Any]:

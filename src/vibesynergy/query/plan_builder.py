@@ -218,7 +218,9 @@ def _guess_sport(title: str, target: Any = None) -> dict[str, Any]:
     low = title.lower()
     km = _km(target)
     long_tri = km is not None and km >= 100 and "trail" not in low and "ultra" not in low
-    if _TRI.search(title) or _FULL.search(title) or long_tri:
+    # With plan templates "tri" counts as a word only: "Austria Marathon" is no triathlon.
+    named = _TRI.search(title) if _templates() else "tri" in low
+    if named or _FULL.search(title) or long_tri:
         return {
             "sport": "triathlon",
             "distance": race_distance("triathlon", km, title) or "olympic",
@@ -278,7 +280,7 @@ def race_settings(race: dict[str, Any]) -> dict[str, Any]:
 def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -> dict[str, Any]:
     """The current plan, read as builder settings. ``overview``: the plan overview when the
     caller read it already."""
-    from vibesynergy.query import plan_model, template_season, training_plan
+    from vibesynergy.query import plan_model, training_plan
 
     if overview is None:
         overview = training_plan.overview(engine, today)
@@ -323,10 +325,11 @@ def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -
         guess = _guess_sport(goal["title"], goal.get("target"))
         race = {**goal, "distance_km": _km(goal.get("target"))}
         follows = race_settings(race)
-        if template_season.enabled() and follows and not _SEVERAL.search(goal["title"]):
+        if follows and not _SEVERAL.search(goal["title"]):
             # The race's own sport goes before what its name or its kilometres look like.
             sport = follows["sport"]
-            same = guess if guess["sport"] == sport else {"type": "road"}
+            cross = sport == "triathlon" and "cross" in goal["title"].lower()
+            same = guess if guess["sport"] == sport else {"type": "cross" if cross else "road"}
             guess = {**same, "distance": same.get("distance", SPORTS[sport]["default"]), **follows}
             if sport == "ride":
                 guess = {"sport": sport, "type": "road", "distance": ride_kind(engine, race)}
