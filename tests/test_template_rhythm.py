@@ -9,26 +9,30 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from test_template_life import NOW
+from test_template_life import NOW, switch_on
 from test_template_races import DAYS, PAIRS, RUNNERS, _left_out, _tools, _who
 from test_template_season import (
     HALF,
     OLYMPIC,
     RUN_10K,
+    TODAY,
     _answer,
     _apply,
+    _goal_race,
     _plan,
+    _record,
     _run_as_planned,
     _settings,
     _trained,
+    tenth,  # noqa: F401 - a fixture
 )
 
 from vibesynergy.query import (
-    kb_seeds,
     plan_builder,
     plan_methods,
     plan_templates,
     template_season,
+    thresholds,
     triathlon_templates,
 )
 
@@ -107,8 +111,7 @@ def test_the_weeks_behind_keep_the_rhythm_they_had():
 
 @pytest.fixture
 def on(monkeypatch, runtime):
-    monkeypatch.setenv(template_season.ENV, "1")
-    kb_seeds.sync(runtime.engine, create_only=True)
+    switch_on(monkeypatch, runtime)
 
 
 def _kinds(season: dict[str, Any]) -> list[str]:
@@ -177,6 +180,17 @@ def test_a_trail_race_has_the_season_of_its_distance(runtime, on):
     _settings(runtime, plan=False, **HALF, type="trail")
     trail = _answer(runtime).season
     assert trail["weeks"] == road["weeks"]
+
+
+@pytest.mark.parametrize("surface", ["road", "trail"])
+def test_a_goal_time_moves_race_pace_on_the_road_only(runtime, on, tenth, surface):  # noqa: F811
+    """What the athlete can run is not known for a trail race."""
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=300, today=TODAY
+    )
+    _goal_race(runtime, "0:49:00", type=surface)
+    _apply(runtime)
+    assert (_record(runtime)["shift"] == 0) == (surface == "trail")
 
 
 def test_the_taper_setting_says_that_the_race_week_counts(runtime, on, monkeypatch):
