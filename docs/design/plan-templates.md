@@ -648,8 +648,9 @@ plan template made; any other run keeps such a step without a target, as before.
     never with more load weeks in a row than the method has, never as the last week before the
     peak, and as near to the method's own places as that leaves. A test moves along, each to a
     recovery week of its own. The weeks behind keep the kind they were stored with, also when the
-    event goes. What the week off costs counts as missed: the weeks after it build up again. After a
-    hard day the day after it stays easy, and no hard session is within 48 hours of it.
+    event goes, and the recovery weeks to come are laid after them. What the week off costs counts
+    as missed: the weeks after it build up again. After a hard day the day after it stays easy, and
+    no hard session is within 48 hours of it.
   - *A fixed moment* is the athlete's own training: it keeps its day, length and load, and counts
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one
     first, so no hard session goes for an easy or moderate moment: in a small week the long
