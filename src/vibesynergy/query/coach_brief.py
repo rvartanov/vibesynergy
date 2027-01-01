@@ -22,6 +22,7 @@ from vibesynergy.query import (
     journal,
     plan_match,
     planning,
+    training,
     week_progress,
     workouts,
 )
@@ -391,6 +392,9 @@ def _recent(engine: Engine, day: date) -> list[dict[str, Any]]:
             .order_by(activity_unified.c.local_date.desc())
             .limit(12)
         ).all()
+    second = training.second_records(
+        engine, start, day, activity_unified.c.kind.is_distinct_from("coaching")
+    )
     laps = plan_match.laps_for(engine, [{"id": r.group_id, "sources": r.sources} for r in rows])
     return [
         {
@@ -401,6 +405,8 @@ def _recent(engine: Engine, day: date) -> list[dict[str, Any]]:
             "distance_m": row.distance_m,
             "duration_s": row.moving_s,
             "ascent_m": row.ascent_m,
+            # The second record of a session: it is in no total.
+            **({"recorded_twice": True} if row.group_id in second else {}),
             **_step_laps(laps.get(row.group_id) or []),
         }
         for row in rows

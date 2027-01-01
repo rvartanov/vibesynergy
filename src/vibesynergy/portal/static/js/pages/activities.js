@@ -1,5 +1,6 @@
 // Activities: one row per real session (merged across sources), filterable, with totals for
 // the whole match. Filters live in the address, so a filtered list can be bookmarked.
+import { TWICE_LABEL, twiceIcon } from "../calendar_icons.js";
 import { get, url } from "../api.js";
 import {
   elevation,
@@ -290,7 +291,7 @@ function cardRowsHtml(activities, tz) {
         : "";
       const sportText = a.parts?.length ? t("Multisport") : sportName(a.sport);
       const sources = [...new Set((a.sources || []).map((s) => sourceName(s.split(":")[0])))].join(" · ");
-      const when = [`${shortDay(a.local_date)} ${timeOfDay(a.start_utc, tz)}`, sources].filter(Boolean);
+      const when = [`${shortDay(a.local_date)} ${timeOfDay(a.start_utc, tz)}`, sources, a.recorded_twice ? t(TWICE_LABEL) : ""].filter(Boolean);
       const figures = keyFigures(a);
       const attrs = a.part_of ? ` class="act-card is-part" data-part-of="${esc(a.part_of)}" hidden` : ` class="act-card${a.parts?.length ? " is-multisport" : ""}"`;
       return `<li${attrs}>
@@ -339,7 +340,7 @@ function rowsHtml(activities, tz) {
       const rowAttrs = a.part_of ? ` class="is-part" data-part-of="${esc(a.part_of)}" hidden` : a.parts?.length ? ' class="is-multisport"' : "";
       return `<tr${rowAttrs}>
         <td class="date">${esc(shortDay(a.local_date))} <span class="sub act-time">${esc(timeOfDay(a.start_utc, tz))}</span></td>
-        <td><span class="act-name">${a.part_of ? '<span class="part-mark" aria-hidden="true">↳ </span>' : ""}${sportChip(a.sport, sportText, { hideName: true })}<a href="#/activity/${encodeURIComponent(id)}">${esc(a.name || sportName(a.sport))}</a>${holder}</span></td>
+        <td><span class="act-name">${a.part_of ? '<span class="part-mark" aria-hidden="true">↳ </span>' : ""}${sportChip(a.sport, sportText, { hideName: true })}<a href="#/activity/${encodeURIComponent(id)}">${esc(a.name || sportName(a.sport))}</a>${twiceIcon(a.recorded_twice)}${holder}</span></td>
         <td class="num">${esc(hoursMinutes(a.moving_s ?? a.elapsed_s))}</td>
         <td class="num">${a.distance_m ? esc(distanceText(a.sport, a.distance_m)) : "–"}</td>
         <td class="num wide">${speed ? esc(speedText(a.sport, speed)) : "–"}</td>
