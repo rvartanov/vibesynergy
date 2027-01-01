@@ -455,6 +455,7 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
       id: picked.goal,
       fill,
       opener,
+      quiet: true,
       done: async () => {
         newReads();
         await load(() => {
@@ -573,6 +574,7 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     import("./calendar_item.js").then(({ openItemSheet }) => openItemSheet({
       race: true,
       opener: add,
+      quiet: true,
       done: async () => {
         newReads();
         const before = new Set(data.goals.map((g) => g.id));

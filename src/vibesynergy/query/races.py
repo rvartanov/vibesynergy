@@ -254,8 +254,9 @@ def event_rows(
     states = race_events.session_states(engine, expanded) if expanded else {}
     method = season_method.load(engine) if expanded else {}
     kinds = event_kinds.load(engine) if expanded else {}
-    from vibesynergy.query import event_outcome
+    from vibesynergy.query import event_gone, event_outcome
 
+    away = event_gone.away(engine, expanded, today or user_today()) if expanded else {}
     effects = {str(r["id"]): race_events.effect(r, method, kinds) for r in expanded}
     event_outcome.annotate(engine, found, expanded, effects, kinds, today or user_today())
     out = []
@@ -285,6 +286,8 @@ def event_rows(
             "end": (last + timedelta(days=1)).isoformat(),
             "duration_min": r.get("duration_min"),
             "effect": row["effect"],
+            # Its workout of the plan was skipped or moved to another day (``event_gone.away``).
+            **({"away": away[str(r["id"])]} if str(r["id"]) in away else {}),
         }
         if r.get("series_id"):
             row["series_id"] = r["series_id"]

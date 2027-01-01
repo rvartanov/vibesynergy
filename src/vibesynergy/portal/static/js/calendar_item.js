@@ -64,12 +64,17 @@ const LOAD_NAMES = { easy: N("load level: light"), moderate: N("load level: mode
 const levelName = (level) => (LOAD_NAMES[level] ? t(LOAD_NAMES[level]) : "");
 /** One line on an occurrence: its estimate before, what was measured after, or that nothing
  * was recorded (the RPE of a manual activity counts then). */
-function outcomeLine(effect) {
+export function outcomeLine(effect) {
   const o = effect?.outcome;
   if (!o) return "";
   if (o.state === "measured") return o.level ? t("Measured: {level}.", { level: levelName(o.level) }) : t("Measured, but without a load or an RPE: add an RPE to the activity.");
-  if (o.state === "not_recorded") return t("Not recorded: add a manual activity for it and its RPE counts. Estimate: {level}.", { level: levelName(o.level) });
-  return t("Estimate: {level}.", { level: levelName(o.level) });
+  const level = levelName(o.level);
+  const line = o.state === "not_recorded"
+    ? t("Not recorded: add a manual activity for it and its RPE counts. Estimate: {level}.", { level })
+    : t("Estimate: {level}.", { level });
+  // Learned from what was measured, it can say something else than the steps the plan gives.
+  const learned = effect.load_source === "series" && effect.learned_from;
+  return learned ? `${line} ${t("That is from what you did here before ({n} times); the steps of the workout are a guide.", { n: effect.learned_from })}` : line;
 }
 const PRIORITY_HINTS = {
   A: N("A: your whole plan works towards it, with a taper before it."),
@@ -94,7 +99,18 @@ const clockOf = (minutes) => `${String(Math.floor(minutes / 60) % 24).padStart(2
 /** `item` with the proposed fields of `fill`; on another day it still lasts as many days. */
 export function filled(item, fill) {
   const days = fill.date && item.end_date ? Math.round((Date.parse(fill.date) - Date.parse(item.date)) / 86400000) : 0;
-  return { ...item, ...fill, ...(days ? { end_date: addDays(item.end_date, days) } : {}) };
+  // A goal time belongs to the distance it was set for.
+  const other = item.goal_time && ["distance_m", "legs", "sport"].some((k) => k in fill && JSON.stringify(fill[k]) !== JSON.stringify(item[k]));
+  return { ...item, ...(other ? { goal_time: null } : {}), ...fill, ...(days ? { end_date: addDays(item.end_date, days) } : {}) };
+}
+
+/** The goal time to show when the distance of a race changes: the stored one goes with the
+ * stored distance, and one that was typed stays. */
+export function goalFor(item, metres, typed) {
+  if (!item.goal_time || !item.distance_m) return typed;
+  const same = Math.abs((metres || 0) - item.distance_m) < 1;
+  if (same) return typed || item.goal_time;
+  return typed === item.goal_time ? "" : typed;
 }
 
 /** Where the end of a new item goes when its start moves, for as long as the person has not
@@ -127,6 +143,9 @@ function loadLibrary() {
 // What the page says after a save or delete: one line with Undo and, for a kind the plan
 // can absorb better, the AI coach's offer. Kept here until the page has drawn itself again.
 let notice = null;
+// A notice is of the page it was made on: on another page it says nothing any more.
+const pageNow = () => globalThis.location?.hash.split("?")[0] || "";
+const say = (html) => { notice = { html, page: pageNow() }; };
 
 function options(pairs, current) {
   return pairs.map(([value, label]) => `<option value="${esc(value)}"${String(value) === String(current ?? "") ? " selected" : ""}>${esc(label)}</option>`).join("");
@@ -488,9 +507,10 @@ function read(form, item) {
  * `<series>@<date>`); else a new one on `date`, starting at `time` ("HH:MM") when given (`race` true: a race to start with, and the
  * type fixed when `fixedType`). `draft`: a plan draft of a race to open instead (its values;
  * saving it removes the draft). `fill`: fields that open with other values than are stored, for
- * the athlete to look at and save. `opener` gets the focus back. `done()` runs after a save or
+ * the athlete to look at and save. `quiet`: the page shows by itself what was saved (the plan
+ * form lists the race), so there is no notice with an Undo. `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
-export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, useWorkout = null, fill = null, opener = null, done = () => {}, restore = null } = {}) {
+export async function openItemSheet({ id = null, date = null, time = null, race = false, kind = null, fixedType = false, draft = null, useWorkout = null, fill = null, opener = null, done = () => {}, restore = null, quiet = false } = {}) {
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -501,7 +521,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     try {
       found = (await get(`calendar-items/${encodeURIComponent(id)}`)).data;
     } catch {
-      notice = { html: esc(t("This item is no longer there.")) };
+      say(esc(t("This item is no longer there.")));
       await done();
       return;
     }
@@ -513,7 +533,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     openPlanSheet(found, {
       opener,
       done,
-      say: (html) => { notice = { html }; },
+      say,
       restore: restore?.plan,
       keep: (plan) => keepUnsaved(UNSAVED, { opened: { id, from: location.hash }, plan }),
       forget: () => dropUnsaved(UNSAVED),
@@ -526,7 +546,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
     try {
       item = (await get(`races/${encodeURIComponent(id)}`)).data;
     } catch {
-      notice = { html: esc(t("This item is no longer there.")) };
+      say(esc(t("This item is no longer there.")));
       await done();
       return;
     }
@@ -720,6 +740,12 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       const other = form.querySelector("[data-distance-other]");
       if (other) other.hidden = form.elements.distance_pick?.value !== "other";
       if (!other?.hidden && name === "distance_pick") form.elements.distance_km?.focus();
+    }
+    if ((name === "distance_pick" || name === "distance_km") && form.elements.goal_time) {
+      readSportInputs(form, st);
+      const metres = st.distancePick === "other" ? parseDecimal(st.otherKm || "") * 1000 : Number(st.distancePick);
+      form.elements.goal_time.value = goalFor(item, metres, form.elements.goal_time.value.trim());
+      st.goal_time = form.elements.goal_time.value;
     }
     if (event.target.matches("[data-leg-distance]")) {
       readLegs(form, st);
@@ -974,13 +1000,13 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
 
   async function finish(said, saved, auditId) {
     if (draft?.id) await post(`plan/drafts/${encodeURIComponent(draft.id)}/delete`).catch(() => {});
-    const undo = auditId ? ` <button class="btn small" type="button" data-item-undo="${esc(String(auditId))}">${esc(t("Undo"))}</button>` : "";
+    const undo = auditId ? ` <button class="btn small" type="button" data-item-undo="${esc(String(auditId))}"${item.id || !saved ? "" : " data-item-added=\"1\""}>${esc(t("Undo"))}</button>` : "";
     let html = `${esc(said)}${undo}`;
     if (saved && ADJUST_KINDS.includes(saved.kind)) {
       adjustItems.set(saved.id, saved);
       html += ` <span class="race-adjust">${esc(adjustLine(saved))} <button class="btn small" type="button" data-item-adjust="${esc(saved.id)}">${esc(t("Let the AI coach adjust it"))}</button></span>`;
     }
-    notice = { html };
+    if (!quiet) say(html);
     close();
     await done();
   }
@@ -1079,7 +1105,7 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
       button.disabled = false;
       return fail(t("Not saved: {error}", { error: t(error.message) }));
     }
-    notice = { html: `${esc(t("Skipped: {name}. It leaves your plan and linked services.", { name: name || item.name }))} <button class="btn small" type="button" data-plan-put-back="${esc(sessionId)}">${esc(t("Put back"))}</button>` };
+    say(`${esc(t("Skipped: {name}. It leaves your plan and linked services.", { name: name || item.name }))} <button class="btn small" type="button" data-plan-put-back="${esc(sessionId)}">${esc(t("Put back"))}</button>`);
     close();
     await done();
   }
@@ -1289,7 +1315,7 @@ async function askCoach(item, opener, textOf) {
 export function mountNotice(el, { reload }) {
   if (!el) return;
   if (notice) {
-    el.innerHTML = notice.html;
+    if (notice.page === pageNow()) el.innerHTML = notice.html;
     notice = null;
   }
   if (el.dataset.bound) return;
@@ -1304,17 +1330,17 @@ export function mountNotice(el, { reload }) {
       try {
         if (button.dataset.planMove) await post("plan/session/move", { session_id: button.dataset.planMove, date: button.dataset.planDate });
         else await post("plan/session/put-back", { session_id: button.dataset.planPutBack });
-        notice = { html: esc(t("Undone. The calendar, intervals.icu and Garmin show it within minutes.")) };
+        say(esc(t("Undone. The calendar, intervals.icu and Garmin show it within minutes.")));
       } catch (error) {
-        notice = { html: esc(t("Not saved: {error}", { error: t(error.message) })) };
+        say(esc(t("Not saved: {error}", { error: t(error.message) })));
       }
       await reload();
     } else if (button.dataset.itemUndo) {
       try {
         const reply = await post("races/revert", { audit_id: Number(button.dataset.itemUndo) });
-        notice = { html: esc(t("{name} is back.", { name: reply.data.race?.name || "" })) };
+        say(esc(t(button.dataset.itemAdded ? "{name} is taken out again." : "{name} is back.", { name: reply.data.race?.name || "" })));
       } catch (error) {
-        notice = { html: esc(serverProblem(error)) };
+        say(esc(serverProblem(error)));
       }
       await reload();
     } else if (button.dataset.itemAdjust) {
@@ -1327,5 +1353,5 @@ export function mountNotice(el, { reload }) {
 /** For a page that offers the sheet: say something in the next notice (an Undo of the
  * fixed moments, say). */
 export function setNotice(html) {
-  notice = { html };
+  say(html);
 }

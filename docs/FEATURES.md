@@ -745,6 +745,9 @@ Details: [SOURCES.md](SOURCES.md).
   which leaves the item in the calendar. A done session opens its activity. The
   same items, in one shape, are at `/api/calendar-items` and the MCP tool
   `vibesynergy_calendar_items`.
+  A training that was missed says so on its day, also as the workout of a club training, and a
+  club training whose workout was skipped or moved says that instead of counting as planned;
+  a skipped one is not in what is ahead on Today.
 - **Route** (#315): a planned run or ride outdoors has a Route in its sheet when a route
   router is set up (INSTALL.md). **Make route** compares four directions from your start
   point and keeps the best fit: the planned length, no traffic lights or busy roads to cross

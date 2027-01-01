@@ -4,6 +4,9 @@ import { N, t } from "./i18n.js";
 
 export const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
 
+/** The words of a line that are there, each once: a race week is of the phase "Race week" too. */
+export const once = (words) => [...new Set(words.filter(Boolean))];
+
 export function phaseText(phase) {
   return Object.hasOwn(PHASES, phase || "") ? t(PHASES[phase]) : phase || "";
 }
