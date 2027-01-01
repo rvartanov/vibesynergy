@@ -444,6 +444,17 @@ def unfit(codes: list[str], language: str) -> str:
     return _template_unfit(codes, i18n.translator(language))
 
 
+def beside(what: str, reasons: list[dict[str, Any]], language: str) -> str:
+    """Something in the way of the goal, with what the season lacks beside it."""
+    tr = i18n.translator(language)
+    return tr(
+        "{what}. With that in it your season does not reach your goal: {lacks}. What can help: "
+        "another day or length for it, more training days or a later race",
+        what=what,
+        lacks=_template_lacks(reasons, tr),
+    )
+
+
 def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """What a season lacks of its goal (``plan_templates.outlook``), in words."""
     return "; ".join(_each_lack(reasons, tr))
@@ -750,6 +761,14 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
 
 
 def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if flag.get("lacks"):
+        return tr(
+            "No plan was made: with {what} in it the season does not reach your goal: {lacks}. "
+            "What can help: another day or length for it, more training days, a later race, or "
+            "leaving it out of this plan.",
+            what=_template_unfit(flag["reasons"], tr),
+            lacks=_template_lacks(flag["lacks"], tr),
+        )
     return tr(
         "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
         "take the template back: your weeks are then calculated without your answers about "

@@ -635,6 +635,12 @@ plan template made; any other run keeps such a step without a target, as before.
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one
     first, so no hard session goes for an easy or moderate moment: in a small week the long
     session gets shorter first, down to an easy one, and then the key session has fewer repeats.
+    In a triathlon a long session that is still behind what the distance asks does not wait for
+    that: then the key session makes way, and a long one that got shorter for a key session that
+    had no room in the end gets its minutes back. Beside a moment an easy run may be the
+    shortest there is (20 minutes): without it the week stays a few minutes short of one more
+    run, every week again. The long ride with a run after it takes a day without a moment, and
+    the long swim without a stop is the last swim to go.
     The easy run with strides of the first weeks stays, as it opens the way to hard running.
     One as long as the long session takes the place of the long session, and the race pace of
     that one goes in the key session of the week; otherwise the long session moves off its day.
@@ -653,8 +659,11 @@ plan template made; any other run keeps such a step without a target, as before.
     moments leave. One that had no room makes the season tight (`missed_tight`); more than that,
     with less than `tight_share` left, and the season does not hold its goal.
   - A new season that lacks something in one size is tried in the smaller ones first. What keeps
-    it from its goal in all of them is the reason (`fixed_moments`, `events`), and the week
-    calculation builds the plan.
+    it from its goal in all of them is the reason (`fixed_moments`, `events`). Then no plan is
+    made: the athlete reads what the season lacks and what can help, and chooses to leave it out
+    or to take the week calculation. That one never takes over without a word.
+  - A long swim that the plan had in a week off, or that had no room, moves to another of the
+    last weeks when too few are left (triathlon).
   - Added, moved or taken out under way, both change the plan at the next rebuild, from the week
     after the running one. A moment new in the running week changes nothing in that week. A day
     off new in that week leaves the long and hard sessions on it when the week stays as it is

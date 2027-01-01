@@ -846,14 +846,17 @@ def _stays(
     return plan_builder.Stays(flag)
 
 
-def _blocked(asked: _Asked, reasons: list[str]) -> Exception:
+def _blocked(asked: _Asked, reasons: list[str], outlook: dict[str, Any] | None = None) -> Exception:
     """There is a template for this goal and method, and something else keeps it from being
     used. The week calculation does not know the athlete's answers about the start, so it does
-    not take over by itself: the athlete leaves that out (``LEAVE_OUT``) or chooses it."""
+    not take over by itself: the athlete leaves that out (``LEAVE_OUT``) or chooses it. With
+    the ``outlook`` of the season with it in: what that lacks."""
     from vibesynergy.query import plan_builder
 
     log.info("no template for %s until the athlete chooses: %s", asked.key, ", ".join(reasons))
     flag = {"kind": "template_blocked", "reasons": reasons, FOR: asked.key}
+    if outlook and set(reasons) <= {FIXED_MOMENTS, EVENTS}:
+        flag["lacks"] = outlook["reasons"]
     return plan_builder.Stays(flag)
 
 
@@ -868,8 +871,11 @@ def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
     if flag.get("kind") not in ("template_blocked", "template_stays") or flag.get("outlook"):
         return None
     can = flag.get(FOR) and all(r in LEAVABLE for r in reasons)
+    what = [plan_texts.unfit([r], language) for r in reasons]
+    if flag.get("lacks"):
+        what = [plan_texts.beside(", ".join(what), flag["lacks"], language)]
     return {
-        "what": [plan_texts.unfit([r], language) for r in reasons],
+        "what": what,
         "leave_out": {"goal": flag[FOR], "what": sorted(reasons)} if can else None,
         "calendar": any(r in IN_CALENDAR for r in reasons),
         "settings": any(r in UNUSED for r in reasons),
@@ -1205,6 +1211,9 @@ def answer(
     if made_now is not None and running is None and NOT_ENOUGH in reasons and not limit:
         assert not isinstance(asked, str) and outlook is not None
         raise _no_time(asked, outlook, made_now.helps())
+    # A plan from a template that has not begun is the athlete's plan too: nothing but a limit
+    # hands it to the week calculation, and then its notes say so.
+    there = running is not None or (last is not None and made and _same_goal(last, key))
     answered = running is None and not limit and bool(current.get(START))
     if (
         answered
@@ -1212,11 +1221,18 @@ def answer(
         and has_template(kb, asked.goal, asked.method)
         and not {GOAL, ROAD_TYPE, TOO_FAR} & set(reasons)
     ):
-        raise _blocked(asked, reasons)
+        raise _blocked(asked, reasons, outlook)
+    if (  # made, and short of the goal by this alone: never another plan without a word
+        made_now is not None
+        and not isinstance(asked, str)
+        and not there
+        and not limit
+        and outlook is not None
+        and reasons
+        and set(reasons) <= {FIXED_MOMENTS, EVENTS}
+    ):
+        raise _blocked(asked, reasons, outlook)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
-    # A plan from a template that has not begun is the athlete's plan too: nothing but a limit
-    # hands it to the week calculation, and then its notes say so.
-    there = running is not None or (last is not None and made and _same_goal(last, key))
     if there and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
     said = (plan_texts.with_text({**note, "weeks": True}),) if there else ()

@@ -241,6 +241,41 @@ def test_an_easy_club_run_costs_a_triathlete_no_hard_run(goal):
         assert module.outlook(*_tools(), season)["state"] == "on_course"
 
 
+@pytest.mark.parametrize(
+    ("method", "goal", "days", "weeks", "club"),
+    [
+        # The week lacked room for one more easy run by a few minutes, every week again.
+        ("pyramidal", "marathon", 6, 24, (1, "run", 60, "easy")),
+        # So did the week of running: every other run went, every week.
+        ("friel", "half_tri", 7, 24, (1, "run", 90, "easy")),
+        # The long run gave its minutes to a key session while it was still behind.
+        ("friel", "full", 7, 24, (1, "run", 60, "easy")),
+        # The long ride stayed on the day of the club, and its run had no place there.
+        ("friel", "half_tri", 7, 24, (5, "run", 60, "easy")),
+        ("friel", "half_tri", 7, 24, (5, "ride", 60, "easy")),
+    ],
+)
+def test_a_club_training_leaves_an_ordinary_athlete_the_goal(method, goal, days, weeks, club):
+    who = (method, goal, "runs weekly", days, weeks)
+    module, plain = _laid(*who, Events())
+    assert module.outlook(*_tools(), plain)["state"] != "not_enough"
+    _, season = _laid(*who, Events(moments=_every_week(*club, weeks)))
+    assert module.faults(*_tools(), season) == []
+    found = module.outlook(*_tools(), season)
+    assert found["state"] != "not_enough", found["reasons"]
+
+
+@pytest.mark.parametrize("at", [8, 10])
+def test_a_long_swim_lost_to_a_holiday_moves_to_a_week_beside_it(at):
+    """Half a triathlon in 18 weeks: one long swim fewer kept it from the goal."""
+    away = Events(off=frozenset(range(-7 * at, -7 * at + 7)))
+    module, season = _laid("friel", "half_tri", "trains", 5, 18, away)
+    found = module.outlook(*_tools(), season)
+    assert found["state"] != "not_enough"
+    assert "continuous" not in [x["code"] for x in found["reasons"]]
+    assert module.faults(*_tools(), season) == []
+
+
 def test_a_holiday_costs_what_it_costs_and_the_weeks_after_it_build_up_again():
     week = Events(off=frozenset(range(-42, -35)))
     module, plain = _laid(*HALF_PLAN, Events())
@@ -585,12 +620,32 @@ def test_a_weekend_away_new_in_the_running_week(runtime, on, days, moved):
     assert "een dag dat je weg bent" in plan_texts.build(said[0], "nl")
 
 
+def _refused(rt, code: str) -> None:
+    """No other plan comes in its place, also without answers about the start: what is lacking
+    and what can be changed is said, and a plan without it can be chosen."""
+    with pytest.raises(plan_builder.Stays) as stays:
+        _answer(rt)
+    flag = stays.value.flag
+    assert flag["kind"] == "template_blocked" and flag["reasons"] == [code] and flag["lacks"]
+    lacks = plan_texts.lacks(flag["lacks"], "en")
+    shown = template_season.blocked(flag, "en")
+    assert shown is not None
+    (text,) = shown["what"]
+    assert all(x in text and x in stays.value.said("en") for x in lacks)
+    assert "more training days" in text and "more training days" in stays.value.said("en")
+    assert plan_texts.unfit([code], "nl") in stays.value.said("nl")
+    assert not _rows(rt)
+    _choose(rt, leave_out=shown["leave_out"])
+    assert _answer(rt).season is not None
+    _choose(rt, leave_out=None)
+
+
 def test_a_hard_club_training_that_takes_race_pace_is_the_reason(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
     _club(runtime, MONDAY + timedelta(days=1), minutes=45, load="hard")
     _club(runtime, MONDAY + timedelta(days=5), minutes=120, load="hard")
-    assert _answer(runtime).reasons == (template_season.FIXED_MOMENTS,)
+    _refused(runtime, template_season.FIXED_MOMENTS)
     _left_out(runtime, template_season.FIXED_MOMENTS)
 
 
@@ -639,7 +694,7 @@ def test_events_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
     assert _answer(runtime).season is not None
     first = race - timedelta(weeks=8)
     _event(runtime, "unavailable", first, end_date=(first + timedelta(weeks=5)).isoformat())
-    assert _answer(runtime).reasons == (template_season.EVENTS,)
+    _refused(runtime, template_season.EVENTS)
     season = _left_out(runtime, template_season.EVENTS)
     assert any(
         w["sports"].get("run")
