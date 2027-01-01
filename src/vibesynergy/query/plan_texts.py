@@ -434,7 +434,7 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
         "recent": tr("a plan that does not build on your recent training"),
         "calm_start": tr("a calm start"),
         "hours": tr("fewer hours a week than the smallest plan of this method asks"),
-        "faults": tr("these training days and limits together"),
+        "faults": tr("your training days, hours, limits and calendar together"),
         "not_enough": tr("a season this far from your goal"),
     }
     return ", ".join(str(words.get(c, c)) for c in codes)
@@ -457,6 +457,28 @@ def beside(what: str, flag: dict[str, Any], language: str) -> str:
     if works := _works_beside(flag, tr):
         out += ". " + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
     return out
+
+
+def unsound(flag: dict[str, Any], language: str) -> str:
+    """Nothing that can be left out gives a season that builds up well: that, and what does
+    work (``template_season._Maker.beside``)."""
+    return _unsound(flag, i18n.translator(language))
+
+
+def _unsound(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if works := _works_beside(flag, tr):
+        return (
+            tr(
+                "Your training days, hours and calendar together leave no season that builds up "
+                "well to your goal."
+            )
+            + " "
+            + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
+        )
+    return tr(
+        "Your training days, hours and calendar together leave no season that builds up well to "
+        "your goal, and we found no change that solves it."
+    )
 
 
 def _works_beside(flag: dict[str, Any], tr: i18n.Translator) -> list[str]:
@@ -877,6 +899,8 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
             max=_number(flag["max"], tr),
             what=_more_time(more, tr),
         )
+    if flag["reasons"] == [template_season.FAULTS]:
+        return tr("No plan was made.") + " " + _unsound(flag, tr)
     if not set(flag["reasons"]) <= {*template_season.LEAVABLE}:  # leaving it out is not enough
         return tr(
             "No plan was made: a plan template cannot hold {what}. You can take the template "
