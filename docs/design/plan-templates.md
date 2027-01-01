@@ -532,6 +532,12 @@ plan template made; any other run keeps such a step without a target, as before.
   builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
   another language keeps the same blocks in the same measure, and a workout of the week
   calculation goes as before.
+- **The plan check reads what a move can break.** On a plan from a template
+  `vibesynergy_plan_check` leaves out the rules that measure by the season method's pattern, and
+  names them. It keeps the rules about days (`plan_checks.ANY_BUILDER`): two hard sessions on one
+  day, hard days closer than `hours_between`, hard work close to a race or a test, a day of rest.
+  Which session is hard follows from the template's own rules: a short set at CSS pace is not, and
+  the two parts of a brick are one.
 - **A plan keeps its builder.** The revision that stores a plan records, in the same transaction,
   which builder made it and, for a template, the method, goal, size, first week, measures and the
   athlete's start. A plan that is under way is made again from that start, with the weeks behind

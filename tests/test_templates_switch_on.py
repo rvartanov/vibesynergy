@@ -240,7 +240,9 @@ WAYS = ("planned", "less", "more", "irregular", "ill", "limit")
 MEASURES = (("pace",), ("heart_rate",), ("power", "pace"), ())
 
 
-def _form(who: Life, goal: str, method: str, **more: Any) -> dict[str, Any]:
+def _form(
+    who: Life, goal: str, method: str, *, days: str = "012356", **more: Any
+) -> dict[str, Any]:
     """The plan form, made directly: its answers as the page sends them."""
     g = GOALS[goal]
     race = MONDAY + timedelta(weeks=g["weeks"] - 1, days=6)
@@ -264,7 +266,7 @@ def _form(who: Life, goal: str, method: str, **more: Any) -> dict[str, Any]:
         "goal": ident,
         "method": method,
         "period": "race",
-        "days": ["0", "1", "2", "3", "5", "6"],
+        "days": list(days),
         "details": {"settings": {**settings, "strength": True, **more}},
     }
     found = who.ask("chat/functions/plan/settings", {"answers": answers})
@@ -480,9 +482,14 @@ def test_a_template_plan_that_has_not_begun_is_not_made_again_by_the_weeks(life,
     assert template_season.in_use(who.rt.engine)
 
 
-@pytest.mark.parametrize(("goal", "method"), [("10k", "pyramidal"), ("olympic", "friel")])
+DAYS = {"six": "012356", "four": "1356", "seven": "0123456"}
+EVERY = [(g, m) for g, goal in GOALS.items() for m in METHODS[goal["sport"]]]
+
+
+@pytest.mark.parametrize("days", DAYS if FULL else ["six"])
+@pytest.mark.parametrize(("goal", "method"), EVERY)
 def test_the_plan_check_does_not_call_a_sound_template_plan_a_problem(
-    life, monkeypatch, goal, method
+    life, monkeypatch, goal, method, days
 ):
     """What an AI coach reads about a new plan from a template: no weeks to repair because the
     season method would have laid them out otherwise, and which rules were not read."""
@@ -490,10 +497,52 @@ def test_the_plan_check_does_not_call_a_sound_template_plan_a_problem(
     who = life("me")
     who.trained(**(RUNNER if GOALS[goal]["sport"] == "run" else THREE))
     who.thresholds("pace", "heart_rate")
-    _form(who, goal, method)
+    _form(who, goal, method, days=DAYS[days])
     found = plan_checks.check(who.rt.engine, who.rt.settings.data_dir)
-    assert found["findings"] == []
+    assert [(x["id"], x["where"].get("date"), x["seen"]) for x in found["findings"]] == []
     (named,) = [x for x in found["not_checked"] if "season.taper" in x["ids"]]
     assert "plan template" in named["why"]["en"] and "schemasjabloon" in named["why"]["nl"]
-    assert "days.rest" in found["checked"] and "season.taper" not in found["checked"]
+    assert set(plan_checks.ANY_BUILDER) <= set(found["checked"])
+    assert "season.taper" not in found["checked"]
     assert found["coverage"]["not_checked"] >= len(named["ids"])
+
+
+def _hard_ones(who: Life) -> list[dict[str, Any]]:
+    """The key sessions of a template's plan that are still to come."""
+    rows = who.sessions(who.day + timedelta(days=1), who.day + timedelta(weeks=60))
+    made = [(r, r["workout"]["template"].get(template_season.MEASURED) or {}) for r in rows]
+    return [r for r, how in made if how.get("role") == "key"]
+
+
+@pytest.mark.parametrize(("goal", "method"), [("10k", "pyramidal"), ("olympic", "friel")])
+def test_the_plan_check_sees_what_a_move_breaks_in_a_template_plan(life, monkeypatch, goal, method):
+    """Whatever made the plan: two hard sessions on a day, on two days in a row, or one the day
+    before the race or next to another race. The move itself is the athlete's, and stands."""
+    _switch(monkeypatch, True)
+    who = life("me")
+    who.trained(**(RUNNER if GOALS[goal]["sport"] == "run" else THREE))
+    who.thresholds("pace", "heart_rate")
+    _form(who, goal, method)
+    one, other = _hard_ones(who)[:2]
+
+    def seen(day: date) -> dict[str, dict[str, Any]]:
+        who.ask("plan/session/move", {"session_id": other["id"], "date": str(day)})
+        assert who.said[-1][2] == 200, who.said[-1]
+        found = plan_checks.check(who.rt.engine, who.rt.settings.data_dir)["findings"]
+        return {x["id"]: x for x in found}
+
+    found = seen(one["date"])
+    assert found["day.one_hard"]["where"]["date"] == str(one["date"])
+    assert "2 hard sessions" in found["day.one_hard"]["found"]["en"]
+    found = seen(one["date"] + timedelta(days=1))
+    assert "day.one_hard" not in found
+    assert found["hard.spacing"]["rests_on"]["value"] == 48
+    (race,) = who.races()
+    found = seen(date.fromisoformat(race["date"]) - timedelta(days=1))
+    assert found["hard.before_race"]["where"]["session_id"] == other["id"]
+    assert seen(other["date"]) == {}
+    body = {"name": "Small Made-up Race", "sport": "run", "priority": "C", "distance_km": 5}
+    who.ask("races", body | {"date": str(one["date"] + timedelta(days=1))})
+    found = plan_checks.check(who.rt.engine, who.rt.settings.data_dir)["findings"]
+    near = [x["where"].get("session_id") for x in found if x["id"] == "race.easy_days"]
+    assert one["id"] in near

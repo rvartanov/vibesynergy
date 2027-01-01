@@ -277,6 +277,44 @@ def _counting(current: dict[str, Any], sport: str, today: date) -> dict[str, str
 # --- the method for a stamp -------------------------------------------------------------------
 
 
+def session_role(made: dict[str, Any]) -> str:
+    """The role a template gave a session (``MEASURED`` of its stamp), as the builder names it."""
+    role = str(made.get("role") or "")
+    return "key2" if role == "key" and made.get("rank") == 4 else ROLES.get(role, role)
+
+
+class HardDays:
+    """Which sessions of a template make their day a hard one, by the template's own rules: a
+    key session or a test, or so many minutes of hard work. A short set at CSS pace is none."""
+
+    def __init__(self, engine: Engine | None, base: Any) -> None:
+        self.base = base
+        self.kb = pt.load(engine)
+        self.methods = Methods(kb=self.kb)
+        self.found: dict[str, bool] = {}
+
+    def __call__(self, session: dict[str, Any]) -> bool:
+        made, params = session[MEASURED], session.get("params") or {}
+        if made.get("role") in ("key", "test") and session.get("role") != "easy":
+            return True
+        known = repr((session.get("template"), sorted(params.items()), sorted(made.items())))
+        if known not in self.found:
+            self.found[known] = self._hard(session, made, params)
+        return self.found[known]
+
+    def _hard(self, session: dict[str, Any], made: dict[str, Any], params: dict[str, Any]) -> bool:
+        rules, own = self.kb["rules"], {"template": session.get("template"), "params": params}
+        try:
+            x = pt._session(  # pyright: ignore[reportPrivateUsage]
+                self.methods({MEASURED: made}, self.base), own
+            )
+        except (KeyError, LookupError, TypeError, ValueError):  # no workout of a template now
+            return session.get("load") == "hard"
+        if made.get("sport") == "swim":
+            return x["threshold"] >= rules["hard_swim_minutes"]
+        return pt._hard(rules, x)  # pyright: ignore[reportPrivateUsage]
+
+
 class Methods:
     """:func:`method_for` for many stamps: the article is read once."""
 
@@ -1716,7 +1754,7 @@ class _Maker:
         done = plan_builder._render(  # pyright: ignore[reportPrivateUsage]
             monday, n, sport, ident, params, method
         )
-        role = "key2" if s["role"] == "key" and s["rank"] == 4 else ROLES.get(s["role"], s["role"])
+        role = session_role(s)
         out = {**done, "role": "easy" if stand_in else role}
         if strength and method.agreements:  # with what gave way to them, so it can come back
             out = equipment.refit([out], method)[0]
