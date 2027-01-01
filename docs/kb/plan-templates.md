@@ -485,7 +485,7 @@ sport = "ride"
 structure = "endurance"
 name = { nl = "Lange rit {minutes}'", en = "Long ride {minutes}'" }
 purpose = { nl = "Uren in het zadel wennen en leren eten en drinken.", en = "Getting used to hours in the saddle and learning to eat and drink." }
-cue = { nl = "Rustig en gelijkmatig. Oefen eten en drinken zoals in de race.", en = "Easy and even. Practise eating and drinking as in the race." }
+cue = { nl = "Rustig en gelijkmatig. Oefen eten en drinken zoals in de wedstrijd.", en = "Easy and even. Practise eating and drinking as in the race." }
 phases = ["base", "build", "peak", "recovery", "taper"]
 load = "moderate"
 params = { minutes = 180 }
@@ -515,9 +515,9 @@ easier = "ride_long"
 steps = { warmup = { minutes = 15 }, work = { min_minutes = 10 } }
 [workouts.ride_brick]
 sport = "ride"
-name = { nl = "Lange rit {minutes}' met racetempo {reps}x{work_min}', daarna lopen", en = "Long ride {minutes}' with race pace {reps}x{work_min}', then run" }
-purpose = { nl = "De race oefenen: tempo, eten en drinken, en lopen na het fietsen.", en = "Rehearsing the race: pace, eating and drinking, and running off the bike." }
-cue = { nl = "Eerst rustig, dan de blokken op racetempo, zonder uitrijden. Eet en drink zoals in de race en ga daarna meteen lopen.", en = "Easy first, then the blocks at race pace, without a cool-down. Eat and drink as in the race, then run straight away." }
+name = { nl = "Lange rit {minutes}' met wedstrijdtempo {reps}x{work_min}', daarna lopen", en = "Long ride {minutes}' with race pace {reps}x{work_min}', then run" }
+purpose = { nl = "De wedstrijd oefenen: tempo, eten en drinken, en lopen na het fietsen.", en = "Rehearsing the race: pace, eating and drinking, and running off the bike." }
+cue = { nl = "Eerst rustig, dan de blokken op wedstrijdtempo, zonder uitrijden. Eet en drink zoals in de wedstrijd en ga daarna meteen lopen.", en = "Easy first, then the blocks at race pace, without a cool-down. Eat and drink as in the race, then run straight away." }
 phases = ["build", "peak"]
 load = "hard"
 params = { minutes = 300, reps = 2, work_min = 30 }
@@ -526,9 +526,9 @@ steps = { warmup = { minutes = 15 }, work = { min_minutes = 10 }, race = {}, rec
 [workouts.ride_race_blocks]
 sport = "ride"
 structure = "intervals"
-name = { nl = "Racetempo op de fiets {reps}x{work_min}'", en = "Race pace on the bike {reps}x{work_min}'" }
-purpose = { nl = "Het racetempo in je benen houden zonder vermoeid te raken.", en = "Keeping race pace in your legs without fatigue." }
-cue = { nl = "Precies je racetempo, in je racehouding. Je moet fris eindigen.", en = "Exactly race pace, in your race position. You should finish fresh." }
+name = { nl = "Wedstrijdtempo op de fiets {reps}x{work_min}'", en = "Race pace on the bike {reps}x{work_min}'" }
+purpose = { nl = "Het wedstrijdtempo in je benen houden zonder vermoeid te raken.", en = "Keeping race pace in your legs without fatigue." }
+cue = { nl = "Precies je wedstrijdtempo, in je wedstrijdhouding. Je moet fris eindigen.", en = "Exactly race pace, in your race position. You should finish fresh." }
 phases = ["taper"]
 load = "moderate"
 params = { reps = 3, work_min = 10, rest_min = 5 }
@@ -559,9 +559,9 @@ steps = { warmup = { minutes = 15 }, work = {}, recovery = {}, cooldown = { minu
 [workouts.run_race_blocks]
 sport = "run"
 structure = "intervals"
-name = { nl = "Racetempo {reps}x{work_min}'", en = "Race pace {reps}x{work_min}'" }
-purpose = { nl = "Het racetempo in je benen houden zonder vermoeid te raken.", en = "Keeping race pace in your legs without fatigue." }
-cue = { nl = "Precies je racetempo, niet sneller. Je moet fris eindigen.", en = "Exactly race pace, no faster. You should finish fresh." }
+name = { nl = "Wedstrijdtempo {reps}x{work_min}'", en = "Race pace {reps}x{work_min}'" }
+purpose = { nl = "Het wedstrijdtempo in je benen houden zonder vermoeid te raken.", en = "Keeping race pace in your legs without fatigue." }
+cue = { nl = "Precies je wedstrijdtempo, niet sneller. Je moet fris eindigen.", en = "Exactly race pace, no faster. You should finish fresh." }
 phases = ["taper"]
 load = "moderate"
 params = { reps = 2, work_min = 8, rest_min = 2 }
@@ -570,9 +570,9 @@ steps = { warmup = { minutes = 15 }, work = {}, recovery = {}, cooldown = { minu
 [workouts.run_long_race]
 sport = "run"
 structure = "long_blocks"
-name = { nl = "Lange duurloop {minutes}' met racetempo {reps}x{work_min}'", en = "Long run {minutes}' with race pace {reps}x{work_min}'" }
-purpose = { nl = "Racetempo leren lopen op vermoeide benen.", en = "Learning race pace on tired legs." }
-cue = { nl = "Eerst rustig, de blokken op racetempo, rustig ertussen. Oefen drinken en eten zoals in de race.", en = "Easy first, the blocks at race pace, easy between. Practise drinking and eating as in the race." }
+name = { nl = "Lange duurloop {minutes}' met wedstrijdtempo {reps}x{work_min}'", en = "Long run {minutes}' with race pace {reps}x{work_min}'" }
+purpose = { nl = "Wedstrijdtempo leren lopen op vermoeide benen.", en = "Learning race pace on tired legs." }
+cue = { nl = "Eerst rustig, de blokken op wedstrijdtempo, rustig ertussen. Oefen drinken en eten zoals in de wedstrijd.", en = "Easy first, the blocks at race pace, easy between. Practise drinking and eating as in the race." }
 phases = ["build", "peak"]
 load = "hard"
 params = { minutes = 110, reps = 2, work_min = 10, rest_min = 5 }
@@ -582,9 +582,9 @@ steps = { warmup = { minutes = 10 }, part_a = {}, work = {}, recovery = {}, cool
 [workouts.run_brick_race]
 sport = "run"
 structure = "two_part"
-name = { nl = "Koppelloop {minutes}' met racetempo {block_minutes}'", en = "Brick run {minutes}' with race pace {block_minutes}'" }
-purpose = { nl = "Je racetempo leren vinden op benen die net gefietst hebben.", en = "Learning to find race pace on legs that just rode." }
-cue = { nl = "Begin rustig en laat je benen wennen. Loop daarna precies het tempo van de race, niet sneller.", en = "Start easy and let your legs settle. Then run exactly race pace, no faster." }
+name = { nl = "Koppelloop {minutes}' met wedstrijdtempo {block_minutes}'", en = "Brick run {minutes}' with race pace {block_minutes}'" }
+purpose = { nl = "Je wedstrijdtempo leren vinden op benen die net gefietst hebben.", en = "Learning to find race pace on legs that just rode." }
+cue = { nl = "Begin rustig en laat je benen wennen. Loop daarna precies het tempo van de wedstrijd, niet sneller.", en = "Start easy and let your legs settle. Then run exactly race pace, no faster." }
 phases = ["build", "peak"]
 load = "moderate"
 params = { minutes = 30, block_minutes = 15 }
@@ -724,9 +724,10 @@ week_step_minutes = 30
 first_long_minutes = 25
 first_week_minutes = 40
 
-# Wat het doel vraagt.
+# Wat het doel vraagt. first_choice: de methode die een sporter als eerste krijgt aangeboden.
 [goals.half]
 sport = "run"
+first_choice = "pyramidal"
 race = "half"
 taper_weeks = 2
 # Racetempo in de lange loop, voor de laatste belastings- en piekweken [herhalingen, minuten].
@@ -767,6 +768,7 @@ easy_minutes = { load = [50, 75], recovery = [40, 60], peak = [45, 65], taper = 
 # `week_minutes` is een streven: door het afronden per sessie kan een week iets hoger uitkomen.
 [goals.10k]
 sport = "run"
+first_choice = "pyramidal"
 race = "10k"
 weeks = 14
 taper_weeks = 1
@@ -806,6 +808,7 @@ easy_minutes = { load = [40, 70], recovery = [35, 50], peak = [35, 55], taper = 
 # De 5 km. `small` is voor beginners, zoals bij de 10 km. De taper is de raceweek zelf.
 [goals.5k]
 sport = "run"
+first_choice = "pyramidal"
 race = "5k"
 weeks = 12
 taper_weeks = 1
@@ -847,6 +850,7 @@ easy_minutes = { load = [40, 65], recovery = [30, 50], peak = [35, 55], taper = 
 # De marathon. De langste loop heeft een grens in tijd, 150 minuten (Daniels), voor elk tempo.
 [goals.marathon]
 sport = "run"
+first_choice = "pyramidal"
 race = "marathon"
 weeks = 18
 taper_weeks = 3
@@ -905,6 +909,7 @@ easy_minutes = { load = [50, 85], recovery = [40, 65], peak = [45, 75], taper = 
 # gericht op uitlopen, niet op een scherpe tijd.
 [goals.full]
 sport = "triathlon"
+first_choice = "friel"
 race = "full"
 weeks = 28
 taper_weeks = 3
@@ -977,6 +982,7 @@ technique = [8, 8]
 # boven rustig en telt mee voor hoe snel hard werk mag groeien.
 [goals.half_tri]
 sport = "triathlon"
+first_choice = "friel"
 race = "middle"
 taper_weeks = 2
 hard_race = true
@@ -1039,6 +1045,7 @@ technique = [8, 6]
 
 [goals.olympic_tri]
 sport = "triathlon"
+first_choice = "friel"
 race = "olympic"
 taper_weeks = 2
 hard_race = true
@@ -1094,6 +1101,7 @@ technique = [8, 5]
 
 [goals.sprint_tri]
 sport = "triathlon"
+first_choice = "friel"
 race = "sprint"
 taper_weeks = 1
 hard_race = true
