@@ -13,6 +13,7 @@ import { summarySpan } from "../accordion.js";
 import { get, post, url } from "../api.js";
 import { addDays, esc, isoToday, mondayOf, userDate } from "../format.js";
 import { language, t } from "../i18n.js";
+import { returning } from "../view_memory.js";
 
 // A running plan revision (#267): its progress under the tabs (the header's line announces).
 function revisionSlot(ctx) {
@@ -124,7 +125,7 @@ async function renderBuilder(view, ctx) {
   const oneForm = Boolean(ctx.meta?.data?.plan_form);
   const forms = oneForm
     ? `<section class="card plan-form" aria-labelledby="plan-builder-title" data-plan-form>${loading}</section>
-    <details class="collapsible card" name="builder-more" data-all-settings><summary><h2>${esc(t("Another goal, or all plan settings"))}</h2></summary><section class="fn-request" data-plan-request>${loading}</section></details>`
+    <details class="collapsible card" name="builder-more" data-all-settings><summary><h2>${esc(t("Another goal, or all plan settings"))}</h2> <span class="sub">${esc(t("The form with every choice"))}</span></summary><section class="fn-request" data-plan-request>${loading}</section></details>`
     : `<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>${loading}</section>
     <details class="collapsible card" name="builder-more" data-ready><summary><h2>${esc(t("Choose a ready-made plan"))}</h2> <span class="sub">${esc(t("Without the AI coach"))}</span></summary><div data-ready-body></div></details>`;
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
@@ -161,6 +162,7 @@ async function renderBuilder(view, ctx) {
   if (oneForm) {
     const { mountPlanForm } = await import("../plan_form.js");
     if (ctx.stale()) return;
+    const back = returning(); // asked now: the form below is drawn when its row opens
     await mountPlanForm(view.querySelector("[data-plan-form]"), { changed: () => more.then((changes) => changes?.redraw(), () => {}) });
     if (ctx.stale()) return;
     const all = view.querySelector("[data-all-settings]");
@@ -169,7 +171,7 @@ async function renderBuilder(view, ctx) {
       if (!all.open || asked) return;
       asked = true;
       const { mountRequest } = await import("../chat_function.js");
-      if (!ctx.stale()) await mountRequest(all.querySelector("[data-plan-request]"));
+      if (!ctx.stale()) await mountRequest(all.querySelector("[data-plan-request]"), "plan", back);
     };
     all.addEventListener("toggle", load);
     await load(); // open already: put back after a reload

@@ -18,6 +18,7 @@ import json
 import pytest
 from browser_helpers import (
     axe_script,
+    former_plan_form,
     portal_server,
     require_browser,
     run_axe,
@@ -101,7 +102,7 @@ def test_groups_and_preference_chips_by_keyboard(runtime):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
 
         # Eight groups, each a row with its summary; only the first is open.
         groups = page.locator(GROUPS)

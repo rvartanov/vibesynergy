@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 from browser_helpers import (
     axe_script,
+    former_plan_form,
     portal_server,
     require_browser,
     run_axe,
@@ -84,7 +85,7 @@ def test_the_preview_by_keyboard(runtime):
         # applies it.
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-season-drafts]").wait_for(timeout=20000)
-        page.locator("[data-plan-request] [data-fn-send]").wait_for(timeout=20000)
+        former_plan_form(page)
         page.locator("[data-fn-send]").focus()
         assert tab_until(
             page, "() => document.activeElement?.hasAttribute('data-draft-apply')", steps=200

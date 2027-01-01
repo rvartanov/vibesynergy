@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 from browser_helpers import (
     axe_script,
+    former_plan_form,
     open_plan_group,
     portal_server,
     require_browser,
@@ -88,7 +89,7 @@ def test_the_recent_checkbox_and_the_starting_point_by_keyboard(runtime):
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
             page.goto(f"{base}/#/planning/builder")
-            page.locator("[data-plan-details]").wait_for(timeout=20000)
+            former_plan_form(page)
             open_plan_group(page, "tests")  # the form's groups are closed rows (#270)
             assert tab_until(page, "() => document.activeElement?.name === 'recent'", steps=80), (
                 "the recent checkbox is not reached by Tab"
@@ -130,7 +131,7 @@ def test_a_calmer_start_is_offered_with_an_open_complaint_and_is_off(runtime):
         def opened():
             page.goto(f"{base}/#/planning/builder")
             page.reload()
-            page.locator("[data-plan-details]").wait_for(timeout=20000)
+            former_plan_form(page)
             open_plan_group(page, "tests")
             page.get_by_role("checkbox", name="Bouw verder op je recente training").wait_for()
             return page.get_by_role("checkbox", name=name)

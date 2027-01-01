@@ -621,7 +621,7 @@ function putAnswers(root, data, prefix, answers) {
   }
 }
 
-export async function mountRequest(host, id = "plan") {
+export async function mountRequest(host, id = "plan", back = returning()) {
   let data;
   try {
     data = await loadForm(id);
@@ -700,7 +700,7 @@ export async function mountRequest(host, id = "plan") {
     if (same) dropUnsaved(KEPT);
     // Back from another app after the browser threw the page away: it stays as you left it,
     // when the saved settings are still the ones it was typed over; else it asks first (#266).
-    else if (returning() && kept.base === keptBase()) restore(false);
+    else if (back && kept.base === keptBase()) restore(false);
     else offerRestore(host, KEPT, { onRestore: () => restore(true), onDiscard: () => host.querySelector("[data-fn-field] button")?.focus() });
   }
   host.querySelector("[data-fn-send]").addEventListener("click", async (event) => {

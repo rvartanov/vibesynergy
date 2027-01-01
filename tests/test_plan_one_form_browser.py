@@ -12,7 +12,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from browser_helpers import axe_at_top, axe_script, portal_server, require_browser, run_axe
+from browser_helpers import (
+    axe_at_top,
+    axe_script,
+    former_plan_form,
+    portal_server,
+    require_browser,
+    run_axe,
+)
 from sqlalchemy import select
 from tests_helpers import add_race
 
@@ -455,6 +462,22 @@ def test_a_reload_loses_nothing(portal):
     page.locator("[data-plan-form] [data-unsaved-restore] button").first.click()
     _stage(page, "wizard")
     assert page.locator("[data-part=h]").first.input_value() == "3"
+
+
+def test_both_forms_of_the_page_keep_their_own_input(portal):
+    """The form with every choice stands below this one: a reload keeps the input of each."""
+    page = portal()
+    text = former_plan_form(page).locator("[data-fn-text]")
+    text.fill("No pool on Fridays")
+    _stage(page, "goal").locator("button[type=submit]").click()
+    _stage(page, "wizard")
+    page.locator("[data-part=h]").first.press_sequentially("3")
+    page.reload()
+    page.locator("[data-plan-form] [data-unsaved-yes]").click()
+    _stage(page, "wizard")
+    assert page.locator("[data-part=h]").first.input_value() == "3"
+    former_plan_form(page).locator("[data-unsaved-yes]").click()
+    assert text.input_value() == "No pool on Fridays"
 
 
 def test_a_failed_request_is_said_and_can_be_done_again(portal):
