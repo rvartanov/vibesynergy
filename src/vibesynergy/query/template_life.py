@@ -142,7 +142,8 @@ def events(
     from vibesynergy.query import plan_builder as pb
     from vibesynergy.query import races as own_races
 
-    monday, last = race - timedelta(days=race.weekday()), race - timedelta(days=1)
+    block = bool(kb["goals"][goal].get("block"))  # no race: its last day is one of the plan
+    monday, last = race - timedelta(days=race.weekday()), race - timedelta(days=int(not block))
     rules = {**kb["rules"], **kb["goals"][goal].get("rules", {})}
     # One day before the season too: what it asks of the day after it.
     found = own_races.event_rows(engine, first - timedelta(days=1), last)
@@ -169,7 +170,7 @@ def events(
         family = str(pb.FIXED_KINDS[row["kind"]].get("family") or "")
         if row["frequency"] == "optional" or day in off or day in races or day < first:
             continue
-        kind = "race" if week == monday else "load"
+        kind = "race" if week == monday and not block else "load"
         if not pb._active(row, week, kind):  # pyright: ignore[reportPrivateUsage]
             continue
         own = family if family in sports else ""

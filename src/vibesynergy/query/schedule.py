@@ -57,6 +57,20 @@ def item_origin(origin: str | None, *, runsynergy: bool = False) -> str:
     )
 
 
+def _block_end(engine: Any, start: date, end: date, data_dir: Any) -> list[dict[str, Any]]:
+    """The last day of a plan without a race (#1226), as a note of the plan: it opens nothing,
+    and no workout hangs on it."""
+    from vibesynergy import i18n
+    from vibesynergy.query import plan_blocks, plan_changes, plan_model
+
+    day = plan_blocks.last_day_of(engine, plan_model.leading_plan(engine))
+    if day is None or not start <= day <= end:
+        return []
+    tr = i18n.translator(plan_changes.plan_language(data_dir) if data_dir else "nl")
+    note = {"id": None, "kind": "other", "origin": "plan", "date": day.isoformat()}
+    return [{**note, "title": str(tr("Your block ends"))}]
+
+
 def calendar(
     engine: Any,
     start: date,
@@ -442,5 +456,5 @@ def calendar(
         # the same figure as the total row of "plan against done".
         "week_goal_s": week_goal,
         "races": races,
-        "events": events,
+        "events": events + _block_end(engine, start, end, data_dir),
     }

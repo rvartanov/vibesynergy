@@ -34,6 +34,7 @@ from vibesynergy.query import (
     coaching,
     horizon,
     key_sessions,
+    plan_blocks,
     plan_changes,
     plan_model,
     plan_revision,
@@ -294,6 +295,12 @@ def _put_races(weeks: dict[date, dict[str, Any]], rows: list[dict[str, Any]]) ->
             week["races"].append(_race(row))
 
 
+def _put_end(weeks: dict[date, dict[str, Any]], day: date | None) -> None:
+    """The last day of a block without a race (#1226): nothing follows it by itself."""
+    if day is not None and (week := weeks.get(_monday(day))) is not None:
+        week["ends"] = day.isoformat()
+
+
 def _range(engine: Engine, today: date) -> tuple[date, date]:
     """The first and last Monday of the season: the plan's weeks with this week in them, or
     without a plan the last weeks and the weeks to the races."""
@@ -375,6 +382,7 @@ def season(
                 weeks[note["date"]].update(n=note["number"], phase=note["phase"], kind=note["kind"])
     _put_away(weeks, races.away_weeks(engine, first, last))
     _put_races(weeks, races.rows(engine, today, since=first, until=end))
+    _put_end(weeks, plan_blocks.last_day_of(engine, own))
     for week in weeks.values():
         week["sessions"].sort(key=lambda s: (s["date"], s["id"] or "~", s["family"]))
     short = None
@@ -554,6 +562,10 @@ def compare(
     _put_away(new, away)
     _put_races(old, drawn["races_before"])
     _put_races(new, drawn["races_after"])
+    _put_end(old, plan_blocks.last_day_of(engine, plan_model.current_plan_id(engine)))
+    after = drawn["settings"]
+    if plan_blocks.asked(after):
+        _put_end(new, date.fromisoformat(after["goal"][plan_blocks.UNTIL]))
     if has_plan:
         for monday, week in new.items():
             was = {k: v for k, v in old[monday].items() if k not in ("start", "done")}

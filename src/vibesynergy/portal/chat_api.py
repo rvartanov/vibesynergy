@@ -497,7 +497,9 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         except functions.FormError as exc:
             return _error(str(exc), 400, "form", {"cleared": exc.cleared})
         stored = plan_builder.chosen_settings(rt.settings.data_dir)
-        change = chat_results.settings_change(answers, stored, chat_results.own_races(engine, day))
+        change = chat_results.settings_change(
+            answers, stored, chat_results.own_races(engine, day), engine=engine, today=day
+        )
         return {"data": {"settings": change}}
 
     @router.post("/chat/function")

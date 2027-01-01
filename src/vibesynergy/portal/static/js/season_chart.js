@@ -24,6 +24,8 @@ import { COACHING, METRICS, WEEK_KINDS, allUnknown, amount, anyKnown, currentInd
 
 const KEEP = "vibesynergy-season-metric";
 const TAPER = '<svg class="ds-i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/></svg>';
+// The end of a plan without a race: nothing follows it by itself.
+const ENDS = '<svg class="ds-i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/></svg>';
 // How a workout went, as a quiet icon with its name; the overview names the ones it uses.
 const STATUS = { done: ["done", N("Done")], changed: ["changed", N("Changed")], missed: ["missed", N("Missed")], optional: ["optional", N("Optional")], extra: ["extra", N("Not in the plan")], [COACHING]: ["coaching_session", N("Coaching")] };
 const statusOf = (x) => STATUS[x.status] || (x.optional ? STATUS.optional : null);
@@ -84,6 +86,7 @@ function markHtml(w, i, weeks) {
   const again = weeks[i - 1]?.kind === w.kind && !weeks[i - 1].races.length ? " is-again" : "";
   if (race) return `<span class="sc-mark is-race">${raceMark(race)}</span>`;
   if (w.kind === "race") return `<span class="sc-mark is-race">${messageIcon("race", 12)}</span>`;
+  if (w.ends) return `<span class="sc-mark is-race">${ENDS}</span>`;
   if (w.kind === "recovery") return `<span class="sc-mark is-recovery${again}">${messageIcon("recovery", 12)}</span>`;
   if (w.kind === "taper") return `<span class="sc-mark is-taper${again}">${TAPER}</span>`;
   return "<span></span>";
@@ -150,12 +153,13 @@ function legendHtml(s) {
   const { weeks } = s.data;
   const compare = s.opts.view === "compare";
   const key = (cls, text) => `<li><span class="sc-key ${cls}" aria-hidden="true"></span>${esc(text)}</li>`;
-  const kinds = new Set(weeks.flatMap((w) => (w.races.length || w.kind === "race" ? ["race"] : [w.kind])));
+  const kinds = new Set(weeks.flatMap((w) => (w.races.length || w.kind === "race" ? ["race"] : w.ends ? ["ends"] : [w.kind])));
   const forms = compare
     ? [s.fresh ? "" : key("is-plan", t("New plan")), s.fresh ? "" : key("is-outline", t("Plan as it is now"))]
     : [weeks.some((w) => Object.keys(w.done).length) ? key("is-done", t("Done")) : "", weeks.some((w) => !began(s, w) && Object.keys(w.planned).length) ? key("is-plan", t("Planned")) : "", weeks.some((w) => began(s, w) && Object.keys(w.planned).length) ? key("is-outline", t("Plan of a week so far")) : ""];
   const marks = [
     kinds.has("race") ? `<li>${messageIcon("race", 14)}${esc(t("Race"))}</li>` : "",
+    kinds.has("ends") ? `<li>${ENDS}${esc(t("Your block ends"))}</li>` : "",
     kinds.has("recovery") ? `<li>${messageIcon("recovery", 14)}${esc(t(WEEK_KINDS.recovery))}</li>` : "",
     kinds.has("taper") ? `<li>${TAPER}${esc(t(WEEK_KINDS.taper))}</li>` : "",
     weeks.some((w) => isEstimate(w.planned, s.metric) || isEstimate(w.was?.planned, s.metric)) ? key("is-estimate", t("Estimate from the week's target")) : "",
@@ -168,7 +172,7 @@ function legendHtml(s) {
 
 // One week in words -------------------------------------------------------------------------
 
-const about = (w) => once([weekKind(w) || w.kind || "", w.phase ? phaseText(w.phase) : "", ...w.races.map((r) => t("Race: {name}", { name: r.name }))]);
+const about = (w) => once([weekKind(w) || w.kind || "", w.phase ? phaseText(w.phase) : "", ...w.races.map((r) => t("Race: {name}", { name: r.name })), w.ends ? t("Your block ends on {date}", { date: shortDate(w.ends) }) : ""]);
 
 function weekSentence(s, i) {
   const w = s.data.weeks[i];
