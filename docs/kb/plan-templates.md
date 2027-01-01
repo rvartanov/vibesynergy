@@ -681,6 +681,11 @@ step = { nl = "Wedstrijdtempo, rond {pace}", en = "Race pace, around {pace}" }
 goal = { nl = "Je wedstrijdtempo is dat van je doeltijd {goal}: rond {pace}.", en = "Your race pace is that of your goal time {goal}: around {pace}." }
 feasible = { nl = "Je wedstrijdtempo is rond {pace}: dat is haalbaar voor de wedstrijd. Je doeltijd {goal} vraagt {asked}, sneller dan nu te verwachten is.", en = "Your race pace is around {pace}: that is feasible by the race. Your goal time {goal} asks {asked}, faster than can be expected now." }
 method = { nl = "Je wedstrijdtempo komt van je methode, niet van je doeltijd {goal}.", en = "Your race pace comes from your method, not from your goal time {goal}." }
+# Op tempo gestuurd is het blok een deel van de drempel en staat het tempo er al bij: een vast tempo in
+# de tekst klopt niet meer na een nieuwe drempel.
+[goal_time.words_by_pace]
+goal = { nl = "Je wedstrijdtempo is gekozen bij je doeltijd {goal}.", en = "Your race pace was set by your goal time {goal}." }
+feasible = { nl = "Je wedstrijdtempo is gekozen bij wat haalbaar is voor de wedstrijd. Je doeltijd {goal} vraagt {asked}, sneller dan toen te verwachten was.", en = "Your race pace was set by what is feasible by the race. Your goal time {goal} asks {asked}, faster than could be expected then." }
 
 # Regels voor elk sjabloon.
 [rules]

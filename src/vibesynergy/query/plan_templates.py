@@ -319,7 +319,7 @@ def measured(
     what race pace is next to the goal time (``goal_time.paced``); the workouts with race pace
     say so."""
     templates = {**base.templates, **kb["workouts"]}
-    told = goal_time.words(kb, pace)
+    told = goal_time.words(kb, pace, measure == "pace")
     paced = _swim_words(kb, race) if sport == "swim" else {}
     for ident, efforts in kb["steps"].items():
         values = templates[ident]

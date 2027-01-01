@@ -1499,8 +1499,16 @@ class _Maker:
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
         race = kb["goals"][asked.goal]["race"]
         self.pace: dict[str, Any] | None = (origin or {}).get(PACE)
-        if origin is None or self.goal_s != before:
+        known, held = known_now["run"].get("threshold_pace"), (self.pace or {}).get("threshold")
+        # Steered by pace the blocks are a share of the threshold: with another one the share
+        # is laid again, so race pace stays that of the goal time or what is feasible.
+        other = self.measures.get("run") == "pace" and known and held and known != held
+        if other and self.goal_time:
+            self.shift = float(self.goal_time.get("shift") or 0.0)
+        if origin is None or self.goal_s != before or (other and self.goal_time):
             self.pace = goal_time.paced(self.goal_time, self.goal_s, race)
+            if self.pace and known:
+                self.pace["threshold"] = known
         self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
         self.kb = kb = pt.for_swimmer(kb, self.css)
         self.run_pace = known_now["run"].get("threshold_pace")  # seconds per km
