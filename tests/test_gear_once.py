@@ -177,6 +177,24 @@ def test_your_choice_moves_the_session_off_the_gear_of_the_service(rt) -> None:
     assert _km(rt) == {ROAD: 1000.0, TRAINER: 500.0}
 
 
+def test_a_second_record_belongs_to_the_one_it_gave_way_to(rt) -> None:
+    """B lies over two rides and gives way to the first, though it is longer beside the other."""
+    for name, begun, minutes in (("A", 0, 60), ("B", 20, 120), ("C", 80, 60)):
+        start = RIDE + timedelta(minutes=begun)
+        record = Activity(
+            name, start, start.date(), "cycling", moving_s=minutes * 60, distance_m=30_000.0,
+            avg_hr=140, name=name,
+        )  # fmt: skip
+        _put(rt, "garmin", record, start)
+    assert training.counting_records(rt.engine, TODAY - timedelta(days=60), TODAY) == {
+        "garmin:B": "garmin:A"
+    }
+    _defaults(rt)
+    workouts.set_activity_gear(rt.engine, "garmin:A", TRAINER)
+    workouts.set_activity_gear(rt.engine, "garmin:B", workouts.NO_GEAR)
+    assert _km(rt) == {ROAD: 1030.0, TRAINER: 500.0}
+
+
 def test_two_real_rides_count_twice(rt) -> None:
     _defaults(rt)
     _ride(rt, late=60)
@@ -556,9 +574,9 @@ def test_which_record_counts_is_kept_and_opens_no_stream(rt, monkeypatch) -> Non
         _ride(rt, n)
     _defaults(rt)
     asked: list[int] = []
-    found = training.second_records
+    found = training.counting_records
     monkeypatch.setattr(
-        training, "second_records", lambda *a, **k: asked.append(1) or found(*a, **k)
+        training, "counting_records", lambda *a, **k: asked.append(1) or found(*a, **k)
     )
     monkeypatch.setattr(training, "activity_loads", lambda *a, **k: pytest.fail("loads worked out"))
     assert _km(rt)[ROAD] == 1090.0

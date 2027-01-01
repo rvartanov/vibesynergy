@@ -1,7 +1,7 @@
 """One gear per session (#1227): a session that two devices or services recorded is on one
 bike or one pair of shoes, once.
 
-Which records are one session is the rule of every other total (``training.second_records``).
+Which records are one session is the rule of every other total (``training.counting_records``).
 Its gear is your own choice on either record (the latest one when they differ), else the gear a
 service gave, else the sport's default. ``adjustments`` is what that adds to, or takes off,
 the totals a service reports itself; those stay as the service gives them, also when it
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime
 from itertools import product
 from typing import Any
 
@@ -41,44 +41,19 @@ Totals = dict[str, dict[str, Any]]
 SAME_KM = 0.15  # totals are kept with one decimal
 
 
-def counting_record(engine: Any, rows: list[Row]) -> dict[str, str]:
-    """Per second record of a session the record that counts. ``rows``: ``group_id``,
-    ``day``, ``start``, ``seconds`` and ``family``, of every activity. Kept until the
-    activities change; a gear choice does not change it."""
-    return gear_cache.cached(
-        engine, "counting_record", lambda: _counting_record(engine, rows), activities_only=True
-    )
-
-
-def _counting_record(engine: Any, rows: list[Row]) -> dict[str, str]:
+def counting_record(engine: Any, days: list[date]) -> dict[str, str]:
+    """Per second record of a session the record that counts. ``days``: of every activity.
+    Kept until the activities change; a gear choice does not change it."""
     from vibesynergy.query import training
 
-    if not rows:
+    if not days:
         return {}
-    second = training.second_records(
-        engine, min(r["day"] for r in rows), max(r["day"] for r in rows), read_streams=False
+    return gear_cache.cached(
+        engine,
+        "counting_record",
+        lambda: training.counting_records(engine, min(days), max(days), read_streams=False),
+        activities_only=True,
     )
-    if not second:
-        return {}
-    near: dict[Any, list[Row]] = {}
-    for row in rows:
-        if row["group_id"] not in second and row["start"] is not None:
-            near.setdefault((row["family"], row["day"]), []).append(row)
-    out = {}
-    for row in rows:
-        if row["group_id"] not in second:
-            continue
-        days = (row["day"] + timedelta(days=n) for n in (-1, 0, 1))
-        others = [o for day in days for o in near.get((row["family"], day), [])]
-        best = max(others, key=lambda o: _shared(row, o), default=None)
-        if best is not None and _shared(row, best) > 0:
-            out[row["group_id"]] = best["group_id"]
-    return out
-
-
-def _shared(a: Row, b: Row) -> float:
-    ends = (x["start"] + timedelta(seconds=float(x["seconds"] or 0)) for x in (a, b))
-    return (min(ends) - max(a["start"], b["start"])).total_seconds()
 
 
 def latest(own: list[tuple[str | None, datetime]]) -> str | None:

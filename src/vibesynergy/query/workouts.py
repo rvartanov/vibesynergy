@@ -471,8 +471,6 @@ def _group_gear(engine: Engine) -> list[dict[str, Any]]:
 
 
 def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
-    from vibesynergy.query.plan import family
-
     gear_id = func.json_extract(activity.c.extra, "$.gear_id")
     with engine.connect() as conn:
         source_gear = {
@@ -493,20 +491,11 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
                 activity_unified.c.distance_m,
                 activity_unified.c.sources,
                 activity_unified.c.start_utc,
-                func.coalesce(
-                    func.nullif(activity_unified.c.moving_s, 0), activity_unified.c.elapsed_s
-                ),
             )
         ).all()
-    counts = gear_sessions.counting_record(
-        engine,
-        [
-            {"group_id": g[0], "family": family(g[1]), "day": g[2], "start": g[5], "seconds": g[6]}
-            for g in groups
-        ],
-    )
+    counts = gear_sessions.counting_record(engine, [g.local_date for g in groups])
     out = []
-    for group_id, sport, day, distance, sources, start, _seconds in groups:
+    for group_id, sport, day, distance, sources, start in groups:
         sources = sources or []
         base_from = next((s for s in sources if s in source_gear), None)
         base = source_gear[base_from] if base_from else None

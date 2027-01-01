@@ -602,15 +602,22 @@ def _own_methods(
 
 
 def second_records(
-    engine: Any, start: date, end: date, *where: ColumnElement[bool], read_streams: bool = True
+    engine: Any, start: date, end: date, *where: ColumnElement[bool]
 ) -> frozenset[str]:
     """The activities from ``start`` to ``end`` that are a second record of another one there:
     the ones to leave out of every total, so hours and distance count a session once, as its
     load does (``own_load.without_duplicates``, the one rule). ``where``: what else the total
     asks of an activity; a record only gives way to one that is in the same total. A day on
-    either side is read along, for two records on either side of midnight. Without
-    ``read_streams`` a heart-rate stream that is there counts as a good one, so a total over
-    every year opens none (``_methods``)."""
+    either side is read along, for two records on either side of midnight."""
+    return frozenset(counting_records(engine, start, end, *where))
+
+
+def counting_records(
+    engine: Any, start: date, end: date, *where: ColumnElement[bool], read_streams: bool = True
+) -> dict[str, str]:
+    """``second_records``, each with the record it gives way to. Without ``read_streams`` a
+    heart-rate stream that is there counts as a good one, so a total over every year opens
+    none (``_methods``)."""
     kept = snapshot.read_cache(engine) if not where else None
     key = ("second_records", start, end, read_streams)
     if kept is not None and key in kept:
@@ -636,7 +643,7 @@ def second_records(
         if until is not None and row[2] < until:
             near += [row] if near and near[-1] is last else [last, row]
         last, until = row, ends if until is None else max(until, ends)
-    found = _second_of(engine, near, read_streams) if near else frozenset()
+    found = _second_of(engine, near, read_streams) if near else {}
     if kept is not None:
         kept[key] = found
     return found
@@ -664,8 +671,8 @@ def _methods(engine: Engine, ids: list[str]) -> dict[str, str | None]:
     return found
 
 
-def _second_of(engine: Engine, rows: list[Any], read_streams: bool) -> frozenset[str]:
-    """``second_records`` among the rows it read that overlap another one."""
+def _second_of(engine: Engine, rows: list[Any], read_streams: bool) -> dict[str, str]:
+    """``counting_records`` among the rows it read that overlap another one."""
     from vibesynergy.query import own_load
     from vibesynergy.query import plan as plan_q
 
@@ -687,8 +694,9 @@ def _second_of(engine: Engine, rows: list[Any], read_streams: bool) -> frozenset
         for gid, sport, start, seconds, _day, kind in rows
         if str(sport or "").lower() not in own_load.PARENT_SPORTS
     ]
-    once = {i["id"] for i in own_load.without_duplicates(items)}
-    return frozenset(i["id"] for i in items) - once
+    gave_way: dict[str, str] = {}
+    own_load.without_duplicates(items, gave_way)
+    return gave_way
 
 
 def load_of_activity(rt, group_id: str) -> dict[str, Any] | None:
