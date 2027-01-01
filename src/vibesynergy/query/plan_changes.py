@@ -1258,7 +1258,7 @@ def limit_sessions(
     found = limits.plan_sessions(
         engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir, put_back=put_back
     )
-    changed = {k: found[k] for k in ("sessions", "weeks", "targets")}
+    changed = {k: found.get(k) or [] for k in ("sessions", "weeks", "targets")}
     out: dict[str, Any] = {
         "revision": None,
         "rebuilt": found["rebuilt"],
