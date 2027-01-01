@@ -1,1 +1,0 @@
-- After logging in again, **Restore** also brings back the "Check and save" card with your changes in it, the sheet of a starting weight and the sheet of a planned session (#1177).

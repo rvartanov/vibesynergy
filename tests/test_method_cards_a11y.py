@@ -11,6 +11,7 @@ import json
 import pytest
 from browser_helpers import (
     axe_script,
+    former_plan_form,
     open_plan_group,
     portal_server,
     require_browser,
@@ -43,7 +44,7 @@ def test_methods_by_keyboard(runtime):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         # The groups are closed rows (#270), one open at a time (#334): Ritme en afbouw for
         # the taper's help line, then Methode by keyboard.
         open_plan_group(page, "rhythm")

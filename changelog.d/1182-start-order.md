@@ -1,1 +1,0 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): in a triathlon plan more training never reads worse than less; a long ride or run that is still short, and the brick with race pace of the full distance, go before the key session when a week must be lighter (#1182).

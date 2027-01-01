@@ -1,1 +1,0 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the plan wizard, a few plain questions about where you start, with a summary you can change (#1189).

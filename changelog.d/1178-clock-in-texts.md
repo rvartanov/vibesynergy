@@ -1,1 +1,0 @@
-- The sleep check's reasons follow the 12-hour or 24-hour clock you chose, also for nights checked before you changed it; so do the start time in the intervals.icu copy of a race and the time of a RunSynergy group training (#1178).

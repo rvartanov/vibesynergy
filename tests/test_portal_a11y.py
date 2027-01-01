@@ -25,6 +25,7 @@ import pytest
 from browser_helpers import (
     axe_script,
     forget_open_parts,
+    former_plan_form,
     layout_settled,
     open_plan_group,
     portal_server,
@@ -50,6 +51,7 @@ from vibesynergy.model import (
     ZoneSet,
 )
 from vibesynergy.normalize.normaliser import write_records
+from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach, coach_workouts, journal
 from vibesynergy.runtime import Runtime
@@ -711,8 +713,8 @@ class Portal:
 def portal(tmp_path_factory) -> Iterator[Portal]:
     """One populated throwaway portal for every test in this file.
 
-    The tests share it and run in file order; each one opens its own browser context
-    and sets the language it reads.
+    The tests share it and run in any order; each one opens its own browser context and
+    starts in Dutch (``_dutch``). A test that reads another language sets it itself.
     """
     global TIMEZONE
     require_browser()
@@ -734,6 +736,12 @@ def portal(tmp_path_factory) -> Iterator[Portal]:
                 yield Portal(base, seeded, _routes(seeded["activity"]), rt)
         finally:
             rt.close()
+
+
+@pytest.fixture(autouse=True)
+def _dutch(portal) -> None:
+    """Every test starts in Dutch, also alone or after one that left the portal in English."""
+    prefs.save(portal.runtime.settings.data_dir, {"language": "nl"})
 
 
 @pytest.fixture(scope="module")
@@ -1808,7 +1816,7 @@ def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
     _open(page, portal.base, "#/planning/builder")
     chip = page.locator(f"[data-fn-field='extras'] [data-chip-value='{key}']")
     try:
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         open_plan_group(page, "sports")
         chip.wait_for(timeout=8000)
     except Exception as exc:

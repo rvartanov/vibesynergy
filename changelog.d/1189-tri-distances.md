@@ -1,1 +1,0 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the sprint, the Olympic distance and the half triathlon with the Friel method, each in three sizes and by pace, heart rate, power or feel (#1189).

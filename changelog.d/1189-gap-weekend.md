@@ -1,1 +1,0 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): in the first week back after a gap, today's session no longer takes away the last one of the weekend, and a hard session that has to become an easy one there no longer keeps the calculation going without end (#1189).

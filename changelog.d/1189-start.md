@@ -1,1 +1,0 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a season can start from your own answers about how much you train now, also without any recorded training (#1189).
