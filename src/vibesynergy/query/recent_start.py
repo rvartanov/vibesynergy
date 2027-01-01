@@ -91,16 +91,17 @@ def _done(
     engine: Engine, first: date, last: date, sports: set[str]
 ) -> dict[date, dict[str, float]]:
     """Hours done per week (Monday) and sport from ``first`` to ``last``; a multisport
-    container does not count (its parts do)."""
-    from vibesynergy.query import own_load
+    container does not count (its parts do), a second record of a session neither."""
+    from vibesynergy.query import own_load, training
     from vibesynergy.query import plan as plan_q
     from vibesynergy.store.schema import activity_unified as t
 
     out: dict[date, dict[str, float]] = {}
+    second = training.second_records(engine, first, last)
     with engine.connect() as conn:
         rows = conn.execute(
             select(t.c.local_date, t.c.sport, t.c.moving_s, t.c.elapsed_s).where(
-                t.c.local_date.between(first, last)
+                t.c.local_date.between(first, last), t.c.group_id.not_in(second)
             )
         ).all()
     for day, sport, moving, elapsed in rows:

@@ -2121,13 +2121,14 @@ class _Maker:
         over when a source of activities was last read with success. That reading is counted
         a day short, for it is stored without the athlete's time zone. A recording that goes
         on over midnight where the one before it stopped counts on the day that one began."""
-        from vibesynergy.query import own_load
+        from vibesynergy.query import own_load, training
         from vibesynergy.query.plan import family
         from vibesynergy.store.schema import activity_unified as a
         from vibesynergy.store.schema import daily_unified as d
         from vibesynergy.store.schema import dataset_state as state
 
         until = min(last, self.today - timedelta(days=1))
+        second = training.second_records(self.engine, first, until)
         with self.engine.connect() as conn:
             acts = conn.execute(
                 select(
@@ -2138,7 +2139,7 @@ class _Maker:
                     a.c.start_utc,
                     a.c.stream_key,
                 )
-                .where(a.c.local_date.between(first, until))
+                .where(a.c.local_date.between(first, until), a.c.group_id.not_in(second))
                 .order_by(a.c.start_utc, a.c.group_id)
             ).all()
             days = {
