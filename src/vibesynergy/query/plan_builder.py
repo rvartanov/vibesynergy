@@ -1613,9 +1613,15 @@ def method_choices(
     (and the chosen one, also when it is not), per method its card, add-ons, defaults and
     choices, the methods that are there but not on offer with why, and the one-line
     explanations of the builder's choices from the KB."""
-    from vibesynergy.query import plan_custom_distance, plan_methods
+    from vibesynergy.query import plan_custom_distance, plan_methods, template_season
 
     current = plan_custom_distance.shown(engine, current)
+    texts = plan_methods.help_texts(engine, lang)
+    if template_season.enabled() and "taper_weeks" in texts.get("options", {}):
+        more = i18n.translator(lang)(
+            "When a plan template builds the plan, the race week is one of these weeks."
+        )
+        texts["options"]["taper_weeks"] += f" {more}"
     sport, distance = current.get("sport"), current.get("distance")
     found = plan_methods.offered(engine, sport, distance, workout, lang=lang)
     defs = plan_methods.definitions(engine)
@@ -1639,7 +1645,7 @@ def method_choices(
             for m in found
             if not m["offered"] and m["season"]
         ],
-        "help": plan_methods.help_texts(engine, lang),
+        "help": texts,
     }
 
 

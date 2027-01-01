@@ -1594,7 +1594,8 @@ def faults(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[s
             if row["sessions"] > 1 and row["long"] > most + 1e-6:
                 out.append(f"{name}: long {row['long']:.0f} of the week of {row['minutes']:.0f}")
             # A moment of the athlete can be all the running a small week holds.
-            alone = row["raced"].moments and row["minutes"] + low > (row["week_most"] or 1e9)
+            held, most = sum(m.minutes for m in row["raced"].moments), row["week_most"] or 1e9
+            alone = held and (row["minutes"] + low > most or 2 * held > row["minutes"])
             whole = row["kind"] == "load" and not row["raced"].races and not alone
             if whole and row["sessions"] < min(rules["least_runs"], len(start.days) or DAYS_A_WEEK):
                 out.append(f"{name}: only {row['sessions']} run")

@@ -25,6 +25,7 @@ from test_template_season import (
 
 from vibesynergy.query import (
     kb_seeds,
+    plan_builder,
     plan_methods,
     plan_templates,
     template_season,
@@ -166,3 +167,18 @@ def test_a_trail_race_has_the_season_of_its_distance(runtime, on):
     _settings(runtime, plan=False, **HALF, type="trail")
     trail = _answer(runtime).season
     assert trail["weeks"] == road["weeks"]
+
+
+def test_the_taper_setting_says_that_the_race_week_counts(runtime, on, monkeypatch):
+    _settings(runtime, **HALF)
+
+    def said() -> str:
+        found = plan_builder.method_choices(runtime.engine, dict(HALF), None, "en")
+        return found["help"]["options"]["taper_weeks"]
+
+    with_templates = said()
+    monkeypatch.delenv(template_season.ENV)
+    assert (
+        with_templates == f"{said()} When a plan template builds the plan, the race week is "
+        "one of these weeks."
+    )
