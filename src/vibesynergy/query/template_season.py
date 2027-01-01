@@ -35,6 +35,7 @@ from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_templates as pt
 from vibesynergy.query import template_match as tm
 from vibesynergy.query import triathlon_templates as tt
+from vibesynergy.query import workout_model
 from vibesynergy.query.stream_spans import MAX_GAP_S
 from vibesynergy.query.workout_method import EFFORT, Method
 
@@ -1276,17 +1277,17 @@ def _goal_then(engine: Engine, asked: _Asked, plan_id: str | None) -> float | No
 
 def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]) -> str:
     """The day the athlete wishes for a long session: the method's own when it is one of
-    them, else the last of them in the week."""
+    them, else the last of them in the week. Empty without a wish: the method chooses."""
     from vibesynergy.query import plan_preferences
 
     wished = [pt.DAYS[d] for d in plan_preferences.stored(current).get(key) or []]
     wished = [d for d in wished if not days or d in days]
-    return own if own in wished or not wished else wished[-1]
+    return own if own in wished else wished[-1] if wished else ""
 
 
 class _Act(NamedTuple):
-    """What was done in one go: from when to when (``start`` and ``end``: moments), and the
-    stream it was recorded in."""
+    """What was done in one go: from when to when (``start`` and ``end``: moments), the
+    stream it was recorded in, and of a swim its metres when those are known."""
 
     day: date
     minutes: float
@@ -1294,6 +1295,7 @@ class _Act(NamedTuple):
     start: float
     stream: str | None
     end: float = 0.0
+    metres: float = 0.0
 
 
 class _Maker:
@@ -2251,6 +2253,7 @@ class _Maker:
                     a.c.elapsed_s,
                     a.c.start_utc,
                     a.c.stream_key,
+                    a.c.distance_m,
                 )
                 .where(a.c.local_date.between(first, until), a.c.group_id.not_in(second))
                 .order_by(a.c.start_utc, a.c.group_id)
@@ -2265,7 +2268,7 @@ class _Maker:
             over = min(read.date() - timedelta(days=2), until)
             days |= {first + timedelta(days=n) for n in range((over - first).days + 1)}
         out = []
-        for day, sport, moving, elapsed, start, stream in acts:
+        for day, sport, moving, elapsed, start, stream, distance in acts:
             days.add(day)
             if str(sport or "").lower() in own_load.PARENT_SPORTS:
                 continue
@@ -2273,7 +2276,10 @@ class _Maker:
             if found in self.asked.sports:
                 minutes, began = float(moving or elapsed or 0) / 60, start.timestamp()
                 end = began + float(max(moving or 0, elapsed or 0))
-                out.append(_Act(day, minutes, found, began, stream, end))
+                metres = float(distance or 0) if found == "swim" else 0.0
+                # A swim is asked in metres: who is faster than the plan counts on did no less.
+                minutes = max(minutes, pt.swim_minutes(self.kb, metres, self.css))
+                out.append(_Act(day, minutes, found, began, stream, end, metres))
         ended: dict[str, _Act] = {}  # per sport the recording before this one
         for n, act in enumerate(out):  # in the order they began
             before = ended.get(act.sport)
@@ -2323,6 +2329,8 @@ class _Maker:
             session, planned, _ = past[n]
             found.add(n)
             hard = sum((seen[n][i] for i in parts), tm.Hard())
+            if sport == "swim":
+                minutes = self._swum(session, planned["minutes"], minutes, mine)
             did = self._really(_share(planned, minutes), planned["work"], hard)
             did = self._besides(session, mine, did)
             out.append({**session, **when, "did": did, "planned": planned})
@@ -2331,6 +2339,21 @@ class _Maker:
                 nothing = dict.fromkeys(planned, 0.0)
                 out.append({**session, "did": nothing, "planned": planned, pt.MISSED: True})
         return out
+
+    def _swum(
+        self, session: dict[str, Any], asked: float, minutes: float, acts: list[_Act]
+    ) -> float:
+        """The ``minutes`` of a swim session that were done, by its metres: all of them is all
+        of it, however long that took. With fewer (a watch misses drills) its time counts too,
+        for no more than the session."""
+        try:
+            steps = pt.build(self.plain["swim"], session["template"], session["params"], self.css)
+        except (ValueError, KeyError, TypeError, LookupError):
+            return minutes
+        metres, swum = workout_model.total_metres(steps), sum(act.metres for act in acts)
+        if not metres or not all(act.metres for act in acts):
+            return minutes
+        return asked * swum / metres if swum >= metres else min(minutes, asked)
 
     def _besides(
         self, session: dict[str, Any], acts: list[_Act], did: dict[str, float]

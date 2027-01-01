@@ -135,6 +135,11 @@ def rules_of(kb: dict[str, Any], goal: str) -> dict[str, Any]:
     return {**rules, **own, **g.get("rules", {})}
 
 
+def swim_minutes(kb: dict[str, Any], metres: float, css: float | None) -> float:
+    """How long a training of so many metres lasts for this swimmer, its rest included."""
+    return metres * (css or SWIM_CSS_S_PER_100) * float(kb["swim_time"]["of_css"]) / 60 / 100
+
+
 def for_swimmer(kb: dict[str, Any], css: float | None) -> dict[str, Any]:
     """``kb`` with its swim goals in minutes for a swimmer of this threshold (seconds per
     100 m; none: the reference pace). A swim goal is written in metres, because a distance
@@ -142,7 +147,7 @@ def for_swimmer(kb: dict[str, Any], css: float | None) -> dict[str, Any]:
     swims = {k: g for k, g in kb["goals"].items() if g["sport"] == "swim" and g.get("in_metres")}
     if not swims:
         return kb  # none, or in minutes already
-    pace = (css or SWIM_CSS_S_PER_100) * kb["swim_time"]["of_css"] / 60 / 100  # min per metre
+    pace = swim_minutes(kb, 1, css)
     to = kb["rules"]["round_minutes"]
     shortest = math.ceil(kb["swim_time"]["least_metres"] * pace / to) * to
 
@@ -644,10 +649,21 @@ def _gap(a: str, b: str) -> int:
     return min(d, 7 - d)
 
 
-def layout(m: dict[str, Any], rules: dict[str, Any], start: Start, count: int) -> dict[str, Any]:
+def layout(
+    m: dict[str, Any], rules: dict[str, Any], start: Start, count: int, two: bool = False
+) -> dict[str, Any]:
     """Which day holds what: the hard days with the room they need between them and the long
     session, on the method's own days when the athlete has those. ``key`` or ``second`` is
-    None when no day has the room. Without days of the athlete: the method's first ``count``."""
+    None when no day has the room. Without days of the athlete: the method's first ``count``.
+    ``two``: the season has second key sessions, so a long day the athlete did not choose moves
+    to the other day of the weekend when only that leaves room for one."""
+    if two and not start.long_day:
+        found = [
+            layout(m, rules, replace(start, long_day=d), count)
+            for d in (m["week"]["long"], "sat", "sun")
+            if d in (start.days or (m["week"]["long"],))
+        ]
+        return next((x for x in found if x["second"]), layout(m, rules, start, count))
     week = m["week"]
     wish = start.long_day or week["long"]
     own = [wish, *(d for d in (week["key"], *week["easy"], week["long"]) if d != wish)][:count]
@@ -686,12 +702,26 @@ def _row(day: str, role: str, rank: int, ident: str, params: dict[str, Any]) -> 
 
 
 def _lighter(
-    entry: list[Any] | None, blocks: list[int] | None, second: list[Any] | None
+    entry: list[Any] | None,
+    blocks: list[int] | None,
+    second: list[Any] | None,
+    both: bool = False,
 ) -> Iterator[tuple[list[Any] | None, list[int] | None, list[Any] | None]]:
     """The hard work of a week, and then ever less of it for a week that is too small: first
     the second key session goes, then a repeat of the key session and of the race pace in
-    turn, and in the end there is none."""
+    turn, and in the end there is none. ``both``: the two key sessions get shorter together
+    before the second one goes, as long as they hold at least the work of the first alone."""
     yield entry, blocks, second
+    if both and entry and second and len(entry) > 2:
+        one, two = entry, second
+        while one[1] > 2 or two[1] > 2:
+            if two[1] > 2:
+                two = [two[0], two[1] - 1, two[2]]
+            else:
+                one = [one[0], one[1] - 1, one[2]]
+            if one[1] * one[2] + two[1] * two[2] < entry[1] * entry[2]:
+                break
+            yield one, blocks, two
     if second:
         yield entry, blocks, None
     while entry or blocks:
@@ -995,7 +1025,8 @@ def season(
         least = min(rules["least_runs"], len(start.days) or DAYS_A_WEEK)
         start = replace(start, week=max(start.week or 0, least * rules["first_long_minutes"]))
     every, easy_minutes = (z.get(x) or m[x] for x in ("sessions", "easy_minutes"))
-    day = layout(m, rules, start, every["load"])
+    pairs = "second_week_share" in rules  # the sports that promise two key sessions a week
+    day = layout(m, rules, start, every["load"], pairs and bool(keys["second"]))
     long_race = _long_race(kb, method, goal, size)
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
 
@@ -1079,11 +1110,12 @@ def season(
             # as it keeps an even share of the week.
             # Counted in what it really takes: a swim lasts a little less than its minutes.
             less, ident = long, sessions[0]["template"]
+            even = day["room"] / often  # the same whether the plan is looked at again or not
             rest = used - _minutes(any_measure, ident, sessions[0]["params"], css)
-            while used + lack * low > room and less - to >= room / often:
+            while used + lack * low > room and less - to >= even:
                 less -= to
                 used = rest + _minutes(any_measure, ident, {"minutes": less}, css)
-            if used + lack * low <= room and less >= room / often:
+            if used + lack * low <= room and less >= even:
                 sessions[0]["params"] = {"minutes": less}
                 wanted = max(wanted, used + lack * low)
             else:
@@ -1152,13 +1184,14 @@ def season(
             long = min(long, max(int((most + 1e-6) / to) * to, rules["first_long_minutes"]))
         if left == 1 and early_race(start.race_day):
             long = min(long, easy_minutes["race"][1])
+        whole_room = room
         limit = None  # what the season from the start held: a week under way holds no more
         if first_plan:
             limit = _week_limit(any_measure, first_plan["weeks"][len(out)], css)
             long = min(long, int(limit["long"]))
             room = limit["minutes"] if room is None else min(room, limit["minutes"])
         now = _this_week(day, left, before, start.race_day, rules)
-        now["runs"] = every[kind]
+        now["runs"], now["room"] = every[kind], room if whole_room is None else whole_room
         if calm:  # not one fast step before easy running holds
             now.update(easy=[d for d in (now["key"], *now["easy"]) if d], key=None)
         blocks = long_race[work.index(left)] if left in work and not (intro or calm) else None
@@ -1206,14 +1239,22 @@ def season(
         second = None
         free_second = now["second"] and not blocks and entry
         after = keys["second"] if phase == "build" else keys.get("second_base", ())
-        if kind == "load" and free_second and seconds[phase] < len(after):
-            second = _wanted(m, start, after[seconds[phase]])
-            if start.week and "second_week_share" in rules:
+        nth = seconds.get(phase, 0)
+        if pairs and after:  # a longer season than the method's goes on with the last one
+            nth = min(nth, len(after) - 1)
+        if kind == "load" and free_second and nth < len(after):
+            second = _wanted(m, start, after[nth])
+            if start.week and pairs:
                 # A second hard session takes the day of a longer easy one. On few days that can
-                # cost more of the week than it is worth.
+                # cost more of the week than it is worth, unless the week is enough for the goal.
                 held = sum(_minutes(any_measure, *_key(x), css) for x in (entry, second) if x)
                 spare = max(min(now["runs"], len(day["days"])) - 3, 0)
                 least = rules["second_week_share"] * min(wanted, wanted if room is None else room)
+                without = (
+                    long + held - _minutes(any_measure, *_key(second), css) + (spare + 1) * top
+                )
+                kept = rules["second_kept_share"] * min(without, wanted)
+                least = min(least, max(g["enough"]["minutes"], kept))
                 second = second if long + held + spare * top >= least else None
         whole = bool(plain.whole) and phase != "base" and kind in ("load", "peak") and not calm
         # An easy run with strides: its length is the knowledge base's (``[rules] strides``).
@@ -1224,7 +1265,7 @@ def season(
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
-        choices = list(_lighter(entry, blocks, second))
+        choices = list(_lighter(entry, blocks, second, pairs))
 
         free = {d for n, d in start.off if n == left}
         given = (left, kind, long, wanted, room, low, top, on, role, short, to, now, whole)

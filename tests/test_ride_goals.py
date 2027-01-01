@@ -157,6 +157,35 @@ def test_much_riding_with_coggan_is_at_least_eighty_percent_easy():
         )
 
 
+@pytest.mark.parametrize("much", [(150, 360, 40), (200, 540, 50), (240, 720, 60)])
+@pytest.mark.parametrize(("days", "weeks"), [(4, 16), (4, 24), (5, 16), (6, 24), (7, 16)])
+@pytest.mark.parametrize("goal", ["time_trial", "road_race", "gran_fondo"])
+def test_who_rides_much_gets_the_hard_days_of_the_method(goal, days, weeks, much):
+    """Coggan asks two hard days a week, one of which can be the race pace in the long ride.
+    Who rides six to twelve hours gets them within five load weeks and keeps them, and no more
+    of the riding is easy than the method says."""
+    kb, base = _tools()
+    longest, week, quality = much
+    on = {5: ("tue", "wed", "fri", "sat", "sun"), 6: ("tue", "wed", "thu", "fri", "sat", "sun")}
+    start = Start(longest=longest, week=week, quality=quality, days=on.get(days, DAYS.get(days)))
+    size = plan_templates.size_for(kb, goal, start)
+    season = plan_templates.season(kb, base, "coggan", goal, size, weeks=weeks, start=start)
+    assert plan_templates.faults(kb, base, season) == []
+    hard = [
+        sum(
+            s["role"] == "key" or (s["role"] == "long" and "reps" in s["params"])
+            for s in w["sessions"]
+        )
+        for w in season["weeks"]
+        if w["kind"] == "load"
+    ]
+    assert set(hard) <= {1, 2}
+    assert hard[4:] == [2] * len(hard[4:])
+    rows = [r for r in plan_templates.card(kb, base, season) if r["kind"] == "load"]
+    easy = sum(r["easy_share"] * r["minutes"] for r in rows) / sum(r["minutes"] for r in rows)
+    assert 75 <= easy <= 89
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_three_methods_give_three_plans_for_a_gran_fondo(size):
     weeks = {}

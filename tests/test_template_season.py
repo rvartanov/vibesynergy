@@ -146,7 +146,13 @@ def _stamp(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _activity(
-    rt, day: date, sport: str, minutes: float, at: datetime | None = None, **recorded: Any
+    rt,
+    day: date,
+    sport: str,
+    minutes: float,
+    at: datetime | None = None,
+    metres: float | None = None,
+    **recorded: Any,
 ) -> None:
     """``at``: when it began; ``recorded``: per column a value for every second."""
     now, ident = utc_now(), f"act-{next(_IDS)}"
@@ -169,6 +175,7 @@ def _activity(
                 "name": "Training",
                 "elapsed_s": minutes * 60,
                 "moving_s": minutes * 60,
+                "distance_m": metres,
                 "primary_source": "garmin",
                 "sources": [f"garmin:{ident}"],
                 "updated_at": now,
@@ -931,6 +938,28 @@ def test_a_week_done_as_planned_changes_nothing(runtime, on):
         if row["date"] < MONDAY + timedelta(days=7) and row["sport"] == "Run":
             _activity(runtime, row["date"], "running", row["duration_s"] / 60)
     assert _apply(runtime, LATER, whole=True)["revision"] is None
+    assert _plan(runtime) == before
+
+
+@pytest.mark.parametrize("pace", [80, 100, 170])
+@pytest.mark.parametrize("distance", ["1500m", "3800m"])
+def test_who_swims_every_metre_keeps_the_plan_at_any_pace(runtime, on, distance, pace):
+    """A swim is asked in metres. Without a threshold the plan counts on 2:00 per 100 m: who is
+    faster is done sooner, and did all of it all the same."""
+    said = {"day": TODAY.isoformat(), "swim": {"longest": 50, "week": 150, "quality": 10}}
+    swim = {"sport": "swim", "distance": distance, "method": "css", "starting_point": said}
+    _settings(runtime, **swim, type="pool", weeks=20)
+    _apply(runtime)
+    before = _plan(runtime)
+    today = MONDAY + timedelta(weeks=9)
+    for row in _rows(runtime):
+        if row["date"] < today and row["sport"] == "Swim":
+            metres = workout_model.total_metres(row["workout"]["steps"])
+            assert metres
+            _activity(runtime, row["date"], "swimming", metres * pace / 6000, metres=metres)
+    verdict, season = _now(runtime, today)
+    assert verdict == 2, season
+    assert _apply(runtime, today, whole=True)["revision"] is None
     assert _plan(runtime) == before
 
 

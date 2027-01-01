@@ -328,6 +328,25 @@ def test_a_slow_swimmer_who_does_the_plan_keeps_the_plan(goal):
     assert [w["sessions"] for w in weeks[4:]] == [w["sessions"] for w in whole[4:]]
 
 
+@pytest.mark.parametrize("much", [(80, 240, 30), (120, 480, 40)])
+@pytest.mark.parametrize("days", [4, 5, 7])
+@EVERY
+def test_who_swims_much_gets_both_key_swims_every_week(goal, days, much):
+    """The method has a second key swim from four days a week, in the base too, and about three
+    quarters of the swimming easy."""
+    kb, base = _tools()
+    longest, week, quality = much
+    start = Start(longest=longest, week=week, quality=quality, days=DAYS[days])
+    size = plan_templates.size_for(kb, goal, start)
+    season = plan_templates.season(kb, base, "css", goal, size, weeks=20, start=start)
+    assert plan_templates.faults(kb, base, season) == []
+    load = [w for w in season["weeks"] if w["kind"] == "load"]
+    assert {sum(s["role"] == "key" for s in w["sessions"]) for w in load} == {2}
+    rows = [r for r in plan_templates.card(kb, base, season) if r["kind"] == "load"]
+    easy = sum(r["easy_share"] * r["minutes"] for r in rows) / sum(r["minutes"] for r in rows)
+    assert 70 <= easy <= 85
+
+
 def test_more_weeks_bring_a_slow_swimmer_further():
     """The long swim makes room for a third swim by what it really takes. Counted in its
     minutes it made none, and the week stood still however many weeks there were."""
