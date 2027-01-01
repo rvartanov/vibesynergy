@@ -1,0 +1,2 @@
+- A swim at your threshold (`swim_css`) now has zone 4 as its target: from your CSS pace to 6% slower. It said "CSS pace" but had zone 3, which is 6 to 14% slower. Its planned time gets about 3% shorter. Workouts that are already in your plan keep their text and are not sent to your watch again (#1217).
+- A swim step that begins with a word and a mark ("Hard: at CSS pace") now shows that effort on a Garmin watch. Before, it showed no effort, or the one of its zone. A workout that is already on your watch is not sent again for this (#1217).

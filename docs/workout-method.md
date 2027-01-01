@@ -92,7 +92,8 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
 - `[garmin_swim]` (#244): hoe de intensiteit van een zwemstap op een Garmin-horloge staat,
   als Garmins zwemintensiteit (`recovery`, `very_easy`, `easy`, `moderate`, `hard`,
   `very_hard`, `all_out`, `fast`, `ascend`, `descend`). `words`: per woord waarmee de cue
-  van een stap begint (`Licht`, `Middel`, `Zwaar`, `Easy`, `Moderate`, `Hard`); `pace_zone`: per tempozone, voor een stap
+  van een stap begint (`Licht`, `Middel`, `Zwaar`, `Easy`, `Moderate`, `Hard`), ook
+  met een leesteken erachter (`Zwaar: op CSS-tempo`); `pace_zone`: per tempozone, voor een stap
   zonder zo'n woord. Het woord gaat voor. Ook deze tabel komt alleen uit dit artikel:
   zonder haar gaat een zwemstap zonder doel naar Garmin, met alleen zijn tekst; nooit als
   snelheid.
@@ -1538,7 +1539,7 @@ easier = "swim_endurance"
 
 [swim_css.steps]
 warmup = { metres = 400, pace_zone = [1], cue = { nl = "Licht", en = "Easy" } }
-work = { css_offset = [0], pace_zone = [3], cue = { nl = "Zwaar", en = "Hard" } }
+work = { css_offset = [0], pace_zone = [4], cue = { nl = "Zwaar", en = "Hard" } }   # zone 4: van CSS-tempo tot 6 % trager
 rest = { seconds = 15 }                        # interpretatie
 cooldown = { metres = 200, pace_zone = [1], cue = { nl = "Licht", en = "Easy" } }
 

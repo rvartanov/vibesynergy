@@ -21,6 +21,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Tempo voor de marathon (89 tot 94 %): dezelfde berekening geeft 92,5 tot 94 % voor lopers van 3:00 tot 5:30 uur. De ondergrens is lager, omdat zulke formules voor de helft van de recreatieve lopers minstens 10 minuten te snel uitkomen op de marathon (Vickers en Vertosick 2016, doi:10.1186/s13102-016-0052-y).
 - 5 km, vanaf nul: dit schema begint verder dan een beginnersschema. De eerste loop is 20 minuten aan één stuk; het schema van de NHS begint met 1 minuut lopen en anderhalve minuut wandelen en komt pas in week 5 bij 20 minuten, en in week 9 bij 30 (`evidence-walk-run`). Wie nog geen 20 minuten achter elkaar loopt, begint dus met het kant-en-klare schema voor wandelen en lopen. De eerste vier weken (`easy_weeks_from_nothing`) zijn alleen rustig lopen, zonder versnellingen: zo lang doet de NHS van 20 naar 30 minuten. De rest van de weken, de langste loop en de verdeling van drempel en racetempo zijn oordeel: goed onderzoek naar hoeveel je voor een 5 km moet lopen, vonden we niet.
 - Marathon, omvang: wie in de maand tot twee weken voor de race gemiddeld minder dan 40 km per week liep, of nooit verder dan 25 km, was trager (Fokkema 2020, doi:10.1111/sms.13725). Meer kilometers, vaker lopen en een langere langste loop gaan samen met een snellere tijd (Doherty 2020, doi:10.1016/j.jsams.2019.09.013). Dat zijn verbanden, geen bewijs van oorzaak. Genoeg is daarom ook een gemiddelde, over week 6 tot en met 3 voor de race, met de herstelweek erbij, en niet de volste week.
+- Marathon, onderweg: wie een schema begint, moet 135 van de 150 minuten kunnen halen. Wie al bezig is en wat minder doet, leest pas onder 120 minuten dat het doel te ver is. In dat onderzoek ging een korte langste loop samen met een tragere marathon, niet met een marathon die niet lukte. Waar de lat precies ligt, is oordeel.
 - Marathon, van kilometers naar minuten (van ons): 40 km bij 6:00 per km is 240 minuten, en 25 km is dan 150 minuten. De lopers in dat onderzoek trainden gemiddeld op 5:41 per km. Wie op 5:15 traint, heeft voor 40 km genoeg aan 210 minuten; wie op 7:30 traint, heeft er 300 nodig en komt in 240 minuten tot 32 km. Voor een langzame loper vragen we die extra tijd niet: de belasting volgt de tijd. Dat is oordeel, en die loper is dus minder ver voorbereid dan de cijfers van het onderzoek.
 - Marathon, een langste loop onder de helft van de afstand (`say_under_km`): dan zegt het schema hoeveel kilometer het is en raadt het korte wandelpauzes aan. Lopers die een marathon met wandelpauzes deden, waren ongeveer even snel en hadden achteraf minder spierpijn (Hottenrott 2016, 42 lopers, doi:10.1016/j.jsams.2014.11.010).
 - Marathon, laatste test acht weken voor de race: een test van 30 minuten voluit kost herstel dat dichter bij de race naar de lange lopen moet. Oordeel.
@@ -53,6 +54,7 @@ De opbouw is die van de hele triatlon. Wat per afstand anders is, en hoe zeker d
 - **Uren, olympisch**: negen recreatieve triatleten trainden in de laatste weken ongeveer 6 uur per week en over het jaar bijna 9 (Falk Neto 2021), met per week 2 keer zwemmen, 3 keer fietsen en 3 keer lopen. De maten liggen daaromheen. Zij deden minder dan de helft rustig; het onderzoek raadt meer rustig werk aan, en dit schema doet dat. Een kleine groep.
 - **Uren, sprint**: we vonden geen onderzoek naar wat recreatieve sporters nodig hebben. Oordeel, afgeleid van de olympische afstand: de minst zekere getallen hier.
 - **Wat genoeg is**, is oordeel: de rit en de loop dicht bij of boven de tijd die ze in de race duren, de raceafstand gezwommen zonder stop, en twee lange combinaties. Voor de sprint en de olympische afstand zijn de rit en de loop langer dan in de race, omdat het uithoudingsvermogen daar ook uit de hele week komt.
+- **Onderweg**: een combinatie of een lange zwemsessie die wat korter uitviel (vanaf 80 %) telt niet als genoeg, maar maakt het doel krap en niet te ver weg. Hetzelfde geldt als één van de twee lange zwemsessies wegvalt. Oordeel.
 - **Dagen**: de kleinste maten vragen vier dagen, ook de sprint. Op drie dagen passen twee keer zwemmen, fietsen en lopen alleen door de lange loop of de rustige rit weg te laten, en is er geen dag over voor kracht. Wie drie dagen kiest, krijgt daarom te lezen wat er mist. De middelste halve past ook op vijf dagen: de derde zwemles maakt dan plaats voor kracht, meestal één keer per week. Oordeel.
 - **Lange dag, half**: vanaf 150 minuten fietsen of 90 minuten lopen; bij de hele is dat 210 en 120. In een weekend is er hooguit één, zodat na een lange rit met racetempo geen lange loop volgt: de loop is dan hooguit 75 minuten, of 72 % van zijn eigen lengte. Eigen keuze.
 - **Combinaties**: direct na de rit een loop, met racetempo in allebei. Eigen keuze, uit `evidence-brick-training`; onderzoek naar langere programma's is er weinig en met kleine groepen. Moet een week lichter, dan wordt eerst de sleutelsessie korter en blijft de combinatie met racetempo. Zolang een lange rit of loop korter is dan de afstand vraagt, gaat die ook voor de sleutelsessie: eigen oordeel.
@@ -616,7 +618,9 @@ easy_weeks_from_nothing = 4
 # zoveel meer dan het meeste van de laatste weken. Oordeel.
 hard_first_minutes = 20
 hard_step_minutes = 15
-# Krap is onder wat genoeg is voor het doel, te weinig is onder dit deel daarvan. Eigen keuze.
+# Krap is onder wat genoeg is voor het doel, te weinig is onder dit deel daarvan. Eigen keuze. Een
+# doel kan een eigen lat hebben, en een tweede voor een schema dat onderweg is
+# (`tight_share_under_way`).
 tight_share = 0.8
 # Alleen de laatste zoveel weken voor de race tellen daarvoor.
 enough_weeks = 8
@@ -755,6 +759,9 @@ taper_weeks = 1
 tests = [20, 8]
 # Wie bij nul begint: zo lang duurt het beginnersschema van de NHS.
 least_weeks = { nothing = 9 }
+# Is het schema onderweg, dan is het krap vanaf 28 van de 40 minuten: dat is al bijna zo lang als
+# de race zelf duurt. Eigen keuze.
+tight_share_under_way = 0.7
 long_race = []
 taper_keys = [["run_race_blocks", 4, 2]]
 week_shares = { peak = 0.8, race = 0.4 }
@@ -795,8 +802,11 @@ race = "marathon"
 weeks = 18
 taper_weeks = 3
 # Zo dicht bij genoeg moet het minstens zijn: 135 van de 150 minuten, zoals `reach` in
-# `season-method`. Daaronder is het te weinig, niet krap. Eigen keuze.
+# `season-method`. Daaronder is het te weinig, niet krap. Eigen keuze. Dat is de lat voor wie begint.
 tight_share = 0.9
+# Is het schema onderweg, dan is het krap vanaf 120 minuten: een langste loop onder 25 km en minder
+# dan 40 km per week maakten de marathon trager (6 tot 13 minuten, Fokkema 2020), niet onhaalbaar.
+tight_share_under_way = 0.8
 # Met minder weken is er geen schema: wie al loopt (de kortste schema's in Knopp 2024) en wie bij
 # nul begint (Higdon, Novice Supreme). Een marathon halen vraagt meer dan de groeiregels alleen.
 least_weeks = { running = 12, nothing = 30 }

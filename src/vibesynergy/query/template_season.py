@@ -272,6 +272,44 @@ def _counting(current: dict[str, Any], sport: str, today: date) -> dict[str, str
 # --- the method for a stamp -------------------------------------------------------------------
 
 
+def session_role(made: dict[str, Any]) -> str:
+    """The role a template gave a session (``MEASURED`` of its stamp), as the builder names it."""
+    role = str(made.get("role") or "")
+    return "key2" if role == "key" and made.get("rank") == 4 else ROLES.get(role, role)
+
+
+class HardDays:
+    """Which sessions of a template make their day a hard one, by the template's own rules: a
+    key session or a test, or so many minutes of hard work. A short set at CSS pace is none."""
+
+    def __init__(self, engine: Engine | None, base: Any) -> None:
+        self.base = base
+        self.kb = pt.load(engine)
+        self.methods = Methods(kb=self.kb)
+        self.found: dict[str, bool] = {}
+
+    def __call__(self, session: dict[str, Any]) -> bool:
+        made, params = session[MEASURED], session.get("params") or {}
+        if made.get("role") in ("key", "test") and session.get("role") != "easy":
+            return True
+        known = repr((session.get("template"), sorted(params.items()), sorted(made.items())))
+        if known not in self.found:
+            self.found[known] = self._hard(session, made, params)
+        return self.found[known]
+
+    def _hard(self, session: dict[str, Any], made: dict[str, Any], params: dict[str, Any]) -> bool:
+        rules, own = self.kb["rules"], {"template": session.get("template"), "params": params}
+        try:
+            x = pt._session(  # pyright: ignore[reportPrivateUsage]
+                self.methods({MEASURED: made}, self.base), own
+            )
+        except (KeyError, LookupError, TypeError, ValueError):  # no workout of a template now
+            return session.get("load") == "hard"
+        if made.get("sport") == "swim":
+            return x["threshold"] >= rules["hard_swim_minutes"]
+        return pt._hard(rules, x)  # pyright: ignore[reportPrivateUsage]
+
+
 class Methods:
     """:func:`method_for` for many stamps: the article is read once."""
 
@@ -1106,7 +1144,9 @@ def answer(
         agreed = None if (current.get(START) or {}).get(AGAIN) else last.get(SHORT)
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
-        return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
+        # The athlete did not ask for another builder when the switch went off: the plan says so.
+        off = () if enabled() else (plan_texts.with_text({"kind": "template_off"}),)
+        return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]}, notes=off)
     again = own and last is not None and running is last and last.get("kind") != TEMPLATE
     if again and (was := _taken_back(engine, plan_id, key)):
         running = was  # chosen again: the season goes on from its own start
@@ -1154,9 +1194,12 @@ def answer(
     ):
         raise _blocked(asked, reasons)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
-    if running is not None and (partial or not limit):
+    # A plan from a template that has not begun is the athlete's plan too: nothing but a limit
+    # hands it to the week calculation, and then its notes say so.
+    there = running is not None or (last is not None and made and _same_goal(last, key))
+    if there and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
-    said = () if running is None else (plan_texts.with_text({**note, "weeks": True}),)
+    said = (plan_texts.with_text({**note, "weeks": True}),) if there else ()
     record = {**kept, "reasons": note["reasons"]}
     return Answer(None, tuple(note["reasons"]), record, said, outlook)
 
@@ -1781,7 +1824,7 @@ class _Maker:
         done = plan_builder._render(  # pyright: ignore[reportPrivateUsage]
             monday, n, sport, ident, params, method
         )
-        role = "key2" if s["role"] == "key" and s["rank"] == 4 else ROLES.get(s["role"], s["role"])
+        role = session_role(s)
         out = {**done, "role": "easy" if stand_in else role}
         if strength and method.agreements:  # with what gave way to them, so it can come back
             out = equipment.refit([out], method)[0]
@@ -1857,7 +1900,7 @@ class _Maker:
         record = {k: v for k, v in record.items() if k != SHORT} | {GOAL_TIME: self.goal_s}
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
-        wanted = self._asks()
+        wanted = self._asks(found["under_way"])
         pair = self._pair()
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":
@@ -1880,6 +1923,9 @@ class _Maker:
         if pair is not None:
             n, _why = brick_pairs.count({"race_date": race, "weeks": weeks}, pair)
             made = {"made": n, "asked": int(pair["count_min"])}
+            if any(r["code"] == "bricks" for r in outlook["reasons"]):
+                # Fewer is tight, and its note says so: no reason to refuse the season it is in.
+                pair["count_min"] = min(n, pair["count_min"])
         self.season = {
             "race_date": race,
             "race_name": asked.name,
@@ -1913,11 +1959,11 @@ class _Maker:
 
     # --- what the goal asks ---
 
-    def _asks(self) -> dict[str, float]:
+    def _asks(self, under_way: bool) -> dict[str, float]:
         """Per sport the minutes its longest session has to reach: where the template's own
         judgement turns from tight to not enough."""
         enough = self.kb["goals"][self.asked.goal]["enough"]
-        share = pt.tight_share(self.kb, self.asked.goal)
+        share = pt.tight_share(self.kb, self.asked.goal, under_way)
         if self.asked.three:
             return {sport: enough[sport] * share for sport in ("ride", "run")}
         return {self.asked.sports[0]: enough["long"] * share}
