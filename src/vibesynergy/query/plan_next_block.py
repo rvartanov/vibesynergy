@@ -1,12 +1,13 @@
 """What comes after a block without a race (#1226, docs/design/plan-templates.md, "A block
 without a race"): one proposal near its end, and the same offer in the plan form.
 
-A plan without a race ends; nothing follows by itself. When its test is done in the last week, or
-on its last two days, the athlete gets one decision in the inbox: the same kind of block again from next Monday,
-or the way to a race that came into the calendar since. Its reason is the outcome of the test and
-what was really done in the last weeks; the block itself starts from that as well, as every new
-plan from a template does (``start_answers``). A yes makes the plan as one change with undo, a no
-is kept, and a proposal for a plan that is no longer there is taken back.
+A plan without a race ends; nothing follows by itself. When its test is done in the last week,
+or on its last two days, the athlete gets one decision in the inbox: the same kind of block
+again from next Monday, or the way to a race that came into the calendar since. Its reason is
+the outcome of the test and what was really done in the last weeks; the block itself starts from
+that as well, as every new plan from a template does (``start_answers``). A yes makes the plan
+as one change with undo, a no is kept, and a proposal for a plan that is no longer there is
+taken back.
 """
 
 from __future__ import annotations
