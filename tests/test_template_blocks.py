@@ -11,12 +11,12 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from test_template_life import NOW
+from test_template_life import NOW, switch_on
 from test_template_races import DAYS, PAIRS, RUNNERS, _left_out, _tools, _who
 from test_template_season import HALF, TODAY, _answer, _apply, _plan, _rows, _settings, _trained
 from tests_helpers import add_race
 
-from vibesynergy.query import kb_seeds, plan_builder, plan_templates, template_season
+from vibesynergy.query import plan_builder, plan_templates, template_season
 from vibesynergy.query.template_events import Events
 
 RUNS = [p for p in PAIRS if p[0] != "friel"]
@@ -57,8 +57,7 @@ def test_lending_to_a_block_leaves_no_fault_and_takes_easy_running_only(method, 
 
 @pytest.fixture
 def on(monkeypatch, runtime):
-    monkeypatch.setenv(template_season.ENV, "1")
-    kb_seeds.sync(runtime.engine, create_only=True)
+    switch_on(monkeypatch, runtime)
 
 
 def _days(week: dict[str, Any], block: bool) -> list[str]:
