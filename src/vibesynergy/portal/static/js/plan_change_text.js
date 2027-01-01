@@ -57,6 +57,11 @@ export function planChangeText(change) {
       return t("Adjust your plan: {cause}.", { cause: c.cause || "" });
     case "target":
       return t("New weekly target for plan week {week}{sport}.", { week: c.week, sport: sport(c) });
+    // What comes after a plan without a race (#1226).
+    case "next_block":
+      return c.race
+        ? t("Go on toward {name} on {date}, from {first}.", { name: c.name, date: longDate(c.date), first: longDate(c.first) })
+        : t("Your next block: {name}, from {first} until {date}.", { name: c.name, date: longDate(c.date), first: longDate(c.first) });
     // Races and events (#91).
     case "race_add":
       return t("Add the race {name} on {day}.", { name: c.name || "", day });

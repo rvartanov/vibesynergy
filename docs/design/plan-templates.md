@@ -414,6 +414,57 @@ when there is no template for it (`query/plan_start.py`).
   answers stay for when the athlete comes back to the race. The preview of a plan that starts from
   nothing has the same button (`template.first_steps`).
 
+### A block without a race
+
+Who has no goal race chooses "Stay fit" or "Keep or build a base" in the form, and the sport. That
+makes a block of twelve weeks: the base of the method in its own rhythm with a test in the last
+week, and no build, peak, taper or race pace (`query/plan_blocks.py`). There is no second engine:
+`[blocks]` in the article `plan-templates` lends the block to the templates as a goal, with the
+sizes and key sessions they have.
+
+| Goal | Running | Riding | Swimming | The test |
+|---|---|---|---|---|
+| Stay fit | Stay fit | Stay fit | Stay fit | `run_test`, `ride_ftp_test` or `swim_css_test` |
+| A base | pyramidal, 80/20, polarised | Coggan, Friel, pyramidal | CSS | the same |
+
+- **Every other method is grey**, with the reason. A triathlon has no block: its weeks follow from
+  the race. The ready-made ride base and the walk and run start stay in the form.
+- **In the settings** a block is a goal without a race: `goal: {none: true, block: "fit",
+  until: "<Sunday>"}` with `sport`. `until` is set by the server. The plan's key holds it, so every
+  block is a plan of its own.
+- **No week is above the athlete's most hours.** A block has no goal that asks for more, so the
+  strength goes from two sessions to one and the sport gets less until everything fits. Few hours are
+  never refused: the smallest block says which weeks are over them.
+- **The test** is left out when tests are off in the settings, or when the last week is too small
+  for it. The plan then says so.
+- **Its end is shown**: a note on the last day in the calendar, a mark in the season chart, and a
+  sentence in the preview. Nothing is planned after it.
+- **A race inside the block**: an A race, or one on its last day, is refused with the reason; the
+  form offers to go toward that race. A smaller race is planned around as in any season.
+
+**What comes next** (`query/plan_next_block.py`) is one decision in the inbox, `next_block`. It
+comes in the last week when the test is done, else on the last two days. It is tried out first (a dry run of the
+change), so a yes always makes a plan.
+
+- It proposes the same block again from next Monday. Only an A race that came into the calendar
+  since the block was made, lies after it, and has a template and enough time takes its place.
+  What the athlete left out of the block stays out; what else a template cannot hold is named.
+- A test counts when a threshold came out of it or the athlete says it was one: a workout on that
+  day can be an easy one. It is compared only with an earlier test or a threshold the athlete set.
+  The reason names the outcome of the test (the new threshold
+  next to the one before) and what was done in the last four weeks. The new plan starts from that,
+  as every new plan does.
+- "Put it in my calendar" makes the plan then, as one change with undo. "Change my answers first"
+  opens the form with the goal and method filled in. "No, thank you" is kept: it is asked once.
+- While it waits its text and dates stay up to date, without another notice. It is taken back when
+  another plan takes the place of the block, at once. It is also taken back by the daily run when
+  a yes can no longer make a plan, such as a swim block without a pool; the ordinary notice then
+  says that the plan runs out.
+- The ordinary notice that a plan runs out stays away only for a block that has this proposal. A
+  block the AI coach made, or one with the templates switched off since, ends with that notice.
+- Without an answer the calendar is empty after the block. The form keeps the offer at the top. A
+  new goal race is offered there half way as well, and nowhere else until the end.
+
 ## A season that is under way
 
 The season is looked at again from what was really done: the weeks behind the athlete hold their

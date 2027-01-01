@@ -944,6 +944,10 @@ def check(rt: Any, *, send: Any = None) -> dict[str, list[str]]:
     store = SecretStore(rt.settings.secrets_dir, SECRETS)
     with store.lock(STATE):
         result = _check_locked(rt, store, send)
+    from vibesynergy.query import plan_next_block
+
+    # Also on a day without new data: the end of a block comes by itself (#1226).
+    plan_next_block.after_derive(rt)
     try:
         # Once a day: the AI coach's thread against what was sent (#115).
         from vibesynergy.query import coach_consistency

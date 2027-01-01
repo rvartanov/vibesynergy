@@ -1856,7 +1856,7 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
 
 #### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
 Change the plan builder settings (#245): `goal` (`{"race": id}`, `{"new": {name, date,
-distance}}` or, #339, `{"none": true}` for no main race), `training_days` (#339: the weekdays
+distance}}` or, #339, `{"none": true}` for no main race; with plan templates on also a block without a race, #1226: `{"none": true, "block": "fit" or "base", "until": "<its last Sunday>"}` with `sport`), `training_days` (#339: the weekdays
 0-6 you train, at least two; the others are rest days; the old `rest_days` is still read and
 converted), `mobility` and `core` (#250, #339: `{"on": bool}`; how often, how long and
 on which days come from the method's `[mobility]`/`[core]`; a fixed core or pilates moment,

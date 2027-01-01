@@ -393,17 +393,25 @@ def settings_change(
     answers: dict[str, Any],
     stored: dict[str, Any],
     races: dict[str, dict[str, Any]] | None = None,
+    *,
+    engine: Engine | None = None,
+    today: date | None = None,
 ) -> dict[str, Any]:
     """The builder settings the answers stand for; only what he answered. ``races``: his
     races by id; with a goal race the plan's sport, type and distance follow from it
     (``plan_builder.race_settings``), so a saved goal is never refused against an older
     stored sport (#417). Applying the form unchanged leaves his settings as they were."""
     from vibesynergy.coach_runner import functions
-    from vibesynergy.query import plan_builder, plan_preferences
+    from vibesynergy.query import plan_blocks, plan_builder, plan_preferences
 
     change: dict[str, Any] = {}
     goal = answers.get("goal")
-    if goal == "none":
+    if plan_blocks.answered(goal):  # a block without a race: the server says when it ends
+        details = answers.get("details")
+        given = (details.get("settings") or {}) if isinstance(details, dict) else {}
+        again = (given.get("starting_point") or {}).get("again")
+        change.update(plan_blocks.chosen(engine, goal, stored, today, again) or {})
+    elif goal == "none":
         change["goal"] = {"none": True}
     elif goal:
         change["goal"] = {"race": str(goal)}
@@ -508,7 +516,9 @@ def save_choices(
     answers = form_answers(rt.engine, concept)
     data_dir = rt.settings.data_dir
     before = plan_builder.chosen_settings(data_dir)
-    change = settings_change(answers, before, own_races(rt.engine, today))
+    change = settings_change(
+        answers, before, own_races(rt.engine, today), engine=rt.engine, today=today
+    )
     saved = save_change(rt, change, today=today, coach_chooses=_coach_chooses(answers))
     if template_season.START in saved:  # from the plan form with the wizard: a plan of its own
         template_season.use_up(data_dir)

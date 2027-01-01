@@ -376,11 +376,33 @@ def _in_sentence(words: dict[str, str], key: Any, tr: i18n.Translator) -> str:
     return word[:1].lower() + word[1:]
 
 
+def _block_build(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """A plan without a race: a block that ends with a test (``plan_blocks``)."""
+    from vibesynergy.query import plan_blocks
+
+    if not flag.get("method_name"):  # a note of before the method was kept with it
+        return tr(
+            "{name}: a block that ends on {date}. Nothing follows by itself; near the end you get "
+            "one proposal for what comes next.",
+            name=plan_blocks.title(flag["block"], flag["sport"], tr),
+            date=format_user_date(date.fromisoformat(flag["until"])),
+        )
+    return tr(
+        "{name}, with method {method}: a block that ends on {date}. Nothing follows by itself; "
+        "near the end you get one proposal for what comes next.",
+        name=plan_blocks.title(flag["block"], flag["sport"], tr),
+        method=flag["method_name"],
+        date=format_user_date(date.fromisoformat(flag["until"])),
+    )
+
+
 def _goal_build(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     """What the plan follows from the goal (#802); a custom distance also names the standard
     distance its kilometres are closest to."""
     if "method_name" not in flag:
         return None  # a revision from before the values were stored
+    if flag.get("block"):
+        return _block_build(flag, tr)
     parts = [sport_word(flag.get("sport"), tr), _in_sentence(DISTANCE, flag.get("distance"), tr)]
     if flag.get("type"):
         parts.append(_in_sentence(GOAL_TYPE, flag["type"], tr))
@@ -413,15 +435,17 @@ TEMPLATE_NOTES = (
 )
 
 
-def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
-    """What a plan template cannot hold, in words."""
+def _template_unfit(codes: list[str], tr: i18n.Translator, alone: bool = False) -> str:
+    """What a plan template cannot hold, in words; ``alone``: of a plan without a race."""
     words = {
         "too_far": tr("a race more than two years away"),
         "goal": tr("this distance"),
         "method": tr("this training method"),
         "sport_methods": tr("a method of its own per sport"),
         "road_type": tr("this type of course"),
-        "race_between": tr("another race before your main race"),
+        "race_between": tr("a race in these weeks")
+        if alone
+        else tr("another race before your main race"),
         "race_after": tr("another race after your main race"),
         "fixed_moments": tr("fixed training moments"),
         "events": tr("an event in these weeks"),
@@ -440,9 +464,16 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
     return ", ".join(str(words.get(c, c)) for c in codes)
 
 
-def unfit(codes: list[str], language: str) -> str:
+def _alone(flag: dict[str, Any]) -> bool:
+    """Whether a flag is about a plan without a race: by its goal, or as it says."""
+    from vibesynergy.query import plan_blocks
+
+    return bool(flag.get("alone")) or plan_blocks.is_key(str(flag.get("for") or ""))
+
+
+def unfit(codes: list[str], language: str, *, alone: bool = False) -> str:
     """``_template_unfit`` in ``language``, for a page that makes the sentence around it."""
-    return _template_unfit(codes, i18n.translator(language))
+    return _template_unfit(codes, i18n.translator(language), alone)
 
 
 def beside(what: str, flag: dict[str, Any], language: str) -> str:
@@ -545,7 +576,7 @@ def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
         return tr(
             "Your plan stays as it is. A plan template cannot make the rest of this season: "
             "{what}.",
-            what=_template_unfit(flag["reasons"], tr),
+            what=_template_unfit(flag["reasons"], tr, _alone(flag)),
         )
     if flag.get("outlook") and flag.get("offered"):
         said = tr(
@@ -568,7 +599,7 @@ def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
     return tr(
         "Your plan stays as it is. It was made from a plan template, which cannot hold: {what}. "
         "Take that out to have the plan changed.",
-        what=_template_unfit(flag["reasons"], tr),
+        what=_template_unfit(flag["reasons"], tr, _alone(flag)),
     )
 
 
@@ -846,7 +877,53 @@ def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> s
     return f"{finish} {text} {what}"
 
 
+def _block_outlook(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
+    """What to know of a block without a race. There is no goal it can fall short of."""
+    out = []
+    for r in reasons:
+        if r["code"] == "minutes":
+            out.append(
+                tr(
+                    "Your fullest week has {reached} minutes. The advice for your health is "
+                    "{wanted} minutes a week, other sports included; less is worth doing too.",
+                    reached=int(r["reached"]),
+                    wanted=int(r["wanted"]),
+                )
+            )
+        elif r["code"] == "no_test" and r.get("off"):
+            out.append(
+                tr(
+                    "There is no test in the last week, because tests are off in your settings. "
+                    "The next block then follows from what you did."
+                )
+            )
+        elif r["code"] == "no_test":
+            out.append(
+                tr(
+                    "There is no test in the last week: it would take too much of a week this "
+                    "small. The next block then follows from what you did."
+                )
+            )
+        elif r["code"] == "less_strength":
+            out.append(
+                tr("To fit your hours there is one strength workout a week in it, not two.")
+                if r["left"]
+                else tr("Your hours leave no room for strength training in it.")
+            )
+        elif r["code"] == "missed":
+            out.append(
+                tr("You missed {weeks} at the end of this block.", weeks=_n_weeks(r["weeks"], tr))
+            )
+        elif r["code"] == "no_key":
+            out.append(tr("There are few harder workouts in it."))
+        elif r["code"] == "from_nothing":
+            out.append(tr("It begins from nothing, so with very short and easy sessions."))
+    return " ".join(str(x) for x in out) + _first_steps(reasons, tr)
+
+
 def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if flag.get("block"):
+        return _block_outlook(flag["reasons"], tr)
     if flag["state"] == "goal_time":
         return _template_goal_time(flag, tr)
     if flag["state"] == "distance":
@@ -880,6 +957,11 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
 def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
     from vibesynergy.query import template_season
 
+    if _alone(flag):  # nothing else makes a plan without a race
+        return tr(
+            "No plan was made: a plan template cannot hold {what}. Leave that out of this plan.",
+            what=_template_unfit(flag["reasons"], tr, True),
+        )
     if flag.get("lacks"):
         works = _works_beside(flag, tr)
         if "hours" not in flag["reasons"]:  # else leaving it out is not enough
@@ -916,7 +998,7 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
 
 
 def _template_note(flag: dict[str, Any], tr: i18n.Translator) -> str:
-    what = _template_unfit(flag["reasons"], tr)
+    what = _template_unfit(flag["reasons"], tr, _alone(flag))
     if flag.get("chosen"):
         return tr(
             "You left this out of your plan: {what}. The weeks do not count on it.", what=what
@@ -945,6 +1027,14 @@ def _template_off(flag: dict[str, Any], tr: i18n.Translator) -> str:
 def _template_hours(flag: dict[str, Any], tr: i18n.Translator) -> str:
     from vibesynergy.query import plan_week_hours
 
+    if flag.get("alone"):
+        return tr(
+            "Your maximum of {hours} hours a week is less than the shortest workouts take "
+            "together in {count} (week of {weeks}). Those weeks are a little over it.",
+            hours=_number(flag["max"], tr),
+            count=_n_weeks(len(flag["weeks"]), tr),
+            weeks=_weeks(flag["weeks"]),
+        )
     endurance = flag["covers"] == plan_week_hours.COVERS_ENDURANCE
     return tr(
         "Your maximum of {hours} hours per week ({what}) does not fit in {count} (week of "
