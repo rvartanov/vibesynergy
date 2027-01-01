@@ -5324,6 +5324,22 @@ def _spread(days: list[date], n: int) -> list[date]:
     return [days[round(k * len(days) / n)] for k in range(n)] if n else []
 
 
+def light_short(kind: str, light: dict[str, Any], placed: list[int]) -> dict[str, Any]:
+    """The method's frequency of mobility or core (``kind``; #339: not a choice) did not fit
+    every week: the closest fit, named (#229). ``placed``: how many fitted in those weeks."""
+    return plan_texts.with_text(
+        {
+            "kind": "setting",
+            "setting": f"{kind}.per_week",
+            "from_method": light["per_week"],
+            "placement": light.get("placement"),
+            "days": light.get("days"),
+            "used": min(placed),
+            "weeks": len(placed),
+        }
+    )
+
+
 def _template_turn(monday: date, light: dict[str, Any], k: int) -> int:
     """Which template the week's ``k``-th light session takes: counted from the week itself,
     not from the sessions before it, so a change in one week (an absence, a race) leaves the
@@ -7357,35 +7373,9 @@ def _season_once(
         if prefs:
             tally.week(monday.isoformat(), kept, prefs)
     if mobility and short:
-        # The method's frequency (#339: not a choice) did not fit every week: the closest
-        # fit, named (#229).
-        notes.append(
-            plan_texts.with_text(
-                {
-                    "kind": "setting",
-                    "setting": "mobility.per_week",
-                    "from_method": mobility["per_week"],
-                    "placement": mobility.get("placement"),
-                    "days": mobility.get("days"),
-                    "used": min(short),
-                    "weeks": len(short),
-                }
-            )
-        )
+        notes.append(light_short("mobility", mobility, short))
     if core and core_short:
-        notes.append(
-            plan_texts.with_text(
-                {
-                    "kind": "setting",
-                    "setting": "core.per_week",
-                    "from_method": core["per_week"],
-                    "placement": core.get("placement"),
-                    "days": core.get("days"),
-                    "used": min(core_short),
-                    "weeks": len(core_short),
-                }
-            )
-        )
+        notes.append(light_short("core", core, core_short))
     _fit_left_out(weeks, limits_of, fixed_moments(current), current, method, kb)
     _fit_b_race_weeks(weeks, limits_of, fixed_moments(current), current, method, kb, race_lacking)
     notes += completeness_notes(weeks, relocated, below)

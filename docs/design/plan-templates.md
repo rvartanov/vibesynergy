@@ -559,8 +559,8 @@ plan template made; any other run keeps such a step without a target, as before.
   biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
   goes the one route of check and store.
 - **When in doubt no template.** Another goal, method or road type than there is a template for,
-  another race of the athlete, an event or a fixed moment in the season, race blocks, mobility
-  or core, a triathlon without any pool, another rhythm or taper than the template's, a calm
+  another race of the athlete, an event or a fixed moment in the season, race blocks, a
+  triathlon without any pool, another rhythm or taper than the template's, a calm
   start, too few hours for the smallest size or a template with faults: each has a code and none
   is half supported.
 - **What stands in the way is the athlete's choice.** A new plan with answers about the start
@@ -582,6 +582,12 @@ plan template made; any other run keeps such a step without a target, as before.
   begun is made anew at a change of a setting with the same choice, unless the goal now clearly
   lacks more. The notes of that plan, its preview and the season chart (`short`) say what the goal
   lacks.
+- **Mobility and core come next to the training** (`query/template_life.py`). They are placed by
+  the week calculation's own functions, with the frequency, days and rotation of the workout
+  method: on a day with an easy session and without a hard one, after everything else has its day.
+  So no training moves or goes for them, they are no part of the hours, and the outlook is the same
+  with and without them. A week that has room for fewer says so in the notes. Switched on under
+  way, only they are added.
 - **Agreements and equipment are held.** Agreements about exercises, exercises without the
   equipment for them, swim drills and the length of the pool work as in any plan: the workout is
   written with what the athlete wants and has. Without a power meter the ride takes the next

@@ -303,10 +303,10 @@ def test_a_season_a_template_cannot_hold_waits_for_the_athlete(runtime):
 
 def test_what_is_left_out_counts_for_that_goal_and_those_things_only(runtime):
     leave = _with_a_later_race(runtime)["stays"]["blocked"]["leave_out"]
-    more = _look(runtime, TODAY, leave_out=leave, core={"on": True})
+    more = _look(runtime, TODAY, leave_out=leave, calm_start=True)
     blocked = more["stays"]["blocked"]
     assert blocked["leave_out"]["what"] == sorted(
-        [template_season.CORE, template_season.RACE_AFTER]
+        [template_season.CALM_START, template_season.RACE_AFTER]
     )
     assert blocked["settings"]
     other = _look(runtime, TODAY, leave_out=leave, method="polarised")
