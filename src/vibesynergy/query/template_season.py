@@ -1539,11 +1539,13 @@ class _Maker:
             return None
         if asked.sports == ("swim",):
             css = known["swim"].get("css")
+            if not css:
+                return None
             race = self.kb["goals"][asked.goal]["race"]
             lengths = plan_builder._STANDARD_KM["swim"]  # pyright: ignore[reportPrivateUsage]
             km = lengths[str(asked.current.get("distance"))]
             dates = (self.today, asked.race)
-            return css and goal_time.assess_swim(self.kb, css, race, km * 1000, *dates, self.goal_s)
+            return goal_time.assess_swim(self.kb, css, race, km * 1000, *dates, self.goal_s)
         return goal_time.assess(
             self.kb,
             race_predictions.evidence(self.engine, self.parquet, self.today),
