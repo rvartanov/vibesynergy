@@ -800,8 +800,9 @@ def test_a_club_training_and_a_trip_are_left_out_one_after_the_other(runtime, on
     assert not any(s.get("fixed") for w in season["weeks"] for s in w["sessions"])
 
 
-def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
-    _settings(runtime, **RUN_10K, **LIGHT)
+@pytest.mark.parametrize(("chosen", "times"), [({"strength": True}, 2), ({}, 1)])
+def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on, chosen, times):
+    _settings(runtime, **RUN_10K, **LIGHT, **chosen)
 
     def strength() -> dict[int, int]:
         weeks = _made(runtime)["weeks"]
@@ -813,7 +814,7 @@ def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
     was = strength()
     _club(runtime, MONDAY + timedelta(days=2), "strength", 45)
     now = strength()
-    assert max(was.values()) == 2 and all(now[n] == max(was[n] - 1, 0) for n in range(4))
+    assert max(was.values()) == times and all(now[n] == max(was[n] - 1, 0) for n in range(4))
 
 
 # --- a club training takes its own place, and no more ---------------------------------------------
