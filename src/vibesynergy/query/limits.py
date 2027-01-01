@@ -1458,7 +1458,7 @@ def plan_sessions(
     if plan_id is None:
         return {"sessions": [], "rebuilt": 0, "taken_out": 0}
     tomorrow = today + timedelta(days=1)
-    agreed = plan_builder.agreements(engine, plan_id, asked=False)
+    is_agreed = plan_builder.agreed_on(engine, plan_id, asked=False)
     found = workout_rerender.changes(engine, tomorrow, today, only_limits=True, data_dir=data_dir)
     with engine.connect() as conn:
         rows = [
@@ -1479,13 +1479,17 @@ def plan_sessions(
         if rebuilt_from is not None and r["date"] >= rebuilt_from:
             continue
         family = plan_builder._row_family(r["sport"], r.get("slot"))  # pyright: ignore[reportPrivateUsage]
-        if family in paused_sports(limits_now, r["date"]) and r["version"] not in agreed:
+        if family in paused_sports(limits_now, r["date"]) and not is_agreed(
+            r["version"], "session", r["id"]
+        ):
             items.append({"id": r["id"], "remove": True})
             out_ids.add(r["id"])
     rebuilt = emptied = 0
     for c in found["changes"]:
         row = by_id.get(c["session_id"])
-        if row is None or c["session_id"] in out_ids or row["version"] in agreed:
+        if row is None or row["id"] in out_ids:
+            continue
+        if is_agreed(row["version"], "session", row["id"]):
             continue
         if c.get("remove"):  # the limits leave none of its exercises
             items.append({"id": c["session_id"], "remove": True})

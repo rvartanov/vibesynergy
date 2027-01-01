@@ -1468,11 +1468,14 @@ def begin_earlier(conn: Any, plan_id: str, by: int) -> None:
         conn.execute(update(plan).where(plan.c.id == plan_id).values(start=first))
     versions = select(plan_version.c.n, plan_version.c.summary)
     for n, said in conn.execute(versions.where(plan_version.c.plan_id == plan_id)).all():
-        if isinstance(said, dict) and type(said.get("week")) is int:
+        moved = renumbered(said, by)
+        if isinstance(said, dict) and isinstance(goal := said.get("target"), list):
+            moved["target"] = [goal[0] + by, *goal[1:]]
+        if moved != said:
             conn.execute(
                 update(plan_version)
                 .where(plan_version.c.plan_id == plan_id, plan_version.c.n == n)
-                .values(summary={**said, "week": said["week"] + by})
+                .values(summary=moved)
             )
     revisions = select(plan_revision.c.id, plan_revision.c.changes)
     for ident, changes in conn.execute(revisions.where(plan_revision.c.plan_id == plan_id)).all():
