@@ -3,8 +3,10 @@ adds"): the training for a B or C race in a sport the season does not train.
 
 What a block holds, how many of a week's hours it may take and what it says when it does not
 fit is the week calculation's (``race_blocks``, ``plan_builder``), with the values of the season
-method's ``[blocks]``. Here the template gives the weeks, lends their minutes from its easy
-training (``template_events.Events.lent``), and the block's sessions come on its days last."""
+method's ``[blocks]``. So a block takes its share of the hours the athlete has in a week, which
+rise from the training of the last weeks to their most, not of the template's own minutes. The
+template gives the weeks, lends the minutes from its easy training
+(``template_events.Events.lent``), and the block's sessions come on its days last."""
 
 from __future__ import annotations
 
@@ -13,6 +15,17 @@ from typing import Any
 
 from vibesynergy.query.template_races import DAYS, Week
 from vibesynergy.query.workout_method import Method
+
+
+def begin_of(
+    engine: Any, current: dict[str, Any], kb: dict[str, Any], today: date, first: date, main: str
+) -> dict[str, Any] | None:
+    """Where the hours of a season from ``first`` begin and how fast they may rise
+    (``recent_start``), or None without training to build on."""
+    from vibesynergy.query import recent_start
+
+    begin, _info, _notes = recent_start.start_point(engine, current, kb, today, first, [main])
+    return {k: begin[k] for k in ("first_hours", "ramp", "block_ramp")} if begin else None
 
 
 class Blocks:
@@ -52,15 +65,29 @@ class Blocks:
         self.plan, _notes = plan_methods.season_plan(engine, chosen, method)
         if self.plan is not None:
             self.kb = pb.method_kb(self.kb, self.plan)
+            self.values = pb._method_values(self.kb, self.plan)  # pyright: ignore[reportPrivateUsage]
+        else:
+            self.values = pb._kb_values(self.kb)  # pyright: ignore[reportPrivateUsage]
         gap = self.plan.min_gap_days if self.plan is not None else 0
         self.gap = gap or race_blocks.hard_gap_days(self.kb) or 1
 
+    def hours(self, weeks: list[dict[str, Any]], begin: dict[str, Any] | None) -> list[float]:
+        """The hours of each week as the week calculation has them: from what the athlete did in
+        the weeks before the season (``begin``, see ``begin_of``), else the least they chose, up
+        to their most."""
+        from vibesynergy.query import plan_builder as pb
+
+        high = pb.high_hours(self.current)
+        low = float(self.current.get("hours_min") or 6)
+        kinds = [(w["phase"], "load" if w["kind"] == "peak" else w["kind"]) for w in weeks]
+        return pb._hours(kinds, min(low, high), high, self.values, begin)  # pyright: ignore[reportPrivateUsage]
+
     def lend(
-        self, first: date, kinds: list[str], minutes: list[float], recovery: float
+        self, first: date, kinds: list[str], room: list[float]
     ) -> tuple[tuple[int, float], ...]:
-        """Makes the sessions of the blocks for the weeks from ``first`` with these ``kinds`` and
-        ``minutes`` (a recovery week holds ``recovery`` of a full one), and gives per week, in
-        weeks to the race, the minutes they take."""
+        """Makes the sessions of the blocks for the weeks from ``first`` with these ``kinds``, and
+        gives per week, in weeks to the race, the minutes they take: a share of the ``room``, the
+        minutes the athlete has in that week."""
         from vibesynergy.query import plan_builder as pb
         from vibesynergy.query import race_blocks
 
@@ -79,12 +106,12 @@ class Blocks:
             made, took, ratios = pb._block_week(  # pyright: ignore[reportPrivateUsage]
                 week["monday"],
                 items,
-                minutes[n] / 60,
+                room[n] / 60,
                 self.kb,
                 self.plan,
                 self.method,
                 self.lacking,
-                recovery if week["kind"] == "recovery" else 1.0,
+                self.values["recovery_share"] if week["kind"] == "recovery" else 1.0,
                 week["kind"] == "load",
             )
             self.sessions.append(made)
@@ -146,16 +173,6 @@ class Blocks:
             self.gap,
             last,
             self.method,
-        )
-
-    @property
-    def tight(self) -> bool:
-        """Whether the weeks have no room for what a B race of another sport asks: the week
-        calculation has the athlete's hours for it, a template only its own weeks. A C race
-        gets what fits, and so does one of which the athlete accepted the risk."""
-        return any(
-            b["race"]["priority"] == "B" and b["goal"] != "accept" and b["needed_ratio"] > 1.0
-            for b in self.found["blocks"]
         )
 
     def count_eased(self, weeks: list[dict[str, Any]]) -> None:

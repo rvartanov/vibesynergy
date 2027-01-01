@@ -13,10 +13,10 @@ from typing import Any
 import pytest
 from test_template_life import NOW
 from test_template_races import DAYS, PAIRS, RUNNERS, _tools, _who
-from test_template_season import HALF, _answer, _apply, _plan, _rows, _settings, _trained
+from test_template_season import HALF, TODAY, _answer, _apply, _plan, _rows, _settings, _trained
 from tests_helpers import add_race
 
-from vibesynergy.query import kb_seeds, plan_templates, template_season
+from vibesynergy.query import kb_seeds, plan_builder, plan_templates, template_season
 from vibesynergy.query.template_events import Events
 
 RUNS = [p for p in PAIRS if p[0] != "friel"]
@@ -39,7 +39,7 @@ def test_lending_to_a_block_leaves_no_fault_and_takes_easy_running_only(method, 
         weeks, who = next(turn), _who(goal, runner, days)
         plain = _season(method, goal, who, weeks)
         cards = plan_templates.card(kb, base, plain)
-        lent = tuple((r["to_race"], 0.3 * r["minutes"]) for r in cards if r["to_race"] >= 4)
+        lent = tuple((r["to_race"], 0.6 * r["minutes"]) for r in cards if r["to_race"] >= 4)
         season = _season(method, goal, replace(who, events=Events(lent=lent)), weeks)
         assert plan_templates.faults(kb, base, season) == [], (runner, days, weeks)
         first, was = season["weeks"][0]["sessions"], plain["weeks"][0]["sessions"]
@@ -96,12 +96,33 @@ def test_a_block_switched_off_is_not_made(runtime, on):
     assert not season["blocks"] and not any(_days(w, True) for w in season["weeks"])
 
 
-def test_a_b_race_that_asks_more_than_the_weeks_can_lend(runtime, on):
-    """A new season is built by the week calculation, which has all the athlete's hours."""
+def _asked(season: dict[str, Any]) -> list[tuple[Any, ...]]:
+    return [(b["sport"], b["needed_ratio"], b["borrowed_hours"]) for b in season["blocks"]]
+
+
+@pytest.mark.parametrize(("priority", "side"), [("B", TOUR), ("C", SWIM)], ids=["ride", "swim"])
+def test_a_block_has_its_share_of_the_hours_the_week_calculation_has(runtime, on, priority, side):
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    add_race(runtime.engine, "Made-up Race", race - timedelta(weeks=6), priority, **side)
+    season = _answer(runtime).season
+    old = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
+    assert _asked(season) == _asked(old)
+    short = season["blocks"][0]["needed_ratio"] > 1
+    assert short == (priority == "B")
+    assert short == ("block" in {n["kind"] for n in season["notes"]})
+
+
+def test_the_hours_of_a_block_stay_those_of_the_start_of_the_season(runtime, on):
     _trained(runtime)
     race = _settings(runtime, **HALF)
     add_race(runtime.engine, "Made-up Tour", race - timedelta(weeks=6), "B", **TOUR)
-    assert _answer(runtime).reasons == (template_season.RACE_BLOCKS,)
+    _apply(runtime)
+    begin = template_season.stored(runtime.engine, "season")[template_season.BEGIN]
+    assert begin["first_hours"] > 0
+    asked = _asked(_answer(runtime, NOW).season)
+    _trained(runtime, (0, 90), (4, 90))  # recordings of the weeks before, added later
+    assert _asked(_answer(runtime, NOW).season) == asked
 
 
 def test_such_a_race_under_way_gets_what_fits_and_says_so(runtime, on):

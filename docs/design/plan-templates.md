@@ -528,17 +528,19 @@ plan template made; any other run keeps such a step without a target, as before.
     after the running one. A moment new in the running week changes nothing in that week.
 - **Race blocks** (`query/template_blocks.py`). A B or C race in a sport the season does not train
   gets that sport's training, as the week calculation makes it from `[blocks]`. It takes at most
-  `max_borrow_share` of the week's minutes, and the easy training lends them: the key and long
-  sessions stay. Its sessions come last, not beside a key or long session while another day is
-  free, and the week keeps its day off. A C race gets what fits. When a B race asks more than the
-  template's weeks can lend, a new season has the reason `race_blocks` and the week calculation
-  builds it; a plan under way takes what fits and names the choices.
+  `max_borrow_share` of the hours the athlete has in that week, the same hours as in the week
+  calculation: they rise from the training of the weeks before the season (kept in the record as
+  `begin`) to `hours_max`. The easy training lends the minutes: no key or long session goes, but
+  the long one can be shorter in a smaller week. Its sessions come last, not beside a key or long session while another day is
+  free, and the week keeps its day off. A block that asks more than its share gets what fits, and
+  the notes name the choices, as in the week calculation. When a new season reaches its goal
+  without the blocks and not with them, the reason is `race_blocks`.
 - **The athlete's rhythm and taper** (`plan_templates.adapted`). A chosen rhythm or taper changes
   those values of the template and nothing else, within what the season method has.
   - *Rhythm* 2:1 gives a recovery week every third week. After a change under way the weeks behind
     keep the rhythm they were stored with, so none of them reads as half done.
-  - *Taper*: its weeks count the race week, and the setting's help text says so. A shorter one leaves out the first weeks of the
-    template's taper. A longer one starts earlier: a running week more has the key session of the
+  - *Taper*: its weeks count the race week, and the setting's help text says so. A shorter one
+    leaves out the first weeks of the template's taper. A longer one starts earlier: a running week more has the key session of the
     template's first taper week, a triathlon week more that of the peak, and a share of a full
     week as in `[races.A] taper_shares`.
   - When a new season reaches its goal with the template's own values and not with the chosen

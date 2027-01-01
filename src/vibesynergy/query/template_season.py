@@ -85,6 +85,7 @@ EVENTS = "events"
 RACE_BLOCKS = "race_blocks"
 EQUIPMENT = "equipment"
 RHYTHM = "rhythm"
+BEGIN = "begin"  # of the record: the hours a week that the season's race blocks start from
 TAPER = "taper_weeks"
 RECENT = "recent"
 CALM_START = "calm_start"
@@ -1245,6 +1246,14 @@ class _Maker:
         self.blocks = template_blocks.Blocks(
             engine, current, self.base, [] if asked.three else asked.between, asked.sports[0]
         )
+        # The hours a block takes its share of rise from the athlete's training before the season:
+        # kept with it, so a later change does not make the same weeks again from other hours.
+        self.begin: dict[str, Any] | None = (self.origin or {}).get(BEGIN)
+        if self.blocks.on and BEGIN not in (self.origin or {}):
+            day = min(today, self.first)
+            self.begin = template_blocks.begin_of(
+                engine, current, self.blocks.kb, day, self.first, asked.sports[0]
+            )
         self.events, self.moments = template_life.events(
             engine,
             current,
@@ -1472,9 +1481,6 @@ class _Maker:
                 athlete, found = self._lending(size, plain, done)
             except pt.Unknown:
                 return [METHOD]
-            if self.origin is None and self.blocks.tight:
-                why.append(RACE_BLOCKS)
-                break
             faults = module.faults(self.kb, self.base, found)
             outlook = module.outlook(self.kb, self.base, found)
             lacking = outlook["state"] == "not_enough"
@@ -1518,10 +1524,13 @@ class _Maker:
         found = self._template(size, athlete, self._to_come(size, athlete, done))
         if not self.blocks.on:
             return athlete, found
-        minutes = [r["minutes"] for r in pt.card(self.kb, self.base, found)]
         kinds = [w["kind"] for w in found["weeks"]]
-        shares = self.kb["methods"][self.asked.method]["week_shares"]
-        lent = self.blocks.lend(self.first, kinds, minutes, shares["recovery"])
+        hours = self.blocks.hours(found["weeks"], self.begin)
+        room = [  # without what the races of a week take, as the week calculation has it
+            template_events.week(athlete, w["to_race"]).minutes(60 * h)
+            for w, h in zip(found["weeks"], hours, strict=True)
+        ]
+        lent = self.blocks.lend(self.first, kinds, room)
         if not lent:
             return athlete, found
         athlete = replace(athlete, events=replace(athlete.events, lent=lent))
@@ -1800,6 +1809,8 @@ class _Maker:
         record |= {GOAL_TIME: self.goal_s}
         if self.rhythm:
             record[RHYTHM] = self.rhythm
+        if self.blocks.on:
+            record[BEGIN] = self.begin
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
         wanted = self._asks()
