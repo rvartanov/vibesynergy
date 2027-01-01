@@ -285,6 +285,23 @@ def _strength(who: Life, start: date) -> list[dict[str, Any]]:
     return [s for s in rows if s["sport"] == "WeightTraining" and s["slot"] != "core"]
 
 
+def _shorten(who: Life, one: dict[str, Any], sets: int, stamp: Any = None) -> float:
+    """Set a strength workout to a few sets by hand; its minutes then."""
+    plan_model.set_session(
+        who.rt.engine,
+        session_id=one["id"],
+        day=one["date"],
+        name=one["name"],
+        sport=one["sport"],
+        description=f'[garmin]\nDEAD_BUG sets={sets} reps=10 rest=45s "Dead bug"',
+        template=stamp,
+        reason="a short one",
+        author="portal",
+    )
+    start = one["date"] - timedelta(days=one["date"].weekday())
+    return next(s["duration_s"] for s in _strength(who, start) if s["id"] == one["id"]) / 60
+
+
 @pytest.mark.parametrize("change", ["move", "skip", "shorten"])
 def test_a_strength_workout_changed_by_hand_leaves_the_run_as_it_was(who, change):
     """The strength within the running goal is that of the plan, not of the workouts there are
@@ -302,17 +319,7 @@ def test_a_strength_workout_changed_by_hand_leaves_the_run_as_it_was(who, change
     elif change == "skip":
         who.ask("plan/session/skip", {"session_id": one["id"]})
     else:
-        text = '[garmin]\nDEAD_BUG sets=2 reps=10 rest=45s "Dead bug"'
-        plan_model.set_session(
-            who.rt.engine,
-            session_id=one["id"],
-            day=one["date"],
-            name=one["name"],
-            sport=one["sport"],
-            description=text,
-            reason="a short one",
-            author="portal",
-        )
+        _shorten(who, one, 2)
         now = sum(s["duration_s"] for s in _strength(who, here) if s["id"] == one["id"]) / 60
         assert now < minutes
         minutes -= now
@@ -350,3 +357,22 @@ def test_a_moved_strength_workout_skipped_after_a_rebuild_leaves_the_runs_as_the
     assert after[here] == pytest.approx(before[here], abs=1)
     less = before[there][1] - one["duration_s"] / 60
     assert after[there] == pytest.approx((before[there][0], less), abs=1)
+
+
+@pytest.mark.parametrize("stamped", [True, False])
+def test_a_strength_workout_shortened_before_and_after_a_rebuild_leaves_the_run(who, stamped):
+    """The goals are written with the workout at its first new length, as the builder's or as the
+    athlete's own; the second change takes only strength away."""
+    hours = _raw(who)
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, WEEKS - 2)]
+    here = next(d for d in days if hours[str(d)] > 200 and _strength(who, d))
+    (one, *_) = _strength(who, here)
+    stamp = one["workout"]["template"] if stamped else None
+    first = _shorten(who, one, 9, stamp)
+    was = _stored(who)[str(here)]["goals"]
+    _set(who, hours_min=2, hours_max=3)
+    assert _stored(who)[str(here)]["goals"] != was
+    run, total = _own(who, str(here))
+    second = _shorten(who, one, 2, stamp)
+    assert second < first < one["duration_s"] / 60
+    assert _own(who, str(here)) == pytest.approx((run, total - first + second), abs=1)

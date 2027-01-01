@@ -108,7 +108,7 @@ def _built(row: dict[str, Any]) -> bool:
 HAND = ("session", "move", "skip", "put_back")  # a change of one session, in a version's summary
 
 
-Edit = tuple[int, str, Any]  # the version, which of ``HAND``, and for a move the new day
+Edit = tuple[int, str, Any]  # the version, which of ``HAND``, and what it was set to
 
 
 def _touched(
@@ -126,8 +126,8 @@ def _touched(
         for key in HAND:
             found = (r.summary or {}).get(key)
             if found:
-                ident, day = found if isinstance(found, list) else (found, None)
-                edits[str(ident)].append((r.n, key, day))
+                ident, made = found if isinstance(found, list) else (found, r.summary.get("as"))
+                edits[str(ident)].append((r.n, key, made))
     edits = {ident: found for ident, found in edits.items() if found[-1][0] > since}
     if not edits:
         return {}, {}
@@ -138,6 +138,7 @@ def _touched(
             plan_session.c.slot,
             plan_session.c.date,
             plan_session.c.duration_s,
+            plan_session.c.workout,
         ).where(plan_session.c.plan_id == plan_id, plan_session.c.id.in_(edits))
     ).mappings()
     now = {r["id"]: dict(r) for r in known if _sport(dict(r)) == STRENGTH}
@@ -148,17 +149,20 @@ def _replayed(
     state: dict[str, Any], edits: list[Edit], after: list[Edit], now: dict[str, Any]
 ) -> dict[str, Any]:
     """``state`` of a session with ``edits`` by hand over it; ``after``: the changes by hand that
-    followed. What a session was set to is not written down: it is as it is now, unless it
-    was changed again."""
+    followed. An older version does not say what a session was set to: then it is as it is
+    now, unless it was changed again."""
     out = dict(state)
-    for n, (_, key, day) in enumerate(edits):
+    for n, (_, key, made) in enumerate(edits):
         if key == "move":
-            out["date"] = day
+            out["date"] = made
+        elif key == "session" and made:
+            out |= {k: made[k] for k in ("date", "duration_s")}
+            out |= {"status": "planned", "workout": {"template": made.get("template")}}
         elif key == "session":
             rest = {k for _, k, _ in (*edits[n + 1 :], *after)}
             out["status"] = "planned"
             if "session" not in rest:
-                out["duration_s"] = now["duration_s"]
+                out |= {k: now[k] for k in ("duration_s", "workout")}
                 if "move" not in rest:
                     out["date"] = now["date"].isoformat()
         else:
@@ -206,7 +210,9 @@ def _inside(
             if was is not None and _built(was):
                 between = [e for e in edits if n < e[0] < until]
                 found = _replayed(was, between, later, stored[ident])
-                rows[ident] = {**found, "date": date.fromisoformat(found["date"])}
+                rows.pop(ident, None)
+                if _built(found):
+                    rows[ident] = {**found, "date": date.fromisoformat(found["date"])}
         for s in rows.values():
             if _monday(s["date"]) == monday and s.get("status", "planned") == "planned":
                 out[monday] += s["duration_s"] or 0
