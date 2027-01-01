@@ -347,6 +347,7 @@ def test_the_upgrade_corrects_and_the_downgrade_puts_back(env) -> None:
         assert line in run("db", "upgrade")
         assert _stored(runtime)["Tyres"] == (1120.0, 1236.0, True)
         assert "Gear:" not in run("db", "upgrade")
+        assert run("gear", "correct").strip() == "Gear: nothing left to correct."
         assert "2 put back" in run("gear", "correct", "--undo")
         assert "2 with a new distance" in run("gear", "correct")
         _downgrade(runtime.engine)

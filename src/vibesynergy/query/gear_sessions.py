@@ -135,7 +135,7 @@ def _too_much(rows: list[Row], at: datetime | None = None) -> dict[str, float]:
         ]
     before, after = _per_record(rows), adjustments(rows)
     return {
-        ref: before.get(ref, {"m": 0.0})["m"] - after.get(ref, {"m": 0.0})["m"]
+        ref: before.get(ref, {}).get("m", 0.0) - after.get(ref, {}).get("m", 0.0)
         for ref in {*before, *after}
     }
 
@@ -175,8 +175,10 @@ def correct(
     values: list[Row] = []
     for item in items:
         old = item["last_km"]
-        extra = _too_much(rows, item["updated_at"]).get(item["ref"], 0.0) if old is not None else 0
-        new = old if abs(extra) < 50 else round(old - extra / 1000, 1)
+        new = old
+        if old is not None:
+            extra = _too_much(rows, item["updated_at"]).get(item["ref"], 0.0)
+            new = old if abs(extra) < 50 else round(old - extra / 1000, 1)
         values.append({**item, "new": new})
         if new != old:
             changed += 1

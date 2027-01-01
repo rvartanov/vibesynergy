@@ -1694,6 +1694,9 @@ def gear_correct(
         count = gear_sessions.undo(rt.engine, say=_gear_line)
         _gear_line(f"{count} put back. The next `vibesynergy db upgrade` corrects them again.")
         return
+    if not dry_run and not gear_sessions.waiting(rt.engine):
+        _gear_line("nothing left to correct.")
+        return
     found = gear_sessions.correct(rt.engine, rt.raw, dry_run=dry_run, say=_gear_line)
     _gear_line(
         f"{found['services']} maintenance item(s) checked, {found['changed']} with a new distance"
