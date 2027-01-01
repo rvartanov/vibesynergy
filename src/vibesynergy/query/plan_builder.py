@@ -8405,8 +8405,8 @@ def merge(
     # Moved to a day that is not built again: the week each of these is in now. Within its own
     # week that session is still the one the season means. In another week it is not, so its
     # first day gets a session of its own, under the next free id.
-    later = [r for r in protected if r["date"] > last]
-    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early, *later)}
+    beyond = [r for r in protected if r["date"] > last]
+    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early, *beyond)}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
