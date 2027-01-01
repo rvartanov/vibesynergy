@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from vibesynergy.core.timeutil import Window
 from vibesynergy.i18n import Refusal
-from vibesynergy.query import key_sessions
+from vibesynergy.query import key_sessions, week_goals, week_progress
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified, daily_unified
 
@@ -338,6 +338,7 @@ def calendar(
                         "title": t.get("title"),
                         "family": t.get("family"),
                         "time_s": t.get("time_s"),
+                        **week_goals.within(t),
                         "done_s": t.get("done_s"),
                     }
                     for t in week.get("targets") or []
@@ -363,11 +364,9 @@ def calendar(
             planned_by_week[week_key][fam]["time_s"] += p.get("planned_s") or 0.0
             planned_by_week[week_key][fam]["distance_m"] += p.get("distance_m") or 0.0
     week_targets = {
-        str(w["start"]): {t["family"]: t["time_s"] for t in w["targets"] if t.get("time_s")}
+        str(w["start"]): {t["family"]: week_goals.own_s(t) for t in w["targets"] if t.get("time_s")}
         for w in weeks
     }
-    from vibesynergy.query import week_progress
-
     week_goal: dict[str, int] = {}
     for k in sorted(set(planned_by_week) | set(week_targets)):
         fams = planned_by_week.get(k, {})

@@ -2556,7 +2556,10 @@ def week_rows(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The weeks whose Monday is in ``first``..``last`` (default: all) as note rows and
     target rows, shaped like the intervals.icu NOTE and TARGET events the readers know. A
-    note row also has the week's ``number``, ``phase``, ``kind`` and ``hours_label``."""
+    note row also has the week's ``number``, ``phase``, ``kind`` and ``hours_label``; a target
+    row what strength is within it, and one left over is not there (``week_goals``)."""
+    from vibesynergy.query import week_goals
+
     where = [plan_week.c.plan_id == plan_id]
     if first is not None:
         where.append(plan_week.c.monday >= first)
@@ -2581,6 +2584,10 @@ def week_rows(
             ).mappings()
         ]
     monday = {w["n"]: w["monday"] for w in weeks}
+    read = week_goals.read(
+        engine, plan_id, weeks, {(monday[t["week"]], t["sport"]): t for t in goals}
+    )
+    goals = list(read.values())
     notes = [
         {
             "id": f"{plan_id}:week:{w['n']:02d}",
@@ -2602,6 +2609,7 @@ def week_rows(
             "name": None,  # the model has no title for a target: readers show its time
             "type": t["sport"],
             "targets": {icu: t[mine] for mine, icu in TARGET_FIELDS.items() if t[mine] is not None},
+            **week_goals.within(t),
         }
         for t in goals
     ]

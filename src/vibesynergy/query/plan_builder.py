@@ -8108,6 +8108,7 @@ def merge(
     only: frozenset[str] | None = None,
     release_agreed: bool = False,
     until: date | None = None,
+    no_strength: bool = False,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes), hand edits (a session without a template, or one
@@ -8125,7 +8126,9 @@ def merge(
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
     is recomputed inside the window only.
     Nothing follows on a block without a race (``plan_blocks``): what an earlier plan still has
-    after its last day is taken out too, by the same rules for what the athlete agreed on."""
+    after its last day is taken out too, by the same rules for what the athlete agreed on.
+    ``no_strength``: the athlete has strength training switched off, so its goals go, also one
+    the AI coach set; else a goal that somebody set by hand stays."""
     from sqlalchemy import or_, select
 
     from vibesynergy.query import (
@@ -8135,6 +8138,7 @@ def merge(
         sport_types,
         standing_agreements,
         template_season,
+        week_goals,
         workout_method,
         workout_rerender,
     )
@@ -8213,6 +8217,7 @@ def merge(
             for r in stored_goals
             if is_agreed(r.version, "target", day_of.get(r.week), r.sport)
         }
+        by_hand = week_goals.by_hand(conn, plan_id, {r.version for r in stored_goals})
         # Asked for in a chat and written again since (new values, a limit): still his.
         asked = chat_approval.asked_sessions(conn, plan_id)
         asked_weeks = chat_approval.asked_weeks(conn, plan_id)
@@ -8242,8 +8247,19 @@ def merge(
                 "hours_detail": w.get("hours_detail"),
             }
         )
-        # A sport the week no longer has (strength switched off) leaves no goal behind.
-        gone = {k: 0.0 for k in (row or {}).get("hours") or {} if k not in w["sports"]}
+        # A sport the week no longer has leaves no goal of a builder behind. One set by hand
+        # goes only when strength is switched off: a week does not always name strength apart.
+        gone = {
+            r.sport: 0.0
+            for r in stored_goals
+            if row is not None
+            and r.week == row["n"]
+            and r.sport not in w["sports"]
+            and (
+                (no_strength and r.sport == week_goals.STRENGTH)
+                or (r.sport in (row.get("hours") or {}) and r.version not in by_hand)
+            )
+        }
         for sport, hours in {**w["sports"], **gone}.items():
             if row is not None and (row["n"], sport) in goals:
                 continue  # a weekly goal the athlete set
@@ -8825,6 +8841,7 @@ def apply(
         only=only,
         release_agreed=release_agreed,
         until=until,
+        no_strength=chosen_settings(data_dir).get("strength") is False,
     )
     if until is not None and only is None:
         beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)

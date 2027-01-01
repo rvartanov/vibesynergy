@@ -817,6 +817,8 @@ def _weeks(
     engine: Engine, layer: dict[str, Any], window: Window, today: date
 ) -> list[dict[str, Any]]:
     """The week's note and target time per sport, with what was done that week."""
+    from vibesynergy.query import week_goals
+
     notes = {_as_day(row["date"]): row for row in layer["notes"]}
     targets: dict[date, list[dict]] = defaultdict(list)
     for row in layer["targets"]:
@@ -869,13 +871,14 @@ def _weeks(
                     "sport": _SPORT.get(sport_family or "", row.get("type")),
                     "family": sport_family,
                     "time_s": _positive(goal.get("time_target")),
+                    **week_goals.within(row),
                     "distance_m": _positive(goal.get("distance_target")),
                     "load": _positive(goal.get("load_target")),
                     "done_s": round(got["moving_s"], 1),
                     "done_distance_m": round(got["distance_m"], 1),
                 }
             )
-        times = [g["time_s"] for g in goals if g["time_s"]]
+        time_s = week_goals.total_s(goals)
         out.append(
             {
                 "start": str(monday),
@@ -886,7 +889,7 @@ def _weeks(
                 if note
                 else None,
                 "targets": goals,
-                "time_s": round(sum(times), 1) if times else None,
+                "time_s": round(time_s, 1) or None,
             }
         )
     return out
