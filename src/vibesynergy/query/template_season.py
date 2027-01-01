@@ -1724,6 +1724,7 @@ class _Maker:
                 "days": self.days,
                 "never": self.never,
                 "strength": self.strength,
+                "strength_open": "strength" not in self.asked.chosen,
                 "race_day": self.race_day,
                 "races": self.races,
                 "events": self.events,

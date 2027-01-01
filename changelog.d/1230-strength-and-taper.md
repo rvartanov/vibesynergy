@@ -1,0 +1,1 @@
+- Plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): who says nothing about strength gets it once a week while the weeks are small, so it is never more than the sport itself, and a long club training in the taper no longer takes the last run of the weekend (#1230).

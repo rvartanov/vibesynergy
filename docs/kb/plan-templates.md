@@ -128,6 +128,8 @@ Bronnen:
 - Wie van één week 70% doet, houdt wat het schema had bereikt. Wie van elke week 70% doet, krijgt niet dezelfde week nog eens: elke week wordt iets kleiner opgezet, omdat hij volgt op wat je echt deed, en het doel raakt buiten bereik. Een schema voor 10 km dat begint met een week van 85 minuten en een lange loop van 35, staat na tien van zulke weken op 60 en 20. Hoe dichter bij 90%, hoe meer van de groei van het schema je meekrijgt. Wie meer doet, krijgt niet vanzelf meer.
 - Voor het doel is het krap onder wat genoeg is, en te weinig onder 80% daarvan (eigen keuze). Van de twee lange combinaties voor een hele triatlon mag er één wegvallen: dat is krap, niet te weinig.
 - Minder dan 48 uur voor de race staat er geen hard werk, geen lange dag en geen kracht. Dat is dezelfde ruimte als tussen twee zware dagen; het is onze eigen keuze.
+- Een eigen vaste training die langer is dan de sessie waar die voor staat, kost in de taper geen training: de kortste rustige blijft, zolang de week hooguit 59 % van de zwaarste is. Dat is 41 % minder, het minste uit `evidence-tapering`; die houdt ook het aantal trainingen vast. Anders heeft de week er één minder.
+- Wie niets over kracht zegt, krijgt het één keer per week zolang de week minder dan 120 minuten van de sport heeft (alleen lopen, fietsen of zwemmen). Eén keer is 45 tot 55 minuten: binnen de 30 tot 60 minuten per week met de meeste gezondheidswinst, en één keer per week houdt kracht vast (`evidence-stay-fit`). Twee keer duurt tot bijna twee uur en zou meer zijn dan de sport zelf. De grens van 120 minuten is oordeel. Wie kracht kiest, krijgt die van de methode. Bij een triatlon zit de kleinste week ruim boven die grens.
 - Harde minuten die een opname laat zien buiten het werk dat meetelt (in een rustige training, of in een training naast het schema) tellen als drempelwerk mee voor de vraag of die dag zwaar was. Ze geven alleen ruimte rond die dag; als gedaan werk van het schema tellen ze niet.
 - Een sleutelsessie telt als gedaan vanaf 70 % van het harde werk. Alleen de tijd rustig volmaken telt niet, en dan komt de sessie terug. Of het hard was, blijkt uit de opgenomen hartslag, of op de fiets uit het vermogen. Hartslag loopt achter; daar houdt de app rekening mee. Bovenin rustig telt nog als rustig. Is dat niet bekend, dan telt de sessie als gedaan: niet weten is iets anders dan niet doen. Die 70 % is onze eigen keuze.
 - Een lange combinatie is een rit met direct erna een loop, allebei met racetempo. Eerst lopen telt niet, en een paar snelle minuten in een rustige rit en loop ook niet.
@@ -764,6 +766,15 @@ missed_tight = 2
 missed_most = 3
 # Zo ver mag een week van de taper van zijn aandeel (`week_shares`) af liggen.
 taper_slack = 0.12
+# Een eigen vaste training die langer is dan de sessie waar die voor staat, kost in de taper geen
+# training: de kortste rustige blijft, zolang de week hooguit dit deel van de zwaarste is. Dat is
+# 41 % minder, het minste uit `evidence-tapering`; die houdt ook het aantal trainingen vast.
+taper_most_share = 0.59
+# Wie niets over kracht zegt, krijgt pas twee keer kracht in een week met minstens zoveel minuten
+# van de sport, en anders één keer. Eén keer is 45 tot 55 minuten: binnen de 30 tot 60 per week
+# met de meeste gezondheidswinst (`evidence-stay-fit`), en één keer houdt kracht vast. Twee keer
+# duurt tot bijna twee uur. De grens zelf is oordeel. Wie kracht kiest, krijgt die van de methode.
+strength_twice_minutes = 120
 round_minutes = 5
 # Een rustige loop met versnellingen: één van zoveel delen van de week (3 is een derde), minstens
 # zoveel minuten, en in een belastingsweek hooguit zoveel minuten boven de kortste rustige loop.

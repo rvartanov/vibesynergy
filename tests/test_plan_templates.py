@@ -309,6 +309,32 @@ def test_strength_can_be_less(kb, base):
     assert not _of(found, "strength")
 
 
+@pytest.mark.parametrize(("longest", "week"), [(0, 0), (20, 60), (30, 90)])
+def test_strength_nobody_asked_for_stays_beside_a_small_week(kb, base, longest, week):
+    """The endurance is the same; who chose strength gets what the method gives."""
+    who = plan_templates.Start(longest, week, 0, ("tue", "thu", "sun"))
+    asked, left = (
+        plan_templates.season(kb, base, "pyramidal", "5k", "small", weeks=13, start=start)["weeks"]
+        for start in (who, replace(who, strength_open=True))
+    )
+
+    def sessions(week, strong):
+        return [s for s in week["sessions"] if (s["role"] == "strength") == strong]
+
+    assert [sessions(w, False) for w in left] == [sessions(w, False) for w in asked]
+    opening = [w["kind"] == "load" and w["phase"] == "base" for w in asked]
+    assert {len(sessions(w, True)) for w, x in zip(asked, opening, strict=True) if x} == {2}
+    assert {len(sessions(w, True)) for w, x in zip(left, opening, strict=True) if x} == {1}
+
+
+def test_who_trains_more_gets_the_methods_strength_without_asking(kb, base):
+    same = {"longest": 60, "week": 250, "quality": 16}
+    assert (
+        _own(kb, base, 16, **same, strength_open=True)["weeks"]
+        == (_own(kb, base, 16, **same)["weeks"])
+    )
+
+
 def test_the_race_can_be_on_saturday(kb, base):
     found = _own(kb, base, 12, longest=60, week=250, quality=16, race_day="sat")
     last = [plan_templates.DAYS.index(s["day"]) for s in found["weeks"][-1]["sessions"]]
