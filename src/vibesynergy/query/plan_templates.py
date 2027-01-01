@@ -1375,6 +1375,7 @@ def _season(
         "race": g["race"],
         "start": None if template else start,
         "from_nothing": nothing,
+        "under_way": bool(done),
         "kept": sorted(i for i in start.never if i not in m["instead"]),
         "weeks": out,
     }
@@ -1782,9 +1783,12 @@ def size_for(kb: dict[str, Any], goal: str, start: Start) -> str:
     return fits[-1] if fits else order[0]
 
 
-def tight_share(kb: dict[str, Any], goal: str) -> float:
-    """From this share of what is enough for the goal it is tight, below it not enough."""
-    return float(kb["goals"][goal].get("tight_share", kb["rules"]["tight_share"]))
+def tight_share(kb: dict[str, Any], goal: str, under_way: bool = False) -> float:
+    """From this share of what is enough for the goal it is tight, below it not enough. A goal
+    can have a line of its own for who begins, and another one for a plan that is under way."""
+    g, line = kb["goals"][goal], float(kb["rules"]["tight_share"])
+    line = float(g.get("tight_share", line))
+    return float(g.get("tight_share_under_way", line)) if under_way else line
 
 
 def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[str, Any]:
@@ -1795,7 +1799,7 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     rows, rules = card(kb, base, template), kb["rules"]
     g = kb["goals"][template["goal"]]
     reasons, worst = [], 1.0
-    taper, share = g["taper_weeks"] - 1, tight_share(kb, template["goal"])
+    taper, share = g["taper_weeks"] - 1, tight_share(kb, template["goal"], template["under_way"])
     start, given = template["start"], len(template["weeks"])
     least = (g.get("least_weeks") or {}).get(
         "nothing" if template.get("from_nothing") else "running"
