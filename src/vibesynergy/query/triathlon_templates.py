@@ -1026,15 +1026,20 @@ class _Season:
         is no hard running, so without it there would never be."""
         return bool(self.intro["run"]) and s["template"] == EASY["run"]
 
-    def _no_more(self, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Without the easy sessions and the run of the brick, in the sports of the athlete's own
-        moments, that the week has no room for without those: they never bring work along."""
-        was = self.plain[len(self.laid)]["sessions"]
+    @staticmethod
+    def _same_place(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        return all(a[what] == b[what] for what in ("sport", "role", "rank"))
+
+    def _no_more(
+        self, sessions: list[dict[str, Any]], was: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Without the easy sessions and the run of the brick that the week has no room for
+        without the athlete's own moments (``was``): those never bring extra work along."""
         kept = list(sessions)
-        for sport in [x for x in SPORTS if any(m.sport == x for m in self.near.moments)]:
+        for sport in SPORTS:
             for roles in ((BRICK,), ("easy", "key", "test", "css")):
                 mine = [s for s in kept if s["sport"] == sport and s["role"] in roles]
-                room = sum(s.get("sport") == sport and s["role"] in roles for s in was)
+                room = sum(s["sport"] == sport and s["role"] in roles for s in was)
                 spare = [s for s in mine if s["role"] in ("easy", BRICK) and not self._opens(s)]
                 spare.sort(key=lambda s: s["rank"])
                 gone = spare[-(len(mine) - room) :] if len(mine) > room else []
@@ -1051,14 +1056,19 @@ class _Season:
         took: list[dict[str, Any]] = []
         if not fixed:
             return sessions, took
+        was: list[dict[str, Any]] = []
         if self.plain and not self.near.races:
-            sessions = self._no_more(sessions)
+            was = [s for s in self.plain[len(self.laid)]["sessions"] if s["role"] != STRENGTH]
+            sessions = self._no_more(sessions, was)
         asked = sum(self.size(s)["minutes"] for s in sessions) + self.given
         self.most, more = min(asked, 1e9 if self.most is None else self.most), 0.0
         long = set(self.as_long)
         for moment, row in zip([m for m in self.near.moments if m.sport], fixed, strict=True):
             if moment.sport in long:
                 long.discard(moment.sport)  # it is the long one of the week
+                mine = [s for s in was if (s["sport"], s["role"]) == (moment.sport, "long")]
+                held = sum(self.size(s)["minutes"] for s in mine)
+                more += max(row["did"]["minutes"] - held, 0) if mine else 0
                 continue
             mine = [s for s in sessions if s["sport"] == moment.sport and s not in took]
             easy = [s for s in mine if s["role"] == "easy"]
@@ -1076,9 +1086,11 @@ class _Season:
                 # key session pays for the rest, as long as the week follows safely on the last
                 # ones.
                 held = sum(self.size(s)["minutes"] for s in one)
+                there = [s for s in was if one and self._same_place(s, one[0])]
+                if there:  # as long as that one is in the week without the moment
+                    held = min(held, *(self.size(s)["minutes"] for s in there))
                 more += max(row["did"]["minutes"] - held, 0)
-        if self.plain and not self.near.races:  # never more than its own minutes, in a taper none
-            was = [s for s in self.plain[len(self.laid)]["sessions"] if s["role"] != STRENGTH]
+        if was:  # never more than its own minutes, in a taper none
             asked = min(asked, sum(self.size(s)["minutes"] for s in was))
             self.most = min(self.most, asked)
             self.most += 0 if kind in ("taper", "race") else more

@@ -273,14 +273,14 @@ def test_the_check_sees_what_an_event_does_not_allow(goal):
 
 
 def test_a_moment_that_is_most_of_a_small_week_is_no_fault():
-    """A long club run can leave no room for another run, or for a swim."""
+    """A long club run can leave no room for another run; the swims stay."""
     run = Events(moments=_every_week(3, "run", 150, "moderate", 12))
     module, season = _laid("8020", "5k", "never ran", 5, 12, run)
     alone = [w for w in season["weeks"] if [s["role"] for s in w["sessions"]].count(FIXED)]
     assert alone and module.faults(*_tools(), season) == []
     hard = Events(moments=_every_week(2, "run", 150, "hard", 12, alone=True))
     module, season = _laid("friel", "sprint_tri", "runs weekly", 3, 12, hard)
-    assert any("swim" not in {s.get("sport") for s in w["sessions"]} for w in season["weeks"])
+    assert all("swim" in {s.get("sport") for s in w["sessions"]} for w in season["weeks"])
     assert module.faults(*_tools(), season) == []
 
 
@@ -353,8 +353,9 @@ def test_a_little_around_a_week_away_is_never_worse_than_nothing(goal):
         return [w.planned for w in found if w.left < 5]
 
     nothing, little, half = planned(0.0), planned(0.2), planned(0.5)
-    assert all(b >= a - 5 - 1e-6 for a, b in zip(nothing, little, strict=True))
-    assert all(b >= a - 5 - 1e-6 for a, b in zip(little, half, strict=True))
+    for less, more in ((nothing, little), (little, half)):  # two steps of rounding in a week
+        assert all(b >= a - 10 - 1e-6 for a, b in zip(less, more, strict=True))
+        assert sum(more) >= sum(less) - 1e-6
     assert sum(half) >= sum(nothing) - 1e-6
 
 

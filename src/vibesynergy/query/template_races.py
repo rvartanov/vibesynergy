@@ -149,6 +149,10 @@ class Week:
         """The minutes of ``sport`` in races that are a training of this week."""
         return sum(r.own for r in self.races if sport in r.sports)
 
+    def ran(self, sport: str) -> float:
+        """The whole minutes of this week's races in ``sport`` alone."""
+        return sum(r.minutes for r in self.races if r.sports == (sport,))
+
     @property
     def _most(self) -> float:
         return min((r.own_most for r in self.races if r.own), default=1.0)
