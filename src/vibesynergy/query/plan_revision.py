@@ -263,7 +263,8 @@ def _prepare_sessions(
     """(id, wanted row or None to take it out or put it back, the change) per session change;
     rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
     use that keeps the session out of the plan (#256); the row says so, and ``put_back``
-    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out.
+    brings it back as it was, or one a limit took out (``by_limit``). Taking one out without
+    ``left_out`` ends that: it stays out.
     Nothing is written here, so the knowledge base is read once for all of them."""
     from vibesynergy.query import request_memo
 
@@ -442,6 +443,7 @@ def _diff(
             if row is None:
                 back = bool(item.get("put_back"))
                 marked = bool(((before or {}).get("workout") or {}).get(LEFT_OUT))
+                marked = marked or (back and bool(item.get("by_limit")))
                 if before is None or not (
                     marked if back else before["status"] == "planned" or marked
                 ):
