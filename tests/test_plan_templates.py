@@ -459,6 +459,16 @@ def test_race_pace_follows_the_goal_but_not_past_what_is_feasible(kb):
     assert moved["threshold"] == own["threshold"]
 
 
+def test_a_goal_far_slower_than_likely_is_never_easier_than_an_easy_run(kb):
+    """By heart rate the blocks at race pace stop at the easy zone of the warm-up."""
+    easy = plan_templates.targets(kb, "run", "heart_rate", "half")["easy"]["target"]
+    for shift in (-40, -25, -18, -5, 0):
+        race = plan_templates.targets(kb, "run", "heart_rate", "half", shift)["race"]["target"]
+        assert race["low"] >= easy["low"] and race["high"] >= race["low"]
+    far = plan_templates.targets(kb, "run", "heart_rate", "half", -25)
+    assert far["race"]["target"] == easy
+
+
 def test_too_little_known_gives_no_judgement(kb):
     assert _judge(kb, 6000, efforts=[])["state"] == "unknown"
     old = {"distance_m": 1609.0, "seconds": 400.0, "date": "2029-10-01"}

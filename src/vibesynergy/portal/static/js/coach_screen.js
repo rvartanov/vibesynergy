@@ -25,7 +25,11 @@ export function keepCoachScreen(on) {
 }
 
 const whole = (block) => (block && !block.error ? block : null);
-const names = (items) => items.map((x) => x.title || sportName(x.sport) || t("Workout")).join(" + ");
+const nameOf = (x) => {
+  const name = x.title || sportName(x.sport) || t("Workout");
+  return x.training_on ? t("{name} (workout moved to {date})", { name, date: shortDay(x.training_on) }) : name;
+};
+const names = (items) => items.map(nameOf).join(" + ");
 
 /** The status: the first sentence of today's advice. */
 export function statusLine(d) {

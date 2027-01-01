@@ -132,6 +132,9 @@ def _laid(
     be, then a load week less, then a recovery week soon after another rest, then one away from
     the place the method gives it, the more so near the race."""
     count, rest = len(weeks), {n for n, w in enumerate(weeks) if own.get(w)}
+    # After three load weeks the method's own recovery week right before the peak stays there;
+    # with two in a row the weeks left are worth more.
+    kept = most > 2 and peaks and usual[weeks[-1]] == "recovery"
     near = min((w for w in weeks if usual[w] == "recovery"), default=None)
     best: dict[int, tuple[int, tuple[int, ...]]] = {}
 
@@ -139,8 +142,8 @@ def _laid(
         """What the load weeks from ``start`` up to ``end`` cost."""
         size, first, last = end - start, start == 0, end == count
         cost = 1000 * max(size - most, 0)
-        if not size:  # two rests in a row, a season that opens or a peak that follows on one
-            cost += 500
+        if not size and not (kept and last and not first):
+            cost += 500  # two rests in a row, a season that opens or a peak that follows on one
         if first and not opens and not last:
             cost += 4 * max(most - size, 0) ** 2
         elif size == 1 and not first and not last:

@@ -18,7 +18,7 @@ import { esc, hoursMinutes, isNum, km, monthName, number, shortDate, shortDay, a
 import { N, t } from "./i18n.js";
 import { iconSvg } from "./ds_icons.js";
 import { messageIcon, sportIcon, sportKey } from "./symbols.js";
-import { phaseText } from "./plan_phase.js";
+import { once, phaseText } from "./plan_phase.js";
 import { TWICE_LABEL, calIcon, keyIcon } from "./calendar_icons.js";
 import { COACHING, METRICS, WEEK_KINDS, allUnknown, amount, anyKnown, currentIndex, familiesIn, familyLabel, figure, firstMetric, hardDays, isEstimate, longest, metricLabel, missing, missingText, phaseRuns, scale, sentence, total, valueOf, wasOf, weekKind, weekName } from "./season_data.js";
 
@@ -168,7 +168,7 @@ function legendHtml(s) {
 
 // One week in words -------------------------------------------------------------------------
 
-const about = (w) => [weekKind(w) || w.kind || "", w.phase ? phaseText(w.phase) : "", ...w.races.map((r) => t("Race: {name}", { name: r.name }))].filter(Boolean);
+const about = (w) => once([weekKind(w) || w.kind || "", w.phase ? phaseText(w.phase) : "", ...w.races.map((r) => t("Race: {name}", { name: r.name }))]);
 
 function weekSentence(s, i) {
   const w = s.data.weeks[i];

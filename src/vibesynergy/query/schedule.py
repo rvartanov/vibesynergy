@@ -401,6 +401,8 @@ def calendar(
             # The planned session that is its workout (#424 phase d2), or that the plan made
             # of this fixed moment: the calendar shows that session once, as this item.
             "workout_id": (e.get("session") or {}).get("session_id"),
+            # Or what became of that session: skipped, or moved to another day.
+            "away": (e.get("extra") or {}).get("away"),
         }
         for e in races_q.event_rows(engine, start, end, today)
     ]

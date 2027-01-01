@@ -20,7 +20,7 @@ import { richSummary, richTextHtml } from "./rich_text.js";
 import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
-import { phaseText } from "./plan_phase.js";
+import { once, phaseText } from "./plan_phase.js";
 import { weekKind } from "./season_data.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
 import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
@@ -42,12 +42,15 @@ export async function loadWeek(day) {
   return { start, data: calendar.data, timezone: calendar.meta?.timezone, progress, planning };
 }
 
+/** The statuses of a training that was not done, or not on this day. */
+export const LEFT = new Set(["missed", "skipped", "moved"]);
+
 /** A week of the plan in words: "Week 9", and "Base · Load week"; `hours` its planned hours,
  * "~6 h". */
 export function planWeekWords(planWeek) {
   return {
     name: isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "",
-    meta: [phaseText(planWeek?.phase), weekKind(planWeek)].filter(Boolean).join(" · "),
+    meta: once([phaseText(planWeek?.phase), weekKind(planWeek)]).join(" · "),
     hours: isNum(planWeek?.hours) ? `~${t("{n} h", { n: number(planWeek.hours, 1) })}` : planWeek?.hours_label || "",
   };
 }
@@ -172,6 +175,16 @@ export function openEvents(day, events) {
   return events.filter((e) => !e.workout_id || !done.has(e.workout_id));
 }
 
+/** What became of an item's training: missed on a day that is past, skipped or moved away. */
+function trainingStatus(event, workout, today) {
+  if (event.away) return event.away.state;
+  return workout?.status === "missed" && event.date < today ? "missed" : "";
+}
+
+/** Whether nothing of a day that is past was left undone: a moment without a workout of the
+ * plan asks nothing. */
+const allDone = (items) => items.length > 0 && items.every((i) => i.status === "done" || (!i.plan && !LEFT.has(i.status)));
+
 /** Every item of a day, in one shape: kind, sport, title, time, origin, status. A planned
  * session an item of the day carries is that item, once (#424 phase d2): the item while it is
  * to do, the activity once it was done. */
@@ -188,7 +201,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
     const workout = planOf.get(e.workout_id);
     // A class the item has no sport of its own for (Pilates) has that of its session.
     const sport = workout && (!e.sport || e.sport === "other") ? sportKey(workout.sport) : e.sport;
-    out.push({ kind: e.kind || "other", sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, key: workout?.key, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : missing.has(e.workout_id) ? "no_watch" : "" });
+    out.push({ kind: e.kind || "other", sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, key: workout?.key, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: trainingStatus(e, workout, today) || (waiting ? "waiting" : missing.has(e.workout_id) ? "no_watch" : "") });
   }
   for (const p of day.planned) {
     if (planOf.has(p.session_id)) continue;
@@ -205,7 +218,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
       seconds: did?.moving_s ?? p.planned_s,
       startUtc: did?.start_utc,
       origin: "plan",
-      status: done ? "done" : missing.has(p.session_id) ? "no_watch" : "",
+      status: done ? "done" : p.status === "missed" ? "missed" : missing.has(p.session_id) ? "no_watch" : "",
       session: p,
       activity: did?.id,
       twice: did?.recorded_twice,
@@ -300,9 +313,9 @@ function dayHtml(day, items, ctx) {
   const { today, group, open, canEdit, data, dayLinks } = ctx;
   const isToday = day.date === today;
   const seconds = sumSeconds(items);
-  const allDone = items.length && day.date < today && items.every((i) => i.status === "done" || !i.plan);
+  const ticked = day.date < today && allDone(items);
   const head = `<span class="wv-day-name">${esc(weekday(day.date))} ${esc(String(Number(day.date.slice(8))))}</span>${isToday ? ` <span class="chip planned">${esc(t("Today"))}</span>` : ""}
-    ${iconRow(items)}<span class="sub wv-day-hours">${esc(seconds ? hoursText(seconds) : items.length ? items[0].title : t("Rest"))}${allDone ? statusIcon("done") : ""}</span>`;
+    ${iconRow(items)}<span class="sub wv-day-hours">${esc(seconds ? hoursText(seconds) : items.length ? items[0].title : t("Rest"))}${ticked ? statusIcon("done") : items.some((i) => i.status === "missed") ? statusIcon("missed") : ""}</span>`;
   const body = items.length
     ? `<ul class="plain wv-items">${items.map((i) => itemHtml(i, { canEdit, data })).join("")}</ul>`
     : `<p class="sub">${esc(ctx.filter ? t("Nothing in this sport") : t("Rest"))}</p>`;
@@ -322,7 +335,7 @@ function pastLineHtml(days, perDay, ctx) {
   const first = weekday(days[0].date);
   const last = weekday(days.at(-1).date);
   const span = days.length > 1 ? `${first}–${last}` : first;
-  const ok = items.length && items.every((i) => i.status === "done" || !i.plan);
+  const ok = allDone(items);
   const rows = days.map((d) => {
     const mine = perDay.get(d.date);
     if (!mine.length) return "";
