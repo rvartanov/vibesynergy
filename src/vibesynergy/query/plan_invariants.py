@@ -325,21 +325,6 @@ class Context:
     plans: dict[tuple[str, str, str], Any] = field(default_factory=dict)
     template_hard: Any = None  # ``template_season.HardDays``, made when a template is read
 
-    def hard(self, s: dict[str, Any]) -> bool:
-        """Whether a session's work is hard: its load, and for a workout of a plan template
-        the template's own rule."""
-        if not _of_template(s):
-            return s.get("load") == "hard"
-        if self.template_hard is None:
-            from vibesynergy.query import template_season
-
-            self.template_hard = template_season.HardDays(self.engine, self.workout)
-        return self.template_hard(s)
-
-    def key(self, s: dict[str, Any]) -> bool:
-        """Whether a session is a key one; a template's short set at CSS pace is none."""
-        return s.get("role") in KEY_ROLES and (not _of_template(s) or self.hard(s))
-
     @classmethod
     def load(cls, engine: Any) -> Context:
         from vibesynergy.query import plan_methods, season_method, workout_method
@@ -1639,6 +1624,23 @@ def _pinned_hard(w: dict[str, Any]) -> dict[date, str]:
     return out
 
 
+def _is_hard(ctx: Context, s: dict[str, Any]) -> bool:
+    """Whether a session's work is hard: its load, and for a workout of a plan template the
+    template's own rule."""
+    if not _of_template(s):
+        return s.get("load") == "hard"
+    if ctx.template_hard is None:
+        from vibesynergy.query import template_season
+
+        ctx.template_hard = template_season.HardDays(ctx.engine, ctx.workout)
+    return ctx.template_hard(s)
+
+
+def _is_key(ctx: Context, s: dict[str, Any]) -> bool:
+    """Whether a session is a key one; a template's short set at CSS pace is none."""
+    return s.get("role") in KEY_ROLES and (not _of_template(s) or _is_hard(ctx, s))
+
+
 def _template_season(season: dict[str, Any]) -> bool:
     return (season.get("builder") or {}).get("kind") == "template"
 
@@ -1721,7 +1723,7 @@ def _before_race(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     hard = {}
     for _w, s in _sessions(season):
-        if ctx.hard(s) and not s.get("fixed") and s["sport"] not in LIGHT:
+        if _is_hard(ctx, s) and not s.get("fixed") and s["sport"] not in LIGHT:
             hard.setdefault(_day(s), s)
     for day, priority in _races(season, case):
         before = season_method.number(kb, "races", priority, "easy_days_before")
@@ -1998,7 +2000,7 @@ def _race_easy_days(ctx, case, season, plan, kb) -> list[Failure]:
             continue
         role = s.get("role")
         eased = bool(s.get("eased_for")) and role in KEY_ROLES  # its easier template
-        if role in ("long", "brick", "test") or (ctx.key(s) and not eased) or ctx.hard(s):
+        if role in ("long", "brick", "test") or (_is_key(ctx, s) and not eased) or _is_hard(ctx, s):
             out.append(
                 _fail("race.easy_days", case, s["date"], f"{s['name']} ({role}) near a race")
             )
@@ -2191,7 +2193,7 @@ def _race_recovery(ctx, case, season, plan, kb) -> list[Failure]:
         if s.get("fixed") or s["sport"] in LIGHT or _day(s) not in days:
             continue
         role = s.get("role")
-        if role == "test" or (ctx.key(s) and not s.get("eased_for")) or ctx.hard(s):
+        if role == "test" or (_is_key(ctx, s) and not s.get("eased_for")) or _is_hard(ctx, s):
             seen = f"{s['name']} ({role}) after a race"
             out.append(_fail("race.recovery", case, s["date"], seen))
     # No strength in those days when the KB says so (#783).
@@ -2396,7 +2398,7 @@ def _hard_day_sessions(ctx: Context, w: dict[str, Any]) -> list[dict[str, Any]]:
         if s["sport"] not in LIGHT
         and not s.get("fixed")
         and not s.get("eased_for")
-        and (ctx.key(s) or s.get("role") == "test" or ctx.hard(s))
+        and (_is_key(ctx, s) or s.get("role") == "test" or _is_hard(ctx, s))
         and not (_of_template(s) and s.get("role") == "brick" and s["date"] in rides)
     ]
 

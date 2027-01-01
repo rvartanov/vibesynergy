@@ -1932,8 +1932,13 @@ ANY_BUILDER = (
 )
 
 
+# The rules about workouts that measure by the season method: how key work grows over a phase, and
+# the repeats of its own workouts.
+BY_METHOD = ("workout.progression", "workout.reps_sane", "workout.variety")
+
+
 def _for_template(ident: str) -> bool:
-    return ident in ANY_BUILDER or (ident.startswith("workout.") and ident != "workout.reps_sane")
+    return ident in ANY_BUILDER or (ident.startswith("workout.") and ident not in BY_METHOD)
 
 
 def _needs(stored_plan: StoredPlan, ident: str) -> tuple[str, ...]:
