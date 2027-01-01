@@ -8,7 +8,7 @@ import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -1661,12 +1661,24 @@ def _count_gear_once(rt, *, upgraded: bool) -> None:
 
     try:
         if upgraded or gear_sessions.waiting(rt.engine):
-            gear_sessions.correct(rt.engine, rt.raw, say=_gear_line)
+            _gear_end(gear_sessions.correct(rt.engine, rt.raw, say=_gear_line))
     except Exception as exc:  # the schema is what matters
         _gear_line(
             f"WARNING: the distance at the last service is not corrected ({type(exc).__name__}). "
             "Run `vibesynergy gear correct`."
         )
+
+
+def _gear_end(found: dict[str, Any]) -> None:
+    """How many maintenance items changed, and how many were left alone for which reason."""
+    left = found["left"]
+    if found["services"]:
+        _gear_line(
+            f"{found['services']} maintenance item(s) checked, {found['changed']} with a new "
+            f"distance, {sum(left.values())} left alone."
+        )
+    for reason, count in sorted(left.items(), key=lambda entry: (-entry[1], entry[0])):
+        _gear_line(f"left alone, {count}: {reason}")
 
 
 def _gear_line(text: str) -> None:
@@ -1685,9 +1697,9 @@ def gear_correct(
 ) -> None:
     """Count a session that was recorded twice once in the distance at each last service.
 
-    ``db upgrade`` does this by itself. Safe to run again: an item is corrected once. A
-    distance that is not surely the total of that moment is left alone, and named. With
-    --dry-run also before the upgrade."""
+    ``db upgrade`` does this by itself. Safe to run again: an item is corrected once. After
+    --undo only this command corrects again. A distance that is not surely
+    the total of that moment is left alone, and named. With --dry-run also before the upgrade."""
     from vibesynergy.query import gear_sessions
 
     if dry_run and undo:
@@ -1696,18 +1708,18 @@ def gear_correct(
     if undo:
         count = gear_sessions.undo(rt.engine, say=_gear_line)
         _gear_line(
-            f"{count} put back. The next `vibesynergy db upgrade` or start of this version "
-            "corrects them again."
+            f"{count} put back. They stay so until you run `vibesynergy gear correct`. Until then "
+            "the kilometres since a service can be too low or negative, because the totals "
+            "count each session once."
         )
         return
-    if not dry_run and not gear_sessions.waiting(rt.engine):
+    if not dry_run and not gear_sessions.waiting(rt.engine, by_hand=True):
         _gear_line("nothing left to correct.")
         return
-    found = gear_sessions.correct(rt.engine, rt.raw, dry_run=dry_run, say=_gear_line)
-    _gear_line(
-        f"{found['services']} maintenance item(s) checked, {found['changed']} with a new distance, "
-        f"{found['left']} left alone" + ("; nothing written (dry run)." if dry_run else ".")
-    )
+    found = gear_sessions.correct(rt.engine, rt.raw, dry_run=dry_run, by_hand=True, say=_gear_line)
+    if dry_run:
+        _gear_line("nothing written (dry run).")
+    _gear_end(found)
 
 
 @db_app.command("backup")

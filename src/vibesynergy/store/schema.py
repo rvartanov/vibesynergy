@@ -1854,7 +1854,8 @@ gear_setting = Table(
 # and when and at how many km it was last done. "Due" is derived when gear is read.
 # ``counted_at``: the ``updated_at`` for which ``last_km`` is settled for totals that count a
 # session recorded twice once. Another moment or empty: an older version wrote it, until
-# ``query.gear_sessions.correct``, which keeps the old value in ``last_km_before`` (#1227).
+# ``query.gear_sessions.correct``, which keeps the old value in ``last_km_before``
+# (#1227); that equal to ``last_km``: put back by hand, and left so.
 gear_service = Table(
     "gear_service",
     metadata,

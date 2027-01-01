@@ -28,13 +28,15 @@ database is fine: `db upgrade` keeps exit code 0 and prints `WARNING: Knowledge 
 date` with the reasons, and `update` puts that line in its log. Solve the cause and run
 `vibesynergy db upgrade` again; it also repairs the search index.
 Schema 0120 adds two columns to the gear maintenance table. Right after it, `db upgrade`
-corrects the distance at each last service for sessions that were recorded twice, and prints
-old and new per item. A distance that is not certain to be the gear's total of that moment stays
-as it is, and is printed with the reason. `vibesynergy gear correct --dry-run` shows the same
-without writing, also before the upgrade. `vibesynergy gear correct --undo` puts the old
-distances back until the next upgrade or start of this version, and so does a downgrade of the
-schema; a service stored since then stays. A service that the running version stores during the
-upgrade is corrected when the new one starts.
+corrects the distance at each last service for sessions that were recorded twice, and prints old
+and new per item. A distance that is not certain to be the gear's total of that moment stays as
+it is, and is printed with the reason. `vibesynergy gear correct --dry-run` shows the same
+without writing, also before the upgrade. The end says how many were left alone, per reason.
+`vibesynergy gear correct --undo` puts the old distances back until you run `vibesynergy gear
+correct` yourself; until then the kilometres since a service can be too low or negative, because
+the totals count each session once. A downgrade of the schema puts them back too, and a later
+upgrade corrects them again. A service stored since then stays. A service that the running
+version stores during the upgrade is corrected when the new one starts.
 It never commits, tags, pushes or releases anything; the maintainer does that with
 the **Release** workflow in the GitHub Actions tab (on `main`) or `vibesynergy release`.
 The release workflow publishes the tagged container image; deploying remains a separate

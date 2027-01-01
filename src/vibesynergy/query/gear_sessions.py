@@ -18,6 +18,7 @@ item once (``gear_service.counted_at``) and keeps what was there (``last_km_befo
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from itertools import product
@@ -278,26 +279,25 @@ class _Past:
             before, after = before + old, after + new
         return round(before / 1000, 1), round(after / 1000, 1)
 
-    def corrected(self, item: Row) -> tuple[float | None, str | None]:
-        """The distance at this last service with each session once, or the stored one and why
-        it is left alone. Only a value that is the old total of that moment is changed."""
+    def corrected(self, item: Row) -> tuple[float | None, str | None, str]:
+        """The distance at this last service with each session once, or the stored one, why it
+        is left alone, and the numbers with that. Only a value that is the old total of
+        that moment is changed."""
         stored, ref, at = item["last_km"], item["ref"], item["updated_at"]
         if stored is None or not self.double(ref, at):
-            return stored, None
+            return stored, None, ""
         found = self.totals(ref, at)
         if isinstance(found, str):
-            return stored, found
+            return stored, found, ""
         before, after = found
         if abs(stored - after) < SAME_KM:
-            return stored, None  # right already
+            return stored, None, ""  # right already
         if abs(stored - before) >= SAME_KM:
-            return stored, (
-                f"the total of that moment was {before:.1f} km, "
-                f"or {after:.1f} km with each session once"
-            )
+            numbers = f" ({before:.1f} km, or {after:.1f} km with each session once)"
+            return stored, "it was not the gear's total of that moment", numbers
         if after < 0:
-            return stored, "it would go below zero"
-        return after, None
+            return stored, "it would go below zero", ""
+        return after, None, ""
 
 
 def _stamped() -> Any:
@@ -306,24 +306,37 @@ def _stamped() -> Any:
     return gear_service.c.counted_at == gear_service.c.updated_at
 
 
-def waiting(engine: Engine) -> list[Row]:
-    """The maintenance items that are not corrected yet. Also before the migration, for a
-    look at what an upgrade would change."""
+def _undone() -> Any:
+    """``undo`` put the old distance back: it is kept as the value from before as well, so
+    that only ``correct(by_hand=True)`` takes the item again."""
+    return gear_service.c.last_km_before == gear_service.c.last_km
+
+
+def waiting(engine: Engine, *, by_hand: bool = False) -> list[Row]:
+    """The maintenance items that are not corrected yet; ``by_hand`` also those that were put
+    back. Also before the migration, for a look at what an upgrade would change."""
     t = gear_service
     query = select(t.c.id, t.c.ref, t.c.what, t.c.last_km, t.c.updated_at).order_by(t.c.ref, t.c.id)
     if "counted_at" in {c["name"] for c in inspect(engine).get_columns(t.name)}:
-        query = query.where(or_(t.c.counted_at.is_(None), not_(_stamped())))
+        open_ = or_(t.c.counted_at.is_(None), not_(_stamped()))
+        query = query.where(or_(open_, _undone()) if by_hand else open_)
     with engine.connect() as conn:
         return [dict(row) for row in conn.execute(query).mappings()]
 
 
 def correct(
-    engine: Engine, raw: RawStore, *, dry_run: bool = False, say: Callable[[str], None] = log.info
-) -> dict[str, int]:
+    engine: Engine,
+    raw: RawStore,
+    *,
+    dry_run: bool = False,
+    by_hand: bool = False,
+    say: Callable[[str], None] = log.info,
+) -> dict[str, Any]:
     """Correct the distance at the last service of every item that still has the old way of
     counting; a second run finds none. ``say`` gets a line per gear whose total is another
     one now, per service that changes and per service that is left alone, with the reason.
-    ``dry_run`` writes nothing."""
+    ``dry_run`` writes nothing; ``by_hand`` also takes what ``undo`` put back. Gives how many
+    of each, and ``left``: how many were left alone per reason."""
     from vibesynergy.core.timeutil import utc_now
     from vibesynergy.query import workouts
 
@@ -339,19 +352,20 @@ def correct(
         now = item["total_km"] or 0.0
         totals += 1
         say(f"{item['name']} ({ref}): total {now + metres / 1000:.1f} -> {now:.1f} km")
-    items = waiting(engine)
+    items = waiting(engine, by_hand=by_hand)
     past = _Past(engine, raw, rows if items else [])
-    changed = left = 0
+    changed = 0
+    left: Counter[str] = Counter()
     values: list[Row] = []
     for item in items:
         old = item["last_km"]
-        new, why = past.corrected(item)
+        new, why, numbers = past.corrected(item)
         values.append({**item, "new": new})
         name = (names.get(item["ref"]) or {}).get("name") or item["ref"]
         line = f"{name} ({item['ref']}), {item['what']}: last service at"
         if why:
-            left += 1
-            say(f"{line} {old:.1f} km left alone: {why}")
+            left[why] += 1
+            say(f"{line} {old:.1f} km left alone: {why}{numbers}")
         elif new != old:
             changed += 1
             say(f"{line} {old:.1f} -> {new:.1f} km")
@@ -373,16 +387,18 @@ def correct(
                         counted_at=item["updated_at"],
                     )
                 )
-    return {"totals": totals, "services": len(items), "changed": changed, "left": left}
+    return {"totals": totals, "services": len(items), "changed": changed, "left": dict(left)}
 
 
 def undo(engine: Engine, *, say: Callable[[str], None] = log.info) -> int:
-    """Put back the distances ``correct`` changed, for going back to an earlier version. An
-    item that had its service since keeps that one."""
+    """Put back the distances ``correct`` changed. An item that had its service since keeps
+    that one. It holds until ``correct(by_hand=True)``."""
     t = gear_service
     with engine.begin() as conn:
         rows = conn.execute(
-            select(t).where(t.c.last_km_before.is_not(None), _stamped()).order_by(t.c.ref)
+            select(t)
+            .where(t.c.last_km_before.is_not(None), not_(_undone()), _stamped())
+            .order_by(t.c.ref)
         )
         found = rows.mappings().all()
         for row in found:
@@ -391,8 +407,6 @@ def undo(engine: Engine, *, say: Callable[[str], None] = log.info) -> int:
                 f"{row['last_km']:.1f} -> {row['last_km_before']:.1f} km"
             )
             conn.execute(
-                t.update()
-                .where(t.c.id == row["id"])
-                .values(last_km=row["last_km_before"], last_km_before=None, counted_at=None)
+                t.update().where(t.c.id == row["id"]).values(last_km=row["last_km_before"])
             )
     return len(found)

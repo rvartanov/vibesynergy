@@ -1853,7 +1853,7 @@ Details: [SOURCES.md](SOURCES.md).
   since that service stays true. It changes a distance only when that was the gear's total at
   that service, worked out from the gear list, the workouts and the gear history of then; any
   other is left alone. `vibesynergy gear correct --dry-run` shows both without writing, and
-  `--undo` puts the old distances back. A maintenance item counts from the gear's total at the
+  `--undo` puts the old distances back until you run it yourself again. A maintenance item counts from the gear's total at the
   moment you save it.
 
 ## Health

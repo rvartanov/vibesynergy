@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select, text
 from typer.testing import CliRunner
 
+from vibesynergy.cli import main as cli
 from vibesynergy.cli.main import app
 from vibesynergy.core.config import load_settings
 from vibesynergy.derive import unify
@@ -325,7 +326,7 @@ def test_the_distance_since_a_service_stays_true(rt) -> None:
     _serviced(rt)
     said: list[str] = []
     seen = gear_sessions.correct(rt.engine, rt.raw, dry_run=True, say=said.append)
-    assert seen == {"totals": 1, "services": 4, "changed": 2, "left": 0}
+    assert seen == {"totals": 1, "services": 4, "changed": 2, "left": {}}
     assert said[0] == "Road bike (strava:b1): total 1590.0 -> 1300.0 km" and len(said) == 3
     assert "Road bike (strava:b1), Tyres: last service at 1236.0 -> 1120.0 km" in said
     assert "Road bike (strava:b1), Brakes: last service at 1590.0 -> 1300.0 km" in said
@@ -356,7 +357,8 @@ def test_a_correction_can_be_undone_and_done_again(rt) -> None:
     once = _stored(rt)
     assert gear_sessions.undo(rt.engine) == 2
     assert {what: km for what, (km, _, _) in _stored(rt).items()} == before
-    gear_sessions.correct(rt.engine, rt.raw)
+    assert gear_sessions.undo(rt.engine) == 0
+    gear_sessions.correct(rt.engine, rt.raw, by_hand=True)
     assert _stored(rt) == once
 
 
@@ -407,7 +409,8 @@ def test_a_second_record_that_came_after_the_service_was_not_in_its_distance(rt)
     assert stored == {"Chain": 1000.0, "Cassette": 100.0}
     assert said == [
         "Road bike (strava:b1), Cassette: last service at 100.0 km left alone: "
-        "the total of that moment was 1000.0 km, or 1000.0 km with each session once"
+        "it was not the gear's total of that moment "
+        "(1000.0 km, or 1000.0 km with each session once)"
     ]
 
 
@@ -506,7 +509,7 @@ def test_a_default_that_was_replaced_after_the_service_leaves_it_alone(rt) -> No
     _choose(rt, "garmin:a0", ROAD, RIDE + timedelta(days=2))
     _defaults(rt, TRAINER, TRAINER, since=(RIDE + timedelta(days=3)).date())
     stored, said = _correct(rt)
-    assert stored == {"Tyres": 1059.0} and "left alone: the total of that moment was" in said[0]
+    assert stored == {"Tyres": 1059.0} and "it was not the gear's total" in said[0]
 
 
 def test_a_service_the_old_version_stores_during_the_upgrade(rt) -> None:
@@ -517,7 +520,8 @@ def test_a_service_the_old_version_stores_during_the_upgrade(rt) -> None:
     assert _stored(rt)["Tyres"][0] == 1590.0
     gear_sessions.correct(rt.engine, rt.raw)
     assert _stored(rt)["Tyres"] == (1300.0, 1590.0, True)
-    assert gear_sessions.undo(rt.engine) == 2 and _stored(rt)["Tyres"][0] == 1590.0
+    assert _stored(rt)["Brakes"][0] == 1590.0  # put back, and left so
+    assert gear_sessions.undo(rt.engine) == 1 and _stored(rt)["Tyres"][0] == 1590.0
 
 
 def test_a_service_is_stored_at_the_total_of_now(rt) -> None:
@@ -634,14 +638,48 @@ def test_the_upgrade_corrects_and_the_downgrade_puts_back(env) -> None:
         assert _stored(runtime)["Tyres"] == (1120.0, 1236.0, True)
         assert "Gear:" not in run("db", "upgrade")
         assert run("gear", "correct").strip() == "Gear: nothing left to correct."
-        assert "2 put back" in run("gear", "correct", "--undo")
+        undone = run("gear", "correct", "--undo")
+        assert "2 put back" in undone and "too low or negative" in undone
+        # It holds: no upgrade and no start of the service corrects again, only you do.
+        for _ in range(2):
+            assert "Gear:" not in run("db", "upgrade")
+            cli._count_gear_once(runtime, upgraded=False)  # pyright: ignore[reportPrivateUsage]
+            assert _stored(runtime)["Tyres"][0] == 1236.0
+        assert "2 with a new distance" in run("gear", "correct", "--dry-run")
         assert "2 with a new distance" in run("gear", "correct")
+        assert _stored(runtime)["Tyres"] == (1120.0, 1236.0, True)
         _downgrade(runtime.engine)
         with runtime.engine.connect() as conn:
             kept = conn.execute(text("SELECT last_km FROM gear_service WHERE what = 'Tyres'"))
             assert kept.scalar() == 1236.0
         columns = {c["name"] for c in inspect(runtime.engine).get_columns("gear_service")}
         assert not columns & {"last_km_before", "counted_at"}
+    finally:
+        runtime.close()
+
+
+def test_the_end_says_how_many_are_left_alone_and_why(env) -> None:
+    CliRunner().invoke(app, ["init"])
+    runtime = Runtime.open(load_settings())
+    try:
+        _list(runtime, RIDE - timedelta(days=30))
+        _serviced(runtime)
+        _service(runtime, "Cables", 1500.0, RIDE + timedelta(days=12))
+        _service(runtime, "Pedals", 1400.0, RIDE + timedelta(days=12))
+        _service(runtime, "Headset", 1059.0, RIDE + timedelta(days=12), "strava:gone")
+        _choose(runtime, "strava:b0", ROAD, RIDE + timedelta(days=20))
+        with runtime.engine.begin() as conn:
+            conn.execute(activity_gear.update().values(ref="strava:gone"))
+        _downgrade(runtime.engine)
+        for command_line in (["gear", "correct", "--dry-run"], ["db", "upgrade"]):
+            lines = CliRunner().invoke(app, command_line).output.splitlines()
+            end = [line.removeprefix("Gear: ") for line in lines if line.startswith("Gear: ")][-3:]
+            assert end[0].startswith("7 maintenance item(s) checked, ")
+            assert ", 3 left alone" in end[0]
+            assert end[1:] == [
+                "left alone, 2: it was not the gear's total of that moment",
+                "left alone, 1: the gear list of that moment is not kept",
+            ]
     finally:
         runtime.close()
 
