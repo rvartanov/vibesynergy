@@ -379,6 +379,22 @@ def test_a_race_in_open_water_has_the_template_too(installed, monkeypatch):
     assert season[template_season.RECORD]["goal"] == "3800m"
 
 
+class _Little(_Case):
+    def settings(self):
+        out = super().settings()
+        out["starting_point"]["swim"] = {"longest": 30, "week": 90, "quality": 0}
+        return out
+
+
+def test_too_little_time_offers_a_shorter_swim(installed, monkeypatch):
+    monkeypatch.setenv(template_season.ENV, "1")
+    case = _Little(method="css", sport="swim", distance="5k", weeks=8, hours=(2, 8), recent=True)
+    season, refused, error = plan_audit.build(installed, case)
+    assert (season, error) == (None, None)
+    assert "of 3,800 metres" in refused
+    assert "or 1500 m on this day" in refused
+
+
 @EVERY
 def test_the_plan_audit_finds_nothing(installed, monkeypatch, goal):
     monkeypatch.setenv(template_season.ENV, "1")
