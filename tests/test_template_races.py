@@ -171,6 +171,19 @@ def _minutes(module: Any, season: dict[str, Any]) -> dict[int, float]:
     return {r["to_race"]: r["minutes"] for r in module.card(*_tools(), season)}
 
 
+@pytest.mark.parametrize("day", range(7))
+def test_no_test_in_the_recovery_week_after_a_long_race(day):
+    """Not either when that race is early in its week and the test late in the next."""
+    who, seen = ("friel", "half_tri", "experienced", 7, 20), 0
+    _, plain = _laid(*who)
+    for left in (w["to_race"] for w in plain["weeks"] if _roles(w, "test") and w["to_race"] < 18):
+        module, season = _laid(*who, (7 * (left + 1) + 6 - day, "C", "run", 42.2))
+        assert module.faults(*_tools(), season) == [] == unnamed(plain, season)
+        seen += 1
+        assert not _roles(_at(season, left), "test", "key"), left
+    assert seen
+
+
 def test_a_b_race_has_an_easier_week_before_it_and_recovery_after_it():
     who = ("pyramidal", "half", "trains", 5, 20)
     module, plain = _laid(*who)

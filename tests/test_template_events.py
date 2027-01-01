@@ -418,6 +418,23 @@ def test_an_event_added_and_taken_back_under_way(runtime, on):
     assert sorted(again) == sorted(then)
 
 
+@pytest.mark.parametrize("done", [True, False])
+def test_a_plan_under_way_with_a_club_training_is_made_again(runtime, on, done):
+    """The club training of the running week holds its own minutes: nothing is read from a
+    workout, for it has none. Also after weeks without training, when that week gets lighter."""
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _club(runtime, MONDAY + timedelta(days=5))
+    _apply(runtime)
+    if done:
+        _run_as_planned(runtime, NOW)
+    assert _answer(runtime, NOW).reasons == ()
+    club = [r["id"] for r in _rows(runtime) if r["date"].weekday() == 5 and r["sport"] == "Run"]
+    _apply(runtime, NOW, whole=True)
+    assert template_season.stored(runtime.engine, "season")["kind"] == "template"
+    assert set(club) <= {r["id"] for r in _rows(runtime)}
+
+
 def test_a_club_training_that_is_new_leaves_the_running_week_as_it_is(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)

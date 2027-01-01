@@ -11,13 +11,25 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 from test_template_life import NOW, switch_on
 from test_template_races import DAYS, PAIRS, RUNNERS, _left_out, _tools, _who
-from test_template_season import HALF, TODAY, _answer, _apply, _plan, _rows, _settings, _trained
+from test_template_season import (
+    HALF,
+    MONDAY,
+    TODAY,
+    _answer,
+    _apply,
+    _plan,
+    _rows,
+    _settings,
+    _trained,
+)
 from tests_helpers import add_race
 
 from vibesynergy.query import plan_builder, plan_templates, template_season
 from vibesynergy.query.template_events import Events
+from vibesynergy.store.schema import plan_target
 
 RUNS = [p for p in PAIRS if p[0] != "friel"]
 SWIM = {"sport": "swim", "distance_m": 1500}
@@ -141,3 +153,36 @@ def test_such_a_race_under_way_gets_what_fits_and_says_so(runtime, on):
     (block,) = season["blocks"]
     assert block["needed_ratio"] > 1 and any(_days(w, True) for w in season["weeks"])
     assert "block" in {n["kind"] for n in season["notes"]}
+
+
+def test_a_week_with_a_block_has_hours_and_a_target_for_that_sport(runtime, on):
+    _trained(runtime)
+    race = _settings(runtime, **HALF)
+    add_race(runtime.engine, "Made-up Tour", race - timedelta(weeks=6), "B", **TOUR)
+    weeks = _answer(runtime).season["weeks"]
+    asked = []
+    for week in weeks:
+        rides = sum(s["minutes"] for s in week["sessions"] if s["sport"] == "ride")
+        assert week["sports"].get("ride", 0) == pytest.approx(rides / 60, abs=0.01)
+        if rides:
+            asked.append(week["sports"]["ride"] * 3600)
+    assert asked
+    _apply(runtime)
+    with runtime.engine.connect() as conn:
+        rows = conn.execute(select(plan_target).where(plan_target.c.sport == "ride")).mappings()
+        found = [r["time_s"] for r in rows if r["time_s"]]
+    assert sorted(found) == pytest.approx(sorted(asked), abs=1)
+
+
+def test_a_block_has_no_swim_on_a_day_without_a_pool(runtime, on):
+    _trained(runtime)
+    first, last = MONDAY + timedelta(weeks=9), MONDAY + timedelta(weeks=9, days=6)
+    away = [{"item": "pool", "from": first.isoformat(), "to": last.isoformat()}]
+    race = _settings(runtime, **HALF, equipment={"away": away})
+    add_race(runtime.engine, "Made-up Swim", race - timedelta(weeks=6), "C", **SWIM)
+    weeks = _answer(runtime).season["weeks"]
+    week = weeks[9]
+    assert [s["sport"] for s in week["left_out"]] == ["swim"] and not _days(week, True)
+    assert week["sports"].get("swim", 0) == 0
+    assert week["hours"] <= sum(s["minutes"] for s in week["sessions"]) / 60 + 0.01
+    assert _days(weeks[8], True) and not weeks[8]["left_out"]

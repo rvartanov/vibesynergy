@@ -1688,6 +1688,7 @@ class _Maker:
         most = plan_builder.high_hours(self.asked.current) + plan_builder.HOURS_TOLERANCE
         why: list[str] = []
         own: tuple[Any, ...] | None = None  # a plan under way above the athlete's hours
+        short: list[tuple[str, Any]] = []  # the sizes that lack something for the goal
         plain = athlete
         for size in self._sizes(athlete):
             try:
@@ -1701,8 +1702,7 @@ class _Maker:
                 log.info("the %s template has faults: %s", size, "; ".join(faults[:5]))
                 why.append(FAULTS)
             elif lacking and (own is not None or not self._safe_first(outlook)):
-                if self.origin is None and (taken := self._in_the_way(size, athlete)):
-                    return [taken]  # there is time enough: the rest of the season takes it
+                short.append((size, athlete))
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
             else:
@@ -1720,6 +1720,9 @@ class _Maker:
             if self.origin is not None and (own is None or self.partial):
                 break  # a smaller size is only for fewer hours
         if own is None:
+            for size, who in short if self.origin is None else ():
+                if taken := self._in_the_way(size, who):
+                    return [taken]  # there is time enough: the rest of the season takes it
             return list(dict.fromkeys(why))
         made, over = own
         flag = {
@@ -1841,7 +1844,13 @@ class _Maker:
         self, found: dict[str, Any], behind: int
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """The weeks from the first Monday that is built, in the builder's shape."""
-        from vibesynergy.query import limits, plan_builder, plan_week_hours, template_life
+        from vibesynergy.query import (
+            equipment,
+            limits,
+            plan_builder,
+            plan_week_hours,
+            template_life,
+        )
 
         covers = plan_week_hours.covers_of(self.asked.current)
         light = template_life.Light(self.asked.current, self.base)
@@ -1867,6 +1876,7 @@ class _Maker:
             near = template_events.week(found["start"], week["to_race"])
             away = {monday + timedelta(days=pt.DAYS.index(d)) for d in near.away}
             sessions = self.blocks.add(n, monday, sessions, near)
+            sessions, dry = equipment.without_pool(sessions, self.base)  # those of a block
             sessions = light.add(monday, sessions, race_days | away, [x[:2] for x in own])
             sessions, counted, _cut = limits.apply_week(
                 sessions, self.limits, self.base, Methods(self.engine, self.kb)
@@ -1885,9 +1895,15 @@ class _Maker:
                 and self._pool_gone(day)
                 and "swim" not in limits.paused_sports(self.limits, day)
             ]
+            no_pool += [
+                s
+                for s in dry
+                if "swim" not in limits.paused_sports(self.limits, date.fromisoformat(s["date"]))
+            ]
+            blocks = [s["sport"] for s in (*sessions, *dry) if s.get("block")]
             sports = {
                 sport: round(sum(s["minutes"] for s in sessions if s["sport"] == sport) / 60, 2)
-                for sport in self.asked.sports
+                for sport in dict.fromkeys((*self.asked.sports, *blocks))
             }
             counted_min = sum(
                 s["minutes"] for s in sessions if plan_week_hours.counts(s, (), covers)
@@ -2345,7 +2361,10 @@ class _Maker:
     def _pool(self, sport: str, fits: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The sessions of ``sport`` in a week of the template, with what each holds."""
         mine = [s for s in fits if s["role"] != pt.STRENGTH and s.get("sport", sport) == sport]
-        return [self._as_planned(sport, s) for s in mine]
+        # A moment of the athlete's own has no workout to read: it comes with what it holds.
+        return [
+            s if s["role"] == template_events.FIXED else self._as_planned(sport, s) for s in mine
+        ]
 
     def _take_all(
         self, pool: list[dict[str, Any]], gone: list[dict[str, Any]], to_come: int
