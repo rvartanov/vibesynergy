@@ -638,7 +638,6 @@ UNFIT: dict[str, dict[str, Any]] = {
     template_season.GOAL: {"distance": "ultra"},
     template_season.METHOD: {"method": "friel"},
     template_season.SPORT_METHODS: {"sport_methods": {"run": "pyramidal"}},
-    template_season.RACE_BLOCKS: {"race_blocks": {"made-up-race": "finish"}},
     template_season.EQUIPMENT: {**FULL, "equipment": {"off": ["pool"]}},
     template_season.RECENT: {"recent": False},
     template_season.CALM_START: {"calm_start": True},

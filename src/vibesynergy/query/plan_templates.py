@@ -993,7 +993,7 @@ def season(
         def way(on: str, role: str, ident: str, params: Any, **more: Any) -> dict[str, Any]:
             return {**_row(on, role, 1, ident, params), **more}
 
-        if near.races or fixed:
+        if near.races or fixed or near.lent:
             wanted, was = near.minutes(wanted), long
             long = _round(near.long(g["sport"], long), to)
             if was and not long:

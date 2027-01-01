@@ -34,6 +34,7 @@ class Events:
     hard: frozenset[int] = frozenset()  # days an event makes hard, without a session of the plan
     moments: tuple[Moment, ...] = ()
     room: int = 2  # the days between two hard days
+    lent: tuple[tuple[int, float], ...] = ()  # per week to the race, minutes for a race block
 
     @property
     def heavy(self) -> frozenset[int]:
@@ -77,6 +78,7 @@ def week(who: Who | None, left: int) -> Week:
         quiet=named(found.quiet),
         no_strength=near.no_strength | away | around(found.heavy, 1),
         moments=tuple(m for m in found.moments if m.day in days),
+        lent=dict(found.lent).get(left, 0.0),
         calm_for="event" if calm or named(found.quiet) else near.calm_for,
     )
 

@@ -82,6 +82,7 @@ class Week:
     away: frozenset[str] = frozenset()  # an event: no training, and it is missed
     quiet: frozenset[str] = frozenset()  # no key session or test, right after an event
     moments: tuple[Moment, ...] = ()  # in this week
+    lent: float = 0.0  # the minutes its easy training lends to a race block
     calm_for: str = "recovery"  # what the calm days of a week without a race are for
 
     @property
@@ -128,7 +129,7 @@ class Week:
         """What is left of a week of ``wanted`` minutes for the training."""
         for r in self.races:
             wanted *= r.hours
-        return max(wanted - min(self._own, wanted * self._most), 0.0)
+        return max(wanted - min(self._own, wanted * self._most) - self.lent, 0.0)
 
     def beside(self, minutes: float) -> float:
         """The races' own minutes that count in a week with so many minutes of training."""

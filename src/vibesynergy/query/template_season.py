@@ -33,7 +33,7 @@ from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_templates as pt
-from vibesynergy.query import template_events, template_races
+from vibesynergy.query import template_blocks, template_events, template_races
 from vibesynergy.query import template_match as tm
 from vibesynergy.query import triathlon_templates as tt
 from vibesynergy.query.stream_spans import MAX_GAP_S
@@ -488,8 +488,6 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
         out.append(GOAL)
     if current.get("sport_methods"):
         out.append(SPORT_METHODS)
-    if current.get("race_blocks") or current.get("block_sports"):
-        out.append(RACE_BLOCKS)
     # A second main race before this one asks a season of its own; two races on one day too.
     before = [r for r in asked.upcoming if r["date"] < asked.race]
     same = [r for r in asked.upcoming if r["date"] == asked.race]
@@ -1244,6 +1242,9 @@ class _Maker:
         self.races, self.race_notes = template_life.races(
             engine, current, self.base, asked.between, asked.race, self.first, kb["rules"]
         )
+        self.blocks = template_blocks.Blocks(
+            engine, current, self.base, [] if asked.three else asked.between, asked.sports[0]
+        )
         self.events, self.moments = template_life.events(
             engine,
             current,
@@ -1465,11 +1466,15 @@ class _Maker:
         most = plan_builder.high_hours(self.asked.current) + plan_builder.HOURS_TOLERANCE
         why: list[str] = []
         own: tuple[Any, ...] | None = None  # a plan under way above the athlete's hours
+        plain = athlete
         for size in self._sizes(athlete):
             try:
-                found = self._template(size, athlete, self._to_come(size, athlete, done))
+                athlete, found = self._lending(size, plain, done)
             except pt.Unknown:
                 return [METHOD]
+            if self.origin is None and self.blocks.tight:
+                why.append(RACE_BLOCKS)
+                break
             faults = module.faults(self.kb, self.base, found)
             outlook = module.outlook(self.kb, self.base, found)
             lacking = outlook["state"] == "not_enough"
@@ -1508,6 +1513,20 @@ class _Maker:
         self._finish(*made)
         return []
 
+    def _lending(self, size: str, athlete: Any, done: Any) -> tuple[Any, dict[str, Any]]:
+        """The season, and the athlete it is for: with what its weeks lend to race blocks."""
+        found = self._template(size, athlete, self._to_come(size, athlete, done))
+        if not self.blocks.on:
+            return athlete, found
+        minutes = [r["minutes"] for r in pt.card(self.kb, self.base, found)]
+        kinds = [w["kind"] for w in found["weeks"]]
+        shares = self.kb["methods"][self.asked.method]["week_shares"]
+        lent = self.blocks.lend(self.first, kinds, minutes, shares["recovery"])
+        if not lent:
+            return athlete, found
+        athlete = replace(athlete, events=replace(athlete.events, lent=lent))
+        return athlete, self._template(size, athlete, self._to_come(size, athlete, done))
+
     def _in_the_way(self, size: str, athlete: Any) -> str | None:
         """What keeps a new season from its goal, when it does reach it without that: the
         fixed moments, the events or the other races of the athlete, or a rhythm or taper
@@ -1519,6 +1538,8 @@ class _Maker:
             without.append((FIXED_MOMENTS, {"events": replace(mine, moments=())}))
         if mine.off or mine.quiet or mine.hard:
             without.append((EVENTS, {"events": none}))
+        if athlete.events.lent:
+            without.insert(0, (RACE_BLOCKS, {"events": mine}))
         if self.races:
             without += [
                 (RACE_BETWEEN, {"races": ()}),
@@ -1614,6 +1635,7 @@ class _Maker:
             ]
             near = template_events.week(found["start"], week["to_race"])
             away = {monday + timedelta(days=pt.DAYS.index(d)) for d in near.away}
+            sessions = self.blocks.add(n, monday, sessions, near)
             sessions = light.add(monday, sessions, race_days | away, [x[:2] for x in own])
             sessions, counted, _cut = limits.apply_week(
                 sessions, self.limits, self.base, Methods(self.engine, self.kb)
@@ -1671,6 +1693,8 @@ class _Maker:
             )
         notes = [plan_builder.goal_note(self.asked.current, None, None)]
         notes += self.race_notes + plan_builder.completeness_notes(out, 0, {})
+        self.blocks.count_eased(out)
+        notes += self.blocks.notes(self.lang)
         return out, notes + light.notes() + limits.season_notes(self.limits, counts)
 
     def _gave(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
@@ -1817,8 +1841,8 @@ class _Maker:
             "weeks": weeks,
             "notes": notes,
             "goal": {"asks": wanted, "gaps": plan_goal.gaps(weeks, wanted, made), "pair": pair},
-            "blocks": [],
-            "block_methods": {},
+            "blocks": self.blocks.found["blocks"],
+            "block_methods": {s: self.blocks.methods.get(s) for s in self.blocks.found["sports"]},
             "method": {
                 "season_method": None,
                 "workout_method": self.base.version,

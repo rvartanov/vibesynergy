@@ -473,7 +473,7 @@ plan template made; any other run keeps such a step without a target, as before.
   biggest that fits the athlete's start and their most hours a week. Whatever built the plan, it
   goes the one route of check and store.
 - **When in doubt no template.** Another goal or method than there is a template for,
-  another main (A) race before the goal, race blocks, a
+  another main (A) race before the goal, a race block that does not fit, a
   triathlon without any pool, a rhythm without recovery weeks, a calm
   start, too few hours for the smallest size or a template with faults: each has a code and none
   is half supported.
@@ -526,6 +526,13 @@ plan template made; any other run keeps such a step without a target, as before.
     calculation builds the plan.
   - Added, moved or taken out under way, both change the plan at the next rebuild, from the week
     after the running one. A moment new in the running week changes nothing in that week.
+- **Race blocks** (`query/template_blocks.py`). A B or C race in a sport the season does not train
+  gets that sport's training, as the week calculation makes it from `[blocks]`. It takes at most
+  `max_borrow_share` of the week's minutes, and the easy training lends them: the key and long
+  sessions stay. Its sessions come last, not beside a key or long session while another day is
+  free, and the week keeps its day off. A C race gets what fits. When a B race asks more than the
+  template's weeks can lend, a new season has the reason `race_blocks` and the week calculation
+  builds it; a plan under way takes what fits and names the choices.
 - **The athlete's rhythm and taper** (`plan_templates.adapted`). A chosen rhythm or taper changes
   those values of the template and nothing else, within what the season method has.
   - *Rhythm* 2:1 gives a recovery week every third week. After a change under way the weeks behind
