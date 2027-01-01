@@ -149,6 +149,8 @@ def calendar(
 
     # VibeSynergy's own load, as everywhere: a watch brand's figure is not needed for it.
     loads = training.own_loads(engine, Window(start, end), [r.group_id for r in rows])
+    # The second record of a session stays in its day and says so; the week counts it once.
+    second = training.second_records(engine, start, end)
     stats = {
         r.group_id: {
             "moving_s": r.moving_s or r.elapsed_s,
@@ -156,6 +158,7 @@ def calendar(
             "load": loads.get(r.group_id),
             "avg_hr": r.avg_hr,
             "start_utc": _utc_iso(r.start_utc),
+            "recorded_twice": True if r.group_id in second else None,
         }
         for r in rows
     }
@@ -243,18 +246,20 @@ def calendar(
             continue
         seconds = r.moving_s or r.elapsed_s or 0
         monday = r.local_date - timedelta(days=r.local_date.weekday())
-        per_week[monday.isoformat()] += seconds
+        counts = r.group_id not in second
+        per_week[monday.isoformat()] += seconds if counts else 0
         week = summary.setdefault(
             monday.isoformat(), {"time_s": 0.0, "load": None, "count": 0, "sports": {}}
         )
-        week["time_s"] += seconds
-        if r.group_id in loads:  # unknown stays unknown: never a zero
-            week["load"] = (week["load"] or 0.0) + loads[r.group_id]
-        week["count"] += 1
-        fam = plan_q.family(r.sport) or "other"
-        sport = week["sports"].setdefault(fam, {"time_s": 0.0, "distance_m": 0.0})
-        sport["time_s"] += seconds
-        sport["distance_m"] += r.distance_m or 0
+        if counts:
+            week["time_s"] += seconds
+            if r.group_id in loads:  # unknown stays unknown: never a zero
+                week["load"] = (week["load"] or 0.0) + loads[r.group_id]
+            week["count"] += 1
+            fam = plan_q.family(r.sport) or "other"
+            sport = week["sports"].setdefault(fam, {"time_s": 0.0, "distance_m": 0.0})
+            sport["time_s"] += seconds
+            sport["distance_m"] += r.distance_m or 0
         if r.group_id in matched:
             continue
         days[r.local_date.isoformat()]["done"].append(
@@ -267,6 +272,7 @@ def calendar(
                 "distance_m": r.distance_m,
                 "load": loads.get(r.group_id),
                 "avg_hr": r.avg_hr,
+                "recorded_twice": r.group_id in second,
                 # Its start (#466): the Day view puts it on the time line.
                 "start_utc": _utc_iso(r.start_utc),
             }

@@ -206,14 +206,15 @@ def _apart(value: float | None, known: float, growth: float, step: float) -> boo
 
 def _period(engine: Engine, first: date, last: date, sport: str) -> _Period:
     """The trainings that count for the plan calculation (``recent_start``)."""
-    from vibesynergy.query import own_load
+    from vibesynergy.query import own_load, training
     from vibesynergy.query.plan import family
     from vibesynergy.store.schema import activity_unified as t
 
+    second = training.second_records(engine, first, last)
     with engine.connect() as conn:
         rows = conn.execute(
             select(t.c.local_date, t.c.sport, t.c.moving_s, t.c.elapsed_s, t.c.stream_key)
-            .where(t.c.local_date.between(first, last))
+            .where(t.c.local_date.between(first, last), t.c.group_id.not_in(second))
             .order_by(t.c.local_date, t.c.group_id)
         ).all()
     mine = [

@@ -122,7 +122,11 @@ def test_one_session_stored_twice_counts_once() -> None:
 def _pairwise_without_duplicates(items):
     """The straightforward version ``without_duplicates`` must keep giving the same answer as."""
     keep = []
-    for item in sorted(items, key=lambda x: (x.get("start") is None, x.get("start") or 0)):
+
+    def order(x):  # the id settles a tie, so every total keeps the same record
+        return x.get("start") is None, x.get("start") or 0, x["id"]
+
+    for item in sorted(items, key=order):
         start = item.get("start")
         twin = None
         if start is not None:
