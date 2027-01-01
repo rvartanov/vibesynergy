@@ -6,6 +6,7 @@ import json
 import re
 from datetime import date
 
+import pytest
 from tests_helpers import adopt_icu_plan
 
 from vibesynergy.normalize.normaliser import write_records
@@ -228,6 +229,32 @@ def _method_without_garmin_swim(runtime) -> None:
         author="athlete",
         status="active",
     )
+
+
+@pytest.mark.parametrize("zone", [3, 4, 5])
+def test_a_word_with_a_mark_after_it_says_how_hard_a_swim_is(zone) -> None:
+    table = workout_method.load(None).settings[workout_method.GARMIN_SWIM]
+    told = {}
+    for cue in ("Hard: at CSS pace", "Zwaar: op CSS-tempo", "Moderate: even", "Middel, rustig"):
+        (step,) = ge.build_swim(
+            "x", parse_intervals(f"Main set\n- {cue} 100mtr Z{zone} Pace"), table
+        )["workoutSegments"][0]["workoutSteps"]
+        told[cue] = step["secondaryTargetValueOne"]
+    hard, moderate = ge.SWIM_INTENSITY_IDS["hard"], ge.SWIM_INTENSITY_IDS["moderate"]
+    assert list(told.values()) == [hard, hard, moderate, moderate]
+
+
+def test_reading_such_a_word_sends_no_swim_to_the_watch_again(runtime, monkeypatch) -> None:
+    monkeypatch.setitem(globals(), "SWIM", "Main set\n4x\n- Hard: at CSS pace 100mtr Z4 Pace")
+    _swim_event(runtime)
+    (now,) = ge.desired(runtime.engine, TODAY, ("swim",), 21).values()
+    read = ge.swim_intensity
+    monkeypatch.setattr(
+        ge, "swim_intensity", lambda step, table, bare=False: read(step, table, bare=True)
+    )
+    (before,) = ge.desired(runtime.engine, TODAY, ("swim",), 21).values()
+    assert now["workout"] != before["workout"]
+    assert now["fingerprint"] == before["fingerprint"]
 
 
 def test_a_delivered_swim_is_rebuilt_when_its_targets_change(runtime) -> None:
