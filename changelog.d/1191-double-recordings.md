@@ -1,2 +1,0 @@
-- A session that was recorded twice, such as one ride from two devices, counts once in every total: the week bar, the calendar's week, Today, Plan against done, the volume chart, the totals above your activities, the time in zones and what your AI coach reads. Its second record stays in the lists, with an icon that says "Recorded twice, counted once" (#1191).
-- A planned workout that was recorded twice is simply done; it no longer waits for you to say which record belongs to it (#1191).
