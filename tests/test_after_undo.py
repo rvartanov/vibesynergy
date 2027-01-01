@@ -212,3 +212,22 @@ def test_two_sets_are_told_from_the_athletes_own_sessions():
     gone = [*new, *({"id": r["id"], "date": r["date"], "remove": True} for r in stored)]
     assert plan_builder.two_sets(stored, gone, [week], set(), MONDAY, None) == []
     assert plan_builder.two_sets(*there, set(), MONDAY + timedelta(days=1), None) == []
+
+
+def test_the_preview_counts_what_stays_and_what_is_skipped():
+    """The hours of a week are those of the plan as it will be, not of the season alone."""
+
+    def row(n: int, status: str = "planned") -> dict[str, Any]:
+        day = MONDAY + timedelta(days=n)
+        return {"id": f"s{n}", "date": day, "status": status, "slot": "run", "duration_s": 3600}
+
+    def new(n: int) -> dict[str, Any]:
+        day = (MONDAY + timedelta(days=n)).isoformat()
+        return {"date": day, "sport": "run", "minutes": 45}
+
+    week = {"start": MONDAY.isoformat(), "sessions": [new(0), new(2)]}
+    writes = [{"id": f"n{n}", "date": MONDAY + timedelta(days=n), "slot": "run"} for n in (0, 2)]
+    count = plan_builder._beside
+    assert count([], writes, [week], MONDAY) == {}
+    assert count([row(4)], writes, [week], MONDAY) == {MONDAY.isoformat(): 60}
+    assert count([row(2, "skipped")], writes[:1], [week], MONDAY) == {MONDAY.isoformat(): -45}
