@@ -277,6 +277,11 @@ def _counting(current: dict[str, Any], sport: str, today: date) -> dict[str, str
 # --- the method for a stamp -------------------------------------------------------------------
 
 
+def _hard_block(s: dict[str, Any]) -> bool:
+    """Whether a session is hard training of a race block."""
+    return bool(s.get("block")) and s.get("load") == "hard"
+
+
 def session_role(made: dict[str, Any]) -> str:
     """The role a template gave a session (``MEASURED`` of its stamp), as the builder names it."""
     role = str(made.get("role") or "")
@@ -1302,6 +1307,8 @@ def _never(asked: _Asked, kb: dict[str, Any]) -> frozenset[str]:
     if not asked.three:
         return frozenset(pt.PLAIN[sport].test for sport in asked.sports)
     tests = kb["methods"][asked.method]["tests"]
+    if not isinstance(tests, dict):  # no triathlon template in this method: ``make`` says so
+        return frozenset()
     return frozenset(t for row in tests.values() for t in row)
 
 
@@ -1936,6 +1943,31 @@ class _Maker:
         km = long * 60 / self.run_pace * (low + high) / 200
         return {**flag, "km": round(km)} if km < under else None
 
+    def _hard_dates(self, found: dict[str, Any]) -> set[date]:
+        """The hard days of a season in one sport, with those of the race blocks in the weeks
+        that are stored already."""
+        sport, rules = self.asked.sports[0], self.kb["rules"]
+
+        def hard(s: dict[str, Any]) -> bool:
+            if s["role"] in ("key", "test"):
+                return True
+            if s["role"] in (pt.STRENGTH, template_events.FIXED) or sport == "swim":
+                return False
+            return pt._hard(rules, pt._session(self.methods[sport], s))  # pyright: ignore[reportPrivateUsage]
+
+        out = {
+            self.first + timedelta(days=7 * n + pt.DAYS.index(s["day"]))
+            for n, week in enumerate(found["weeks"])
+            for s in week["sessions"]
+            if hard(s)
+        }
+        for r in self.rows:
+            stamp = (r["workout"] or {}).get("template") or {}
+            load = (self.base.values(str(stamp.get("id"))) or {}).get("load")
+            if stamp.get("block") and load == "hard":
+                out.add(r["date"])
+        return out
+
     def _weeks(
         self, found: dict[str, Any], behind: int
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1952,7 +1984,7 @@ class _Maker:
         light = template_life.Light(self.asked.current, self.base)
         counts: dict[str, dict[str, int]] = {}
         race_days = {self.asked.race, *(r["date"] for r in self.asked.between)}
-        out = []
+        out, hard = [], self._hard_dates(found) if self.blocks.on else set[date]()
         for n, week in enumerate(found["weeks"]):
             if n < behind:
                 continue
@@ -1971,7 +2003,8 @@ class _Maker:
             ]
             near = template_events.week(found["start"], week["to_race"])
             away = {monday + timedelta(days=pt.DAYS.index(d)) for d in near.away}
-            sessions = self.blocks.add(n, monday, sessions, near)
+            sessions = self.blocks.add(n, monday, sessions, near, hard)
+            hard |= {date.fromisoformat(s["date"]) for s in sessions if _hard_block(s)}
             sessions, dry = equipment.without_pool(sessions, self.base)  # those of a block
             sessions = light.add(monday, sessions, race_days | away, [x[:2] for x in own])
             sessions, counted, _cut = limits.apply_week(

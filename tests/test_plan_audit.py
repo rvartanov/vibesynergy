@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import pytest
@@ -1121,6 +1122,33 @@ def test_the_replan_tool_and_the_plan_checks_hold_on_a_stored_plan(audit) -> Non
     assert replan == set()
     for ident in ("revise.checks_run", "replan.runs", "replan.preview_dry", "replan.from_day"):
         assert ident in plan_invariants.INVARIANTS
+
+
+def test_a_template_plan_may_only_wait_for_a_key_session_it_lost() -> None:
+    """``revise.local`` on a plan from a template: days away that take a key session make the
+    next key sessions wait, on the same days. Nothing else after that week may change."""
+
+    def state(day: int, role: str, name: str, **more) -> dict:
+        stamp = {"template": {"measured": {"role": role}}}
+        date_ = f"2027-02-{day:02d}"
+        return {"date": date_, "sport": "Run", "name": name, "workout": stamp} | {
+            "status": "planned",
+            **more,
+        }
+
+    def waited(*pairs) -> bool:
+        rows = [{"before": a, "after": b} for a, b in pairs]
+        return plan_invariants._waited({"changes": {"sessions": rows}}, date(2027, 2, 1))
+
+    lost = (state(2, "key", "Tempo"), state(2, "key", "Tempo", status="skipped"))
+    later = (state(9, "key", "Tempo 3x"), state(9, "key", "Tempo 2x"))
+    assert waited(lost, later)
+    assert waited(lost, later, (state(11, "easy", "Easy 25"), state(11, "easy", "Easy 30")))
+    easy = (state(2, "easy", "Easy"), state(2, "easy", "Easy", status="skipped"))
+    assert not waited(easy, later)  # no key session was lost
+    assert not waited(lost, (state(9, "key", "Tempo"), state(10, "key", "Tempo")))  # moved
+    assert not waited(lost, (None, state(9, "key", "Tempo")))  # one more
+    assert not waited(lost, (state(9, "easy", "Easy"), None))  # one less
 
 
 def test_the_matrix_is_reproducible_and_covers_every_declared_option() -> None:

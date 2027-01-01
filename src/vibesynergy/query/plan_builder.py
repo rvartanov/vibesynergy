@@ -5706,7 +5706,8 @@ def _block_days(
     hard: set[int] = set()
     for s in found:
         day = (date.fromisoformat(s["date"]) - monday).days
-        count[day] += 1
+        if 0 <= day < 7:  # a hard day of the week before or after counts for the gap only
+            count[day] += 1
         if s.get("load") == "hard" and not s.get("fixed") and s["sport"] not in _NOT_HARD:
             hard.add(day)
     used: dict[int, dict[str, Any]] = {}
