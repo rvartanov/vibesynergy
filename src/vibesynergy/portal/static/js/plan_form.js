@@ -9,7 +9,7 @@
 // threshold you save yourself.
 import { ApiError, get, newReads, post } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { esc, longDate, sportName, userDate } from "./format.js";
+import { esc, isNum, longDate, number, sportName, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
 import { mountWizard } from "./plan_wizard.js";
 import { mountSeasonChart } from "./season_chart_load.js";
@@ -34,10 +34,24 @@ const METHODS = {
   friel: N("In periods: first a broad base, then work that looks more and more like your race."),
   pyramidal: N("Mostly easy, some work around your threshold, and little above it."),
   polarised: N("Easy or really hard, almost nothing in between. Fits best with five or more training days."),
+  coggan: N("By power or heart rate, with much of the work just below your threshold."),
   8020: N("80% of your time easy, the rest at your threshold or above it."),
 };
 
-const raceOf = (data, picked) => data.goals.find((g) => g.id === picked.goal) || null;
+// What kind of race a ride is: the kilometres do not say it, so the athlete does.
+const KINDS = {
+  time_trial: [N("Time trial"), N("Alone against the clock, in one even effort.")],
+  road_race: [N("Road race"), N("In a bunch, with hard moments that others choose.")],
+  gran_fondo: [N("Gran fondo"), N("A long day in the saddle, in a pace you can keep up.")],
+};
+
+/** The chosen race; for a ride with the distance and the methods of the kind that is chosen. */
+function raceOf(data, picked) {
+  const goal = data.goals.find((g) => g.id === picked.goal);
+  if (!goal?.kinds?.length) return goal || null;
+  const { id: kind, ...own } = goal.kinds.find((k) => k.id === picked.kind) || goal.kinds.find((k) => k.id === goal.kind);
+  return { ...goal, ...own, kind };
+}
 const methodOf = (data, picked) => raceOf(data, picked)?.methods.find((m) => m.id === picked.method) || null;
 
 /** The goal and method to begin with: what the settings say, else the first that has a template. */
@@ -67,6 +81,8 @@ export function planAnswers(data, picked, outcome, { goOn = false, request = "" 
     // From this Monday on; a plan that began before it starts again.
     settings.starting_point = { ...outcome.starting_point, again: data.start };
   }
+  const kind = raceOf(data, picked)?.kind;
+  if (kind) settings.distance = kind;
   for (const key of ["hours_max", "strength"]) if ((outcome[key] ?? null) !== null) settings[key] = outcome[key];
   const details = {
     ...(Object.keys(settings).length ? { settings } : {}),
@@ -94,6 +110,16 @@ function readyHtml(plan, picked) {
   const value = `${READY}${plan.id}`;
   return `<li><label class="check"><input type="radio" name="plan-goal" value="${esc(value)}" data-ready-goal${value === picked.goal ? " checked" : ""} aria-describedby="plan-goal-${esc(plan.id)}"> <b>${esc(plan.name)}</b></label>
     <p class="sub" id="plan-goal-${esc(plan.id)}">${esc(plan.summary)}</p></li>`;
+}
+
+/** What kind of race the chosen ride is; "" for every other race. */
+export function kindsHtml(data, picked) {
+  const goal = raceOf(data, picked);
+  if (!goal?.kind) return "";
+  const row = ({ id }) => `<li><label class="check"><input type="radio" name="plan-kind" value="${esc(id)}" aria-describedby="plan-kind-${esc(id)}"${id === goal.kind ? " checked" : ""}> <b>${esc(t(KINDS[id][0]))}</b></label><p class="sub" id="plan-kind-${esc(id)}">${esc(t(KINDS[id][1]))}</p></li>`;
+  return `<fieldset class="wizard-ask" aria-describedby="plan-kind-about"><legend>${esc(t("What kind of race is it?"))}</legend>
+    <p class="sub" id="plan-kind-about">${esc(t("Each kind asks other training, and the distance alone does not say which one it is."))}</p>
+    <ul class="plain">${goal.kinds.filter((k) => KINDS[k.id]).map(row).join("")}</ul></fieldset>`;
 }
 
 /** The training methods for the chosen race: those with a template, and the others, grey, in one
@@ -125,17 +151,44 @@ export function goalsHtml(data, picked) {
     <fieldset class="wizard-ask"><legend>${esc(t("A race"))}</legend>${races}
       <p><button class="btn" type="button" data-race-new>${esc(t("+ Race"))}</button></p></fieldset>
     ${data.ready.length ? `<fieldset class="wizard-ask"><legend>${esc(t("Without a race"))}</legend><ul class="plain">${data.ready.map((p) => readyHtml(p, picked)).join("")}</ul></fieldset>` : ""}
+    <div data-kinds>${kindsHtml(data, picked)}</div>
     <div data-methods>${methodsHtml(data, picked)}</div>
     <p class="error" role="alert" data-error></p>
     <p class="actions" data-next><button class="btn primary" type="submit">${esc(t("Next"))}</button></p></form>
     <div data-ready-plan></div>`;
 }
 
+/** What more of the athlete's week gives (`more` of the preview). */
+function moreText({ days, hours, from }) {
+  const vars = { days, hours: isNum(hours) ? hoursText(hours) : "", date: from ? longDate(from) : "" };
+  if (days && hours) return from ? t("With {days} training days and at most {hours} hours a week there is enough time from {date}.", vars) : t("With {days} training days and at most {hours} hours a week you do get there.", vars);
+  if (days) return from ? t("With {days} training days a week there is enough time from {date}.", vars) : t("With {days} training days a week you do get there.", vars);
+  return from ? t("With at most {hours} hours a week there is enough time from {date}.", vars) : t("With at most {hours} hours a week you do get there.", vars);
+}
+const hoursText = (hours) => number(hours, hours % 1 ? 1 : 0);
+
+/** This goal has a fuller week than the athlete's most hours (`stays` of the preview): how many
+ * it needs, and the answer to change. */
+function hoursHtml(data, picked, { more, max }, goOn) {
+  const goal = raceOf(data, picked);
+  const way = (title, text, name, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p><p><button class="btn" type="button" data-${name}>${esc(button)}</button></p></section>`;
+  const need = hoursText(more.hours);
+  return `<div class="wizard" data-stage="blocked">
+    <h2 tabindex="-1">${esc(t("This goal asks more hours a week"))}</h2>
+    <p>${esc(t("{name} on {date}", { name: goal.name, date: longDate(goal.date) }))}. ${esc(t("In the fullest week you need up to {need} hours, with everything you chose. You gave at most {max}.", { need, max: hoursText(max) }))}</p>
+    <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
+    ${way(t("More hours"), t("Only the fullest weeks take that long. You see the plan before it is in your calendar."), "hours", t("Show my plan with at most {n} hours a week", { n: need }))}
+    ${goOn ? "" : way(t("Keep my hours"), t("Your plan is then worked out the way it was before. It does not follow your answers about where you start, so check whether the first weeks suit you."), "former", t("Work my plan out the former way"))}
+    <p class="error" role="alert" data-error></p>
+    <p class="sub" role="status" data-status></p>
+    <p class="actions"><button class="btn" type="button" data-to-make>${esc(t("Previous"))}</button></p></div>`;
+}
+
 /** There is not enough time for the goal (`stays` of the preview), so nothing is made: why, what
  * does work and, as the athlete's own choice, a plan that stays short of the goal. */
 export function shortHtml(data, picked, stays) {
   const goal = raceOf(data, picked);
-  const { lacks, from, shorter, first_steps: steps } = stays.no_time;
+  const { lacks, from, more, shorter, too_far: tooFar, first_steps: steps } = stays.no_time;
   const way = (title, text, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p>${button}</section>`;
   const act = (name, text, primary = false) => `<p><button class="btn${primary ? " primary" : ""}" type="button" data-${name}>${esc(text)}</button></p>`;
   const date = longDate(goal.date);
@@ -146,7 +199,9 @@ export function shortHtml(data, picked, stays) {
     <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
     ${steps ? way(t("First learn to run"), t("Can you not run {n} minutes without stopping yet? Then begin with walking and running. Your answers are kept for later.", { n: steps.minutes }), data.ready.some((p) => p.id === steps.plan) ? act("first-steps", t("Go to \"{plan}\"", { plan: steps.name })) : "") : ""}
     ${from ? way(t("A later race"), t("From {date} there is enough time for this distance.", { date: longDate(from) }), act("later", t("Change the date of my race"))) : ""}
-    ${shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
+    ${more ? way(more.hours && !more.days ? t("More hours a week") : t("More training days a week"), [from || !more.from ? "" : t("A later race alone is not enough."), moreText(more)].filter(Boolean).join(" "), act("more-time", more.hours && !more.days ? t("Change my hours") : t("Change my training days"))) : ""}
+    ${tooFar ? `<p>${esc(t("A later race is not enough either: from where you start now this distance is still too far a year later. Train for a shorter race first."))}</p>` : ""}
+    ${shorter && KINDS[shorter.kind] ? way(t("Another kind of race"), t("On {date} you can do this: {distance}. Choose it only when your race is of that kind.", { date, distance: t(KINDS[shorter.kind][0]) }), act("other-kind", t("Show my plan for this kind of race"))) : shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
     ${way(t("The same race, with a plan that falls short"), t("You get as far as is safe in this time, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it."), act("anyway", t("Make a plan anyway, short of the goal")))}
     <p class="error" role="alert" data-error></p>
     <p class="sub" role="status" data-status></p>
@@ -157,7 +212,8 @@ export function shortHtml(data, picked, stays) {
  * the athlete's choice: without it, or worked out as before. `goOn`: the plan under way goes on. */
 export function blockedHtml(data, picked, stays, { goOn = false } = {}) {
   const goal = raceOf(data, picked);
-  const { what, leave_out: leave, calendar, settings } = stays.blocked;
+  const { what, leave_out: leave, calendar, settings, more } = stays.blocked;
+  if (more?.hours) return hoursHtml(data, picked, stays.blocked, goOn);
   const way = (title, text, name, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p><p><button class="btn" type="button" data-${name}>${esc(button)}</button></p></section>`;
   const without = [
     calendar ? t("It stays in your calendar, but your plan does not count on it: you choose yourself what you skip around it.") : "",
@@ -349,7 +405,20 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     const on = (name, act) => host.querySelector(`[data-${name}]`)?.addEventListener("click", (event) => act(event.currentTarget));
     on("to-make", () => { if (!busy) show("make"); });
     on("leave", (button) => work(button, () => make(button, { ...chosen, leave_out: stays.blocked.leave_out })));
+    on("hours", (button) => work(button, () => {
+      giveHours(stays.blocked.more.hours);
+      return make(button, chosen);
+    }));
     on("former", (button) => work(button, () => make(button, { builder: null })));
+  }
+
+  // The most hours a week as the athlete's own answer, also in the questions.
+  function giveHours(hours) {
+    const { days: _, ...typed } = wizard?.typed || {}; // what stood on that screen
+    wizard = { ...wizard, given: { ...wizard?.given, hours }, typed };
+    outcome = { ...outcome, hours_max: hours };
+    touched = true;
+    keep();
   }
 
   // Not enough time for the goal. After a reload the form is back on the step before this one.
@@ -359,8 +428,22 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     const on = (name, act) => host.querySelector(`[data-${name}]`)?.addEventListener("click", (event) => act(event.currentTarget));
     on("to-make", () => { if (!busy) show("make"); });
     on("first-steps", () => { if (!busy) firstSteps(stays.no_time.first_steps.plan); });
+    on("more-time", () => {
+      if (busy) return;
+      wizard = { ...wizard, at: "days", asking: false };
+      show("wizard");
+    });
     on("later", (button) => changeRace(button, { date: stays.no_time.from }));
     on("shorter", (button) => changeRace(button, stays.no_time.shorter.race));
+    on("other-kind", () => {
+      if (busy) return;
+      picked = { ...picked, kind: stays.no_time.shorter.kind };
+      picked.method = pickMethod(data, raceOf(data, picked), picked.method);
+      touched = true;
+      show("make");
+      const button = host.querySelector("[data-make]");
+      work(button, () => make(button));
+    });
     on("anyway", (button) => work(button, () => make(button, { ...chosen, short_of_goal: stays.short_of_goal })));
   }
 
@@ -448,11 +531,17 @@ export async function mountPlanForm(host, { changed = () => {} } = {}) {
     touched = true;
     if (target.name === "plan-goal") {
       const goal = data.goals.find((g) => g.id === target.value);
-      picked = { ...picked, goal: target.value, method: pickMethod(data, goal, picked.own) };
+      picked = { ...picked, goal: target.value, kind: null, method: pickMethod(data, goal, picked.own) };
+      host.querySelector("[data-kinds]").innerHTML = kindsHtml(data, picked);
       host.querySelector("[data-methods]").innerHTML = methodsHtml(data, picked);
       host.querySelector("[data-next]").hidden = false;
       host.querySelector("[data-ready-plan]").replaceChildren();
       if (picked.goal.startsWith(READY)) ready();
+    }
+    if (target.name === "plan-kind") {
+      picked = { ...picked, kind: target.value };
+      picked.method = pickMethod(data, raceOf(data, picked), picked.own);
+      host.querySelector("[data-methods]").innerHTML = methodsHtml(data, picked);
     }
     if (target.name === "plan-method") picked = { ...picked, method: target.value, own: target.value };
     if (["how", "run"].includes(target.name)) state[target.name] = target.value;

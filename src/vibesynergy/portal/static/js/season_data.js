@@ -151,9 +151,11 @@ export function sentence(data, metric, { view = "season", index = -1 } = {}) {
     return t("No plan in these weeks; in a week with training you did {mean} on average.", { mean: amount(metric, mean) });
   }
   const best = heaviest(planned, metric, (w) => w.planned);
-  const vars = { n: planned.length, top: amount(metric, total(best.planned, metric)), week: shortDate(best.start), from: shortDate(planned[0].start) };
+  // From the first week to the last: a week off in between is a week of the plan too.
+  const n = weeks.indexOf(planned.at(-1)) - weeks.indexOf(planned[0]) + 1;
+  const vars = { n, top: amount(metric, total(best.planned, metric)), week: shortDate(best.start), from: shortDate(planned[0].start) };
   if (!isNum(total(best.planned, metric))) return metric === "distance" ? t("Your plan sets no distance in these weeks.") : t("Your plan has no known load in these weeks.");
-  if (planned.length === 1) return t("A plan of one week, from {from}, with {top} planned.", vars);
+  if (n === 1) return t("A plan of one week, from {from}, with {top} planned.", vars);
   const race = goalRace(data);
   return race
     ? t("A plan of {n} weeks with {race} on {date}; the heaviest week, from {week}, has {top} planned.", { ...vars, race: race.name, date: shortDate(race.date) })

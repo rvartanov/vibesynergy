@@ -82,8 +82,9 @@ def test_portal_quicklog(portal, browser):
             page.locator(
                 f'.ql-dot[data-field="{field}"][data-value="3"][aria-pressed="true"]'
             ).wait_for()
-    # All five answered: the start page folds the check-in to one line.
-    page.locator(".checkin-done").wait_for()
+    # All five answered: the start page folds the check-in to one line. The page then draws
+    # itself again with that line in a closed tile, so it is there but need not be in sight.
+    page.locator(".checkin-done").wait_for(state="attached")
     saved = page.request.get(base + "/api/diary?period=last_7d")
     assert saved.ok
     checkins = saved.json()["data"]["checkins"]
@@ -136,7 +137,7 @@ def test_the_focus_stays_on_the_answer(portal, browser):
         if field != "motivation":
             page.locator(f'{dot}[aria-pressed="true"]').wait_for()
             focused(dot)
-    page.locator(".checkin-done").wait_for()
+    page.locator(".checkin-done").wait_for(state="attached")
     focused("[data-tile=advice] > summary")
     page.locator("details:has([data-edit-checkin]) > summary").click()
     page.locator("[data-edit-checkin]").focus()
