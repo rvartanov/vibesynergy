@@ -1328,7 +1328,7 @@ def _tasks(browser, base: str, seeded: dict, findings: list[dict]) -> None:
     _dashboard_copy(page, base, "nl", findings)
     _dashboard_copy(page, base, "en", findings)
     year, month, day = seeded["today"].split("-")
-    numeric_date = f"{int(day)}-{int(month)}-{year}"
+    numeric_date = f"{day}-{month}-{year}"
     # Dates read dd-mm-yyyy. Today's tiles name days by weekday; the period of Training →
     # Performance (which took the best efforts off Today, #247) ends today.
     _open(page, base, "#/zones/bests")
