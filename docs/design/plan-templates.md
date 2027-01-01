@@ -407,8 +407,9 @@ when there is no template for it (`query/plan_start.py`).
 - **One way of counting.** The preview counts its weeks and hours as the chart does: from the first
   week to the race, a week off included, and the workouts of the plan itself. What the athlete's
   fixed trainings take on top is said beside it. Core and mobility are in the totals of a block;
-  in a plan for a race, whose hours do not hold them, the line says how much they add. The week's
-  heading in the calendar has the same total as its chart.
+  in a plan for a race, whose hours do not hold them, the line says how much they add. The list
+  per week in the preview has the hours of the chart's bars (`season_chart.week_states`), and the
+  week's heading in the calendar has that total too.
 - **The first method** of a goal is the one the knowledge base recommends for it (`first_choice`
   in `[goals.*]`), unless the athlete chose another or has a plan for that goal.
 - **For who starts out** the season chart begins with hours in the form, and says what load is

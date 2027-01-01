@@ -141,7 +141,7 @@ def preview(
     season = done.get("season") or {}
     out["start_point"] = season.get("start_point")
     out["blocks"] = season.get("blocks") or []
-    plan_changes._summarise(out, done)  # pyright: ignore[reportPrivateUsage]
+    plan_changes._summarise(engine, today, out, done)  # pyright: ignore[reportPrivateUsage]
     out["warnings"] = plan_changes._warnings(  # pyright: ignore[reportPrivateUsage]
         done["flags"], plan_changes.plan_language(data_dir)
     )

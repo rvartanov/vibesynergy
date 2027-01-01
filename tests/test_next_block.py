@@ -831,7 +831,7 @@ def test_the_sentence_below_the_chart_counts_as_the_chart_or_says_what_it_leaves
     totals = [sum(s["minutes"] for s in w["sessions"]) for w in loads]
     light = [
         sum(s["minutes"] for s in w["sessions"] if s["sport"] in ("core", "mobility"))
-        for w in loads
+        for w in season["weeks"]
     ]
     if goal == "block":
         assert max(light) > 0 and "on_top" not in seen
@@ -842,3 +842,69 @@ def test_the_sentence_below_the_chart_counts_as_the_chart_or_says_what_it_leaves
         assert seen["peak_hours"] * 60 <= max(totals)
     else:
         assert "on_top" not in seen
+
+
+def _light(s: dict[str, Any]) -> bool:
+    """A core or mobility session: outside the hours of a plan for a race."""
+    made = ((s["workout"] or {}).get("template") or {}).get("id") or ""
+    return made.startswith(("core_", "mobility_"))
+
+
+@pytest.mark.parametrize(("goal", "days"), [("block", "1356"), ("race", "1356"), ("race", "136")])
+def test_every_total_of_a_preview_is_what_its_workouts_take(who, goal, days):
+    """The chart, the list per week, the heaviest week and the sentence below the chart, each
+    to the minute the athlete reads, next to the workouts the plan then has."""
+    on = {"core": {"on": True}, "mobility": {"on": True}}
+    if goal == "race":
+        run = {"week": 150, "longest": 60, "quality": 15}
+        start = {"day": str(who.day), "run": run}
+        more = {"strength": days == "1356", "starting_point": start, **on}
+        _make(who, _race(who, 16), "pyramidal", days=days, hours_max=6, **more)
+    else:
+        # After a much smaller one, so that every week of the block is in the list.
+        _make(who, "block:fit:run", "stayfit", hours_max=2, strength=False)
+        _make(who, "block:fit:run", "stayfit", hours_max=6, strength=True)
+    (seen,) = [said[3]["data"] for said in who.said if said[1] == "plan/preview"][-1:]
+    last = MONDAY + timedelta(weeks=17)
+    weeks: dict[str, list[dict[str, Any]]] = {}
+    for s in who.sessions(MONDAY, last):
+        weeks.setdefault(str(s["date"] - timedelta(days=s["date"].weekday())), []).append(s)
+    took = {day: round(sum(s["duration_s"] or 0 for s in w) / 60) for day, w in weeks.items()}
+    chart = {
+        w["start"]: round(sum(x["s"] or 0 for x in w["planned"].values()) / 60)
+        for w in seen["chart"]["weeks"]
+        if w["planned"]
+    }
+    assert chart == took
+    listed = {w["monday"]: round(60 * w["after"]["hours"]) for w in seen["weeks"] if w["after"]}
+    assert len(listed) > 6 and listed == {day: took[day] for day in listed}
+    light = {
+        day: round(sum(s["duration_s"] for s in w if _light(s)) / 60) for day, w in weeks.items()
+    }
+    kinds = {w["start"]: w["kind"] for w in seen["chart"]["weeks"]}
+    beside = light if goal == "race" else dict.fromkeys(light, 0)
+    loads = [took[day] - beside[day] for day in sorted(took) if kinds[day] == "load"]
+    glance = seen["glance"]
+    assert round(60 * glance["first_hours"]) == loads[0]
+    assert round(60 * glance["peak_hours"]) == max(loads)
+    if days == "136":  # a second easy day in the recovery weeks only, so twice as much there
+        assert max(light.values()) > max(m for day, m in light.items() if kinds[day] == "load")
+    if goal == "race":
+        assert glance["on_top"] == {"minutes": max(light.values()), "what": ["core", "mobility"]}
+    else:
+        assert "on_top" not in glance and max(loads) == max(chart.values())
+
+
+def test_switching_core_on_shows_in_the_hours_of_every_week_of_the_list(who):
+    """The week's own hours stay as they are, but its workouts take longer."""
+    _make(who, _race(who, 16), "pyramidal", hours_max=6)
+    edits = [{"subject": "settings", "settings": {"core": {"on": True}}}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    chart = {w["start"]: w for w in seen["chart"]["weeks"]}
+    rows = [w for w in seen["weeks"] if w["sessions"]["added"]]
+    assert rows
+    for row in rows:
+        week = chart[row["monday"]]
+        for side, drawn in (("before", week["was"]), ("after", week)):
+            total = sum(x["s"] or 0 for x in drawn["planned"].values())
+            assert row[side] and round(60 * row[side]["hours"]) == round(total / 60), row

@@ -2,3 +2,4 @@
 - Plan templates, still switched off: when a plan does not reach your goal, the heading names what is too little: time, training days or hours a week. An event that is in the way is called by its own name.
 - Your AI coach sees a plan without a race as it is: with the core and mobility that are in it, with its test, and without a distance or taper. For a race it sees the taper the plan really has.
 - Plan templates, still switched off: the hours below the chart count core and mobility as the chart does, or say how much comes on top. The week heading below the month shows the same planned time as the week itself.
+- The list per week in the preview of a plan shows the same hours as the chart above it, core and mobility included. When you switch strength training off, its weekly goal goes too, so the chart no longer counts it.

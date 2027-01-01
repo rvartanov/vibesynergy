@@ -8232,7 +8232,9 @@ def merge(
                 "hours_detail": w.get("hours_detail"),
             }
         )
-        for sport, hours in w["sports"].items():
+        # A sport the week no longer has (strength switched off) leaves no goal behind.
+        gone = {k: 0.0 for k in (row or {}).get("hours") or {} if k not in w["sports"]}
+        for sport, hours in {**w["sports"], **gone}.items():
             if row is not None and (row["n"], sport) in goals:
                 continue  # a weekly goal the athlete set
             out["targets"].append(
@@ -8656,8 +8658,9 @@ def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> di
     record = season.get(template_season.RECORD) or {}
     if record.get("kind") == template_season.TEMPLATE:
         block = plan_blocks.is_key(str(record.get("key")))
-        own, fixed, light, what = list[float](), list[float](), list[float](), set[str]()
-        for w in loads:
+        # What comes on top is at most so much in any week: a recovery week can hold more of it.
+        own, fixed, light, what = dict[int, float](), list[float](), list[float](), set[str]()
+        for n, w in enumerate(weeks):
             covers, lengths = w["hours_detail"]["covers"], bool(w.get("own_lengths"))
             out = [x for x in w["sessions"] if not plan_week_hours.counts(x, (), covers, lengths)]
             set_by_athlete = [x for x in w["sessions"] if x.get("fixed")]
@@ -8666,8 +8669,9 @@ def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> di
             besides = [x for x in out if not x.get("fixed")]
             light.append(sum(x["minutes"] for x in besides))
             what |= {x["sport"] for x in besides}
-            own.append(w["hours"] - counted / 60 + (light[-1] / 60 if block else 0))
-        first, peak = round(own[0], 2), round(max(own), 2)
+            own[n] = w["hours"] - counted / 60 + (light[-1] / 60 if block else 0)
+        of_loads = [own[n] for n, w in enumerate(weeks) if w in loads]
+        first, peak = round(of_loads[0], 4), round(max(of_loads), 4)
         if took := round(max(fixed)):
             more["fixed_min"] = took
         if (took := round(max(light))) and not block:
