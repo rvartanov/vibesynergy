@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import shutil
 import sqlite3
@@ -102,6 +103,9 @@ CUSTOM_KM = {
 }
 
 
+TEMPLATES = "VIBESYNERGY_AUDIT_TEMPLATES"  # "1": audit the plan templates too
+
+
 @dataclass(frozen=True)
 class Case:
     """One builder input for a made-up athlete."""
@@ -138,12 +142,13 @@ class Case:
         return self.start + timedelta(days=7 * (self.weeks - 1) + 6)
 
     def settings(self) -> dict[str, Any]:
-        """The builder settings (``plan_builder.validate``'s shape). While plan templates are
-        switched on every case asks for one first (``template_season``)."""
+        """The builder settings (``plan_builder.validate``'s shape). With ``TEMPLATES`` set, and
+        plan templates switched on, every case asks for one first (``template_season``); not
+        by the switch alone, as the cases also serve the tests of the week calculation."""
         from vibesynergy.query import template_season
 
         out = self._plain()
-        if template_season.enabled():
+        if template_season.enabled() and os.environ.get(TEMPLATES) == "1":
             out[template_season.SETTING] = template_season.TEMPLATE
             # What the case left at its default is no choice of the athlete: a template has its
             # own rhythm and taper, and always builds on recent training.
