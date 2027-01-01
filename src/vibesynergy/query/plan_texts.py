@@ -432,7 +432,8 @@ TEMPLATE_NOTES = (
     "template_lighter_own",
     "template_threshold",
     "template_off",
-    "after_block",
+    "after_plan",
+    "goes_on",
 )
 
 
@@ -1575,25 +1576,34 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
     return out + "."
 
 
-def _after_block(flag: dict[str, Any], tr: i18n.Translator) -> str:
-    """What an earlier plan still had after the last day of a block without a race."""
-    last, until = (format_user_date(date.fromisoformat(flag[k])) for k in ("last", "until"))
+def _goes_on(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """The season goes on to the race that the earlier plan was for."""
+    return tr(
+        "After this race the training goes on to {race} on {date}, still a main race of yours. "
+        "The workouts up to it are planned again.",
+        race=flag["race"],
+        date=format_user_date(date.fromisoformat(flag["date"])),
+    )
+
+
+def _after_plan(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """What an earlier plan still has after the last day of the new one, and whether it goes."""
+    first, until = (format_user_date(date.fromisoformat(flag[k])) for k in ("from", "until"))
+    n = flag["sessions"]
     out = (
-        tr(
-            "This plan ends on {last}. 1 workout of your earlier plan after that day, on {until}, "
-            "is taken out. Your races stay in the calendar.",
-            last=last,
-            until=until,
-        )
-        if flag["sessions"] == 1
+        tr("After this plan, 1 workout of your earlier plan is left, on {first}.", first=first)
+        if n == 1
         else tr(
-            "This plan ends on {last}. {n} workouts of your earlier plan after that day, up to "
-            "{until}, are taken out. Your races stay in the calendar.",
-            last=last,
-            n=flag["sessions"],
+            "After this plan, {n} workouts of your earlier plan are left, from {first} up to "
+            "{until}.",
+            n=n,
+            first=first,
             until=until,
         )
     )
+    if not flag["goes"]:
+        return f"{out} {tr('They stay: the race they lead to is still a main race of yours.')}"
+    out += " " + tr("They are taken out. Your races stay in the calendar.")
     if flag["stay"]:
         out += " " + tr("What you agreed to or changed yourself stays too.")
     return out
@@ -1646,7 +1656,8 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_unfit": _template_note,
     "template_hours": _template_hours,
     "template_off": _template_off,
-    "after_block": _after_block,
+    "after_plan": _after_plan,
+    "goes_on": _goes_on,
     "template_threshold": _template_threshold,
 }
 

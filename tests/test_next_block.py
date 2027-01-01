@@ -5,6 +5,7 @@ goes. All names, dates and data are synthetic."""
 from __future__ import annotations
 
 from datetime import date, timedelta
+from functools import partial
 from typing import Any
 
 import pytest
@@ -942,6 +943,8 @@ def _everything(who: Life) -> dict[str, list[tuple[Any, ...]]]:
             kept = [c for c in table.c if c.name not in ("version", "created_at", "updated_at")]
             rows = conn.execute(select(*kept).where(table.c.plan_id == who.plan_id())).all()
             out[name] = sorted(tuple(map(str, r)) for r in rows)
+        end = select(schema.plan.c.end).where(schema.plan.c.id == who.plan_id())
+        out["end"] = [(str(conn.execute(end).scalar()),)]
     return out
 
 
@@ -967,11 +970,82 @@ def test_nothing_of_an_earlier_plan_stays_after_the_block_and_the_preview_says_s
         last = conn.execute(select(w.c.monday).where(w.c.plan_id == who.plan_id())).scalars()
         assert max(last) == LAST
     (seen,) = [said[3]["data"] for said in who.said if said[1] == "plan/preview"][-1:]
-    (note,) = [x["text"] for x in seen["warnings"] if x["kind"] == "after_block"]
-    assert f"{len(later) - 1} trainingen" in note and "04-04-2027" in note
+    (note,) = [x["text"] for x in seen["warnings"] if x["kind"] == "after_plan"]
+    assert f"{len(later) - 1} trainingen" in note and "gaan eruit" in note
     drawn = {c["start"] for c in seen["chart"]["weeks"] if c["planned"]}
     assert max(drawn) == str(to - timedelta(days=to.weekday()))
     assert race in {r["id"] for r in who.races()}
     revision = who.get("plan/revisions")["revisions"][0]
     who.ask(f"plan/revisions/{revision['id']}/revert", {})
     assert _everything(who) == before
+
+
+def _weeks(who: Life, race: str) -> dict[str, Any]:
+    """A plan from the week calculation, through the preview to the calendar."""
+    chosen = {"goal": {"race": race}, "sport": "run", "distance": "10k", "type": "road"}
+    chosen |= {"method": "pyramidal", "training_days": [1, 3, 5, 6], "hours_max": 7}
+    edits = [{"subject": "settings", "settings": chosen}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    return who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+
+
+def _told(who: Life, kind: str) -> list[str]:
+    (seen,) = [said[3]["data"] for said in who.said if said[1] == "plan/preview"][-1:]
+    return [x["text"] for x in seen["warnings"] if x["kind"] == kind]
+
+
+@pytest.mark.parametrize("switch", ["0", "1"])
+@pytest.mark.parametrize("race", ["gone", "main"])
+def test_a_plan_for_an_earlier_race_leaves_nothing_of_a_plan_whose_race_is_gone(
+    who, monkeypatch, switch, race
+):
+    """The plan was for a race in week 20, and the next one is for a race in week 11. With the
+    later race gone, what is left of its plan goes, and the preview says how much and from which
+    day; else the training goes on to it, and the preview says that."""
+    monkeypatch.setenv(template_season.ENV, switch)
+
+    def make(ident: str) -> None:
+        _weeks(who, ident) if switch == "0" else _make(who, ident, "pyramidal")
+
+    after = MONDAY + timedelta(weeks=12)
+    old = _race(who, 20)
+    make(old)
+    later = who.sessions(after, after + timedelta(weeks=12))
+    assert len(later) > 20
+    mine = next(s for s in later if s["date"] >= after + timedelta(weeks=2))
+    to = mine["date"] + timedelta(days=1)
+    who.ask("plan/session/move", {"session_id": mine["id"], "date": str(to)})
+    if race == "gone":
+        who.ask(f"races/{old}/delete", {})
+    before = _everything(who)
+    make(_race(who, 11))
+    left = who.sessions(after, after + timedelta(weeks=12))
+    if race == "gone":
+        assert [(s["name"], s["date"]) for s in left] == [(mine["name"], to)]
+        (note,) = _told(who, "after_plan")
+        first = min(s["date"] for s in later)
+        assert f"{len(later) - 1} trainingen" in note and f"{first:%d-%m-%Y}" in note
+        assert not _told(who, "goes_on")
+    else:
+        assert len(left) > 20 and mine["name"] in {s["name"] for s in left if s["date"] == to}
+        (note,) = _told(who, "goes_on")
+        assert "Made-up Race" in note and not _told(who, "after_plan")
+    revision = who.get("plan/revisions")["revisions"][0]
+    who.ask(f"plan/revisions/{revision['id']}/revert", {})
+    assert _everything(who) == before
+
+
+def test_a_rebuild_the_app_does_by_itself_takes_nothing_of_an_earlier_plan_out(who, monkeypatch):
+    """Without a preview nobody is told, so what is left stays until the athlete looks."""
+    from vibesynergy.query import plan_builder
+
+    old = _race(who, 20)
+    _make(who, old, "pyramidal")
+    after = MONDAY + timedelta(weeks=12)
+    later = [(s["id"], s["date"]) for s in who.sessions(after, after + timedelta(weeks=12))]
+    who.ask(f"races/{old}/delete", {})
+    new = _race(who, 11)
+    monkeypatch.setattr(plan_builder, "apply", partial(plan_builder.apply, previewed=False))
+    who.settings(goal={"race": new})
+    left = [(s["id"], s["date"]) for s in who.sessions(after, after + timedelta(weeks=12))]
+    assert left == later

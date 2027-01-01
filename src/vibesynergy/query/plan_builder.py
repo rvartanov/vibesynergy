@@ -8098,6 +8098,41 @@ def _beside(
     return out
 
 
+def _of_earlier_plan(
+    engine: Any,
+    plan_id: str,
+    season: dict[str, Any],
+    weeks: dict[date, dict[str, Any]],
+    wanted: list[dict[str, Any]],
+    last: date,
+    today: date,
+) -> tuple[str | None, dict[str, Any]]:
+    """What becomes of the weeks an earlier plan still has after ``last``, the season's last
+    day. ``goes``: nothing follows on a block without a race, and a plan whose own race is gone
+    from the calendar, or is a main race no longer, has nothing to lead to. ``stays``: its race
+    is still a main race. ``on``: so it is, and the season goes on to it after an earlier race
+    that is new. None: nothing to say, or it cannot be told what they were for. With that race."""
+    from vibesynergy.query import plan_blocks, races, template_season
+
+    if template_season.is_block(season):
+        return "goes", {}
+    made = template_season.stored(engine, plan_id) or {}
+    if plan_blocks.is_key(str(made.get("key"))):
+        # A block has no race: the new plan is the goal now.
+        return ("goes" if max(weeks, default=last) > last else None), {}
+    its_race = max((m for m, w in weeks.items() if w["kind"] == "race"), default=None)
+    first_race = min((w["start"] for w in wanted if w["kind"] == "race"), default=None)
+    if its_race is None or first_race is None or its_race.isoformat() <= first_race:
+        return None, {}
+    ahead = races.rows(engine, today, since=its_race, until=its_race + timedelta(days=6))
+    race = next((r for r in ahead if r.get("priority") == "A"), None)
+    if its_race > last:
+        return ("goes", {}) if race is None else ("stays", race)
+    before = weeks.get(date.fromisoformat(first_race))
+    new = before is None or before["kind"] != "race"
+    return ("on", race) if race is not None and new else (None, {})
+
+
 def merge(
     engine: Any,
     plan_id: str,
@@ -8109,6 +8144,7 @@ def merge(
     release_agreed: bool = False,
     until: date | None = None,
     no_strength: bool = False,
+    previewed: bool = False,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes), hand edits (a session without a template, or one
@@ -8125,8 +8161,9 @@ def merge(
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
     is recomputed inside the window only.
-    Nothing follows on a block without a race (``plan_blocks``): what an earlier plan still has
-    after its last day is taken out too, by the same rules for what the athlete agreed on.
+    ``previewed``: the athlete sees a preview of this rebuild. Then what an earlier plan still has
+    after the season's last day is taken out too (``_of_earlier_plan``), by the same rules for
+    what the athlete agreed on, and a note says how much; else it stays as it is stored.
     ``no_strength``: the athlete has strength training switched off, so its goals go, also one
     the AI coach set; else a goal that somebody set by hand stays."""
     from sqlalchemy import or_, select
@@ -8137,7 +8174,6 @@ def merge(
         plan_revision,
         sport_types,
         standing_agreements,
-        template_season,
         week_goals,
         workout_method,
         workout_rerender,
@@ -8170,7 +8206,6 @@ def merge(
     last = date.fromisoformat(wanted[-1]["start"]) + timedelta(days=6) if wanted else first_monday
     if until is not None:
         last = min(last, until)
-    ends = until is None and only is None and bool(wanted) and template_season.is_block(season)
     with engine.connect() as conn:
         weeks = {
             r["monday"]: dict(r)
@@ -8178,6 +8213,11 @@ def merge(
                 select(plan_week).where(plan_week.c.plan_id == plan_id)
             ).mappings()
         }
+    rest, its_race = None, {}
+    if previewed and until is None and only is None and wanted:
+        rest, its_race = _of_earlier_plan(engine, plan_id, season, weeks, wanted, last, today)
+    ends = rest == "goes"
+    with engine.connect() as conn:
         current = [
             dict(r)
             for r in conn.execute(
@@ -8465,12 +8505,20 @@ def merge(
         note = coach_changes.gone_note(gone)
         if note is not None:
             season["notes"].append(note)
-    after = [r["date"] for r in current if r["date"] > last and r["status"] == "planned"]
+    after = [
+        r["date"]
+        for r in (current if ends else outside)
+        if r["date"] > last and r["status"] == "planned"
+    ]
     left = [s["date"] for s in out["sessions"] if s.get("remove") and s["date"] > last]
-    if left:
-        said = {"kind": "after_block", "sessions": len(left), "stay": len(after) - len(left)}
-        days = {"last": last.isoformat(), "until": max(left).isoformat()}
+    if found := left if ends else after if rest == "stays" else []:
+        said = {"kind": "after_plan", "sessions": len(found), "goes": ends}
+        days = {"from": min(found).isoformat(), "until": max(found).isoformat()}
+        said |= {"stay": len(after) - len(left)} if ends else {}
         season["notes"].append(plan_texts.with_text({**said, **days}))
+    elif rest == "on":
+        said = {"race": its_race["title"], "date": its_race["date"].isoformat()}
+        season["notes"].append(plan_texts.with_text({"kind": "goes_on", **said}))
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:
         season["notes"].append(note)
@@ -8757,6 +8805,7 @@ def apply(
     judge: bool = True,
     create: bool = False,
     lighter: bool = False,
+    previewed: bool = True,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8782,7 +8831,8 @@ def apply(
     for by a setting stores those weeks while the proposal waits and after a no to it.
     ``judge``: False only for the plan audit, which reads plans that fall short too.
     ``create``: without a plan yet, make it in the same transaction (the athlete chose the
-    settings to build from); else that is an error."""
+    settings to build from); else that is an error. ``previewed``: False for a rebuild the app does
+    by itself, without a preview: it takes nothing of an earlier plan out after the season."""
     from vibesynergy.query import horizon, plan_goal, plan_guard, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
@@ -8842,6 +8892,7 @@ def apply(
         release_agreed=release_agreed,
         until=until,
         no_strength=chosen_settings(data_dir).get("strength") is False,
+        previewed=previewed and not limit,
     )
     if until is not None and only is None:
         beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)

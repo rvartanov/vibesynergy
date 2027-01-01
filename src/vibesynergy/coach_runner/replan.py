@@ -1354,6 +1354,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
                 cause=out["cause"],
                 from_day=first,
                 horizon_end=horizon_end,
+                previewed=False,
             )
         except ValueError as exc:  # no race chosen, nothing to build: the AI coach still runs
             out["builder"] = {"error": str(exc)}
