@@ -1,0 +1,1 @@
+- When you end a limit, such as a pause from running, the trainings it took out of this week come back too, from tomorrow on, with the hours and targets of the week. Before, they only came back from next Monday. What you skipped or moved yourself stays as it is (#1235).

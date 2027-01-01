@@ -263,7 +263,8 @@ def _prepare_sessions(
     """(id, wanted row or None to take it out or put it back, the change) per session change;
     rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
     use that keeps the session out of the plan (#256); the row says so, and ``put_back``
-    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out.
+    brings it back as it was, or one a limit took out (``by_limit``). Taking one out without
+    ``left_out`` ends that: it stays out.
     Nothing is written here, so the knowledge base is read once for all of them."""
     from vibesynergy.query import request_memo
 
@@ -442,6 +443,7 @@ def _diff(
             if row is None:
                 back = bool(item.get("put_back"))
                 marked = bool(((before or {}).get("workout") or {}).get(LEFT_OUT))
+                marked = marked or (back and bool(item.get("by_limit")))
                 if before is None or not (
                     marked if back else before["status"] == "planned" or marked
                 ):
@@ -1194,6 +1196,25 @@ def _kept_reason(
         if any(date.fromisoformat(d) <= today for d in days):
             return "past"
     return None
+
+
+def as_before(
+    engine: Engine, plan_id: str, kind: str, items: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The weeks or targets (``kind``) of a revision's changes as they were before it, to
+    write again; not those that changed since."""
+    own = ("sport",) if kind == "targets" else ()
+    with engine.connect() as conn:
+        return [
+            {
+                **(item["before"] or {}),
+                **{k: item[k] for k in own},
+                "monday": date.fromisoformat(item["monday"]),
+            }
+            for item in items
+            if _current(conn, plan_id, kind, item) == item["after"]
+            and (item["before"] or kind == "targets")
+        ]
 
 
 Place = tuple[str, str, Any]  # a combined workout: day, group and time of day
