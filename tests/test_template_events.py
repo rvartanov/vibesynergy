@@ -312,6 +312,30 @@ def test_weeks_off_are_rests_of_the_rhythm(method, goal, every, weeks):
                 assert n != last, off
 
 
+@pytest.mark.parametrize(("method", "goal"), [("pyramidal", "half"), ("friel", "olympic_tri")])
+@pytest.mark.parametrize("every", [3, 4])
+def test_the_weeks_to_come_follow_the_rhythm_of_the_weeks_behind(method, goal, every):
+    """A holiday that is taken out under way, after any number of weeks: the recovery weeks to
+    come are counted from what the weeks behind were."""
+    kb = plan_templates.adapted(_tools()[0], method, goal, every)
+    m = plan_templates.method_of(kb, method, "run" if goal == "half" else "")
+    kinds = plan_templates._kinds(m, kb["goals"][goal]["taper_weeks"], 18)
+    last = min(left for left, kind, _ in kinds if kind in ("load", "recovery"))
+    who = _who(goal, "trains", 5)
+    for left in range(last, 17):
+        off = Events(off=frozenset(range(-7 * left, -7 * left + 7)))
+        stored = template_events.rhythm(kinds, replace(who, events=off), m, [])[0]
+        for gone in range(1, 18 - last):
+            behind = {n: kind == "recovery" for n, kind, _ in stored[:gone]}
+            later = replace(who, events=Events(behind=tuple(behind.items())))
+            found = {n: k for n, k, _ in template_events.rhythm(kinds, later, m, [])[0]}
+            assert {n: found[n] == "recovery" for n in behind} == behind
+            since = 0
+            for n in range(17, last - 1, -1):
+                since = 0 if found[n] == "recovery" else since + 1
+                assert n in behind or since < every, (left, gone, n, found)
+
+
 def test_two_weeks_off_close_together_leave_the_goal_in_reach():
     """Off 11 and 9 weeks before a half marathon: less room, but no season that falls short."""
     kb, base = plan_templates.adapted(_tools()[0], "pyramidal", "half", 4), _tools()[1]

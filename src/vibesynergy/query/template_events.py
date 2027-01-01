@@ -79,7 +79,8 @@ def rhythm(
     A week off is a rest itself, so the recovery weeks before and after it are laid again
     (:func:`_laid`): never right beside it, never with more load weeks in a row than the method
     has, and as near to the method's own places as that leaves. The weeks behind stay what they
-    were. The test of a recovery week that moved goes along, or to the next one."""
+    were, and when that is not what the method has, the weeks to come are laid after them. The test
+    of a recovery week that moved goes along, or to the next one."""
     most, behind = m["recovery_every"] - 1, dict(who.events.behind)
     was = template_races.rhythm(kinds, who.races, most + 1)
     usual = {left: kind for left, kind, _ in was}
@@ -87,15 +88,14 @@ def rhythm(
     own = {n: behind[n] for n in order if n in behind}
     names = usual | {n: "recovery" if rest else "load" for n, rest in own.items()}
     eased = {left for r in who.races for left in template_races.eased(r)} & {*order}
-    if (now := min(own, default=0) - 1) in {*order} - eased and own[now + 1]:
-        names[now] = "load"  # the last week was a rest already
     away = rests(who) & {*order}
-    if not away:
+    other = {n for n, rest in own.items() if rest != (usual[n] == "recovery")}
+    if not away and not other:
         return [(left, names[left], phase) for left, _, phase in was], tests
     edges = sorted({*away, *eased}, reverse=True)
     for start, end in pairwise([order[0] + 1, *edges, order[-1] - 1]):
         stretch = list(range(start - 1, end, -1))
-        if stretch and {start, end} & away:
+        if stretch and ({start, end} & away or other & {*stretch}):
             first, last = start not in edges, end not in edges
             places = _laid(stretch, usual, own, most, first, last)
             names |= {n: "recovery" if n in places else "load" for n in stretch}
