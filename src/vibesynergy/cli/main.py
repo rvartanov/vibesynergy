@@ -33,6 +33,8 @@ from vibesynergy.sync.engine import DatasetResult
 app = typer.Typer(help="VibeSynergy: Personal Health & Fitness Store.", no_args_is_help=True)
 db_app = typer.Typer(help="Database maintenance.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
+gear_app = typer.Typer(help="Bikes, shoes and their maintenance.", no_args_is_help=True)
+app.add_typer(gear_app, name="gear")
 import_app = typer.Typer(help="Import files: account exports, old FIT files.", no_args_is_help=True)
 app.add_typer(import_app, name="import")
 webhooks_app = typer.Typer(help="Instant updates from Withings and Strava.", no_args_is_help=True)
@@ -354,6 +356,7 @@ def init(
         directory.mkdir(parents=True, exist_ok=True)
         directory.chmod(0o700)
     rt.migrate()
+    _count_gear_once(rt, upgraded=False)
     console.print(f"Data directory {rt.settings.data_dir}")
     console.print(f"Database schema at revision {db.current_revision(rt.engine)}")
     from vibesynergy.query import kb_seeds
@@ -1594,6 +1597,7 @@ def db_upgrade(
         console.print(f"[red]Migration failed:[/] {type(exc).__name__}: {exc}")
         raise typer.Exit(1) from exc
     console.print(f"schema at {db.current_revision(rt.engine)}")
+    _count_gear_once(rt, upgraded=current is not None and current < "0120")
     _sync_unedited_seeds(rt)
 
 
@@ -1646,6 +1650,55 @@ def _warn_kb_not_updated(problems: list[str]) -> None:
     # As plain text on whole lines: an error may hold brackets, and scripts look for the first.
     for line in lines:
         console.print(line, style="bold red", markup=False, highlight=False, soft_wrap=True)
+
+
+def _count_gear_once(rt, *, upgraded: bool) -> None:
+    """After an upgrade: the distance at a gear's last service follows the totals that count a
+    session once (#1227). A failure keeps exit code 0 and is tried again on the next run."""
+    from vibesynergy.query import gear_sessions
+
+    try:
+        if upgraded or gear_sessions.waiting(rt.engine):
+            gear_sessions.correct(rt.engine, rt.raw, say=_gear_line)
+    except Exception as exc:  # the schema is what matters
+        _gear_line(
+            f"WARNING: the distance at the last service is not corrected ({type(exc).__name__}). "
+            "Run `vibesynergy gear correct`."
+        )
+
+
+def _gear_line(text: str) -> None:
+    console.print(f"Gear: {text}", markup=False, highlight=False, soft_wrap=True)
+
+
+@gear_app.command("correct")
+def gear_correct(
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what would change; write nothing.")
+    ] = False,
+    undo: Annotated[
+        bool, typer.Option("--undo", help="Put the old distances at the last service back.")
+    ] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Count a session that was recorded twice once in the distance at each last service.
+
+    ``db upgrade`` does this by itself. Safe to run again: an item is corrected once. With
+    --dry-run also before the upgrade."""
+    from vibesynergy.query import gear_sessions
+
+    if dry_run and undo:
+        _fail("Choose --dry-run or --undo.")
+    rt = _runtime(config, require_schema=not dry_run)
+    if undo:
+        count = gear_sessions.undo(rt.engine, say=_gear_line)
+        _gear_line(f"{count} put back. The next `vibesynergy db upgrade` corrects them again.")
+        return
+    found = gear_sessions.correct(rt.engine, rt.raw, dry_run=dry_run, say=_gear_line)
+    _gear_line(
+        f"{found['services']} maintenance item(s) checked, {found['changed']} with a new distance"
+        + ("; nothing written (dry run)." if dry_run else ".")
+    )
 
 
 @db_app.command("backup")

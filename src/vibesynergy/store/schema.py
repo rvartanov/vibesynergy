@@ -1852,6 +1852,9 @@ gear_setting = Table(
 
 # Maintenance per gear item: what (chain, tyres, service…), every N km and/or days,
 # and when and at how many km it was last done. "Due" is derived when gear is read.
+# ``counted_once``: ``last_km`` is from a total that counts a session recorded twice once; empty
+# is from before that, until ``query.gear_sessions.correct``, which keeps the old value in
+# ``last_km_before`` (#1227).
 gear_service = Table(
     "gear_service",
     metadata,
@@ -1863,6 +1866,8 @@ gear_service = Table(
     Column("last_done", Date),
     Column("last_km", Float),
     Column("updated_at", UTCDateTime, nullable=False),
+    Column("last_km_before", Float),
+    Column("counted_once", Boolean),
 )
 
 # Gear per activity, set by the athlete, keyed by each source copy ("strava:123") so

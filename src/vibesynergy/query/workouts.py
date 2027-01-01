@@ -16,7 +16,7 @@ from sqlalchemy import Engine, func, select
 
 from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import gear_cache, views
+from vibesynergy.query import gear_cache, gear_sessions, views
 from vibesynergy.query.units import presentation
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.raw import RawStore
@@ -403,12 +403,13 @@ def _own_gear(
     from vibesynergy.query import gear_map
 
     used: dict[str, dict[str, Any]] = {}
-    days = {r["group_id"]: r["date"] for r in _group_gear(engine)}
-    for group, refs in group_extras(engine).items():
-        for ref in refs:
+    extras = group_extras(engine)
+    for records in gear_sessions.sessions(_group_gear(engine)) if extras else []:
+        # A session recorded twice used it once.
+        for ref in {ref for r in records for ref in extras.get(r["group_id"], [])}:
             entry = used.setdefault(ref, {"count": 0, "last": None})
             entry["count"] += 1
-            entry["last"] = max(filter(None, (entry["last"], days.get(group))), default=None)
+            entry["last"] = max(filter(None, (entry["last"], records[0]["date"])))
     out = []
     for item in gear_map.own_items(engine):
         ref = item["ref"]
@@ -461,14 +462,17 @@ def group_extras(engine: Engine) -> dict[str, list[str]]:
 
 
 def _group_gear(engine: Engine) -> list[dict[str, Any]]:
-    """Per activity: the gear its source gave it, and the gear that counts: yours
-    first, then the source's, then the sport's default from its start date on. Kept until
-    the activities or the gear choices change (``gear_cache``)."""
+    """Per activity: the gear its source gave it, and the gear it has: yours
+    first, then the source's, then the sport's default from its start date on. ``session``
+    is the record that counts when it was recorded twice (``gear_sessions``), else itself.
+    Kept until the activities or the gear choices change (``gear_cache``)."""
     kept = gear_cache.cached(engine, "group_gear", lambda: _read_group_gear(engine))
     return [dict(row) for row in kept]
 
 
 def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
+    from vibesynergy.query.plan import family
+
     gear_id = func.json_extract(activity.c.extra, "$.gear_id")
     with engine.connect() as conn:
         source_gear = {
@@ -479,7 +483,7 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
                 )
             )
         }
-        own = {r.source_ref: r.ref for r in conn.execute(select(activity_gear))}
+        own = {r.source_ref: (r.ref, r.updated_at) for r in conn.execute(select(activity_gear))}
         defaults = {r.sport: (r.ref, r.since) for r in conn.execute(select(gear_default))}
         groups = conn.execute(
             select(
@@ -488,19 +492,31 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
                 activity_unified.c.local_date,
                 activity_unified.c.distance_m,
                 activity_unified.c.sources,
+                activity_unified.c.start_utc,
+                func.coalesce(
+                    func.nullif(activity_unified.c.moving_s, 0), activity_unified.c.elapsed_s
+                ),
             )
         ).all()
+    counts = gear_sessions.counting_record(
+        engine,
+        [
+            {"group_id": g[0], "family": family(g[1]), "day": g[2], "start": g[5], "seconds": g[6]}
+            for g in groups
+        ],
+    )
     out = []
-    for group_id, sport, day, distance, sources in groups:
+    for group_id, sport, day, distance, sources, start, _seconds in groups:
         sources = sources or []
         base = next((source_gear[s] for s in sources if s in source_gear), None)
         mine = [own[s] for s in sources if s in own]
+        usual = defaults[sport][0] if sport in defaults and day >= defaults[sport][1] else None
         if mine:
-            ref, how = mine[0], "own"
+            ref, how = gear_sessions.latest(mine), "own"
         elif base:
             ref, how = base, "source"
-        elif sport in defaults and day >= defaults[sport][1]:
-            ref, how = defaults[sport][0], "default"
+        elif usual:
+            ref, how = usual, "default"
         else:
             ref, how = None, None
         out.append(
@@ -513,30 +529,18 @@ def _read_group_gear(engine: Engine) -> list[dict[str, Any]]:
                 "base": base,
                 "ref": ref,
                 "how": how,
+                "own": mine,
+                "default": usual,
+                "start": start,
+                "session": counts.get(group_id, group_id),
             }
         )
     return out
 
 
 def _adjustments(engine: Engine) -> dict[str, dict[str, Any]]:
-    """What your own gear choices add to (or take off) each item's totals."""
-    out: dict[str, dict[str, Any]] = {}
-
-    def add(ref: str, sign: int, row: dict[str, Any]) -> None:
-        entry = out.setdefault(ref, {"count": 0, "m": 0.0, "last": None})
-        entry["count"] += sign
-        entry["m"] += sign * row["m"]
-        if sign > 0:
-            entry["last"] = max(filter(None, (entry["last"], row["date"])))
-
-    for row in _group_gear(engine):
-        if row["ref"] == row["base"]:
-            continue
-        if row["base"]:
-            add(row["base"], -1, row)
-        if row["ref"]:
-            add(row["ref"], 1, row)
-    return out
+    """What your own gear choices add to (or take off) each item's totals, a session once."""
+    return gear_sessions.adjustments(_group_gear(engine))
 
 
 def activity_gear_of(
@@ -623,7 +627,9 @@ def set_gear_default(engine: Engine, sport: str, ref: str | None, today: date) -
 
 def gear_services(engine: Engine, today: date) -> dict[str, list[dict[str, Any]]]:
     with engine.connect() as conn:
-        rows = conn.execute(select(gear_service).order_by(gear_service.c.what)).mappings().all()
+        t = gear_service  # by column, so a look before an upgrade can read it too
+        columns = (t.c.id, t.c.ref, t.c.what, t.c.every_km, t.c.every_days, t.c.last_km)
+        rows = conn.execute(select(*columns, t.c.last_done).order_by(t.c.what)).mappings().all()
     out: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         item = {k: row[k] for k in ("id", "what", "every_km", "every_days", "last_km")}
@@ -678,6 +684,7 @@ def add_service(
                 every_days=every_days,
                 last_done=today,
                 last_km=km_now,
+                counted_once=True,
                 updated_at=utc_now(),
             )
         )
@@ -689,7 +696,13 @@ def service_done(engine: Engine, service_id: str, *, km_now: float | None, today
         found = conn.execute(
             gear_service.update()
             .where(gear_service.c.id == service_id)
-            .values(last_done=today, last_km=km_now, updated_at=utc_now())
+            .values(
+                last_done=today,
+                last_km=km_now,
+                last_km_before=None,
+                counted_once=True,
+                updated_at=utc_now(),
+            )
         )
     if found.rowcount != 1:
         raise ValueError("no such maintenance item")

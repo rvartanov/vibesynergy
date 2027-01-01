@@ -27,6 +27,11 @@ SQLite has no writable temporary directory), the update goes on without a rollba
 database is fine: `db upgrade` keeps exit code 0 and prints `WARNING: Knowledge base not up to
 date` with the reasons, and `update` puts that line in its log. Solve the cause and run
 `vibesynergy db upgrade` again; it also repairs the search index.
+Schema 0120 adds two columns to the gear maintenance table. Right after it, `db upgrade`
+corrects the distance at each last service for sessions that were recorded twice, and prints
+old and new per item. `vibesynergy gear correct --dry-run` shows the same without writing, also
+before the upgrade. `vibesynergy gear correct --undo` puts the old distances back, and so does a
+downgrade of the schema.
 It never commits, tags, pushes or releases anything; the maintainer does that with
 the **Release** workflow in the GitHub Actions tab (on `main`) or `vibesynergy release`.
 The release workflow publishes the tagged container image; deploying remains a separate
