@@ -263,7 +263,17 @@ def _prepare_sessions(
     """(id, wanted row or None to take it out or put it back, the change) per session change;
     rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
     use that keeps the session out of the plan (#256); the row says so, and ``put_back``
-    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out."""
+    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out.
+    Nothing is written here, so the knowledge base is read once for all of them."""
+    from vibesynergy.query import request_memo
+
+    with request_memo.scope():
+        return _prepared(engine, plan_id, sessions)
+
+
+def _prepared(
+    engine: Engine, plan_id: str, sessions: list[dict[str, Any]]
+) -> list[tuple[str, dict[str, Any] | None, dict[str, Any]]]:
     out: list[tuple[str, dict[str, Any] | None, dict[str, Any]]] = []
     for item in sessions:
         if item.get("remove") or item.get("put_back"):

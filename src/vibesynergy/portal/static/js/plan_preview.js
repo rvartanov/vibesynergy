@@ -41,6 +41,9 @@ function stateText(state) {
   return bits.join(" · ") || t("none");
 }
 
+// A week in which only workouts move has nothing to say about itself.
+const sameText = (data, week) => (data.template && !week.after ? t("stays the same") : stateText(week.after));
+
 function weekName(week) {
   return week.week != null ? t("Week {n}", { n: week.week }) : t("Week of {date}", { date: shortDate(week.monday) });
 }
@@ -67,7 +70,7 @@ function weeksHtml(data) {
   if (!data.weeks.length) return "";
   const rows = data.weeks.map((w) => {
     const same = JSON.stringify(w.before) === JSON.stringify(w.after);
-    const state = same ? esc(stateText(w.after)) : `${esc(stateText(w.before))} → ${esc(stateText(w.after))}`;
+    const state = same ? esc(sameText(data, w)) : `${esc(stateText(w.before))} → ${esc(stateText(w.after))}`;
     return `<tr><th scope="row">${esc(weekName(w))}<div class="sub">${esc(shortDate(w.monday))}</div></th>
       <td>${state}</td><td>${esc(countsText(w.sessions) || "–")}</td></tr>`;
   }).join("");
@@ -241,7 +244,10 @@ function warningText(w) {
 }
 
 function warningsHtml(data) {
-  const lines = data.warnings.map((w, i) => [warningText(w), choicesHtml(w, i)]).filter(([x]) => x);
+  const text = (w) => (data.template && w.kind === "large_beyond_horizon"
+    ? t("This changes weeks further ahead too: {weeks} weeks and {sessions} workouts.", { weeks: w.weeks ?? 0, sessions: w.sessions ?? 0 })
+    : warningText(w));
+  const lines = data.warnings.map((w, i) => [text(w), choicesHtml(w, i)]).filter(([x]) => x);
   if (!lines.length) return "";
   return `<div class="notice warning plan-preview-warnings"><h3>${esc(t("Note"))}</h3><ul>${lines.map(([x, c]) => `<li>${esc(x)}${c}</li>`).join("")}</ul></div>`;
 }
@@ -377,10 +383,18 @@ function lastsText(g) {
  * you do now, and the longest sessions. */
 export function glanceText(data) {
   const g = data.glance;
-  // A template counts in minutes: "1.95 hours" says no more than 2.
-  const about = (hours) => (data.template ? Math.round(hours * 10) / 10 : hours);
-  const from = hoursText(about(g.first_hours));
-  const to = hoursText(about(g.peak_hours));
+  // A template counts in minutes, as the chart above it does.
+  if (data.template) {
+    const [from, to] = [g.first_hours, g.peak_hours].map((hours) => hoursMinutes(hours * 3600));
+    return [
+      lastsText(g),
+      from === to ? t("You start with {from} a week.", { from }) : t("You start with {from} a week, and grow to {to}.", { from, to }),
+      g.fixed_min ? t("Your fixed trainings come on top of that: up to {time} a week.", { time: hoursMinutes(g.fixed_min * 60) }) : "",
+      longestText(g.longest),
+    ].filter(Boolean);
+  }
+  const from = hoursText(g.first_hours);
+  const to = hoursText(g.peak_hours);
   const now = data.start_point?.used ? data.start_point.average : null;
   const grows = g.peak_hours - g.first_hours >= 0.5;
   const near = isNum(now) && Math.abs(now - g.first_hours) <= 0.1 * now;
@@ -414,6 +428,11 @@ function toKnowHtml(data) {
 }
 
 const SPORT = { run: N("Running"), ride: N("Cycling"), swim: N("Swimming") };
+const ASKS = {
+  run: N("Your goal asks a longest run of at least {time}."),
+  ride: N("Your goal asks a longest ride of at least {time}."),
+  swim: N("Your goal asks a longest swim of at least {time}."),
+};
 const inMinutes = (minutes) => hoursMinutes(minutes * 60);
 
 function startLine(sport, start, several) {
@@ -452,7 +471,7 @@ export function templateHtml(data) {
     // Only where the page can go there: the plan form.
     if (found.first_steps && data.first_steps) lines.push(`<p><button class="btn" type="button" data-first-steps>${esc(t("Go to \"{plan}\"", { plan: found.first_steps.name }))}</button> <span class="sub">${esc(t("Your answers are kept."))}</span></p>`);
     // Short of the goal the sentence above has the numbers.
-    if (asks.length && found.outlook.state === "on_course") lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => (sport === "ride" ? t("Your goal asks a longest ride of at least {time}.", { time: inMinutes(minutes) }) : t("Your goal asks a longest run of at least {time}.", { time: inMinutes(minutes) }))).join(" "))}</p>`);
+    if (asks.length && found.outlook.state === "on_course") lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => t(ASKS[sport], { time: inMinutes(minutes) })).join(" "))}</p>`);
   }
   return `<div class="plan-preview-template">${lines.join("")}</div>${chartHtml(data) || SEASON_CHART}`;
 }
@@ -469,7 +488,9 @@ function firstWeeksHtml(data) {
 }
 
 function firstPlanHtml(data) {
-  const rest = data.warnings.filter((w) => !toKnow(w) && w.kind !== "hours_cap");
+  // A plan that is made again changes every week: that is what was asked.
+  const whole = (w) => data.template?.fresh && w.kind === "large_beyond_horizon";
+  const rest = data.warnings.filter((w) => !toKnow(w) && w.kind !== "hours_cap" && !whole(w));
   return `${templateHtml(data)}<div class="plan-preview-glance">${glanceText(data).map((x) => `<p>${esc(x)}</p>`).join("")}</div>
     ${toKnowHtml(data)}
     ${newSportsHtml(data)}${data.template ? firstWeeksHtml(data) : ""}

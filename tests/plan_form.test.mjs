@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockedHtml, firstPick, goalsHtml, makeHtml, methodsHtml, pickMethod, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
+import { blockedHtml, firstPick, goalsHtml, kindsHtml, makeHtml, methodsHtml, pickMethod, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
 import { bodyHtml, SEASON_CHART, templateHtml } from "../src/vibesynergy/portal/static/js/plan_preview.js";
 
 // Made-up races.
@@ -28,6 +28,24 @@ test("a goal or method without a template is grey, with the reason; plans withou
   const methods = methodsHtml(DATA, PICKED);
   assert.match(methods, /value="pyramidal" aria-describedby="plan-method-pyramidal" checked>.*id="plan-method-pyramidal">Mostly easy, some work around your threshold.*<details name="plan-methods"><summary>Other methods \(1\).*id="plan-method-method">These methods have no.*value="friel" disabled aria-describedby="plan-method-method".*<\/details>/s);
   assert.match(methodsHtml({ ...DATA, goals: [race("a", { lacks: "core sessions" })] }, PICKED), /cannot: core sessions/);
+});
+
+test("a ride asks what kind of race it is, and each kind has its own methods", () => {
+  const method = (id, reason = null) => ({ id, name: id, reason, under_way: null });
+  const kinds = [
+    { id: "time_trial", distance: "time_trial", reason: null, lacks: null, method: "coggan", methods: [method("coggan"), method("friel", "method")] },
+    { id: "gran_fondo", distance: "gran_fondo", reason: null, lacks: null, method: "friel", methods: [method("coggan"), method("friel")] },
+  ];
+  const data = { ...DATA, goals: [race("r", { ...kinds[1], id: "r", sport: "ride", kind: "gran_fondo", kinds })] };
+  const first = { goal: "r", method: "friel" };
+  assert.match(goalsHtml(data, first), /value="r" checked/);
+  assert.match(kindsHtml(data, first), /What kind of race is it\?.*value="time_trial" aria-describedby="plan-kind-time_trial">.*value="gran_fondo" aria-describedby="plan-kind-gran_fondo" checked>/s);
+  assert.match(methodsHtml(data, first), /value="friel" aria-describedby="plan-method-friel" checked/);
+  assert.match(methodsHtml(data, { ...first, kind: "time_trial", method: "coggan" }), /value="friel" disabled/);
+  assert.equal(planAnswers(data, first, OUTCOME).details.settings.distance, "gran_fondo");
+  assert.equal(planAnswers(data, { ...first, kind: "time_trial" }, OUTCOME, { goOn: true }).details.settings.distance, "time_trial");
+  assert.equal(kindsHtml(DATA, PICKED), "");
+  assert.ok(!("distance" in planAnswers(DATA, PICKED, OUTCOME).details.settings));
 });
 
 test("a goal begins with the method that is recommended first, not the first of the list", () => {
@@ -71,6 +89,24 @@ test("without enough time the form says why and what does work, and makes nothin
   assert.ok(!/data-first-steps|data-later|data-shorter/.test(bare) && /data-anyway/.test(bare));
   const running = { ...DATA, goals: [race("a", { methods: [{ ...METHODS[1], under_way: { since: "2026-12-07" } }] })] };
   assert.match(shortHtml(running, PICKED, NO_TIME), /your plan stays as it is/);
+});
+
+test("when a later race is not enough the form says what is, or that nothing is yet", () => {
+  const found = (no_time) => shortHtml(DATA, PICKED, { ...NO_TIME, no_time: { lacks: ["x"], ...no_time } });
+  const days = found({ more: { days: 4, from: "2027-08-01" } });
+  assert.match(days, /A later race alone is not enough\. With 4 training days a week there is enough time from [^<]*2027\..*data-more-time>Change my training days/s);
+  assert.ok(!/data-later/.test(days));
+  assert.match(found({ more: { hours: 7.5 } }), /With at most 7\.5 hours a week you do get there\..*data-more-time>Change my hours/s);
+  assert.match(found({ more: { days: 4, hours: 8 } }), /With 4 training days and at most 8 hours a week you do get there/);
+  assert.match(found({}), /A later race is not enough either/);
+  assert.ok(!/A later race is not enough either/.test(found({ from: "2027-08-01" })));
+});
+
+test("too few hours say how many the goal needs, and the answer can be changed there", () => {
+  const stays = { blocked: { what: ["x"], leave_out: null, calendar: false, settings: false, more: { hours: 7.5 }, max: 6 } };
+  const html = blockedHtml(DATA, PICKED, stays);
+  assert.match(html, /up to 7\.5 hours.*You gave at most 6\..*data-hours>Show my plan with at most 7\.5 hours a week.*data-former/s);
+  assert.ok(!/data-former/.test(blockedHtml(DATA, PICKED, stays, { goOn: true })));
 });
 
 test("both ways get the same answers, and a season that starts next Monday", () => {
@@ -131,8 +167,10 @@ test("the preview says where you start, the outlook and the first weeks, with on
   const named = [{ ...FIRST[0], sessions: [{ ...FIRST[0].sessions[0], name: "Easy run 45 min" }] }];
   assert.equal(bodyHtml({ ...PREVIEW, first_weeks: named, template: template() }).match(/45 min/g).length, 1);
   assert.match(html, /longest run of at least 1 h 36 min/);
-  assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.95 }, template: template() }), /start with 2 hours/);
-  assert.match(bodyHtml({ ...PREVIEW, glance: { ...PREVIEW.glance, first_hours: 1.02 }, template: template() }), /start with 1 hour a week/);
+  // Counted as the chart above it does, with what comes on top.
+  const glance = { ...PREVIEW.glance, first_hours: 1.95, fixed_min: 75 };
+  assert.match(bodyHtml({ ...PREVIEW, glance, template: template() }), /start with 1 h 57 min a week, and grow to 5 h 00 min\..*fixed trainings come on top of that: up to 1 h 15 min a week/s);
+  assert.match(bodyHtml({ ...PREVIEW, template: template({ asks: { swim: 42 } }) }), /longest swim of at least 42 min/);
   assert.match(html, /, 15 min of hard work/);
   assert.match(templateHtml({ template: template({ starts: { run: { quality: 25 } } }), new_plan: true }), />an estimated 25 min of hard work/);
   const tight = templateHtml({ ...PREVIEW, template: template({ outlook: { state: "tight", text: "Made-up tight." } }) });
@@ -150,6 +188,17 @@ test("a plan that is replaced says so, a plan that goes on too, and without a te
   assert.match(templateHtml({ ...PREVIEW, new_plan: false, template: template({ fresh: false }) }), /do not change it/);
   assert.equal(templateHtml(PREVIEW), "");
   assert.ok(!bodyHtml(PREVIEW).includes("data-season-chart"));
+});
+
+test("a plan that is made again does not call that a large change, nor a week that only moves 'none'", () => {
+  const moved = { monday: "2027-01-11", week: 1, before: null, after: null, sessions: { added: 0, moved: 2, changed: 0, removed: 0 }, list: null };
+  const large = { kind: "large_beyond_horizon", weeks: 14, sessions: 67 };
+  const data = { ...PREVIEW, new_plan: false, weeks: [moved], warnings: [large] };
+  const again = bodyHtml({ ...data, template: template() });
+  assert.ok(!again.includes("horizon"));
+  assert.match(again, /<td>stays the same<\/td><td>2 moved/);
+  assert.match(bodyHtml({ ...data, template: template({ fresh: false }) }), /weeks further ahead too: 14 weeks and 67 workouts/);
+  assert.match(bodyHtml(data), /Large change beyond the horizon.*<td>none<\/td>/s, "as it was without a template");
 });
 
 test("a plan that stays short of its goal says so first, and a start from nothing leads to the first steps", () => {

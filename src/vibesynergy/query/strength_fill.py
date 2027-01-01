@@ -315,13 +315,17 @@ def _window(checker: strength_load.Checker, today: date) -> tuple[date, date]:
 
 def on_write(engine: Engine, day: date, workout: dict[str, Any]) -> None:
     """Fill the weights of a session about to be stored, in place. A failure leaves the
-    session as written: the plan check then names what is missing."""
+    session as written: the plan check then names what is missing. Within one
+    ``request_memo.scope`` the sessions share what they are filled from."""
     from vibesynergy.core.timeutil import user_today
+    from vibesynergy.query import request_memo
 
     if not workout.get("garmin_block"):
         return
     try:
-        checker = strength_load.Checker(engine)
+        checker = request_memo.once(
+            ("strength_fill", engine), lambda: strength_load.Checker(engine)
+        )
         first, last = _window(checker, user_today())
         if first <= day <= last:
             _apply(checker, day, workout)

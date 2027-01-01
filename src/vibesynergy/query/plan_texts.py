@@ -648,6 +648,20 @@ TRIATHLON = {
 }
 
 
+def _more_time(more: dict[str, Any], tr: i18n.Translator) -> str:
+    """This distance with more training days or hours a week (``template_season``)."""
+    given = []
+    if more.get("days"):
+        given.append(tr("{n} training days a week", n=more["days"]))
+    if more.get("hours"):
+        given.append(tr("at most {n} hours a week", n=_number(more["hours"], tr)))
+    what = f" {tr('and')} ".join(given)
+    if more.get("from"):
+        day = format_user_date(date.fromisoformat(more["from"]))
+        return tr("this distance from {date} with {what}", date=day, what=what)
+    return tr("this distance with {what}", what=what)
+
+
 def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """There is not enough time for the goal, so no plan was made: why, and what works."""
     helps = flag["helps"]
@@ -659,6 +673,8 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
                 date=format_user_date(date.fromisoformat(helps["from"])),
             )
         )
+    if more := helps.get("more"):
+        works.append(_more_time(more, tr))
     if helps.get("goal"):
         works.append(
             tr(
@@ -750,6 +766,13 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
 
 
 def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    if more := flag.get("more"):
+        return tr(
+            "No plan was made: in its fullest week this goal asks more than your most of {max} "
+            "hours. What does work: {what}.",
+            max=_number(flag["max"], tr),
+            what=_more_time(more, tr),
+        )
     return tr(
         "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
         "take the template back: your weeks are then calculated without your answers about "

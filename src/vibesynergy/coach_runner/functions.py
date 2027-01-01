@@ -1613,7 +1613,8 @@ DETAIL_KEYS = (
     "equipment",
 )
 # What the plan form with the wizard (#1189) sends besides, while plan templates are on.
-WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength", "short_of_goal")
+# ``distance``: the kind of race, where the race itself does not say it (a ride).
+WIZARD_KEYS = ("builder", "starting_point", "hours_max", "strength", "short_of_goal", "distance")
 # Next to those: ``long_days``, per sport the days of the long session he changed (his other day
 # preferences stay as they are when it is saved), and ``cleared``, the settings he took back.
 WIZARD_DETAILS = ("long_days", "cleared")

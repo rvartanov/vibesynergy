@@ -375,11 +375,19 @@ when there is no template for it (`query/plan_start.py`).
   form goes on with the same answers. "Make a plan anyway" sends `short_of_goal` along.
 - **When something else keeps a template from being used** the preview has `stays.blocked`: what,
   in words, and `leave_out`, the setting that leaves it out (none when a plan cannot do without,
-  such as too few hours). The form offers that, or the week calculation knowingly (`builder` taken
+  such as too few hours). With too few hours it has `more.hours`, how many the goal needs, really
+  tried, and the form offers to make the plan with that many. The form offers that, or the week calculation knowingly (`builder` taken
   back, and the answers about the start with it). A plan under way that goes on is not replaced.
 - **The AI coach** gets the request after the same check of the time, with the same choices. What
   a template cannot hold is no obstacle there: the coach plans around it. "Make a plan anyway"
   tells the coach that the athlete knows the plan stays short.
+- **A ride asks what kind of race it is**: a time trial, a road race or a gran fondo. The distance
+  does not decide that. `GET plan/form` gives a ride its `kinds`, each with its own methods, and the
+  first choice: what the athlete chose before, else what the name of the race says, else the class
+  of its kilometres (`[plan_bands.ride]` of `race-formats`). The form sends it as `distance`.
+- **One way of counting.** The preview counts its weeks and hours as the chart does: from the first
+  week to the race, a week off included, and the workouts of the plan itself. What the athlete's
+  fixed trainings take on top is said beside it.
 - **The first method** of a goal is the one the knowledge base recommends for it (`first_choice`
   in `[goals.*]`), unless the athlete chose another or has a plan for that goal.
 - **For who starts out** the season chart begins with hours in the form, and says what load is
@@ -562,7 +570,8 @@ plan template made; any other run keeps such a step without a target, as before.
 - **When in doubt no template.** Another goal or method than there is a template for,
   another main (A) race before the goal, a race block that does not fit, a
   triathlon without any pool, a rhythm without recovery weeks, a calm
-  start, too few hours for the smallest size or a template with faults: each has a code and none
+  start, fewer hours than the smallest size asks (only hours the athlete gave: those of the plan
+  there is are no limit) or a template with faults: each has a code and none
   is half supported.
 - **What stands in the way is the athlete's choice.** A new plan with answers about the start
   (`starting_point`) for a goal and method with a template is not handed to the week calculation
@@ -578,7 +587,8 @@ plan template made; any other run keeps such a step without a target, as before.
   would fill the same weeks with harder work and not say so. The athlete reads what is lacking and
   what does work: from which day a race of this distance has a plan, and the longest shorter
   distance that has one on this day. Both were really made with the athlete's own days, hours and
-  start; for a triathlon the shorter one is the distance with the longest ride that works. The
+  start. When fewer training days than the smallest plan has, or too few hours, are what stands in
+  the way, `more` says how many it takes, and from which day when it is a later race too; for a triathlon the shorter one is the distance with the longest ride that works. The
   athlete can choose a plan that stays short of the goal: the setting `short_of_goal` holds the
   goal it is about (the refusal has it), so another goal or date asks again. It counts for one
   plan: the build takes it out of the settings, and starting again asks again. A plan that has not

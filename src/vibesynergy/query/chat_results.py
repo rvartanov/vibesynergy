@@ -471,6 +471,10 @@ def settings_change(
     if isinstance(details, dict) and set(details) & {"settings", *functions.WIZARD_DETAILS}:
         keys = functions.detail_keys()
         change.update({k: v for k, v in (details.get("settings") or {}).items() if k in keys})
+        if "distance" in (details.get("settings") or {}):
+            # The kind of race the athlete chose goes before the kilometres of the race.
+            change.pop("custom", None)
+            change.update({"custom": None} if "custom" in stored else {})
         # Only what he changed: his other days stay as they are now (#1189).
         if isinstance(details.get("long_days"), dict):
             days_now = plan_preferences.active(stored.get("preferences") or {})
