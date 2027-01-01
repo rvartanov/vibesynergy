@@ -53,7 +53,7 @@ def assess(
     day) and ``shift``: how many points race pace moves from the template's own.
     The middle of race pace lies on what set it, and ``pace_from`` says what that is: the
     ``goal``; what is ``feasible``, when the goal or the template asks more; or the ``method``,
-    when the goal is too far from its race pace (then the sessions are not at goal pace) or
+    when the goal is too far above its race pace (then the sessions are not at goal pace) or
     there is none. Without race pace for this distance,
     or without a threshold, it is None."""
     rules = kb["goal_time"]
@@ -86,8 +86,8 @@ def assess(
         wanted, source = 0.0, "method"
         if goal_s:
             wanted, source = _speed_share(threshold_pace, goal_s, metres) - sum(own) / 2, "goal"
-            if abs(wanted) > rules["shift_max"]:
-                wanted, source = math.copysign(rules["shift_max"], wanted), "method"
+            if wanted > rules["shift_max"]:
+                wanted, source = float(rules["shift_max"]), "method"
         if wanted > top:
             wanted, source = top, "feasible"
         pace = {"shift": math.floor(wanted * 10) / 10, "pace_from": source}
@@ -109,10 +109,14 @@ def paced(found: dict[str, Any] | None, goal_s: float | None, race: str) -> dict
         return None
     metres = next(m for key, m, _ in race_predictions.TARGETS if key == race)
     source = found["pace_from"]
-    if source is None:  # no threshold to measure it by, or nothing to judge the goal with
+    if source is None:
+        # Without a threshold pace the sessions go by heart rate or feel as the method has them:
+        # only a pace near what the athlete can do fits that, and not one of an easy goal.
         source = {UNKNOWN: "method", AMBITIOUS: "feasible", TOO_FAR: "feasible"}.get(
             found["state"], "goal"
         )
+        if source == "goal" and goal_s > found["now"]["slow"]:
+            source = "method"
     seconds = {"goal": goal_s, "feasible": (found["feasible"] or {}).get("normal")}.get(source)
     out: dict[str, Any] = {
         "from": source,

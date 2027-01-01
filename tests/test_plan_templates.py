@@ -484,6 +484,39 @@ def test_race_pace_lies_around_a_realistic_goal_else_around_what_is_feasible(kb,
         assert words in text.split("Warmup")[0]
 
 
+@pytest.mark.parametrize("threshold", [280.0, 300.0, 330.0, None])
+@pytest.mark.parametrize("measure", ["heart_rate", "pace", "feel"])
+def test_what_the_workout_says_of_race_pace_is_true(kb, base, measure, threshold):
+    """From a goal far too fast to one far slower than the athlete can do: a goal they can do
+    is the pace, "faster than can be expected" is only said of one that is, and a pace beside
+    another target fits it."""
+    for goal in range(4800, 10200, 300):
+        found = _judge(kb, goal, threshold_pace=threshold)
+        said = goal_time.paced(found, goal, "half")
+        assert said
+        can = goal >= found["feasible"]["normal"]
+        assert said["from"] in ({"goal", "method"} if can else {"feasible", "method"}), goal
+        if threshold == 300.0:
+            assert said["from"] == ("goal" if can else "feasible"), goal
+        if "pace" in said:
+            assert said["asked"] >= said["pace"] if can else said["asked"] < said["pace"]
+        method = plan_templates.measured(kb, base, "run", measure, "half", found["shift"], said)
+        done = workout_library.render("run_race_blocks", "en", method, reps=2, work_min=8)
+        text = done["text"]
+        assert ("faster than can be expected" in text) == (said["from"] == "feasible")
+        if "Race pace, around" in text:
+            if threshold is None:  # race effort: about what the athlete can do
+                assert found["feasible"]["normal"] <= said["pace"] * 21.0975 + 2
+                assert said["pace"] * 21.0975 <= found["now"]["slow"] + 2
+            else:
+                share = 100 * threshold / said["pace"]
+                moved = plan_templates.targets(kb, "run", "pace", "half", found["shift"])
+                target = moved["race"]["target"]
+                assert target["low"] - 1 <= share <= target["high"] + 1, goal
+            slow = threshold is not None and found["shift"] < -3
+            assert ("RPE 6-7) 8m" in text) != slow, goal
+
+
 @pytest.mark.parametrize("goal", [6600, 5000])
 def test_race_pace_is_written_in_the_athletes_own_unit(kb, base, monkeypatch, goal):
     miles = replace(localisation.region_defaults("nl"), distance="mi")
@@ -501,7 +534,8 @@ def test_race_pace_is_written_in_the_athletes_own_unit(kb, base, monkeypatch, go
 
 
 def test_a_goal_far_from_race_pace_is_said(kb):
-    assert _judge(kb, 7200, threshold_pace=300.0)["pace_from"] == "method"
+    assert _judge(kb, 6420, threshold_pace=330.0)["pace_from"] == "method"
+    assert _judge(kb, 7200, threshold_pace=300.0)["pace_from"] == "goal"
     assert _judge(kb, 6800)["pace_from"] == "goal"
     assert _judge(kb, 5000, threshold_pace=300.0)["pace_from"] == "feasible"
     assert _judge(kb, 6500, threshold_pace=None)["pace_from"] is None

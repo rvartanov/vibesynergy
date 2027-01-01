@@ -486,6 +486,35 @@ def test_other_weights_still_go_to_the_replan(rt, monkeypatch) -> None:
     assert len(queued) == 1 and done["equipment"]["changed"] == 0
 
 
+@pytest.mark.parametrize("drills", [2, 4, 8])
+def test_a_short_technique_swim_from_before_follows_the_swim_gear(rt, drills) -> None:
+    """Stored when its text still explained every drill of the focus."""
+    from vibesynergy.query import swim_drills
+
+    method = workout_method.load(rt.engine)
+    before = replace(method, settings={**method.settings, swim_drills.EVERY: True})
+    week = _day(3).isocalendar()[1]
+    made = workout_library.render("swim_technique", "nl", before, week=week, drills=drills)
+    assert made["text"].count("• ") == 4
+    plan_model.set_session(
+        rt.engine,
+        session_id=None,
+        day=_day(3),
+        name=made["name"],
+        sport="Swim",
+        description=made["text"],
+        slot="swim",
+        reason="made up",
+        author="mcp",
+        template=workout_rerender.stamp(made, method, "nl"),
+    )
+    gear = [x for x in equipment_plan.groups(method)["swim"] if x != "pool"]
+    assert equipment_plan.save(rt, gear, [], TODAY)["changed"] >= 1
+    text = _texts(rt)[3]
+    assert "snorkel" not in text and "· boei" not in text and "· zoomers" not in text
+    assert text.count("• ") == drills // 2
+
+
 def test_the_hundreds_of_a_technique_swim_count_too() -> None:
     from vibesynergy.query import swim_drills
 

@@ -1514,13 +1514,29 @@ class _Maker:
         found = self.events
         if self._without(asked, EVENTS, found.off or found.quiet or found.hard):
             self.events = replace(template_events.NONE, moments=found.moments, room=found.room)
-        if self.origin and self.events.off:  # the weeks behind keep the rhythm they had
-            monday = asked.race - timedelta(days=asked.race.weekday())
-            rested = self._rested(self.first).items()
-            behind = [((monday - date.fromisoformat(d)).days // 7, rest) for d, rest in rested]
-            self.events = replace(self.events, behind=tuple(behind))
+        if self.origin and (behind := self._kept_rhythm()):
+            self.events = replace(self.events, behind=behind)
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
+
+    def _kept_rhythm(self) -> tuple[tuple[int, bool], ...]:
+        """Per week behind, in weeks to the race, whether it was a recovery week: they keep the
+        rhythm they had when a week off comes in, moves or goes. Nothing when the season has the
+        same of its own."""
+        asked = self.asked
+        monday = asked.race - timedelta(days=asked.race.weekday())
+        found = {
+            (monday - date.fromisoformat(d)).days // 7: rest
+            for d, rest in self._rested(self.first).items()
+        }
+        if not self.events.off:
+            m = pt.method_of(self.kb, asked.method, "" if asked.three else asked.sports[0])
+            taper = self.kb["goals"][asked.goal]["taper_weeks"]
+            kinds = pt._kinds(m, taper, self.total)  # pyright: ignore[reportPrivateUsage]
+            kinds = template_races.rhythm(kinds, self.races, m["recovery_every"])
+            if all(found.get(n, k == "recovery") == (k == "recovery") for n, k, _ in kinds):
+                return ()
+        return tuple(found.items())
 
     def _rested(self, first: date) -> dict[str, bool]:
         """Per week of the plan behind, from ``first``: whether it was a recovery week."""
@@ -1582,11 +1598,12 @@ class _Maker:
         found = self.goal_time
         if found is None or self.goal_s is None or not found["now"]:
             return None
+        source = (self.pace or {}).get("from")  # what the workouts say, kept with the plan
         if self.goal_s > found["now"]["slow"]:
             said = "easy"
         elif found["state"] in ("ambitious", "too_far"):
             said = found["state"]
-        elif found["pace_from"] == "method":
+        elif found["pace_from"] == "method" and source != "goal":
             said = "pace"
         else:
             return None
@@ -1598,6 +1615,7 @@ class _Maker:
             "goal_s": round(self.goal_s),
             "now_s": [round(found["now"][k]) for k in ("fast", "slow")],
             "likely_s": round(found["feasible"]["normal"]),
+            **({"pace_from": source, "pace": self.pace.get("pace")} if self.pace else {}),
         }
 
     def _prefs(self) -> dict[str, Any]:

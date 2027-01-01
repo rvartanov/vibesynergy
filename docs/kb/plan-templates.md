@@ -670,7 +670,7 @@ gain_weeks = 12
 gain_weeks_max = 18
 gain = { cautious = 0.01, normal = 0.03, favourable = 0.05 }
 band = { high = 0.02, medium = 0.04 }
-# Zover boven of onder de gewone waarde mag een eigen doeltijd het racetempo zetten.
+# Zover boven de gewone waarde mag een eigen doeltijd het racetempo zetten.
 shift_max = 3
 # Wat een training met wedstrijdtempo erover zegt als er een doeltijd is: `step` op de stap zelf, de
 # andere in de uitleg, naar waar het tempo vandaan komt. `pace` en `asked` zijn een tempo met de

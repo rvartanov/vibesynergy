@@ -294,6 +294,18 @@ def _swim_words(kb: dict[str, Any], race: str) -> dict[Any, dict[str, Any]]:
     return {**feel, "race": table["race"][race]}
 
 
+def _felt(kb: dict[str, Any], sport: str, race: str, shift: float) -> Any:
+    """How race pace feels: as the race does, or when the goal is much slower than that pace
+    (``shift``) as the effort of which the pace is nearest."""
+    table = kb["measures"][sport]
+    own = table["race"][race]
+    if shift >= -kb["goal_time"]["shift_max"]:
+        return own["rpe"]
+    middle = sum(own["pace"]) / 2 + shift
+    known = [x for x in (*table.values(), *table["race"].values()) if "pace" in x and "rpe" in x]
+    return min(known, key=lambda x: abs(sum(x["pace"]) / 2 - middle))["rpe"]
+
+
 def measured(
     kb: dict[str, Any],
     base: Method,
@@ -333,7 +345,7 @@ def measured(
     table = targets(kb, sport, measure, race, shift)
     if "step" in told and measure != "pace":
         # With how it feels: else the zone of the target speaks, which has another pace.
-        table["race"] = {"rpe": kb["measures"][sport]["race"][race]["rpe"], **table["race"]}
+        table["race"] = {**table["race"], "rpe": _felt(kb, sport, race, shift)}
     table = {name: {**found, "counts": effort(kb, name, race)} for name, found in table.items()}
     settings = {**base.settings, EFFORT: table}
     if "swim_time" in kb:
