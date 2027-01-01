@@ -542,10 +542,11 @@ def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
 
 
 def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
-    """Whether the knowledge base has the key sessions of ``method`` for ``goal``: a run has
-    them per goal or sport, a triathlon per size. The names of the sizes are the same for all."""
-    keys = (kb["methods"].get(method) or {}).get("keys") or {}
+    """Whether the knowledge base has the key sessions of ``method`` for ``goal``."""
     g = kb["goals"][goal]
+    if method not in kb["methods"]:
+        return False
+    keys = pt.method_of(kb, method, g["sport"]).get("keys") or {}
     if g["sport"] == "triathlon":
         return set(g["sizes"]) <= set(keys)
     return goal in keys or g["sport"] in keys
@@ -1250,9 +1251,10 @@ def _never(asked: _Asked, kb: dict[str, Any]) -> frozenset[str]:
     """The workouts the settings leave out: without tests, every test of the method."""
     if asked.current.get("tests", True):
         return frozenset()
-    tests = kb["methods"][asked.method].get("tests")
-    named = {t for row in tests.values() for t in row} if isinstance(tests, dict) else set()
-    return frozenset({"run_test", *named})
+    if not asked.three:
+        return frozenset(pt.PLAIN[sport].test for sport in asked.sports)
+    tests = kb["methods"][asked.method]["tests"]
+    return frozenset(t for row in tests.values() for t in row)
 
 
 def _seconds_of(said: Any) -> float | None:
@@ -1305,12 +1307,12 @@ def _goal_then(engine: Engine, asked: _Asked, plan_id: str | None) -> float | No
 
 def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]) -> str:
     """The day the athlete wishes for a long session: the method's own when it is one of
-    them, else the last of them in the week."""
+    them, else the last of them in the week. Empty without a wish: the method chooses."""
     from vibesynergy.query import plan_preferences
 
     wished = [pt.DAYS[d] for d in plan_preferences.stored(current).get(key) or []]
     wished = [d for d in wished if not days or d in days]
-    return own if own in wished or not wished else wished[-1]
+    return own if own in wished else wished[-1] if wished else ""
 
 
 class _Act(NamedTuple):
@@ -1362,7 +1364,8 @@ class _Maker:
         known_now = _thresholds(engine)
         if set(workout_method.ride_kit(own)) & set((own.equipment or {}).get("off") or []):
             known_now["ride"].pop("ftp", None)  # no power to steer on: the next measure
-        m = kb["methods"][asked.method]
+        own_sport = asked.sports[0] if not asked.three else ""
+        m = pt.method_of(kb, asked.method, own_sport)
         self.measures = dict((origin or {}).get("measures") or {}) or {
             sport: pt.choose(kb, asked.method, sport, known_now[sport]) for sport in asked.sports
         }
@@ -1392,10 +1395,12 @@ class _Maker:
         self.strength = None if current.get("strength", True) else 0
         self.never = _never(asked, kb)
         self.race_day = pt.DAYS[asked.race.weekday()]
-        week = m["week"]
+        own_day = str(m["week"].get("long") or "")
         self.long_days = {
-            "run": _long_day(current, "long_run_days", str(week.get("long") or ""), days),
-            "ride": _long_day(current, "long_ride_days", "", days),
+            sport: _long_day(
+                current, f"long_{sport}_days", own_day if own_sport == sport else "", days
+            )
+            for sport in ("run", "ride")
         }
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
@@ -2068,6 +2073,7 @@ class _Maker:
         hard work than was stored."""
         found: dict[str, list[dict[str, Any]]] = {}
         heavy: set[str] = set()
+        rules = {**self.kb["rules"], **self.kb["goals"][self.asked.goal].get("rules", {})}
         for sport in self.asked.sports:
             mine = [s for s in week if s["sport"] == sport]
             open_, held = [s for s in mine if self._open(s)], [s for s in mine if not self._open(s)]
@@ -2079,7 +2085,7 @@ class _Maker:
             hard = [
                 pt.DAYS.index(s["day"])
                 for s in held
-                if pt._demanding(self.kb["rules"], s["did"])  # pyright: ignore[reportPrivateUsage]
+                if pt._demanding(rules, s["did"], sport)  # pyright: ignore[reportPrivateUsage]
             ]
             pool.sort(key=lambda s: s["rank"])
             new = self._no_longer(pool[: len(open_)], open_)

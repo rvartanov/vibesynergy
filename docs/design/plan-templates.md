@@ -1,7 +1,8 @@
 # Plan templates
 
 Status: steps 0 to 4 of the building order are approved. `query/plan_templates.py` makes the
-running templates (5 km, 10 km, half marathon and marathon; pyramidal, polarised and 80/20) and
+running templates (5 km, 10 km, half marathon and marathon; pyramidal, polarised and 80/20), the
+ride templates (time trial, road race and gran fondo; Coggan, pyramidal and Friel) and
 `query/triathlon_templates.py` the sprint, Olympic, half and full triathlon (Friel), each in three
 sizes and fitted to an athlete; `query/goal_time.py` judges a goal time. Nothing here changes a plan
 until the maintainer has seen it.
@@ -100,6 +101,12 @@ another method's triathlon season, – shown grey with the reason.
 | 80/20 | yes | yes | yes | yes | |
 | Friel | | | | | yes |
 
+| Method | Time trial | Road race | Gran fondo |
+|---|---|---|---|
+| Coggan | yes | yes | yes |
+| Pyramidal | | | yes |
+| Friel | | | yes |
+
 Every other pair is served by the week calculation. These running methods have no template yet:
 
 | Method | Why not |
@@ -113,6 +120,28 @@ A method can have its own race pace in the long run of a goal (`long_race`) and 
 weeks (`goal_tests`). Else it takes the goal's. `tests/test_run_goals.py` holds the running
 pairs to the same rules: from somebody who never ran to an experienced runner, 3 to 7 days and
 6 to 40 weeks.
+
+**Riding** goes through the same code as running (`plan_templates.season`), with its own values:
+
+- What a method does otherwise in one sport stands in `[methods.<method>.by_sport.ride]`, and
+  the growth and first steps of the sport in `[rules.by_sport.ride]` (`method_of`, `rules_of`).
+- Coggan has two key sessions a week, in the base too (`second_base`: tempo next to sweet spot),
+  and at least 80% easy riding from 8 hours a week (`easy_share_over`). A second key session is
+  left out when the week would lose too much riding by it (`second_week_share`), unless an
+  easy ride still fits next to it and the week holds what the goal asks and most of what it
+  would hold without (`second_kept_share`). On three rides a week more riding therefore gives
+  a longer easy ride and one key session, not less riding. Without a long day of the athlete's own, the long ride goes to the
+  other day of the weekend when only that leaves 48 hours around two key sessions. When hard
+  work has to wait, both key sessions get shorter before the second one goes.
+- Somebody without hard work behind them starts with two key sessions of tempo or sweet spot,
+  also when those weeks fall in the build of a short season (`base_first`).
+- An FTP test comes every 8 weeks: a recovery week comes every 4, and two tests are at least 6
+  weeks apart (`season-method`).
+- Every session works by power, by heart rate and by feel.
+- Polarised for short ride races and Block have no template yet. Gravel and mountain bike stay
+  with the week calculation: their terrain asks more than the profile of the road.
+
+`tests/test_ride_goals.py` measures the share of each zone against what the method says.
 
 ### What changes against the current offer
 
@@ -165,7 +194,7 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   Who hardly runs builds up from two short runs a week, and a season that stands still is a fault. It gets shorter
   before a load week holds fewer runs than a recovery week.
 - **A week that is too small** for its hard work gets less of it: first the second key session
-  goes, then repeats. The easy share is never what gives.
+  goes, then repeats; in a sport that promises two a week both get shorter first. The easy share is never what gives.
 - **Days**: the hard days keep 48 hours between them on the athlete's own days. Without room for
   a hard day there is none, and the outlook says so. A long day the athlete wishes counts only
   when it is one of those days.

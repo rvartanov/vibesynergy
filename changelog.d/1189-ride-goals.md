@@ -1,0 +1,2 @@
+- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): the time trial, the road race and the gran fondo have a template, by power, by heart rate or by feel. Coggan (sweet spot) has all three; the pyramidal method and Friel have the gran fondo (#1189).
+- The plan form, behind the same switch, no longer offers Friel for a running race: it has a template for a triathlon and a gran fondo only (#1189).
