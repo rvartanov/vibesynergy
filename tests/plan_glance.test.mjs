@@ -34,3 +34,15 @@ test("no plan without a race: the way to the ready-made plans, and no builder's 
   assert.equal(cannotApply({ new_plan: false, error: "x" }), false);
   assert.ok(!changeProblem({ message: "plan_builder: friel needs a race", english: "plan_builder: friel needs a race" }).includes("plan_builder"));
 });
+
+test("the preview says how many agreed trainings stay, also for a plan that is made again", async () => {
+  const { agreedText, bodyHtml } = await import("../src/vibesynergy/portal/static/js/plan_preview.js");
+  const none = { weeks: 0, targets: 0, sessions: 0 };
+  const data = { plan: true, agreed: 3, counts: none, sessions: {}, weeks: [], warnings: [], races: [], blocks: [], new_sports: [] };
+  assert.equal(agreedText({ agreed: 0 }), "");
+  assert.match(agreedText(data), /^3 trainings you agreed to or changed stay as they are\. Ask your AI coach/);
+  assert.match(agreedText({ agreed: 1 }), /^1 training you agreed to or changed stays as it is\./);
+  assert.match(bodyHtml(data), /3 trainings you agreed/);
+  assert.match(bodyHtml({ ...data, glance: GLANCE }), /3 trainings you agreed/);
+  assert.ok(!bodyHtml({ ...data, agreed: 0 }).includes("you agreed"));
+});
