@@ -227,7 +227,7 @@ def test_zone_changes_keep_history(garmin, monkeypatch) -> None:
     fake.hr_max = 185  # the athlete edits max HR later
     from vibesynergy.store import raw as raw_module
 
-    later = raw_module.utc_now() + timedelta(days=400)
+    later = raw_module.utc_now() + timedelta(days=90)  # another day, whatever today is
     monkeypatch.setattr(raw_module, "utc_now", lambda: later)
     rt.sync.sync("garmin", ["heart_rate_zones"])
     rows = sorted(_rows(rt, zone_set), key=lambda r: r["valid_from"])
