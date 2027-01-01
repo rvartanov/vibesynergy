@@ -13,6 +13,7 @@ from test_run_goals import OF_THE_CALCULATION
 from vibesynergy import i18n
 from vibesynergy.query import (
     plan_audit,
+    plan_builder,
     plan_invariants,
     plan_templates,
     plan_texts,
@@ -476,10 +477,14 @@ class _Little(_Case):
 def test_too_little_time_offers_a_shorter_swim(installed, monkeypatch):
     monkeypatch.setenv(template_season.ENV, "1")
     case = _Little(method="css", sport="swim", distance="5k", weeks=8, hours=(2, 8), recent=True)
-    season, refused, error = plan_audit.build(installed, case)
-    assert (season, error) == (None, None)
-    assert "of 3,800 metres" in refused
-    assert "or 1500 m on this day" in refused
+    with (
+        plan_audit.with_races(installed.engine, case),
+        plan_builder.pending(case.settings()),
+        pytest.raises(plan_builder.Stays) as refused,
+    ):
+        plan_builder.draft(installed.engine, installed.settings.data_dir, plan_audit.TODAY)
+    assert "of 3,800 metres" in str(refused.value)
+    assert "or 1500 m on this day" in str(refused.value)
 
 
 @EVERY
@@ -497,18 +502,23 @@ def test_the_plan_audit_finds_nothing(installed, monkeypatch, goal):
     case = context.resolved(case)
     plan = context.plan(case)
     kb = context.season_kb(plan)
-    full = {s["date"] for w in season["weeks"] if w["kind"] == "load" for s in w["sessions"]}
+    method = _plain(goal)
+    easy = [
+        workout_model.total_metres(plan_templates.build(method, s["template"], s["params"]))
+        for w in season["weeks"]
+        if w["kind"] == "load"
+        for s in w["sessions"]
+        if s["sport"] == "swim" and s["role"] == "easy"
+    ]
+    assert min(easy) >= 900  # a shorter one is hardly worth the way to the pool
     for check in plan_invariants.SEASON_CHECKS:
         # How far the long swim goes is metres here (below); those checks count minutes at 2:30.
         if check.__name__ in {*OF_THE_CALCULATION, *IN_MINUTES}:
             continue
         found = check(context, case, season, plan, kb)
-        if check.__name__ == "_limits":  # a lighter week has short swims, on purpose
-            found = [
-                f
-                for f in found
-                if not f.seen.startswith("swim long") and (f.where in full or "< min" not in f.seen)
-            ]
+        if check.__name__ == "_limits":
+            # The least is a distance here (below), and a lighter week has short swims on purpose.
+            found = [f for f in found if not f.seen.startswith("swim long") and ">" in f.seen]
         assert found == [], check.__name__
     longest = [s["params"]["hundreds"] * 100 for s in swims if s["template"] == "swim_continuous"]
     assert max(longest) >= GOALS[goal]

@@ -1413,7 +1413,7 @@ long_from = 1900
 long_to = 2700
 week_metres = [6500, 10000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
-easy_metres = { load = [900, 2200], recovery = [700, 2200], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
+easy_metres = { load = [1100, 2000], recovery = [700, 2200], peak = [900, 2200], taper = [700, 1650], race = [700, 1000] }
 
 [goals.1500m]
 sport = "swim"
@@ -1449,7 +1449,7 @@ long_from = 2200
 long_to = 3300
 week_metres = [7500, 12000]
 sessions = { load = 5, recovery = 4, peak = 5, taper = 4, race = 3 }
-easy_metres = { load = [1000, 2500], recovery = [700, 2500], peak = [1000, 2500], taper = [700, 1875], race = [700, 1000] }
+easy_metres = { load = [1100, 2000], recovery = [700, 2500], peak = [1000, 2500], taper = [700, 1875], race = [700, 1000] }
 
 [goals.3800m]
 sport = "swim"
