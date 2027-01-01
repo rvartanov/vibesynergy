@@ -1888,7 +1888,7 @@ class _Maker:
         }
         for r in self.rows:
             stamp = (r["workout"] or {}).get("template") or {}
-            load = (self.base.values(stamp.get("id")) or {}).get("load")
+            load = (self.base.values(str(stamp.get("id"))) or {}).get("load")
             if stamp.get("block") and load == "hard":
                 out.add(r["date"])
         return out
