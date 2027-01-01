@@ -200,6 +200,28 @@ def test_an_irregular_athlete_with_events_never_gets_a_jump(goal):
     player = replay.Replay(*_tools(), names)
     for week in player.run(14, who, replay.now_and_then(1, 0.7)):
         assert week.faults == [], week.left
+        ahead = [w for w in week.season["weeks"] if 0 < w["to_race"] < week.left]
+        for w in ahead:  # the club training stays where it is, whatever was done
+            club = ("thu", FIXED) in [(s["day"], s["role"]) for s in w["sessions"]]
+            assert club == (w["to_race"] != 6), (week.left, w["to_race"])
+
+
+@pytest.mark.parametrize("goal", ["half", "olympic_tri"])
+def test_a_little_around_a_week_away_is_never_worse_than_nothing(goal):
+    names = ("pyramidal" if goal == "half" else "friel", goal, "small")
+    away = frozenset(range(-42, -35))
+    kept = tuple(m for m in _every_week(3, "run", 45, "moderate", 12) if m.day not in away)
+    who = replace(_who(goal, "trains", 5), events=Events(off=away, moments=kept))
+    player = replay.Replay(*_tools(), names)
+
+    def planned(share: float) -> list[float]:
+        found = player.run(12, who, lambda n, left, s: share if left in (5, 7) else 1.0)
+        return [w.planned for w in found if w.left < 5]
+
+    nothing, little, half = planned(0.0), planned(0.2), planned(0.5)
+    assert all(b >= a - 5 - 1e-6 for a, b in zip(nothing, little, strict=True))
+    assert all(b >= a - 5 - 1e-6 for a, b in zip(little, half, strict=True))
+    assert sum(half) >= sum(nothing) - 1e-6
 
 
 # --- a plan of the athlete with events ---------------------------------------------------------
