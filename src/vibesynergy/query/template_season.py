@@ -50,8 +50,11 @@ SETTING = "builder"  # the builder setting: the plan's own choice
 START = "starting_point"  # the builder setting: what the athlete says about where they are
 AGAIN = "again"  # in those answers: the Monday from which the plan starts again with them
 SHORT_OF_GOAL = "short_of_goal"  # the builder setting: the goal the athlete takes a plan short of
+# The builder setting: what the athlete leaves out of the plan for one goal (``goal``: its key),
+# because a template cannot hold it (``what``: codes of ``LEAVABLE``).
+LEAVE_OUT = "leave_out"
 # They do not exist while plan templates are switched off.
-SETTINGS = (SETTING, START, SHORT_OF_GOAL)
+SETTINGS = (SETTING, START, SHORT_OF_GOAL, LEAVE_OUT)
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
 BUILDERS = (TEMPLATE,)
@@ -116,6 +119,10 @@ REASONS = (
     NOT_ENOUGH,
     RUNNING_PLAN,
 )
+# What stays in the calendar when a plan leaves it out, and the settings a plan can go without.
+IN_CALENDAR = (RACE_BETWEEN, RACE_AFTER, FIXED_MOMENTS, EVENTS)
+UNUSED = (SPORT_METHODS, RACE_BLOCKS, RHYTHM, TAPER, RECENT, CALM_START)
+LEAVABLE = (*IN_CALENDAR, *UNUSED)
 LATER_WEEKS = 52  # so much later a race is looked at when there is not enough time
 # The template's roles as the builder names them.
 ROLES = {"key": "key1", "css": "key1", "easy": "easy", "strides": "easy"}
@@ -153,10 +160,29 @@ def short_of_goal(value: Any) -> str:
     """The athlete's choice to have a plan although there is not enough time for the goal,
     checked: the goal it is about (its key, from the answer that there is not enough time).
     Another goal or date is another question."""
+    return _goal_key(value, SHORT_OF_GOAL)
+
+
+def _goal_key(value: Any, name: str) -> str:
     if not isinstance(value, str) or not 0 < len(value) <= MOST_KEY or value.count(":") != 4:
-        raise ValueError(f"plan_builder.{SHORT_OF_GOAL}: the goal of the plan")
+        raise ValueError(f"plan_builder.{name}: the goal of the plan")
     date.fromisoformat(value.rpartition(":")[2])
     return value
+
+
+def leave_out(value: Any) -> dict[str, Any]:
+    """What the athlete leaves out of the plan for one goal, checked."""
+    if not isinstance(value, dict) or set(value) != {"goal", "what"}:
+        raise ValueError(f"plan_builder.{LEAVE_OUT}: a goal and what to leave out of its plan")
+    what = value["what"]
+    if not isinstance(what, list) or not what or not all(w in LEAVABLE for w in what):
+        raise ValueError(f"plan_builder.{LEAVE_OUT}.what: some of {', '.join(LEAVABLE)}")
+    return {"goal": _goal_key(value["goal"], LEAVE_OUT), "what": sorted(set(what))}
+
+
+def _left_out(current: dict[str, Any], key: str) -> set[str]:
+    chosen = current.get(LEAVE_OUT) or {}
+    return set(chosen["what"]) if chosen.get("goal") == key else set()
 
 
 def starting_point(value: Any) -> dict[str, Any]:
@@ -330,16 +356,18 @@ def choice(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | No
 
 
 def _once(settings: dict[str, Any]) -> dict[str, Any]:
-    """The settings without ``again``: it counts for one plan."""
-    point = settings.get(START)
-    if not isinstance(point, dict) or AGAIN not in point:
-        return settings
-    return {**settings, START: {k: v for k, v in point.items() if k != AGAIN}}
+    """The settings without what counts for one plan: ``again``, and the choice of a plan that
+    stays short of its goal."""
+    out = {k: v for k, v in settings.items() if k != SHORT_OF_GOAL}
+    point = out.get(START)
+    if isinstance(point, dict) and AGAIN in point:
+        out[START] = {k: v for k, v in point.items() if k != AGAIN}
+    return out
 
 
 def use_up(data_dir: Any) -> None:
     """The plan was made: ``again`` in the settings has done its work, whichever way the plan
-    came. A later change goes on with that plan."""
+    came, and so has ``short_of_goal``. A later change goes on with that plan."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
 
@@ -347,7 +375,7 @@ def use_up(data_dir: Any) -> None:
         return
     with prefs.LOCK:
         now = plan_builder.chosen_settings(data_dir)
-        if (after := _once(now)) is not now:
+        if (after := _once(now)) != now:
             prefs.save(data_dir, {"plan_builder": after})
 
 
@@ -472,10 +500,13 @@ def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
 
 
 def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
-    """Whether the knowledge base has the key sessions of ``method`` for ``goal``."""
+    """Whether the knowledge base has the key sessions of ``method`` for ``goal``: a run has
+    them per goal or sport, a triathlon per size. The names of the sizes are the same for all."""
     keys = (kb["methods"].get(method) or {}).get("keys") or {}
     g = kb["goals"][goal]
-    return goal in keys or g["sport"] in keys or set(g["sizes"]) <= set(keys)
+    if g["sport"] == "triathlon":
+        return set(g["sizes"]) <= set(keys)
+    return goal in keys or g["sport"] in keys
 
 
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
@@ -707,6 +738,19 @@ def in_use(engine: Engine) -> bool:
     return (stored(engine, plan_model.current_plan_id(engine)) or {}).get("kind") == TEMPLATE
 
 
+def short_text(engine: Engine, today: date, language: str) -> str | None:
+    """That the plan there is stays short of its goal, with what it lacks, as long as that is
+    so; else None."""
+    from vibesynergy.query import plan_model, plan_texts
+
+    if not enabled():
+        return None
+    last = stored(engine, plan_model.current_plan_id(engine))
+    if last is None or not last.get(SHORT) or _race_of(last) < today:
+        return None
+    return plan_texts.short(last[SHORT], language)
+
+
 def offered_for(engine: Engine, arguments: dict[str, Any]) -> bool:
     """Whether a proposal of lighter weeks (its ``arguments``) is for the plan there is now:
     one from a template, for the same goal, whatever the date of the race."""
@@ -729,12 +773,44 @@ def _stays(
 
     if again:
         log.info("no template again: %s", ", ".join(reasons))
-        return plan_builder.Stays({"kind": "template_stays", "reasons": reasons, "again": True})
+        return plan_builder.Stays(
+            {"kind": "template_stays", "reasons": reasons, "again": True, FOR: key}
+        )
 
     log.info("the plan from a template stays: %s", ", ".join(reasons))
     lacks = (outlook or {}).get("reasons") if NOT_ENOUGH in reasons else None
     flag = {"kind": "template_stays", "reasons": reasons, "outlook": lacks, FOR: key}
     return plan_builder.Stays(flag)
+
+
+def _blocked(asked: _Asked, reasons: list[str]) -> Exception:
+    """There is a template for this goal and method, and something else keeps it from being
+    used. The week calculation does not know the athlete's answers about the start, so it does
+    not take over by itself: the athlete leaves that out (``LEAVE_OUT``) or chooses it."""
+    from vibesynergy.query import plan_builder
+
+    log.info("no template for %s until the athlete chooses: %s", asked.key, ", ".join(reasons))
+    flag = {"kind": "template_blocked", "reasons": reasons, FOR: asked.key}
+    return plan_builder.Stays(flag)
+
+
+def blocked(flag: dict[str, Any], language: str) -> dict[str, Any] | None:
+    """What a page shows when something keeps a template from being used, None for any other
+    plan that stays: each in words, and the setting that leaves all of it out when a plan can
+    do without (``leave_out``). ``calendar``: some of it stays in the calendar; ``settings``:
+    some of it is a setting."""
+    from vibesynergy.query import plan_texts
+
+    reasons = flag["reasons"]
+    if flag.get("kind") not in ("template_blocked", "template_stays") or flag.get("outlook"):
+        return None
+    can = flag.get(FOR) and all(r in LEAVABLE for r in reasons)
+    return {
+        "what": [plan_texts.unfit([r], language) for r in reasons],
+        "leave_out": {"goal": flag[FOR], "what": sorted(reasons)} if can else None,
+        "calendar": any(r in IN_CALENDAR for r in reasons),
+        "settings": any(r in UNUSED for r in reasons),
+    }
 
 
 def _no_time(asked: _Asked, outlook: dict[str, Any], helps: dict[str, Any]) -> Exception:
@@ -745,6 +821,50 @@ def _no_time(asked: _Asked, outlook: dict[str, Any], helps: dict[str, Any]) -> E
     log.info("not enough time for %s", asked.key)
     flag = {"kind": "template_no_time", "reasons": [NOT_ENOUGH], "lacks": outlook["reasons"]}
     return plan_builder.Stays({**flag, "helps": helps, SHORT_OF_GOAL: asked.key})
+
+
+def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, Any] | None:
+    """What a page shows when there is not enough time for the goal, None for any other plan
+    that stays: what is lacking in words, from which day the distance does work, the distance
+    that works on this day with how a race of it is stored (``race``), and the plan of walking
+    and running for who cannot run the first session yet."""
+    from vibesynergy.query import plan_texts
+
+    if flag.get("kind") != "template_no_time":
+        return None
+    helps = flag["helps"]
+    out: dict[str, Any] = {"lacks": plan_texts.lacks(flag["lacks"], language)}
+    if helps.get("from"):
+        out["from"] = helps["from"]
+    if distance := helps.get("goal"):
+        three = flag[SHORT_OF_GOAL].startswith("triathlon:")
+        out["shorter"] = {
+            "name": plan_texts.shorter(distance, three, language),
+            "race": _race_as(engine, distance, three),
+        }
+    if steps := plan_texts.first_steps(flag["lacks"], language):
+        out["first_steps"] = steps
+    return out
+
+
+def _race_as(engine: Engine, distance: str, three: bool) -> dict[str, Any] | None:
+    """The fields of a race of this distance, as the race sheet holds them."""
+    from vibesynergy.query import plan_builder, race_formats
+
+    formats = race_formats.load(engine)
+    if not three:
+        presets = ((formats.get("sports") or {}).get("run") or {}).get("presets_m") or []
+        fits = (m for m in presets if plan_builder.race_distance("run", m / 1000) == distance)
+        return next(({"distance_m": m} for m in fits), None)
+    table = (formats.get("formats") or {}).get("triathlon") or {}
+    metres = (table.get("standards") or {}).get(distance)
+    if not metres:
+        return None
+    legs = [
+        {"sport": s, "distance_m": None if s == "transition" else m, "goal_time": None}
+        for s, m in zip(table["legs"], metres, strict=True)
+    ]
+    return {"sport": "multisport", "format": "triathlon", "legs": legs}
 
 
 def _worse(rules: dict[str, Any], now: list[dict[str, Any]], then: list[dict[str, Any]]) -> bool:
@@ -930,6 +1050,10 @@ def answer(
     locked, and the choice is then made by the athlete's own change. A template that is
     chosen again after it was taken back goes on from the start it had.
 
+    A new plan with answers about the start (``START``) that a template cannot hold is not made
+    by the week calculation either, which does not know them (``_blocked``): the athlete leaves
+    that out (``LEAVE_OUT``) or takes the template back.
+
     A new plan for a goal there is not enough time for is not made at all, also not by the
     week calculation (``_no_time``), unless the athlete chose that (``SHORT_OF_GOAL``).
 
@@ -970,6 +1094,11 @@ def answer(
             # Starting again with new answers is a choice for the builder too.
             picked = picked or bool((current.get(START) or {}).get(AGAIN))
             running = _waiting(engine, plan_id, last, race, key, start, own, picked)
+    # A plan that has not begun is made anew at a change of a setting: the athlete chose already
+    # that this one stays short of its goal. Starting again asks again.
+    agreed = None
+    if made and last is not None and last["key"] == key:
+        agreed = None if (current.get(START) or {}).get(AGAIN) else last.get(SHORT)
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
         return Answer(reasons=(NOT_CHOSEN,), record={**kept, "reasons": [NOT_CHOSEN]})
@@ -988,12 +1117,16 @@ def answer(
         raise plan_builder.too_close()
     unfit = [asked] if isinstance(asked, str) else _unfit(engine, kb, asked)
     reasons = unfit
-    if not isinstance(asked, str) and (not unfit or (limit and running is not None)):
+    waits = [code for code in unfit if code not in _left_out(current, key)]
+    if not isinstance(asked, str) and (not waits or (limit and running is not None)):
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
         made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
         made_now.own = own and running is not None and _asked(engine, key)
+        made_now.agreed = agreed
         reasons, outlook = made_now.make(), made_now.outlook
     note = {"kind": "template_unfit", "reasons": list(dict.fromkeys([*unfit, *reasons]))}
+    if unfit and not waits:
+        note["chosen"] = True
     if made_now is not None and not reasons:
         if unfit:
             made_now.season["notes"].append(plan_texts.with_text(note))
@@ -1001,6 +1134,14 @@ def answer(
     if made_now is not None and running is None and NOT_ENOUGH in reasons and not limit:
         assert not isinstance(asked, str) and outlook is not None
         raise _no_time(asked, outlook, made_now.helps())
+    answered = running is None and not limit and bool(current.get(START))
+    if (
+        answered
+        and not isinstance(asked, str)
+        and has_template(kb, asked.goal, asked.method)
+        and not {GOAL, ROAD_TYPE, TOO_FAR} & set(reasons)
+    ):
+        raise _blocked(asked, reasons)
     log.info("no plan template for %s: %s", key, ", ".join(reasons))
     if running is not None and (partial or not limit):
         raise _stays(reasons, outlook, key, again)
@@ -1029,6 +1170,8 @@ def shown(season: dict[str, Any], language: str) -> dict[str, Any] | None:
         "outlook": None,
         "why": None,
     }
+    if outlook and (steps := plan_texts.first_steps(outlook["reasons"], language)):
+        out["first_steps"] = steps
     if outlook:
         text = None
         if outlook["state"] != "on_course":
@@ -1153,6 +1296,7 @@ class _Maker:
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = False
+        self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
         self.rows: list[dict[str, Any]] = []  # the stored sessions of the weeks behind
@@ -1353,10 +1497,14 @@ class _Maker:
         after a no to them, and when the plan there is was stored short of its goal already
         and the goal lacks no more than it clearly did then."""
         if self.origin is None:
-            return self.limit or self.asked.current.get(SHORT_OF_GOAL) == self.asked.key
-        if self.limit or self.lighter or self.own:
-            return True
-        then = (self.origin or {}).get(SHORT)
+            chosen = self.asked.current.get(SHORT_OF_GOAL) == self.asked.key
+            if self.limit or chosen:
+                return True
+            then = self.agreed
+        else:
+            if self.limit or self.lighter or self.own:
+                return True
+            then = self.origin.get(SHORT)
         return then is not None and not _worse(self.kb["rules"], outlook["reasons"], then)
 
     def make(self) -> list[str]:
@@ -1435,19 +1583,26 @@ class _Maker:
                 else:
                     least = middle
             out["from"] = (race + timedelta(weeks=most)).isoformat()
-        goals, held = self.kb["goals"], self.kb["methods"][self.asked.method].get("keys") or {}
+        goals = self.kb["goals"]
         mine = goals[self.asked.goal]
-        if not self.asked.three:
-            shorter = [
-                g
-                for g, x in goals.items()
-                if x["sport"] == mine["sport"]
-                and (g in held or x["sport"] in held)
-                and x["enough"]["long"] < mine["enough"]["long"]
-            ]
-            shorter.sort(key=lambda g: -goals[g]["enough"]["long"])
-            out["goal"] = next((g for g in shorter if works(goal=g)), None)
-        return {k: v for k, v in out.items() if v}
+
+        def now(goal: str) -> dict[str, Any]:
+            return {**self.asked.current, "distance": goals[goal]["race"]}
+
+        def long(goal: dict[str, Any]) -> float:
+            return float(goal["enough"]["ride" if self.asked.three else "long"])
+
+        shorter = [
+            g
+            for g, x in goals.items()
+            if x["sport"] == mine["sport"]
+            and has_template(self.kb, g, self.asked.method)
+            and long(x) < long(mine)
+        ]
+        shorter.sort(key=lambda g: -long(goals[g]))
+        if found := next((g for g in shorter if works(goal=g, current=now(g))), None):
+            out["goal"] = goals[found]["race"]
+        return out
 
     def _far_note(self, weeks: list[dict[str, Any]]) -> dict[str, Any] | None:
         """What the longest run of the plan is in kilometres, when the goal says that a run

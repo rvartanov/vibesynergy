@@ -749,6 +749,9 @@ def test_the_race_distance_follows_the_kilometres_before_title_words() -> None:
     assert plan_builder.race_distance("triathlon", None, "Half Test") == "middle"
     assert plan_builder.race_distance("triathlon", None, "Test Ironman") == "full"
     assert plan_builder.race_distance("triathlon", 51.5, "Test Olympic") == "olympic"
+    # A distance the athlete chose counts, whatever the race is called.
+    assert plan_builder.race_distance("triathlon", 51.5, "Half Test") == "olympic"
+    assert plan_builder.race_distance("triathlon", 25.75, "Ironman 70.3 Test") == "sprint"
 
 
 # --- what runs on a stored plan, and what the answer says about the rest (#808) -------------

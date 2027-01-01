@@ -977,7 +977,7 @@ def test_a_plan_under_way_keeps_its_builder(runtime, on):
     add_race(runtime.engine, "Made-up Trial", race - timedelta(weeks=4), "C")
     with pytest.raises(plan_builder.Stays, match="another race before your main race") as said:
         _apply(runtime, LATER, whole=True)
-    assert "een andere race vóór je hoofdrace" in said.value.said("nl")
+    assert "een andere wedstrijd vóór je hoofdwedstrijd" in said.value.said("nl")
     assert _plan(runtime) == before
 
 
@@ -1103,7 +1103,9 @@ def test_the_athlete_can_choose_a_plan_that_stays_short_of_the_goal(runtime, on,
     made = template_season.stored(runtime.engine, plan_model.current_plan_id(runtime.engine))
     assert made is not None and made[template_season.SHORT]
     notes = _notes(out, "template_outlook")
-    assert [f["state"] for f in notes] == ["not_enough"] and "weken tot de race" in notes[0]["text"]
+    assert [f["state"] for f in notes] == ["not_enough"] and "weken tot de wedstrijd" in notes[0][
+        "text"
+    ]
     # The choice is for this goal on this day.
     goal = {"new": {"name": "Made-up Race", "date": (race - timedelta(weeks=1)).isoformat()}}
     _choose(runtime, goal=goal, distance="10k")
@@ -1266,7 +1268,7 @@ def test_a_limit_builds_up_calmly_whatever_else_there_is(runtime, on):
     assert done["error"] is None and done["revision"]
     assert minutes(13) == 0 and 0 < minutes(16) < 0.7 * full
     note = _notes(done, "template_unfit")
-    assert note and "een andere race vóór je hoofdrace" in note[0]["text"]
+    assert note and "een andere wedstrijd vóór je hoofdwedstrijd" in note[0]["text"]
     assert _record(runtime)["kind"] == "template"
 
 
@@ -2713,7 +2715,7 @@ def test_a_template_that_cannot_make_the_rest_is_not_chosen_again(runtime, on, s
     edits = [{"subject": "settings", "settings": {"builder": "template"}}]
     with pytest.raises(plan_changes.ChangeError, match="cannot make the rest of this") as said:
         plan_changes.commit(runtime, edits, today=LATER, **more)
-    assert "een andere race vóór je hoofdrace" in said.value.values["text"]
+    assert "een andere wedstrijd vóór je hoofdwedstrijd" in said.value.values["text"]
     assert "builder" not in plan_builder.chosen_settings(runtime.settings.data_dir)
     assert _plan(runtime) == before
 
@@ -2862,8 +2864,8 @@ def test_every_note_of_a_template_is_shown_with_its_sentence():
 
     src = Path(plan_texts.__file__).parent
     made = set(re.findall(r'"kind": "(template_\w+)"', (src / "template_season.py").read_text()))
-    # Two errors and the text of a proposal.
-    no_notes = {"template_stays", "template_no_time", "template_lighter"}
+    # Three errors and the text of a proposal.
+    no_notes = {"template_stays", "template_no_time", "template_blocked", "template_lighter"}
     assert made - no_notes == set(plan_texts.TEMPLATE_NOTES)
     page = (src.parent / "portal/static/js/plan_flags.js").read_text()
     said = set(re.findall(r'"(\w+)"', page[page.index("const SAID") : page.index("]);")]))

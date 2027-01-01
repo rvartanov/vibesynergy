@@ -122,6 +122,29 @@ export function confirm(start, given, keys) {
   return out;
 }
 
+/** The questions of `steps` that are left with these answers. Who does nothing in a usual week has
+ * no longest session, no faster work and no threshold to tell. */
+export function leftSteps(start, given, steps) {
+  const nothing = sportsOf(start).every((s) => given[`week.${s}`] === 0);
+  return nothing ? steps.filter((step) => !["longest", "faster", "threshold"].includes(step)) : steps;
+}
+
+/** The answers that go with nothing in a usual week: put in with it, and taken back with it; what
+ * the athlete said otherwise in between stays. */
+export function fromNothing(start, before, given, steps) {
+  const left = (now) => leftSteps(start, now, steps).length;
+  const out = { ...given };
+  if (left(before) === left(given)) return out;
+  for (const step of ["longest", "faster"].filter((s) => steps.includes(s))) {
+    for (const key of keysOf(start, step)) {
+      const none = step === "longest" ? 0 : "never";
+      if (left(given) < steps.length) out[key] = none;
+      else if (out[key] === none) delete out[key];
+    }
+  }
+  return out;
+}
+
 /** What was recorded, when the answer differs a lot from it: by more than the knowledge base
  * lets that length grow in one step (`steps`, from the server). */
 export function difference(start, given, key) {
@@ -287,6 +310,21 @@ function thresholdHtml(start, given, key) {
     <p role="status" data-said></p><p class="error" role="alert" data-error></p></div>`;
 }
 
+/** The thresholds of every sport. With several sports each is folded, one open at a time, and says
+ * what is known: who does not know his thresholds has one short screen to go past. */
+function thresholdsHtml(start, given, canWork) {
+  const keys = keysOf(start, "threshold");
+  const sports = sportsOf(start);
+  const of = (sport) => keys.filter((key) => key.split(".")[1] === sport).map((key) => thresholdHtml(start, given, key)).join("") + (canWork ? resultHtml(start, sport) : "");
+  if (sports.length < 2) return sports.map(of).join("");
+  return sports.map((sport) => `<details class="wizard-sport" name="wizard-sport" data-sport-fold="${sport}"><summary>${esc(nameOf(sport))}: <span data-known>${esc(knownOf(start, given, sport))}</span></summary><div>${of(sport)}</div></details>`).join("");
+}
+
+function knownOf(start, given, sport) {
+  const known = keysOf(start, "threshold").filter((key) => key.split(".")[1] === sport && valueOf(start, given, key) !== null);
+  return known.map((key) => valueWords(start, key, valueOf(start, given, key))).join(", ") || t("not known");
+}
+
 const RESULT_TEXT = {
   run: [N("Work it out from a recent run"), () => t("A race or a run at full effort of the last three months. It gives an estimate of your threshold pace.")],
   ride: [N("Work it out from a test ride"), ({ minutes }) => t("Ride {n} minutes as hard as you can hold. Your average power over that time gives an estimate of your FTP.", { n: number(minutes) })],
@@ -344,7 +382,7 @@ export function stepHtml(start, given, step, { place = null, count = 0, limitsHr
     week: () => keysOf(start, step).map((key) => timeHtml(start, given, key)).join(""),
     longest: () => keysOf(start, step).map((key) => timeHtml(start, given, key)).join(""),
     faster: () => keysOf(start, step).map((key) => radiosHtml(start, given, key, OFTEN)).join(""),
-    threshold: () => keysOf(start, step).map((key) => thresholdHtml(start, given, key)).join("") + (canWork ? sportsOf(start).map((s) => resultHtml(start, s)).join("") : ""),
+    threshold: () => thresholdsHtml(start, given, canWork),
     days: () => daysHtml(start, given),
     strength: () => radiosHtml(start, given, "strength", [["true", N("yes")], ["false", N("no")]]) + limitsHtml(start, limitsHref),
   }[step]();
@@ -371,10 +409,16 @@ export function summaryHtml(start, given, { saveText = N("Go on"), hasSave = tru
     const value = parts.map(([text, words]) => `<strong>${esc(text)}</strong>${words ? ` <span class="sub">${esc(words)}</span>` : ""}`).join(", ");
     return `<li>${single ? "" : `<span class="wizard-what">${esc(labelOf(start, key))}</span> `}${value}${diff ? `<br><span class="wizard-diff">${esc(diff)}</span>` : ""}</li>`;
   };
+  // Three sports without one threshold are one line, not six.
+  const linesOf = (step) => {
+    const keys = keysOf(start, step);
+    const none = step === "threshold" && keys.length > 1 && keys.every((key) => valueOf(start, given, key) === null);
+    return none ? `<li><strong>${esc(t("not known"))}</strong> <span class="sub">${esc(t("your plan goes by feel"))}</span></li>` : keys.map(row).join("");
+  };
   const limits = (start.limits?.value || []).map((r) => `<li><span class="wizard-what">${esc(t("Taken into account"))}</span> <strong>${esc(r.text)}</strong></li>`).join("");
   return `<div class="wizard" data-step="${SUMMARY}"><h3 tabindex="-1">${esc(t("This is where you start"))}</h3>
     <p class="sub">${esc(t("Right? Then go on. You can change every line."))}</p>
-    ${STEPS.map((step) => `<section class="wizard-line"><div><h4>${esc(t(NAMES[step]))}</h4><ul>${keysOf(start, step).map(row).join("")}${step === "strength" ? limits : ""}</ul></div>
+    ${STEPS.map((step) => `<section class="wizard-line"><div><h4>${esc(t(NAMES[step]))}</h4><ul>${linesOf(step)}${step === "strength" ? limits : ""}</ul></div>
       <button class="btn" type="button" data-change="${step}">${esc(t("Change"))}<span class="visually-hidden">: ${esc(t(NAMES[step]))}</span></button></section>`).join("")}
     ${hasSave ? `<p class="actions"><button class="btn primary" type="button" data-save>${esc(t(saveText))}</button></p>` : ""}
     <p class="error" role="alert" data-error></p></div>`;
@@ -473,7 +517,7 @@ function rawOf(form) {
   for (const el of form.querySelectorAll("input, select")) fields[el.id] = el.matches("[type=checkbox], [type=radio]") ? el.checked : el.value;
   const chips = Object.fromEntries([...form.querySelectorAll("[data-chips]")].map((el) => [el.dataset.chips, chipValues(form, el.dataset.chips)]));
   const worked = Object.fromEntries([...form.querySelectorAll("[data-estimate]")].map((el) => [el.dataset.threshold, el.dataset.estimate]));
-  return { fields, chips, worked, open: form.querySelector("[data-result][open]")?.dataset.result ?? null };
+  return { fields, chips, worked, open: form.querySelector("[data-result][open]")?.dataset.result ?? null, sport: form.querySelector("[data-sport-fold][open]")?.dataset.sportFold ?? null };
 }
 
 /** Put `raw` back on a screen that was just drawn. */
@@ -493,6 +537,7 @@ function putBack(form, raw) {
     group.querySelector("[data-chip-none]")?.setAttribute("aria-pressed", String(!picked.length));
   }
   for (const box of form.querySelectorAll("[data-threshold]")) if (raw.worked?.[box.dataset.threshold]) box.dataset.estimate = raw.worked[box.dataset.threshold];
+  if (raw.sport) form.querySelector(`[data-sport-fold="${raw.sport}"]`)?.setAttribute("open", "");
   if (raw.open) form.querySelector(`[data-result="${raw.open}"]`)?.setAttribute("open", "");
 }
 
@@ -517,6 +562,7 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
     asking = Boolean(kept.asking) && steps.includes(at);
   }
   let busy = false;
+  const left = () => leftSteps(start, given, steps);
 
   const tell = () => onChange({ given, at, asking, typed });
   const note = () => {
@@ -540,13 +586,13 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
   const draw = (focusOn = "h3") => {
     host.innerHTML = at === SUMMARY
       ? summaryHtml(start, given, { saveText, hasSave: Boolean(save) })
-      : stepHtml(start, given, at, { place: asking ? steps.indexOf(at) : null, count: steps.length, limitsHref, canWork: Boolean(fromResult) });
+      : stepHtml(start, given, at, { place: asking ? left().indexOf(at) : null, count: left().length, limitsHref, canWork: Boolean(fromResult) });
     if (typed[at]) {
       putBack(host.querySelector("form"), typed[at]);
       for (const box of host.querySelectorAll("[data-time], [data-radios]")) about(box);
     }
-    // A result that is folded open stays open.
-    for (const el of host.querySelectorAll("[data-result]")) el.ontoggle = note;
+    // A sport or a result that is folded open stays open.
+    for (const el of host.querySelectorAll("[data-result], [data-sport-fold]")) el.ontoggle = note;
     if (focusOn) host.querySelector(focusOn)?.focus();
     tell();
   };
@@ -586,6 +632,8 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
       box.querySelector("[data-now]").textContent = valueText(metric, value);
       box.querySelector("[data-source]").textContent = method === "estimate" ? t("an estimate, not measured") : "";
       box.querySelector("[data-said]").textContent = t("Saved");
+      const fold = box.closest("[data-sport-fold]");
+      if (fold) fold.querySelector("[data-known]").textContent = knownOf(start, given, sport);
       field.value = "";
       note();
     });
@@ -626,7 +674,7 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
     if (event.detail > 1 && (button.type === "submit" || button.matches("[data-save], [data-back], [data-change]"))) return void event.preventDefault();
     if (button.matches("[data-change]")) return go(button.dataset.change);
     if (button.matches("[data-back]") && !asking) forget(at); // cancelled: the answer stays what it was
-    if (button.matches("[data-back]")) return asking ? go(steps[steps.indexOf(at) - 1]) : go(SUMMARY, `[data-change="${at}"]`);
+    if (button.matches("[data-back]")) return asking ? go(left()[left().indexOf(at) - 1]) : go(SUMMARY, `[data-change="${at}"]`);
     if (button.matches("[data-keep]")) return keepThreshold(button.closest("[data-threshold]"));
     if (button.matches("[data-work]")) return workOut(button.closest("[data-result]"));
     if (button.matches("[data-save]")) waiting(button, host.querySelector("[data-error]"), () => { host.querySelector("[data-error]").textContent = ""; return save(outcome(start, given)); });
@@ -635,11 +683,14 @@ export function mountWizard(host, { start, kept = null, onChange = () => {}, sav
     event.preventDefault();
     if (busy) return;
     const found = read(event.target, start, given);
-    if (found.bad) return void found.bad.focus();
+    if (found.bad) {
+      found.bad.closest("[data-sport-fold]")?.setAttribute("open", ""); // else it cannot take the focus
+      return void found.bad.focus();
+    }
     // "Keep this answer": an estimate on the screen is the athlete's own from here on.
-    given = asking ? found.given : confirm(start, found.given, keysOf(start, at));
+    given = fromNothing(start, given, asking ? found.given : confirm(start, found.given, keysOf(start, at)), steps);
     forget(at);
-    const next = asking ? steps[steps.indexOf(at) + 1] : null;
+    const next = asking ? left()[left().indexOf(at) + 1] : null;
     go(next || SUMMARY, asking ? "h3" : `[data-change="${at}"]`);
   };
   host.onkeydown = (event) => {
