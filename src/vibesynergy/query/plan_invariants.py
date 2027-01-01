@@ -251,7 +251,8 @@ INVARIANTS: dict[str, Invariant] = dict(
         _inv("revise.idempotent", ERROR, "revision",
              "Applying the same input again changes nothing."),
         _inv("revise.local", ERROR, "revision",
-             "A small change (a C race, an unavailable day) changes only the weeks it touches."),
+             "A small change (a C race, an unavailable day) changes only the weeks it touches; in "
+             "a plan from a template the next key sessions wait for one that is lost."),
         _inv("revise.revert_exact", ERROR, "revision",
              "Undoing a revision restores the plan exactly."),
         _inv("revise.local_setting", ERROR, "revision",
@@ -1985,20 +1986,34 @@ def _retest_due(ctx, case, season, plan, kb) -> list[Failure]:
 def _race_easy_days(ctx, case, season, plan, kb) -> list[Failure]:
     """No long, key or brick session, no test and no hard session on a B or C race's day
     or its easy days (``[races.<P>] easy_days_before`` / ``easy_days_after``, #290 F22)."""
-    from vibesynergy.query import season_method
+    from vibesynergy.query import race_blocks, season_method, template_races
 
+    sports: dict[date, set[Any]] = {}  # of the races of a day; None: not known
+    for r in _case_races(case):
+        sport = str(r.get("sport") or "").lower()
+        own = template_races.SPORTS.get(sport, (race_blocks.sport_of(r),))
+        sports.setdefault(r["date"], set()).update(own if sport else (None,))
     days: set[date] = set()
+    wet: set[date] = set()  # of those days the ones around a race that may hold swimming
     for day, priority in _races(season, case):
         if priority not in ("B", "C"):
             continue
         before = season_method.number(kb, "races", priority, "easy_days_before") or 0
         after = season_method.number(kb, "races", priority, "easy_days_after") or 0
-        days |= {day + timedelta(days=k) for k in range(-int(before), int(after) + 1)}
+        around = {day + timedelta(days=k) for k in range(-int(before), int(after) + 1)}
+        days |= around
+        wet |= around if {"swim", None} & sports.get(day, {None}) else {day}
+    three = {"swim", "ride", "run"} <= {s["sport"] for _w, s in _sessions(season)}
     out = []
     for _w, s in _sessions(season):
         if s.get("fixed") or s["sport"] in LIGHT or _day(s) not in days:
             continue
         role = s.get("role")
+        # A triathlon template keeps its long swim before a ride or a run race: it is easy, and
+        # one of the few without a stop (``triathlon_templates``).
+        swim = three and _of_template(s) and (role, s["sport"]) == ("long", "swim")
+        if swim and _day(s) not in wet and not _is_hard(ctx, s):
+            continue
         eased = bool(s.get("eased_for")) and role in KEY_ROLES  # its easier template
         if role in ("long", "brick", "test") or (_is_key(ctx, s) and not eased) or _is_hard(ctx, s):
             out.append(
@@ -3589,6 +3604,35 @@ def _changed_days(result: dict[str, Any]) -> list[date]:
     return out
 
 
+def _waited(result: dict[str, Any], monday: date) -> bool:
+    """Whether the changes after the week from ``monday`` are those of a plan from a template
+    that waits for a key session the week lost: its hard work grows in steps, so the key
+    sessions that follow come a step later (docs/design/plan-templates.md). Every session keeps
+    its day, its sport and its place in the plan; only what it holds is another."""
+    from vibesynergy.query import template_season
+
+    def made(state: Any) -> dict[str, Any]:
+        stamp = ((state or {}).get("workout") or {}).get("template") or {}
+        return stamp.get(template_season.MEASURED) or {}
+
+    lost, after = False, []
+    for item in (result.get("changes") or {}).get("sessions") or []:
+        was, now = item.get("before"), item.get("after")
+        day = date.fromisoformat(str((was or now)["date"])[:10])
+        if monday <= day <= monday + timedelta(days=6):
+            gone = not now or now.get("status") != "planned" or made(now).get("role") != "key"
+            lost = lost or (made(was).get("role") == "key" and gone)
+        else:
+            after.append((day, was, now))
+    return lost and all(
+        day > monday
+        and was
+        and now
+        and all(was.get(k) == now.get(k) for k in ("date", "sport", "status"))
+        for day, was, now in after
+    )
+
+
 def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]:
     """Build, apply, re-apply, a C race and an unavailable day, and their undo, in a scratch
     database (``rt`` is a copy; this writes to it)."""
@@ -3698,6 +3742,8 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
             outside = [
                 d for d in _changed_days(changed) if not monday <= d <= monday + timedelta(days=6)
             ]
+            if outside and _template_season(season) and _waited(changed, monday):
+                outside = []
             if outside:
                 out.append(
                     _fail(
