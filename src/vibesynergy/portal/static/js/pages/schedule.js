@@ -33,7 +33,7 @@ import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { bindWeekView, carriersOn, loadWeek, planItemId, progressLinkHtml, weekBarHtml } from "../week_view.js";
 import { planBarsHtml } from "../plan_bars.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
-import { keyIcon, kindIcon } from "../calendar_icons.js";
+import { TWICE_LABEL, keyIcon, kindIcon, twiceIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
 import { sportIconHtml } from "../calendar_sport.js";
 
@@ -110,7 +110,7 @@ function bars(day, races, events = []) {
     const did = (p.done || [])[0];
     out.push({ state, key: Boolean(p.key), tentative: Boolean(p.tentative), sport: sportKey(p.sport), title: p.title || did?.name || sportLabel(p.sport), seconds: did?.moving_s ?? p.planned_s, distance: did?.distance_m ?? p.distance_m });
   }
-  for (const d of day.done) out.push({ state: "done", sport: sportKey(d.sport), title: d.name || sportLabel(d.sport), seconds: d.moving_s, distance: d.distance_m });
+  for (const d of day.done) out.push({ state: "done", sport: sportKey(d.sport), title: d.name || sportLabel(d.sport), seconds: d.moving_s, distance: d.distance_m, twice: d.recorded_twice });
   return out;
 }
 
@@ -124,11 +124,11 @@ const TENTATIVE = N("planned, can still change");
 function itemHtml(b) {
   const time = isNum(b.seconds) && b.seconds > 0 ? hoursMinutes(b.seconds) : "";
   const dist = km(b.distance);
-  const tip = [b.title, time, dist, t(b.tentative ? TENTATIVE : STATE_WORD[b.state])].filter(Boolean).join(" · ");
+  const tip = [b.title, time, dist, t(b.tentative ? TENTATIVE : STATE_WORD[b.state]), b.twice ? t(TWICE_LABEL) : ""].filter(Boolean).join(" · ");
   const mark = b.tentative ? " data-tentative" : "";
   const kind = b.kind ? ` data-kind="${esc(b.kind)}"` : "";
   const icon = b.kind === "other" ? NOTE_ICON : sportIconHtml(b.icon);
-  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind} title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind}${mark}></span><span class="sched-title">${icon}${esc(b.title)}${keyIcon(b.key, 12)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
+  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind} title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind}${mark}></span><span class="sched-title">${icon}${esc(b.title)}${keyIcon(b.key, 12)}${twiceIcon(b.twice)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
 }
 
 function cellHtml(day, { today, month, selected, races, events }) {
@@ -200,7 +200,7 @@ async function fillNowBars(root, start, load) {
 }
 
 function statsLine(x) {
-  return [isNum(x.moving_s) ? hoursMinutes(x.moving_s) : "", km(x.distance_m), isNum(x.load) ? t("load {n}", { n: number(x.load) }) : "", isNum(x.avg_hr) ? `${number(x.avg_hr)} bpm` : ""].filter(Boolean).join(" · ");
+  return [isNum(x.moving_s) ? hoursMinutes(x.moving_s) : "", km(x.distance_m), isNum(x.load) ? t("load {n}", { n: number(x.load) }) : "", isNum(x.avg_hr) ? `${number(x.avg_hr)} bpm` : "", x.recorded_twice ? t(TWICE_LABEL) : ""].filter(Boolean).join(" · ");
 }
 
 function doneCard(x, plan = null) {

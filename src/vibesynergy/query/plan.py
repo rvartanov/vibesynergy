@@ -444,6 +444,11 @@ def plan(
     # geven, zelf Z1 60'"), of that sport and day, when nothing of your own matches.
     coached: dict[tuple[date, str | None], list] = {}
     matched: list[dict[str, Any]] = []
+    from vibesynergy.query import training  # imports this module
+
+    # A session recorded twice is one session: its second record is no other candidate.
+    second = training.second_records(engine, window.start, min(window.end, today))
+    done = [row for row in done if row.group_id not in second]
     for row in done:
         day, sport, group_id, name, moving_s, elapsed_s, distance_m, ascent_m, kind, refs = row
         bucket = coached if kind == "coaching" else by_day
@@ -828,6 +833,9 @@ def _weeks(
         lambda: {"moving_s": 0.0, "distance_m": 0.0}
     )
     if first <= last:
+        from vibesynergy.query import training  # imports this module
+
+        second = training.second_records(engine, first, last)
         with engine.connect() as conn:
             rows = conn.execute(
                 select(
@@ -839,6 +847,7 @@ def _weeks(
                 ).where(
                     activity_unified.c.local_date.between(first, last),
                     activity_unified.c.kind.is_distinct_from("coaching"),
+                    activity_unified.c.group_id.not_in(second),
                 )
             ).all()
         for day, sport, moving_s, elapsed_s, distance_m in rows:
