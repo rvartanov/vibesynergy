@@ -152,6 +152,18 @@ def test_the_check_sees_what_an_event_does_not_allow(goal):
     assert "24 hours apart" in said
 
 
+def test_a_moment_that_is_most_of_a_small_week_is_no_fault():
+    """A long club run can leave no room for another run, or for a swim."""
+    run = Events(moments=_every_week(3, "run", 150, "moderate", 12))
+    module, season = _laid("8020", "5k", "never ran", 5, 12, run)
+    alone = [w for w in season["weeks"] if [s["role"] for s in w["sessions"]].count(FIXED)]
+    assert alone and module.faults(*_tools(), season) == []
+    hard = Events(moments=_every_week(2, "run", 150, "hard", 12, alone=True))
+    module, season = _laid("friel", "sprint_tri", "runs weekly", 3, 12, hard)
+    assert any("swim" not in {s.get("sport") for s in w["sessions"]} for w in season["weeks"])
+    assert module.faults(*_tools(), season) == []
+
+
 def _some(dice: random.Random, weeks: int, three: bool) -> Events:
     """Made-up events and moments: days away, a hard trip, one or two weekly trainings."""
     off: set[int] = set()
