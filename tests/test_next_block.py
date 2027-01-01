@@ -339,7 +339,7 @@ def test_an_ai_coach_cannot_propose_the_next_block(who):
 
 def test_with_the_switch_off_there_is_no_offer(who, monkeypatch):
     _to_test(who)
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     who.night()
     assert _waiting(who) == []
     assert plan_next_block.offer(who.rt.engine, who.rt.settings.data_dir, who.day, "en") is None
@@ -447,7 +447,7 @@ def test_the_end_of_a_block_of_the_ai_coach_gets_the_ordinary_notice(who):
 
 
 def test_with_the_switch_off_the_ordinary_notice_comes_and_a_setting_says_why(who, monkeypatch):
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     who.at(END - timedelta(weeks=3))
     said = str(who.settings(hours_max=5))
     assert "no main race" not in said and "geen hoofdwedstrijd" not in said, said
@@ -927,3 +927,51 @@ def test_a_block_is_no_smaller_than_its_hours_ask(who):
 
     assert running(3) >= running(2) > 90
     assert any(s["sport"] == "strength" for s in weeks[3][0])
+
+
+def _everything(who: Life) -> dict[str, list[tuple[Any, ...]]]:
+    """The weeks, the goals per week and the sessions of the plan as they are stored."""
+    from sqlalchemy import select
+
+    from vibesynergy.store import schema
+
+    out = {}
+    with who.rt.engine.connect() as conn:
+        for name in ("plan_week", "plan_target", "plan_session"):
+            table = getattr(schema, name)
+            kept = [c for c in table.c if c.name not in ("version", "created_at", "updated_at")]
+            rows = conn.execute(select(*kept).where(table.c.plan_id == who.plan_id())).all()
+            out[name] = sorted(tuple(map(str, r)) for r in rows)
+    return out
+
+
+def test_nothing_of_an_earlier_plan_stays_after_the_block_and_the_preview_says_so(who):
+    """A plan for a later race is there; the block ends before it. What is left of that plan
+    goes, the race and what the athlete agreed on stay, and an undo brings it all back."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_week as w
+
+    race = _race(who, 20)
+    _make(who, race, "pyramidal")
+    later = who.sessions(AFTER, AFTER + timedelta(weeks=12))
+    assert len(later) > 20
+    mine = next(s for s in later if s["date"] >= AFTER + timedelta(weeks=2))
+    to = mine["date"] + timedelta(days=1)
+    who.ask("plan/session/move", {"session_id": mine["id"], "date": str(to)})
+    before = _everything(who)
+    _make(who, "block:fit:run", "stayfit")
+    left = who.sessions(AFTER, AFTER + timedelta(weeks=12))
+    assert [(s["name"], s["date"]) for s in left] == [(mine["name"], to)]
+    with who.rt.engine.connect() as conn:
+        last = conn.execute(select(w.c.monday).where(w.c.plan_id == who.plan_id())).scalars()
+        assert max(last) == LAST
+    (seen,) = [said[3]["data"] for said in who.said if said[1] == "plan/preview"][-1:]
+    (note,) = [x["text"] for x in seen["warnings"] if x["kind"] == "after_block"]
+    assert f"{len(later) - 1} trainingen" in note and "04-04-2027" in note
+    drawn = {c["start"] for c in seen["chart"]["weeks"] if c["planned"]}
+    assert max(drawn) == str(to - timedelta(days=to.weekday()))
+    assert race in {r["id"] for r in who.races()}
+    revision = who.get("plan/revisions")["revisions"][0]
+    who.ask(f"plan/revisions/{revision['id']}/revert", {})
+    assert _everything(who) == before

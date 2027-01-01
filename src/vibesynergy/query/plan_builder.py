@@ -8123,7 +8123,9 @@ def merge(
     ``until`` (#807): the last day of the change window (a B or C race, ``window_end``), which
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
     stored, so the carry-over of the build (the long-session path, test spacing, the hours cap)
-    is recomputed inside the window only."""
+    is recomputed inside the window only.
+    Nothing follows on a block without a race (``plan_blocks``): what an earlier plan still has
+    after its last day is taken out too, by the same rules for what the athlete agreed on."""
     from sqlalchemy import or_, select
 
     from vibesynergy.query import (
@@ -8132,6 +8134,7 @@ def merge(
         plan_revision,
         sport_types,
         standing_agreements,
+        template_season,
         workout_method,
         workout_rerender,
     )
@@ -8163,6 +8166,7 @@ def merge(
     last = date.fromisoformat(wanted[-1]["start"]) + timedelta(days=6) if wanted else first_monday
     if until is not None:
         last = min(last, until)
+    ends = until is None and only is None and bool(wanted) and template_season.is_block(season)
     with engine.connect() as conn:
         weeks = {
             r["monday"]: dict(r)
@@ -8176,7 +8180,7 @@ def merge(
                 select(plan_session).where(
                     plan_session.c.plan_id == plan_id,
                     plan_session.c.date >= first_monday,
-                    plan_session.c.date <= last,
+                    plan_session.c.date <= (date.max if ends else last),
                 )
             ).mappings()
         ]
@@ -8187,7 +8191,10 @@ def merge(
             for r in conn.execute(
                 select(plan_session).where(
                     plan_session.c.plan_id == plan_id,
-                    or_(plan_session.c.date > last, plan_session.c.date < first_monday),
+                    or_(
+                        plan_session.c.date > (date.max if ends else last),
+                        plan_session.c.date < first_monday,
+                    ),
                 )
             ).mappings()
         ]
@@ -8198,9 +8205,12 @@ def merge(
     held: list[tuple[date, float, float]] = []  # (monday, stored hours, hours the settings give)
     with engine.connect() as conn:
         day_of = {w["n"]: monday.isoformat() for monday, w in weeks.items()}
+        stored_goals = conn.execute(
+            select(plan_target).where(plan_target.c.plan_id == plan_id)
+        ).all()
         goals = {
             (r.week, r.sport)
-            for r in conn.execute(select(plan_target).where(plan_target.c.plan_id == plan_id))
+            for r in stored_goals
             if is_agreed(r.version, "target", day_of.get(r.week), r.sport)
         }
         # Asked for in a chat and written again since (new values, a limit): still his.
@@ -8240,6 +8250,21 @@ def merge(
             out["targets"].append(
                 {"monday": monday, "sport": sport, "time_s": round(hours * 3600) or None}
             )
+    for monday, row in sorted(weeks.items()) if ends else ():
+        if monday <= last:
+            continue
+        mine = [r.sport for r in stored_goals if r.week == row["n"]]
+        if (
+            is_agreed(row["version"], "week", monday.isoformat())
+            or row["n"] in asked_weeks
+            or (row["version"] in undone and row["n"] in edited_weeks)
+            or any((row["n"], sport) in goals for sport in mine)
+        ):
+            kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
+            continue
+        fields = dict.fromkeys(("phase", "kind", "hours"))
+        out["weeks"].append({"monday": monday, **fields, "remove": True})
+        out["targets"] += [{"monday": monday, "sport": s, "time_s": None} for s in mine]
     protected: list[dict[str, Any]] = []
     replaceable: dict[str, dict[str, Any]] = {}
     for row in current:
@@ -8285,7 +8310,8 @@ def merge(
     # Moved to a day that is not built again: the week each of these is in now. Within its own
     # week that session is still the one the season means. In another week it is not, so its
     # first day gets a session of its own, under the next free id.
-    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early)}
+    later = [r for r in protected if r["date"] > last]
+    away = {r["id"]: _monday(r["date"]) for r in (*outside, *early, *later)}
     # A coached session of a fixed coaching moment keeps its own content, but its length is
     # the moment's (#763): one that lost its stamp (a sync wrote its workout, #763) gets the
     # fixed stamp back, so it is counted at the slot length again.
@@ -8423,6 +8449,12 @@ def merge(
         note = coach_changes.gone_note(gone)
         if note is not None:
             season["notes"].append(note)
+    after = [r["date"] for r in current if r["date"] > last and r["status"] == "planned"]
+    left = [s["date"] for s in out["sessions"] if s.get("remove") and s["date"] > last]
+    if left:
+        said = {"kind": "after_block", "sessions": len(left), "stay": len(after) - len(left)}
+        days = {"last": last.isoformat(), "until": max(left).isoformat()}
+        season["notes"].append(plan_texts.with_text({**said, **days}))
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:
         season["notes"].append(note)

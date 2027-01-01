@@ -1,0 +1,5 @@
+{
+  "This plan ends on {last}. 1 workout of your earlier plan after that day, on {until}, is taken out. Your races stay in the calendar.": "Dit schema eindigt op {last}. 1 training van je vorige schema na die dag, op {until}, gaat eruit. Je wedstrijden blijven in je kalender staan.",
+  "This plan ends on {last}. {n} workouts of your earlier plan after that day, up to {until}, are taken out. Your races stay in the calendar.": "Dit schema eindigt op {last}. {n} trainingen van je vorige schema na die dag, tot en met {until}, gaan eruit. Je wedstrijden blijven in je kalender staan.",
+  "What you agreed to or changed yourself stays too.": "Wat je hebt afgesproken of zelf hebt aangepast, blijft ook staan."
+}

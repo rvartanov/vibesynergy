@@ -450,7 +450,9 @@ sizes and key sessions they have.
 - **The test** is left out when tests are off in the settings, or when the last week is too small
   for it. The plan then says so.
 - **Its end is shown**: a note on the last day in the calendar, a mark in the season chart, and a
-  sentence in the preview. Nothing is planned after it.
+  sentence in the preview. Nothing is planned after it: what an earlier plan still has after that
+  day is taken out with its weeks and goals (`plan_builder.merge`), and the preview says how many
+  workouts that are. Races stay, and so does what the athlete or the AI coach agreed on.
 - **A race inside the block**: an A race, or one on its last day, is refused with the reason; the
   form offers to go toward that race. A smaller race is planned around as in any season.
 

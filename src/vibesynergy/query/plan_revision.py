@@ -364,6 +364,7 @@ def _diff(
             if not known and start is None:
                 start = min(_monday(i["monday"]) for i in (*weeks, *targets))
         week_changes: dict[date, dict[str, Any]] = {}
+        gone = {_monday(item["monday"]) for item in weeks if item.get("remove")}
         detail: dict[date, dict[str, Any]] = {}
         recorded = (
             _recorded_details(conn, plan_id) if any(i.get("hours_detail") for i in weeks) else {}
@@ -382,6 +383,8 @@ def _diff(
             row = known.get(monday)
             before = _week_state(row)
             after = {**(before or dict.fromkeys(WEEK_KEYS)), **fields}
+            if monday in gone:
+                after = None
             if after == before:
                 continue
             n = _week_number(conn, plan_id, monday, known, start)

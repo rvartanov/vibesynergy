@@ -432,6 +432,7 @@ TEMPLATE_NOTES = (
     "template_lighter_own",
     "template_threshold",
     "template_off",
+    "after_block",
 )
 
 
@@ -1574,6 +1575,30 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
     return out + "."
 
 
+def _after_block(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """What an earlier plan still had after the last day of a block without a race."""
+    last, until = (format_user_date(date.fromisoformat(flag[k])) for k in ("last", "until"))
+    out = (
+        tr(
+            "This plan ends on {last}. 1 workout of your earlier plan after that day, on {until}, "
+            "is taken out. Your races stay in the calendar.",
+            last=last,
+            until=until,
+        )
+        if flag["sessions"] == 1
+        else tr(
+            "This plan ends on {last}. {n} workouts of your earlier plan after that day, up to "
+            "{until}, are taken out. Your races stay in the calendar.",
+            last=last,
+            n=flag["sessions"],
+            until=until,
+        )
+    )
+    if flag["stay"]:
+        out += " " + tr("What you agreed to or changed yourself stays too.")
+    return out
+
+
 def _equipment(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     if "swims" not in flag:
         return None
@@ -1621,6 +1646,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_unfit": _template_note,
     "template_hours": _template_hours,
     "template_off": _template_off,
+    "after_block": _after_block,
     "template_threshold": _template_threshold,
 }
 

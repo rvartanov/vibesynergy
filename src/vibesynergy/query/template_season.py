@@ -827,6 +827,12 @@ def _key(current: dict[str, Any], race: date) -> str:
     return ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
 
 
+def is_block(season: dict[str, Any]) -> bool:
+    """Whether a season is a block without a race (``plan_blocks``)."""
+    record = season.get(RECORD) or {}
+    return record.get("kind") == TEMPLATE and plan_blocks.is_key(str(record.get("key")))
+
+
 def answers_only(engine: Engine, today: date, before: dict[str, Any], now: dict[str, Any]) -> bool:
     """Whether a change of the settings only says where the athlete is, and the plan there is
     does not follow from that: then nothing is built. A plan from a template that has not
