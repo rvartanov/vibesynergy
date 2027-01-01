@@ -1401,9 +1401,10 @@ class _Maker:
         self.races, self.race_notes = template_life.races(
             engine, current, self.base, asked.between, asked.race, self.first, kb["rules"]
         )
-        self.blocks = template_blocks.Blocks(
-            engine, current, self.base, [] if asked.three else asked.between, asked.sports[0]
-        )
+        side, main = [] if asked.three else asked.between, asked.sports[0]
+        self.blocks = template_blocks.Blocks(engine, current, self.base, side, main)
+        if self._without(asked, RACE_BLOCKS, self.blocks.on):
+            self.blocks = template_blocks.Blocks(engine, current, self.base, [], main)
         # The hours a block takes its share of rise from the athlete's training before the season:
         # kept with it, so a later change does not make the same weeks again from other hours.
         self.begin: dict[str, Any] | None = (self.origin or {}).get(BEGIN)

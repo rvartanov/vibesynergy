@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from test_template_life import NOW
-from test_template_races import DAYS, PAIRS, RUNNERS, _tools, _who
+from test_template_races import DAYS, PAIRS, RUNNERS, _left_out, _tools, _who
 from test_template_season import HALF, TODAY, _answer, _apply, _plan, _rows, _settings, _trained
 from tests_helpers import add_race
 
@@ -111,6 +111,14 @@ def test_a_block_has_its_share_of_the_hours_the_week_calculation_has(runtime, on
     short = season["blocks"][0]["needed_ratio"] > 1
     assert short == (priority == "B")
     assert short == ("block" in {n["kind"] for n in season["notes"]})
+
+
+def test_a_block_in_the_way_of_the_goal_is_left_out_and_the_race_stays(runtime, on):
+    race = _settings(runtime, **{**HALF, "weeks": 15})
+    add_race(runtime.engine, "Made-up Tour", race - timedelta(weeks=4), "B", **TOUR)
+    season = _left_out(runtime, template_season.RACE_BLOCKS, longest=40, week=90)
+    assert not season["blocks"] and not any(_days(w, True) for w in season["weeks"])
+    assert any(r["title"] == "Made-up Tour" for w in season["weeks"] for r in w["races"])
 
 
 def test_the_hours_of_a_block_stay_those_of_the_start_of_the_season(runtime, on):
