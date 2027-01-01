@@ -61,6 +61,15 @@ test("the same step and rest written out several times becomes one line", () => 
   assert.deepEqual(readWorkout(lap.repeat(3)).parts.map((p) => p.times), [3]);
 });
 
+test("a few accelerations do not make an easy run a hard one", () => {
+  set();
+  const strides = (times, rest = "- 32m Z2 HR") => `${rest}\n\n${times}x\n- Stride (RPE 8-9) 20s free\n- 1m free intensity=recovery`;
+  assert.equal(hardestFeel(strides(6), "Run"), "Feel 3 of 10");
+  // Many of them are the workout, and so are they when there is nothing else.
+  assert.equal(hardestFeel(strides(20), "Run"), "Feel 8 to 9 of 10");
+  assert.equal(hardestFeel("6x\n- Stride (RPE 8-9) 20s free\n- 1m free intensity=recovery", "Run"), "Feel 8 to 9 of 10");
+});
+
 test("nothing is claimed about a step that does not say how hard it is", () => {
   set(OWN);
   const all = "- 15m Z1 HR\n- All-out 20m free";

@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { dayViewHtml } from "../src/vibesynergy/portal/static/js/day_view.js";
+import { weekSummaryHtml } from "../src/vibesynergy/portal/static/js/pages/schedule.js";
 import { phaseText } from "../src/vibesynergy/portal/static/js/plan_phase.js";
-import { conclusionParts, conclusionText, dayItems, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
+import { conclusionParts, conclusionText, dayItems, planWeekWords, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
 
 const progress = {
   has_plan: true,
@@ -198,4 +199,18 @@ test("the second record of a session is in the day, says so, and is in no sum", 
   assert.ok(html.includes("Loop copy"));
   assert.ok(!html.includes("1:58"), "3600 and 3500 s together");
   assert.deepEqual(dayItems(data.days[2], data, { today: "2026-12-10" }).map((i) => Boolean(i.twice)), [false, true]);
+});
+
+test("a week of the plan is said in words, and a holiday is no load week", () => {
+  assert.deepEqual(planWeekWords({ number: 9, phase: "base", kind: "load" }), { name: "Week 9", meta: "Base · Load week" });
+  assert.deepEqual(planWeekWords({ number: 7, phase: "base", kind: "load", away: true }), { name: "Week 7", meta: "Base · Week away" });
+  assert.deepEqual(planWeekWords({ number: 8, phase: "taper", kind: "taper", away: true }).meta, "Taper · Taper week");
+  assert.deepEqual(planWeekWords({ title: "Wk 9 · base · load" }), { name: "", meta: "" });
+});
+
+test("the month says the plan's week in words, and a week without a plan keeps its own title", () => {
+  const start = "2026-12-07";
+  const html = (own) => weekSummaryHtml(start, { weeks: [{ start, title: "Wk 9 · base · load", ...own }] });
+  assert.match(html({ number: 9, phase: "base", kind: "load" }), />Week 9 · Base · Load week</);
+  assert.match(html({}), />Wk 9 · base · load</);
 });

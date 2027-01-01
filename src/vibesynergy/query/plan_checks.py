@@ -640,6 +640,8 @@ def stored(
     without_hours: list[int] = []
     without_kind: list[int] = []
     rules = plan_builder.method_kb(kb, season_plan) if season_plan is not None else kb
+    record = template_season.stored(engine, str(plan_id)) or {}
+    of_template = record.get("kind") == template_season.TEMPLATE
     for monday in mondays:
         sunday = monday + timedelta(days=6)
         row = rows.get(monday) or {"n": _week_n(week_rows, head["start"], monday)}
@@ -716,6 +718,9 @@ def stored(
         week["hours"] = round(sum(sports.values()), 2) if sports else round(planned / 60, 2)
         if not sports:
             week["no_target"] = True  # its hours are only what its sessions add up to
+        # The weeks a template made; the ones before it are of the plan it took over.
+        if of_template and week["start"] >= str(record.get("first") or ""):
+            week["own_lengths"] = True
         week["hours_detail"] = plan_week_hours.for_week(
             week,
             ctx.season_kb(season_plan) if season_plan is not None else ctx.kb,
@@ -748,7 +753,6 @@ def stored(
         numbers[week["start"]] = row["n"]
         weeks.append(week)
     notes = _current(_notes(engine, plan_id), weeks)
-    record = template_season.stored(engine, str(plan_id)) or {}
     season = {
         "start": start.isoformat(),
         "race_date": goal_day.isoformat() if goal_day else None,
@@ -768,7 +772,7 @@ def stored(
         weeks_without_kind=without_kind,
         week_numbers=numbers,
         engine=engine,
-        of_template=record.get("kind") == template_season.TEMPLATE,
+        of_template=of_template,
         races=races,
         closed_weeks=closed,
     )

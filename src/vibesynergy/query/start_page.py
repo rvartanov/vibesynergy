@@ -142,7 +142,15 @@ def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str
     window = Window(today, today + timedelta(days=days - 1))
     reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
     by_day: dict[str, list[dict[str, Any]]] = {str(d): [] for d in window.days()}
+    from vibesynergy.query import event_gone
+
+    # A fixed moment (a club training) the plan has as a session is that session, once.
+    moments = event_gone.moment_sessions(engine, window.start, window.end)
+    planned = {str(i["session_id"]) for i in reply["items"] if i.get("session_id")}
     for item in reply["items"]:
+        ident = (str(item.get("source_id")), date.fromisoformat(str(item["date"])[:10]))
+        if item["kind"] == "event" and moments.get(ident) in planned:
+            continue
         shown = _shown(item)
         if shown is None:
             continue

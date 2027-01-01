@@ -77,6 +77,7 @@ def calendar(
     # When VibeSynergy leads the plan, its sessions carry their id and can be moved and
     # skipped here.
     from vibesynergy.query import plan_model
+    from vibesynergy.query import races as races_q
 
     editable = plan_model.leading_plan(engine) is not None
     days: dict[str, dict[str, Any]] = {}
@@ -300,13 +301,22 @@ def calendar(
                 }
             )
     weeks = []
+    plan_id = plan_model.leading_plan(engine)
+    mondays = (start - timedelta(days=start.weekday()), end)
+    rows_of = plan_model.week_rows(engine, plan_id, *mondays)[0] if plan_id else []
+    plan_weeks = {str(r["date"]): r for r in rows_of}
+    away = races_q.away_weeks(engine, *mondays) if plan_weeks else set()
     for week in view.get("weeks") or []:
         note = week.get("note") or {}
+        own = plan_weeks.get(str(week.get("start"))) or {}
         weeks.append(
             {
                 "start": week.get("start"),
                 "end": week.get("end"),
                 "title": note.get("title"),
+                # The plan's own week in parts: the page says them in the athlete's language.
+                **{k: own.get(k) for k in ("number", "phase", "kind")},
+                "away": bool(own) and own["date"] in away,
                 "note": note.get("text"),
                 "targets": [
                     {
@@ -371,8 +381,9 @@ def calendar(
     # The other events of these days (#424), each with the id that opens its item sheet, its
     # kind (a note looks quieter), its sport (an icon), start time and whether it comes from
     # RunSynergy: one date of a repeating event carries its occurrence id (``<series>@<date>``).
-    from vibesynergy.query import races as races_q
+    from vibesynergy.query import event_gone
 
+    moments = event_gone.moment_sessions(engine, start, end)
     events = [
         {
             "date": e["date"].isoformat(),
@@ -389,9 +400,10 @@ def calendar(
             # phase c; an icon in the calendar). Phase d stores the origin on every item.
             "rs_role": e.get("rs_role"),
             "origin": item_origin(e.get("origin"), runsynergy=e.get("runsynergy", False)),
-            # The planned session that is its workout (#424 phase d2): the calendar shows
-            # that session once, as this item.
-            "workout_id": (e.get("session") or {}).get("session_id"),
+            # The planned session that is its workout (#424 phase d2), or that the plan made
+            # of this fixed moment: the calendar shows that session once, as this item.
+            "workout_id": (e.get("session") or {}).get("session_id")
+            or moments.get((str(e.get("source_id")), e["date"])),
         }
         for e in races_q.event_rows(engine, start, end, today)
     ]

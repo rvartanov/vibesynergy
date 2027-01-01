@@ -18,6 +18,13 @@ export const COACHING = "coaching";
 export const SPORT_ORDER = ["swim", "ride", "run", "walk", "strength", "core", "mobility", "other", COACHING];
 export const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 
+/** What kind of week it is, in words. A load week the athlete is away for most of (a holiday)
+ * is no load week. */
+export function weekKind(week) {
+  if (week?.away && week.kind === "load") return t("Week away");
+  return Object.hasOwn(WEEK_KINDS, week?.kind || "") ? t(WEEK_KINDS[week.kind]) : "";
+}
+
 export const familyLabel = (family) => (family === COACHING ? t("Coaching") : sportLabel(family));
 export const metricLabel = (metric) => ({ load: t("Load"), hours: t("Hours"), distance: distanceUnit() === "mi" ? t("Miles") : t("Kilometres") })[metric];
 

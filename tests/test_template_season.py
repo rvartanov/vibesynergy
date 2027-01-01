@@ -795,6 +795,71 @@ def test_the_goal_time_is_judged_and_never_sets_a_pace_out_of_reach(
     _same_again(runtime)
 
 
+def _first_line(rt, language: str = "en") -> str | None:
+    """What a preview says first about the goal."""
+    season = _answer(rt).season
+    assert season is not None
+    found = template_season.shown(season, language)
+    assert found is not None
+    return found["outlook"]["text"]
+
+
+@pytest.mark.parametrize(
+    ("goal", "words"),
+    [
+        ("0:38:00", ("on course to finish", "0:38:00 is not realistic", "about 0:48:00 is")),
+        ("0:46:30", ("on course to finish", "ambitious", "about 0:48:00")),
+        ("0:58:00", ("on course to finish", "easy for you", "0:49:00 to 0:51:00")),
+    ],
+)
+def test_the_first_line_says_what_is_realistic_and_what_can_be_done(
+    runtime, on, tenth, goal, words
+):
+    """A goal time out of reach never hides behind "on course for your goal"."""
+    _trained(runtime)
+    _goal_race(runtime, goal)
+    text = _first_line(runtime) or ""
+    assert all(w in text for w in words), text
+    assert text.endswith("change the goal time of your race, or go on with this plan as it is.")
+    assert "Je doeltijd van" in (_first_line(runtime, "nl") or "")
+
+
+@pytest.mark.parametrize("goal", ["0:49:00", None])
+def test_a_goal_within_reach_is_on_course(runtime, on, tenth, goal):
+    _trained(runtime)
+    _goal_race(runtime, goal)
+    assert _first_line(runtime) is None
+
+
+@pytest.mark.parametrize(
+    ("chosen", "why"),
+    [
+        (OLYMPIC, "cannot estimate a time for this kind of race"),
+        ({"type": "trail"}, "cannot estimate a time for this kind of race"),
+        ({}, "too little is known about what you can do now"),
+        (
+            {"sport": "swim", "type": "pool", "distance": "1500m", "method": "css"},
+            "(CSS) is not known",
+        ),
+    ],
+)
+def test_a_goal_time_that_is_not_judged_says_so(runtime, on, chosen, why):
+    _swims_rides_and_runs(runtime)
+    _goal_race(runtime, "2:30:00", **chosen)
+    text = _first_line(runtime) or ""
+    assert "2:30:00 was not judged" in text and why in text, text
+    assert "for your goal." not in text
+
+
+def test_a_swim_time_out_of_reach_is_said(runtime, on):
+    _swims_rides_and_runs(runtime)
+    thresholds.set_value(runtime.engine, sport="swim", metric="css", value=125, today=TODAY)
+    _goal_race(runtime, "0:18:00", sport="swim", type="pool", distance="1500m", method="css")
+    assert "0:18:00 is not realistic" in (_first_line(runtime) or "")
+    notes = [f for f in _notes(_apply(runtime), "template_outlook") if f["state"] == "goal_time"]
+    assert [f["said"] for f in notes] == ["too_far"]
+
+
 def _seconds(clock: str) -> float:
     hours, minutes, seconds = (int(x) for x in clock.split(":"))
     return 3600.0 * hours + 60 * minutes + seconds

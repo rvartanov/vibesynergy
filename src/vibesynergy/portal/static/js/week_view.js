@@ -21,11 +21,10 @@ import { plainName } from "./workout_read.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
 import { phaseText } from "./plan_phase.js";
+import { weekKind } from "./season_data.js";
 import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
 import { bindWeekTalk, weekTalkButtonHtml } from "./week_chat.js";
 import { choose, doneText, fitRequest, hoursLineHtml, undo } from "./plan_hours_line.js";
-
-const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 
 const hours = (seconds) => number((seconds || 0) / 3600, 1);
 const hoursText = (seconds) => t("{n} h", { n: hours(seconds) });
@@ -43,6 +42,14 @@ export async function loadWeek(day) {
   return { start, data: calendar.data, timezone: calendar.meta?.timezone, progress, planning };
 }
 
+/** A week of the plan in words: "Week 9", and "Base · Load week". */
+export function planWeekWords(planWeek) {
+  return {
+    name: isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "",
+    meta: [phaseText(planWeek?.phase), weekKind(planWeek)].filter(Boolean).join(" · "),
+  };
+}
+
 // The week's text from the plan (it was the Week tab), as one closed bar: on top of the week
 // view, and at the start of every week in the month's Overview. The summary says it in a few
 // words: the week's number, phase and kind, and the hours planned. Every bar is in one group
@@ -54,9 +61,8 @@ export function weekBarHtml(start, data, planWeek, { always = false, below = "",
   const focus = note ? richSummary(note) : "";
   const targets = (week?.targets || []).filter((x) => isNum(x.time_s) && x.time_s > 0);
   if (!always && !week?.title && !note && !targets.length && !planWeek) return "";
-  const name = isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "";
+  const { name, meta } = planWeekWords(planWeek);
   const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
-  const meta = [phaseText(planWeek?.phase), planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
   const planned = Object.values(data.week_planned?.[start] || {});
   // The total comes from the query layer (`week_goal_s`), the same rule as the Σ row of
   // "plan against done": the week targets without optional sessions, else the required ones.

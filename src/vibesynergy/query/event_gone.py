@@ -77,6 +77,24 @@ def _tie_of_stamp(workout: Any) -> str | None:
     return key[len(MOMENT_PREFIX) :] if key.startswith(MOMENT_PREFIX) else None
 
 
+def moment_sessions(engine: Engine, first: date, last: date) -> dict[tuple[str, date], str]:
+    """Per event (or date of one) and day, the planned session that stands for it as a fixed
+    moment: the calendar and Today show the two as one. A session the athlete moved to another
+    day is no longer that moment, so the day is part of the key."""
+    plan_id = plan_model.leading_plan(engine)
+    if plan_id is None:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.id, plan_session.c.date, plan_session.c.workout).where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == "planned",
+                plan_session.c.date.between(first, last),
+            )
+        ).all()
+    return {(tie, day): str(i) for i, day, workout in rows if (tie := _tie_of_stamp(workout))}
+
+
 def _linked_workouts(rows: dict[str, dict[str, Any]]) -> dict[str, str]:
     """``plan_session.id`` to the id of the event (or date of one) that links it."""
     out: dict[str, str] = {}

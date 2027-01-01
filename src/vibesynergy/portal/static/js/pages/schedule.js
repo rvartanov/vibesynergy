@@ -30,7 +30,7 @@ import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
-import { bindWeekView, carriersOn, loadWeek, planItemId, progressLinkHtml, weekBarHtml } from "../week_view.js";
+import { bindWeekView, carriersOn, loadWeek, planItemId, planWeekWords, progressLinkHtml, weekBarHtml } from "../week_view.js";
 import { planBarsHtml } from "../plan_bars.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
 import { TWICE_LABEL, keyIcon, kindIcon, twiceIcon } from "../calendar_icons.js";
@@ -155,9 +155,11 @@ function cellHtml(day, { today, month, selected, races, events }) {
 // The week below the month grid: its title, load and activity count, and plan against done as
 // the same bars as the week view (plan_bars.js, compact), filled in when the week's progress
 // has arrived. Without a plan there are no bars, so the time done stays as a figure.
-function weekSummaryHtml(start, data, uid = "sched") {
+export function weekSummaryHtml(start, data, uid = "sched") {
   const s = data.week_summary?.[start];
   const week = data.weeks.find((w) => w.start === start);
+  const { name, meta } = planWeekWords(week);
+  const title = (name ? [name, meta].filter(Boolean).join(" · ") : week?.title) || t("Week of {date}", { date: longDate(start) });
   const facts = [
     [t("Time"), hoursMinutes(s?.time_s || 0), "data-sched-time"],
     // Unknown load (no power, pace or heart rate to count it from) is a dash, never a zero.
@@ -165,7 +167,7 @@ function weekSummaryHtml(start, data, uid = "sched") {
     [t("Activities"), number(s?.count || 0), ""],
   ];
   return `<section class="card sched-summary" aria-labelledby="${uid}-week-title">
-    <h2 id="${uid}-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
+    <h2 id="${uid}-week-title">${esc(title)}</h2>
     <dl class="sched-facts">${facts.map(([k, v, mark]) => `<div ${mark}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
     ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${richTextHtml(week.note)}</div></details>` : ""}</section>`;
 }
