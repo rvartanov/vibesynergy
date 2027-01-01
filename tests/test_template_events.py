@@ -1023,6 +1023,35 @@ def test_a_season_done_as_planned_stays_as_it_was(method, goal, runner, days, cl
                 assert now["sessions"] == was["sessions"], (day, load, behind, was["to_race"])
 
 
+@pytest.mark.parametrize(
+    ("goal", "runner", "days", "weeks", "clubs", "minutes"),
+    [
+        ("full", "runs weekly", 5, 30, (2, 6), 150),
+        ("olympic_tri", "trains", 5, 20, (2, 6), 150),
+        ("half_tri", "trains", 7, 20, (2,), 120),
+    ],
+)
+def test_a_triathlon_done_as_planned_stays_as_it_was(goal, runner, days, weeks, clubs, minutes):
+    """Also beside hard club rides: what those cost is read from the season from the start."""
+    club = tuple(m for day in clubs for m in _every_week(day, "ride", minutes, "hard", weeks))
+    who = replace(_who(goal, runner, days), events=Events(moments=club))
+    kb, base = _tools()
+    player = replay.Replay(kb, base, ("friel", goal, triathlon_templates.size_for(kb, goal, who)))
+    first = player.look(weeks, who, [])
+    for behind in (2, 7, 12):
+        done = [
+            [
+                {**s, "did": s.get("did") or player.session(s, who)[1]}
+                for s in week["sessions"]
+                if s["role"] != "strength"
+            ]
+            for week in first["weeks"][:behind]
+        ]
+        again = player.look(weeks, who, done)
+        for was, now in zip(first["weeks"][behind:], again["weeks"][behind:], strict=True):
+            assert now["sessions"] == was["sessions"], (behind, was["to_race"])
+
+
 def test_a_race_new_in_the_running_week_names_the_long_run_it_takes(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)

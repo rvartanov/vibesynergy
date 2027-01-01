@@ -803,7 +803,9 @@ class _Season:
     def _less(self, sessions: list[dict[str, Any]], over: set[str]) -> list[dict[str, Any]]:
         here = [s for s in sessions if s["sport"] in over and s["role"] != FIXED]
         fixed = [s for s in sessions if s["role"] == FIXED]
-        long = next((s for s in here if self.size(s)["minutes"] > self.cap(s["sport"])), None)
+        long = next(
+            (s for s in here if self.size(s)["minutes"] > self.cap(s["sport"]) + 1e-6), None
+        )
         if long:  # one session is too long by itself: less of the others does not help
             return self._shorter(sessions, long)
         low = {**{x: v[0] for x, v in self.z["easy_minutes"].items()}, "swim": 0}
@@ -873,8 +875,12 @@ class _Season:
         if rest:
             gone = least(twice or rest)
             css = [s for s in rest if s["role"] == "css"]
-            if gone["template"] == "swim_continuous" and self.near.moments and css:
-                gone = css[0]  # beside a moment the swim without a stop is the last to go
+            left = self.kinds[len(self.laid)][0]
+            late = left <= self.rules["enough_weeks"] and template_events.rests(self.athlete)
+            if gone["template"] == "swim_continuous" and (self.near.moments or late) and css:
+                # Beside a moment, and in the last weeks of a season with a week off, the swim
+                # without a stop is the last to go.
+                gone = css[0]
             if gone["sport"] == "swim" and gone["template"] != EASY["swim"]:
                 return self._shorter(sessions, gone)  # an easier swim before no swim
             if gone["role"] == "key" and self.g[BRICK].get("before_key"):
@@ -1329,12 +1335,21 @@ def season(
     ``done`` holds the first weeks as they really went (``plan_templates.season``).
     A week also says what a limit took out (``off``) and what found no day (``dropped``)."""
     done = plan_templates.behind(done)
-    names, plain = (method, goal, size), None
+    names, plain, begun = (method, goal, size), None, None
     if athlete and (athlete.races or athlete.events != template_events.NONE):
         # The same season without them: what they cost is read from it.
         alone = replace(athlete, races=(), events=template_events.NONE)
         plain = _Season(kb, base, names, weeks, alone, done).make()
-    made = _Season(kb, base, names, weeks, athlete, done, plain)
+        begun = plain
+        kinds = _Season(kb, base, names, weeks, athlete).kinds
+        rested = tuple((left, kind == "recovery") for left, kind, _ in kinds)
+        moved = template_events.rests(athlete) or athlete.events.behind
+        if done or moved:
+            # What the athlete's own moments take is read against the season from the start,
+            # with the recovery weeks where the weeks off put them.
+            held = replace(alone, events=template_events.Events(behind=rested if moved else ()))
+            begun = _Season(kb, base, names, weeks, held).make()
+    made = _Season(kb, base, names, weeks, athlete, done, begun)
     out = made.make()
     if athlete and plain:
         near_of = partial(template_events.week, athlete)

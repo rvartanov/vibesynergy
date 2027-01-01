@@ -270,6 +270,9 @@ def targets(
         if bounds := values.get(measure):
             if effort == "race":
                 bounds = [math.floor(b + shift) for b in bounds]  # never past what it allows
+                easy = kb["measures"][sport]["easy"].get(measure)
+                if shift < 0 and measure == "heart_rate" and easy and bounds[0] < easy[0]:
+                    bounds = easy  # a goal far slower than likely: an easy run, never less
             target = {"type": TARGET[measure], "low": bounds[0], "high": bounds[1]}
             out[effort] = {"target": target}
         else:
