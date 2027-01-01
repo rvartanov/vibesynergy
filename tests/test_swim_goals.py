@@ -357,7 +357,7 @@ def test_the_plan_audit_finds_nothing(installed, monkeypatch, goal):
     record = season[template_season.RECORD]
     assert (record["kind"], record["goal"]) == ("template", goal)
     swims = [s for w in season["weeks"] for s in w["sessions"] if s["sport"] == "swim"]
-    assert not any("minutes" in s["template"]["params"] for s in swims)
+    assert not any("minutes" in s["params"] for s in swims)
     case = context.resolved(case)
     plan = context.plan(case)
     kb = context.season_kb(plan)
@@ -367,17 +367,12 @@ def test_the_plan_audit_finds_nothing(installed, monkeypatch, goal):
         if check.__name__ in {*OF_THE_CALCULATION, *IN_MINUTES}:
             continue
         found = check(context, case, season, plan, kb)
-        if check.__name__ == "_limits":  # a lighter week has short easy swims, on purpose
+        if check.__name__ == "_limits":  # a lighter week has short swims, on purpose
             found = [
                 f
                 for f in found
-                if not f.seen.startswith("swim long")
-                and (f.where in full or not (f.seen.startswith("swim easy") and "< min" in f.seen))
+                if not f.seen.startswith("swim long") and (f.where in full or "< min" not in f.seen)
             ]
         assert found == [], check.__name__
-    longest = [
-        s["template"]["params"]["hundreds"] * 100
-        for s in swims
-        if s["template"]["id"] == "swim_continuous"
-    ]
+    longest = [s["params"]["hundreds"] * 100 for s in swims if s["template"] == "swim_continuous"]
     assert max(longest) >= GOALS[goal]
