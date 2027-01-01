@@ -1441,25 +1441,182 @@ def season_notes(rows: list[dict[str, Any]], counts: dict[str, dict[str, int]]) 
     return out
 
 
+def _days_off(engine: Engine, first: date, last: date) -> set[date]:
+    """The days of events the athlete does not train on (a holiday)."""
+    from vibesynergy.query import races, season_method
+
+    kb = season_method.load(engine)
+    off: set[date] = set()
+    for event in races.event_rows(engine, first, last, first):
+        if not season_method.trains_on(kb, event.get("event_kind") or ""):
+            end = date.fromisoformat(event["extra"]["end"])  # the day after its last day
+            off |= {event["date"] + timedelta(days=n) for n in range((end - event["date"]).days)}
+    return off
+
+
+def _taken_out(
+    engine: Engine, plan_id: str, today: date, rebuilt_from: date | None, data_dir: Any
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """The sessions (by id) a limit took out from tomorrow on, before ``rebuilt_from``, that
+    may come back, and per session the changes of the revision that took it out. Only one that
+    is still as that revision left it, with no limit, holiday or missing equipment in the way.
+    When in doubt none: not after any other change of the plan (an undone one too), and not in
+    a week that the build for a limit, or newly chosen training days, lay out on other days."""
+    from vibesynergy.query import (
+        equipment_plan,
+        plan_builder,
+        plan_revision,
+        standing_agreements,
+        workout_method,
+    )
+    from vibesynergy.query.planning import monday_of
+    from vibesynergy.store.schema import plan_session
+
+    def place(state: dict[str, Any] | None) -> tuple[date, str | None] | None:
+        if state is None or state["status"] != "planned":
+            return None
+        kind = plan_builder._row_family(state["sport"], state.get("slot"))  # pyright: ignore[reportPrivateUsage]
+        return date.fromisoformat(str(state["date"])), kind
+
+    table, change = plan_revision.plan_revision, athlete_limit_change.c
+    with engine.connect() as conn:
+        revisions = conn.execute(
+            select(table).where(table.c.plan_id == plan_id).order_by(table.c.id)
+        ).all()
+        asked = set(
+            conn.execute(
+                select(change.revision).where(change.action.not_in(("end", "undo")))
+            ).scalars()
+        )
+        later = (plan_session.c.plan_id == plan_id, plan_session.c.date > today)
+        found = conn.execute(select(plan_session).where(*later)).mappings()
+        rows = {r["id"]: dict(r) for r in found}
+    stands = plan_builder.standing(engine, plan_id)  # the end of a limit can be undone too
+    limits_now = active_rows(engine)
+    taken = {place(r) for r in rows.values()}
+    back: dict[str, dict[str, Any]] = {}
+    by: dict[str, dict[str, Any]] = {}
+    was: set[Any] = set()  # where the sessions were that the limits changed
+    anew: set[date] = set()
+    for r in revisions:
+        cause = r.cause or {}
+        if set(cause.get("kinds") or [cause.get("kind")]) != {"limit"}:
+            back, was, anew = {}, set(), set()
+            continue
+        if r.status != plan_revision.APPLIED:
+            continue
+        items = r.changes.get("sessions") or []
+        was |= {place(i["before"]) for i in items}
+        anew |= {monday_of(at[0]) for i in items if (at := place(i["after"])) and at not in was}
+        # Not what the AI coach took out with a reason of its own.
+        wrote = {r.version, *(t["version"] for t in r.tuning or [] if not t.get("own"))}
+        for item in items if r.id in asked else []:
+            row, at = rows.get(item["id"]), place(item["before"])
+            if (
+                row is not None
+                and at is not None
+                and row["status"] != "planned"
+                and stands(row["version"], "session", row["id"]) in wrote
+                and (row["date"], at[1]) not in taken
+                and at[1] not in paused_sports(limits_now, row["date"])
+                and (rebuilt_from is None or row["date"] < rebuilt_from)
+            ):
+                back[row["id"]], by[row["id"]] = row, r.changes
+    if not back:
+        return {}, {}
+    days = [row["date"] for row in back.values()]
+    chosen = plan_builder.chosen_settings(data_dir).get("training_days") or range(7)
+    anew |= {monday_of(day) for day in days if day.weekday() not in chosen}
+    off = _days_off(engine, min(days), max(days))
+    method = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
+    return {
+        ident: row
+        for ident, row in back.items()
+        if monday_of(row["date"]) not in anew
+        and row["date"] not in off
+        and not equipment_plan.lacks(method, row)
+    }, by
+
+
+def _hours_back(
+    engine: Engine, plan_id: str, back: dict[str, dict[str, Any]], by: dict[str, dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The hours and target times of the weeks the sessions come ``back`` in: what now stands
+    and those sessions, where the limit's revision (``by``) took them off; never above what it
+    was before, and never what the athlete set."""
+    from vibesynergy.query import plan_builder, plan_week_hours, template_season
+    from vibesynergy.query.plan import family
+    from vibesynergy.query.planning import monday_of
+    from vibesynergy.store.schema import plan_target, plan_week
+
+    agreed = plan_builder.agreed_on(engine, plan_id, asked=False)
+    with engine.connect() as conn:
+        found = conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id)).all()
+        goals = conn.execute(select(plan_target).where(plan_target.c.plan_id == plan_id)).all()
+    weeks = {w.monday: w for w in found}
+    aims = {(g.week, g.sport): g for g in goals}
+    hours: dict[date, dict[str, float]] = {}
+    times: dict[tuple[date, str], float] = {}
+    for ident, row in back.items():
+        monday, sport = monday_of(row["date"]), family(row["sport"]) or "strength"
+        week = weeks.get(monday)
+        if week is None or not plan_week_hours.counts(
+            template_season.counted(row), (), "all", True
+        ):
+            continue
+        iso, seconds = monday.isoformat(), float(row["duration_s"] or 0)
+        for item in by[ident].get("weeks") or []:
+            most = ((item["before"] or {}).get("hours") or {}).get(sport) or 0
+            if item["monday"] == iso and not agreed(week.version, "week", iso):
+                now = hours.setdefault(monday, dict(week.hours or {}))
+                had = now.get(sport) or 0
+                if had < most:
+                    now[sport] = round(min(most, had + seconds / 3600), 2)
+        aim = aims.get((week.n, sport))
+        for item in by[ident].get("targets") or []:
+            most = (item["before"] or {}).get("time_s") or 0
+            if (item["monday"], item["sport"]) == (iso, sport) and not (
+                aim and (aim.distance_m or aim.load or agreed(aim.version, "target", iso, sport))
+            ):
+                had = times.get((monday, sport), (aim.time_s if aim else 0) or 0)
+                times[monday, sport] = max(had, min(most, had + seconds))
+    return [{"monday": m, "hours": h} for m, h in hours.items()], [
+        {"monday": m, "sport": s, "time_s": t} for (m, s), t in times.items()
+    ]
+
+
 def plan_sessions(
-    engine: Engine, today: date, *, rebuilt_from: date | None = None, data_dir: Any = None
+    engine: Engine,
+    today: date,
+    *,
+    rebuilt_from: date | None = None,
+    data_dir: Any = None,
+    put_back: bool = False,
 ) -> dict[str, Any]:
     """The session changes the limits ask for now, from tomorrow (a revision never changes
     today or the past): the strength, mobility and core sessions a template built whose
     exercises a limit changes now, or changed before, built again; and the planned sessions
     of a paused sport taken out (before ``rebuilt_from`` when the season builder rebuilt
     from there, which leaves those out itself), and a session the limits leave no exercise
-    of taken out too (``emptied``). Agreements (the athlete's yes) stay.
-    Returns ``{"sessions", "rebuilt", "taken_out", "emptied"}``."""
+    of taken out too (``emptied``). Agreements (the athlete's yes) stay. ``put_back``: a
+    limit ended or changed, so what it took out and nothing pauses now comes back
+    (``_taken_out``), with its share of the hours and targets (``weeks``, ``targets``).
+    Returns ``{"sessions", "weeks", "targets", "rebuilt", "taken_out", "emptied"}``."""
     from vibesynergy.query import plan_builder, plan_model, workout_rerender
     from vibesynergy.store.schema import plan_session
 
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
-        return {"sessions": [], "rebuilt": 0, "taken_out": 0}
+        return {"sessions": [], "weeks": [], "targets": [], "rebuilt": 0, "taken_out": 0}
     tomorrow = today + timedelta(days=1)
     is_agreed = plan_builder.agreed_on(engine, plan_id, asked=False)
-    found = workout_rerender.changes(engine, tomorrow, today, only_limits=True, data_dir=data_dir)
+    back: dict[str, dict[str, Any]] = {}
+    by: dict[str, dict[str, Any]] = {}
+    if put_back:
+        back, by = _taken_out(engine, plan_id, today, rebuilt_from, data_dir)
+    found = workout_rerender.changes(
+        engine, tomorrow, today, only_limits=True, data_dir=data_dir, also=set(back)
+    )
     with engine.connect() as conn:
         rows = [
             dict(r)
@@ -1471,7 +1628,8 @@ def plan_sessions(
                 )
             ).mappings()
         ]
-    by_id = {r["id"]: r for r in rows}
+    by_id = {r["id"]: r for r in rows} | back
+    returns = dict(back)  # as they were, or built again for another limit
     limits_now = active_rows(engine)
     items: list[dict[str, Any]] = []
     out_ids: set[str] = set()
@@ -1489,7 +1647,11 @@ def plan_sessions(
         row = by_id.get(c["session_id"])
         if row is None or row["id"] in out_ids:
             continue
-        if is_agreed(row["version"], "session", row["id"]):
+        if back.pop(row["id"], None) is not None:
+            if c.get("remove"):
+                del returns[row["id"]]
+                continue  # another limit leaves nothing of it: it stays out
+        elif is_agreed(row["version"], "session", row["id"]):
             continue
         if c.get("remove"):  # the limits leave none of its exercises
             items.append({"id": c["session_id"], "remove": True})
@@ -1509,7 +1671,16 @@ def plan_sessions(
                 "layer": row.get("layer") or "season",
             }
         )
-    return {"sessions": items, "rebuilt": rebuilt, "taken_out": len(out_ids), "emptied": emptied}
+    items += [{"id": ident, "put_back": True, "by_limit": True} for ident in back]
+    weeks, targets = _hours_back(engine, plan_id, returns, by) if returns else ([], [])
+    return {
+        "sessions": items,
+        "weeks": weeks,
+        "targets": targets,
+        "rebuilt": rebuilt,
+        "taken_out": len(out_ids),
+        "emptied": emptied,
+    }
 
 
 # --- the AI coach and the replan trigger -----------------------------------------------------

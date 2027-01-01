@@ -1236,13 +1236,15 @@ def limit_sessions(
     rebuilt_from: date | None = None,
     language: str = "nl",
     data_dir: Any = None,
+    put_back: bool = False,
     again: bool = True,
 ) -> dict[str, Any]:
     """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
     tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
     entry, one undo), else as a revision of their own with ``cause``. Returns
     ``{"revision", "rebuilt", "taken_out", "emptied"}``, with ``error`` when it could not be
-    written. A limit holds at once: when the plan moves just then, it is worked out again."""
+    written. ``put_back``: what an ended or changed limit took out comes back, this week too.
+    A limit holds at once: when the plan moves just then, it is worked out again."""
     from vibesynergy import i18n
     from vibesynergy.query import limits, plan_model, plan_revision
 
@@ -1253,7 +1255,10 @@ def limit_sessions(
         # Undone meanwhile: the limit still holds, in a revision of its own, and also for the
         # sessions the rebuild had made and that are the old ones again.
         revision = rebuilt_from = None
-    found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir)
+    found = limits.plan_sessions(
+        engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir, put_back=put_back
+    )
+    changed: dict[str, Any] = {k: found.get(k) or [] for k in ("sessions", "weeks", "targets")}
     out: dict[str, Any] = {
         "revision": None,
         "rebuilt": found["rebuilt"],
@@ -1278,7 +1283,7 @@ def limit_sessions(
                 author=author,
                 today=today,
                 horizon_end=horizon_end,
-                sessions=found["sessions"],
+                **changed,
                 language=language,
                 read_at=read_at,
                 limit=True,
@@ -1292,7 +1297,7 @@ def limit_sessions(
                 cause=cause,
                 today=today,
                 horizon_end=horizon_end,
-                sessions=found["sessions"],
+                **changed,
                 language=language,
                 read_at=read_at,
                 limit=True,
@@ -1311,6 +1316,7 @@ def limit_sessions(
                 rebuilt_from=rebuilt_from,
                 language=language,
                 data_dir=data_dir,
+                put_back=put_back,
                 again=False,
             )
         out["error"] = str(exc)
@@ -1595,6 +1601,7 @@ def follow(
             rebuilt_from=rebuilt_from,
             language=plan_language(data_dir),
             data_dir=data_dir,
+            put_back=bool(limits.get("ended") or limits.get("changed")),
         )
         out["revision"] = out["limits"]["revision"] or out["revision"]
         if in_replan and out["revision"] and not run.get("revision"):
