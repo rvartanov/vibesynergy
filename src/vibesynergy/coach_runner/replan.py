@@ -1425,7 +1425,6 @@ def _rerender(
         )
     except ValueError as exc:
         return {"error": str(exc)}
-    agreed = plan_builder.agreements(rt.engine, plan_id, asked=False) if plan_id else set()
     ids = [c["session_id"] for c in found["changes"]]
     with rt.engine.connect() as conn:
         versions = dict(
@@ -1433,6 +1432,10 @@ def _rerender(
                 select(plan_session.c.id, plan_session.c.version).where(plan_session.c.id.in_(ids))
             ).all()
         )
+    agreed: set[str] = set()
+    if plan_id:
+        is_agreed = plan_builder.agreed_on(rt.engine, plan_id, asked=False)
+        agreed = {ident for ident, n in versions.items() if is_agreed(n, "session", ident)}
     items = [
         {
             "id": c["session_id"],
@@ -1444,7 +1447,7 @@ def _rerender(
             "layer": "season",
         }
         for c in found["changes"]
-        if versions.get(c["session_id"]) not in agreed
+        if c["session_id"] not in agreed
     ]
     out: dict[str, Any] = {
         "changed": len(items),

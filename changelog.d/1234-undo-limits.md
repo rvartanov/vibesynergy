@@ -1,0 +1,2 @@
+- A new limit, such as "no squats" or a pause from running, now takes hold in all coming trainings after you undid a plan change too; before, the trainings the undo had put back kept what the limit takes out. New training values and a concept plan reach those trainings as well. What you agreed to or changed yourself is treated as before (#1234).
+- A week target you set yourself stays yours when your plan begins earlier and a later change of that target is undone (#1234).

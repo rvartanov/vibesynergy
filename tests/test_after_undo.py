@@ -9,16 +9,19 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 from test_plan_form import _commit, _look, _stored
 from test_template_season import HALF, MONDAY, TODAY, _rows, _settings, _trained
 from tests_helpers import add_race
 
+from vibesynergy.coach_runner import replan
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
     kb_seeds,
     limits,
     plan_builder,
     plan_changes,
+    plan_concepts,
     plan_model,
     plan_replan,
     plan_revision,
@@ -27,6 +30,7 @@ from vibesynergy.query import (
     workout_method,
     workout_rerender,
 )
+from vibesynergy.store.schema import plan_week
 
 FIRST, SECOND = [1, 3, 6], [0, 2, 5]
 SECOND_WEEK = MONDAY + timedelta(weeks=1)
@@ -381,6 +385,84 @@ def test_an_agreed_session_an_undo_put_back_is_still_agreed(planned):
     now = {r["id"]: r for r in _season(planned)}
     assert all("(easier)" in now[i]["name"] for i in agreed)
     assert {r["date"].weekday() for i, r in now.items() if i not in agreed} == set(SECOND)
+
+
+# --- what else asks whether a session is agreed -----------------------------------------------
+
+
+def _squats(rt: Any) -> set[str]:
+    return {r["id"] for r in _season(rt) if "SQUAT/" in plan_model.session_text(r)}
+
+
+def _limit(rt: Any, text: str, today: date = TODAY, **more: Any) -> None:
+    saved = limits.add(rt.engine, text, author="portal", today=today, **more)
+    followed = limits.follow(rt, saved, author="portal", today=today)
+    assert followed and followed["revision"] and not followed["error"]
+
+
+def test_a_new_limit_takes_hold_after_an_undo(undone):
+    assert _squats(undone)
+    _limit(undone, "no squats")
+    assert not _squats(undone)
+
+
+def test_a_new_limit_leaves_what_was_agreed_before_the_undo(planned):
+    """As it does without an undo."""
+    rows = [r for r in _season(planned) if "SQUAT/" in plan_model.session_text(r)]
+    agreed = _change(planned, rows[:1], "proposal")
+    _choose(planned, training_days=SECOND)
+    _by_release(planned)
+    _undo(planned, plan_revision.latest(planned.engine, 1)[0]["id"])
+    _limit(planned, "no squats")
+    assert _squats(planned) == agreed
+
+
+def test_a_pause_given_midweek_takes_the_runs_of_that_week(undone):
+    tuesday = MONDAY + timedelta(days=1)
+    week = {MONDAY + timedelta(days=n) for n in range(2, 7)}
+    assert [r for r in _season(undone) if r["sport"] == "Run" and r["date"] in week]
+    until = (MONDAY + timedelta(days=20)).isoformat()
+    _limit(undone, f"no running until {until}", tuesday, confirm_sports=True)
+    assert not [r for r in _season(undone) if r["sport"] == "Run" and r["date"] in week]
+
+
+def test_new_training_values_reach_what_an_undo_put_back(undone, monkeypatch):
+    rows = _season(undone)[:3]
+    kept = _change(undone, rows[:1], "proposal")
+    changes = [
+        {
+            "session_id": r["id"],
+            "date": r["date"].isoformat(),
+            "name": "New values",
+            "sport": r["sport"],
+            "description": plan_model.session_text(r),
+            "template": r["workout"]["template"],
+        }
+        for r in rows
+    ]
+    found = {"changes": changes, "unchanged": 0, "not_from_a_template": 0}
+    monkeypatch.setattr(workout_rerender, "changes", lambda *a, **k: found)
+    cause = {"kind": "threshold", "kinds": ["threshold"], "text": "New values", "items": []}
+    done = replan._rerender(undone, TODAY, cause, TODAY + timedelta(days=8), None)
+    assert (done["changed"], done["agreements"]) == (2, 1) and done["revision"], done
+    new = {r["id"] for r in _season(undone) if "New values" in r["name"]}
+    assert new == {r["id"] for r in rows} - kept
+
+
+def test_a_concept_plan_may_change_what_an_undo_put_back(undone):
+    plan_id = plan_model.current_plan_id(undone.engine)
+    assert plan_id
+    runs = _runs(undone, 2)
+    kept = _change(undone, runs[:1], "proposal")
+    with undone.engine.connect() as conn:
+        weeks = [
+            {"week": w.n, "monday": w.monday.isoformat()}
+            for w in conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id))
+        ]
+    targets = [{**w, "sport": "run"} for w in weeks]
+    touched = {"sessions": [{"id": r["id"]} for r in runs], "weeks": weeks, "targets": targets}
+    found = plan_concepts.ownership(undone.engine, plan_id, touched)
+    assert found == [{"kind": "sessions", "id": i, "why": "agreement"} for i in kept]
 
 
 # --- the hours the preview says ---------------------------------------------------------------

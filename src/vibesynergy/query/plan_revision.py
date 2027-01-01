@@ -1578,9 +1578,19 @@ def _update_feed(conn: Any, revision: dict[str, Any], text: str, change: dict[st
         )
 
 
+def _keys(changes: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """Which sessions, weeks and targets ``changes`` are about."""
+    names = {"sessions": ("id",), "weeks": ("monday",), "targets": ("monday", "sport")}
+    return {
+        kind: [{k: i[k] for k in keys} for i in changes.get(kind) or []]
+        for kind, keys in names.items()
+    }
+
+
 def _said(tuning: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """The fine-tuning as shown: without the record a later rebuild reads (``coach_changes``)."""
-    return [{k: v for k, v in t.items() if k != "own"} for t in tuning or []]
+    """The fine-tuning as shown: without what a later rebuild reads (``coach_changes``,
+    ``plan_builder.standing``)."""
+    return [{k: v for k, v in t.items() if k not in ("own", "wrote")} for t in tuning or []]
 
 
 def _coach_label(language: str) -> str:
@@ -1757,7 +1767,7 @@ def amend(
                 "reason": note,
                 "version": n,
                 "counts": counts,
-                **({"own": coach_changes.record(changes)} if own else {}),
+                **({"own": coach_changes.record(changes)} if own else {"wrote": _keys(changes)}),
             },
         ]
         conn.execute(

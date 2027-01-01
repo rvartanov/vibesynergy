@@ -410,3 +410,40 @@ def test_a_revision_of_the_coach_itself_counts_and_is_not_shown(plan) -> None:
     (kept,) = [k for k in _merge(rt, plan_id)[0]["kept"] if k["why"] == "coach"]
     assert kept["reason"] == REASON
     assert "own" not in plan_revision.get(rt.engine, done["revision"])["cause"]
+
+
+# --- what stands after an undo ----------------------------------------------------------------
+
+
+def test_an_own_goal_an_undo_put_back_stays_when_the_plan_begins_earlier(plan) -> None:
+    rt, plan_id, _ = plan
+    who = {"reason": "made up", "author": "portal"}
+    plan_model.set_target(rt.engine, week=_week_no(rt), sport="run", time_s=4000, **who)
+    goal = {"monday": MONDAY, "sport": "run", "time_s": 7200}
+    done = _apply(rt, plan_id, {"targets": [goal]})
+    with rt.engine.begin() as conn:
+        plan_model.begin_earlier(conn, plan_id, 2)
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=TODAY)
+    found, _ = _merge(rt, plan_id)
+    assert found["targets"] == []
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(plan_target.c.time_s)).scalar_one() == 4000
+
+
+def test_the_builders_own_tuning_takes_no_origin_from_what_it_left_alone(plan) -> None:
+    """The athlete moves a training of a revision, then the builder tunes another one in it,
+    and both are written over and put back: the moved one is still the athlete's."""
+    rt, plan_id, revision = plan
+    ident = _id(plan_id, TUESDAY)
+    who = {"reason": "made up", "author": "portal"}
+    plan_model.move_session(rt.engine, session_id=ident, day=MONDAY, **who)
+    moved = _rows(rt)[ident]["version"]
+    shared = {"reason": "built", "author": "client:coach-runner", "today": TODAY}
+    horizon = {"horizon_end": TODAY + timedelta(days=8)}
+    item = _other(rt, plan_id, THURSDAY)
+    plan_revision.amend(rt.engine, revision, sessions=[item], **shared, **horizon)
+    done = _apply(rt, plan_id, {"sessions": [{"id": ident, "remove": True}]})
+    plan_revision.revert(rt.engine, done["revision"], author="portal", today=TODAY)
+    stands = plan_builder.standing(rt.engine, plan_id)
+    assert stands(_rows(rt)[ident]["version"], "session", ident) == moved
+    assert not {"own", "wrote"} & set(plan_revision.get(rt.engine, revision)["tuning"][0])

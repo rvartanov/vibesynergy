@@ -2709,16 +2709,15 @@ class _Maker:
         from vibesynergy.query import chat_approval, plan_builder, workout_method
 
         assert self.plan_id is not None
-        agreed = plan_builder.agreements(self.engine, self.plan_id, release=self.release)
+        is_agreed = plan_builder.agreed_on(self.engine, self.plan_id, release=self.release)
         single, _, undone = plan_builder.own_edits(self.engine, self.plan_id)
-        stands = plan_builder.standing(self.engine, self.plan_id)
         with self.engine.connect() as conn:
             asked = chat_approval.asked_sessions(conn, self.plan_id)
         methods = workout_method.versions(self.engine)
         return {
             r["id"]
             for r in self.rows
-            if stands(r["version"], "session", r["id"]) in agreed
+            if is_agreed(r["version"], "session", r["id"])
             or r["id"] in asked
             or (r["version"] in undone and r["id"] in single)
             or _is_moment(r)
