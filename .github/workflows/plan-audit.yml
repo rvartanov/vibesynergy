@@ -6,6 +6,10 @@ name: Plan audit
 #   the fast set here:
 #   CI skips Markdown-only changes, and these Markdown files are the builder's input. Other
 #   Markdown-only changes stay cheap (docs.yml only).
+# - By hand, `what: suite`: the whole test suite, the browser tests too. `templates` puts the
+#   plan templates' switch on (VIBESYNERGY_PLAN_TEMPLATES, off by default), for either.
+#   `what: seasons`: made-up athletes live through a season for every goal and method that has
+#   a plan template (tests/test_templates_switch_on.py); what they saw is kept as an artifact.
 # - Weekly, and by hand: the full matrix (fast set plus the seeded sample), which fails on a
 #   failure tests/test_plan_audit_full.py does not list. Its JSON report is kept as an
 #   artifact.
@@ -26,13 +30,23 @@ on:
   schedule:
     - cron: "17 3 * * 1" # Monday 03:17 UTC
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to run
+        type: choice
+        options: [audit, suite, seasons]
+        default: audit
+      templates:
+        description: With plan templates switched on
+        type: boolean
+        default: false
 
 # Read-only token by default; a job that needs more says so itself.
 permissions:
   contents: read
 
 concurrency:
-  group: plan-audit-${{ github.event_name }}-${{ github.ref }}
+  group: plan-audit-${{ github.event_name }}-${{ github.ref }}-${{ inputs.what }}-${{ inputs.templates }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +67,7 @@ jobs:
           tests/test_workout_method.py $(ls tests/test_kb_seeds.py 2>/dev/null)
 
   full:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.what == 'audit')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -66,6 +80,8 @@ jobs:
         env:
           VIBESYNERGY_AUDIT_FULL: "1"
           VIBESYNERGY_AUDIT_OUT: ${{ runner.temp }}/plan-audit
+          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '' }}
+          VIBESYNERGY_AUDIT_TEMPLATES: ${{ inputs.templates && '1' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -73,3 +89,61 @@ jobs:
           path: ${{ runner.temp }}/plan-audit
           if-no-files-found: warn
           retention-days: 30
+
+  # The whole suite as ci.yml runs it, for a switch that CI leaves off. With playwright here the
+  # browser tests are in the same parts.
+  suite:
+    if: github.event_name == 'workflow_dispatch' && inputs.what == 'suite'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: tools/ci_install_ffmpeg.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: uv run --with playwright --with radicale pytest -n 4 -q --durations=10
+        env:
+          VIBESYNERGY_TEST_PART: ${{ matrix.part }}
+          VIBESYNERGY_A11Y_REQUIRED: "1"
+          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '' }}
+
+  seasons:
+    if: github.event_name == 'workflow_dispatch' && inputs.what == 'seasons'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run pytest -n 4 -q --durations=10 tests/test_templates_switch_on.py
+        env:
+          VIBESYNERGY_TEST_PART: ${{ matrix.part }}
+          VIBESYNERGY_SEASONS_FULL: "1"
+          VIBESYNERGY_SEASONS_OUT: ${{ runner.temp }}/seasons
+      - id: name
+        if: always()
+        run: echo "part=${PART%/*}" >> "$GITHUB_OUTPUT"
+        env:
+          PART: ${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seasons-${{ steps.name.outputs.part }}
+          path: ${{ runner.temp }}/seasons
+          if-no-files-found: warn
+          retention-days: 14

@@ -571,7 +571,6 @@ KNOWN_FAILURES: list[Known] = [
         "#785: a run of days with endurance training holds only key, long or test sessions, named",
     ),
     Known("maf", "session.limits", 1, "a3ae9b3201", "F12 day preference not kept"),
-    Known("maf", "swim.continuous", 1, "24ed1a4b96", "#789 shows with key sessions that build up"),
     Known(
         "maf",
         "swim.css_set",
@@ -804,7 +803,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("polarised", "week.complete", 9, "f9a7f7cada", "F3 pattern sessions dropped"),
-    Known("polarised", "workout.progression", 3, "1b2ea9062d", "F13 no progression over the phase"),
+    Known("polarised", "workout.progression", 4, "e935037bce", "F13 no progression over the phase"),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),

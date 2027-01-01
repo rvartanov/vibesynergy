@@ -1239,6 +1239,7 @@ def season(
             and plan_templates.from_nothing(athlete.sports.get(sport))
             and not any("did" in s and s.get("sport") == sport for week in done for s in week)
         ],
+        "under_way": bool(done),
         "kept": sorted(i for i in made.athlete.never if i not in made.m["instead"]),
         "weeks": out,
     }
@@ -1315,6 +1316,7 @@ def card(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> list[dic
             "above": sum(x["above"] for _, x in found),
             "pace": sum(x["pace"] for _, x in found),
             "brick": _brick(g, rules, made, found),
+            "near_brick": _brick(g, rules, made, found, rules["tight_share"]),
             "missing_pace": [
                 s["day"]
                 for s, x in found
@@ -1349,18 +1351,20 @@ def _brick(
     rules: dict[str, Any],
     made: dict[str, Method],
     found: list[tuple[dict, dict[str, float]]],
+    share: float = 1.0,
 ) -> bool:
     """Whether the week holds a long brick as the goal means it: a long enough ride and right
     after it a run of the right length, both with their race pace. The sessions of a day stand
     in the order in which they are done, also in a week that is behind the athlete. The most
-    a run is to be is for laying one out: a run that was done for longer was a brick too."""
+    a run is to be is for laying one out: a run that was done for longer was a brick too.
+    With a ``share`` also one that came that close to the lengths."""
     rule = g[BRICK]
     low, high = rule["run_minutes"]
     return any(
         (ride["sport"], run["sport"]) == ("ride", "run")
         and ride["day"] == run["day"]
-        and x["minutes"] >= rule["ride_minutes"]
-        and low <= y["minutes"]
+        and x["minutes"] >= share * rule["ride_minutes"]
+        and y["minutes"] >= share * low
         and ("did" in run or y["minutes"] <= high)
         and plan_templates.achieved(made["ride"], ride, "pace", rules)
         and plan_templates.achieved(made["run"], run, "pace", rules)
@@ -1368,10 +1372,10 @@ def _brick(
     )
 
 
-def _long_bricks(g: dict[str, Any], rows: list[dict[str, Any]]) -> int:
+def _long_bricks(g: dict[str, Any], rows: list[dict[str, Any]], key: str = "brick") -> int:
     rule = g[BRICK]
     return sum(
-        r["brick"] and rule["last_before_weeks"] <= r["to_race"] < rule["last_weeks"] for r in rows
+        r[key] and rule["last_before_weeks"] <= r["to_race"] < rule["last_weeks"] for r in rows
     )
 
 
@@ -1564,12 +1568,21 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     ask("minutes", max(r["minutes"] for r in last), enough["minutes"])
     for sport in ("ride", "run"):
         ask(sport, max(r["sports"][sport]["longest"] for r in last), enough[sport])
-    bricks = _long_bricks(g, rows)
+    # What was done a little shorter than asked is not the same as not done: under way a brick or
+    # a long swim that comes close still counts for tight, never for enough.
+    under_way, bricks = template["under_way"], _long_bricks(g, rows)
+    close = _long_bricks(g, rows, "near_brick") if under_way else bricks
     if bricks < enough["bricks"]:  # a count: one that fell out is no share of the distance
         reasons.append({"code": "bricks", "reached": bricks, "wanted": enough["bricks"]})
-        worst = min(worst, rules["tight_share"] if bricks >= g[BRICK]["tight"] else 0.0)
+        worst = min(worst, rules["tight_share"] if close >= g[BRICK]["tight"] else 0.0)
     times, metres = enough["continuous"]
-    ask("continuous", sum(r["continuous"] >= metres for r in last), times)
+    swims = sum(r["continuous"] >= metres for r in last)
+    near = sum(r["continuous"] >= rules["tight_share"] * metres for r in last)
+    if under_way and swims < times and near >= times - 1:
+        reasons.append({"code": "continuous", "reached": swims, "wanted": times})
+        worst = min(worst, rules["tight_share"])
+    else:
+        ask("continuous", swims, times)
     full = [r for r in last if r["kind"] in ("load", "peak")]
     keys = sum(r["key_work"] > 0 or r["raced"].trained for r in full)
     if keys < enough["keys"]:

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import shutil
 import sqlite3
@@ -102,6 +103,9 @@ CUSTOM_KM = {
 }
 
 
+TEMPLATES = "VIBESYNERGY_AUDIT_TEMPLATES"  # "1": audit the plan templates too
+
+
 @dataclass(frozen=True)
 class Case:
     """One builder input for a made-up athlete."""
@@ -138,7 +142,23 @@ class Case:
         return self.start + timedelta(days=7 * (self.weeks - 1) + 6)
 
     def settings(self) -> dict[str, Any]:
-        """The builder settings (``plan_builder.validate``'s shape)."""
+        """The builder settings (``plan_builder.validate``'s shape). With ``TEMPLATES`` set, and
+        plan templates switched on, every case asks for one first (``template_season``); not
+        by the switch alone, as the cases also serve the tests of the week calculation."""
+        from vibesynergy.query import template_season
+
+        out = self._plain()
+        if template_season.enabled() and os.environ.get(TEMPLATES) == "1":
+            out[template_season.SETTING] = template_season.TEMPLATE
+            # What the case left at its default is no choice of the athlete: a template has its
+            # own rhythm and taper, and always builds on recent training.
+            level = dict(self.levels)
+            for key, name in (("rhythm", "rhythm"), ("taper", "taper_weeks"), ("recent", "recent")):
+                if not self.expect and level.get(key, DEFAULTS[key]) == DEFAULTS[key]:
+                    out.pop(name, None)
+        return out
+
+    def _plain(self) -> dict[str, Any]:
         sport_type = {"run": "road", "triathlon": "road", "ride": "road", "swim": "pool"}
         out: dict[str, Any] = {
             "goal": {"new": {"name": GOAL, "date": self.race_date.isoformat()}},
@@ -199,7 +219,7 @@ class Case:
     @property
     def id(self) -> str:
         """A stable id: the method, sport and distance, and a hash of the whole input."""
-        settings = self.settings()
+        settings = self._plain()  # the same case, whichever builder makes it
         if "custom" in settings:
             # The kilometres of a custom distance are fixed per sport (#802); the id stays what
             # it was before them, so the known failures keep their ids.
@@ -883,6 +903,8 @@ def build(rt: Any, case: Case) -> tuple[dict[str, Any] | None, str | None, str |
     with with_races(rt.engine, case), plan_builder.pending(settings):
         try:
             return plan_builder.draft(rt.engine, rt.settings.data_dir, TODAY), None, None
+        except plan_builder.Stays:
+            return None, None, None  # a template says there is not enough time: an answer
         except plan_builder.InputError as exc:
             return None, str(exc), None  # a clear refusal of this input, as ``validate``'s
         except Exception as exc:

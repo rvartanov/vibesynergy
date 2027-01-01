@@ -407,6 +407,7 @@ TEMPLATE_NOTES = (
     "template_hours",
     "template_lighter_own",
     "template_threshold",
+    "template_off",
 )
 
 
@@ -769,6 +770,14 @@ def _template_note(flag: dict[str, Any], tr: i18n.Translator) -> str:
         "Your plan was made again because of your limit. The weeks do not take into "
         "account: {what}. A plan template cannot hold that.",
         what=what,
+    )
+
+
+def _template_off(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """The plan came from a template and this installation no longer makes plans that way."""
+    return tr(
+        "Plan templates are switched off here, so these weeks were made by the week "
+        "calculation and no longer by your plan template. Undo gives you the plan you had."
     )
 
 
@@ -1295,6 +1304,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,
+    "template_off": _template_off,
     "template_threshold": _template_threshold,
 }
 

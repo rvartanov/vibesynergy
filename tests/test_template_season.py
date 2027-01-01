@@ -1125,6 +1125,34 @@ def test_the_goal_check_counts_the_bricks_of_the_template(runtime, on):
     assert found == []
 
 
+def test_a_season_with_one_long_brick_less_is_stored_and_says_so(runtime, on):
+    """The judgement of the template and the check of the goal are one: what reads tight is
+    stored with its note, and not refused for the brick that fell out."""
+    names = {"Swim": "swimming", "Ride": "cycling", "VirtualRide": "cycling", "Run": "running"}
+    _thresholds(runtime)
+    _swims_rides_and_runs(runtime)
+    race = _settings(runtime, **{**FULL, "weeks": 26})
+    _apply(runtime)
+    rows = [r for r in _rows(runtime) if r["sport"] in names]
+    bricks = sorted({r["date"] for r in rows if _stamp(r)["id"] == "run_brick_race"})
+    today = race - timedelta(days=13)
+    assert len(bricks) >= 2 and bricks[-1] < today
+    for row in rows:
+        left_out = row["sport"] == "Run" and row["date"] in bricks[1:]  # the ride was done
+        if row["date"] < today and not left_out:
+            _activity(runtime, row["date"], names[row["sport"]], row["duration_s"] / 60)
+    with runtime.engine.begin() as conn:  # as the night marks a session that was not done
+        runs = plan_session.c.date.in_(bricks[1:]) & (plan_session.c.sport == "Run")
+        conn.execute(plan_session.update().where(runs).values(status=plan_model.SKIPPED))
+    _synchronised(runtime, MONDAY, today)
+    _apply(runtime, today, whole=True)  # not refused: it is stored, or it is there already
+    season = _answer(runtime, today).season
+    assert season is not None
+    (note,) = [n for n in season["notes"] if n.get("state") == "tight"]
+    (short,) = [r for r in note["reasons"] if r["code"] == "bricks"]
+    assert (short["reached"], short["wanted"]) == (1, 2)
+
+
 def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
