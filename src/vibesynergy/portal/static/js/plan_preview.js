@@ -397,7 +397,7 @@ export function glanceText(data) {
 
 // What the athlete should know before choosing: their own choices the plan could not follow.
 // Everything else the builder noted waits under Details.
-const TO_KNOW = new Set(["block", "equipment", "preference"]);
+const TO_KNOW = new Set(["block", "equipment", "preference", "template_unfit"]);
 // A setting counts only when the athlete chose it, not a value of the method.
 const toKnow = (w) => TO_KNOW.has(w.kind) || (w.kind === "setting" && !("from_method" in w));
 
@@ -445,8 +445,12 @@ export function templateHtml(data) {
   }
   const asks = Object.entries(found.asks || {});
   if (found.outlook) {
-    const state = found.outlook.text || t("You are on course for your goal.");
-    lines.push(`<h3>${esc(t("Your goal"))}</h3><p data-outlook="${esc(found.outlook.state)}">${esc(state)}</p>`);
+    const { state: code, text } = found.outlook;
+    const state = text || t("You are on course for your goal.");
+    const short = code === "not_enough" && found.kind === "template";
+    lines.push(`<h3>${esc(t("Your goal"))}</h3><p${short ? ' class="notice warning"' : ""} data-outlook="${esc(code)}">${short ? `<b>${esc(t("This plan stays short of your goal."))}</b> ` : ""}${esc(state)}</p>`);
+    // Only where the page can go there: the plan form.
+    if (found.first_steps && data.first_steps) lines.push(`<p><button class="btn" type="button" data-first-steps>${esc(t("Go to \"{plan}\"", { plan: found.first_steps.name }))}</button> <span class="sub">${esc(t("Your answers are kept."))}</span></p>`);
     // Short of the goal the sentence above has the numbers.
     if (asks.length && found.outlook.state === "on_course") lines.push(`<p class="sub">${esc(asks.map(([sport, minutes]) => (sport === "ride" ? t("Your goal asks a longest ride of at least {time}.", { time: inMinutes(minutes) }) : t("Your goal asks a longest run of at least {time}.", { time: inMinutes(minutes) }))).join(" "))}</p>`);
   }
@@ -457,7 +461,9 @@ export function templateHtml(data) {
 function firstWeeksHtml(data) {
   const weeks = data.first_weeks || [];
   if (!weeks.length) return "";
-  const row = (s) => itemHtml({ kind: "workout", plan: true, sport: sportKey(s.sport), title: s.name || sportLabel(s.sport), when: shortDay(s.date), seconds: s.seconds }, { canEdit: false });
+  // The length stands behind the day already.
+  const short = (s) => (s.seconds ? (s.name || "").replace(/\s+\d+\s*(?:min|['′])$/u, "") : s.name);
+  const row = (s) => itemHtml({ kind: "workout", plan: true, sport: sportKey(s.sport), title: short(s) || sportLabel(s.sport), when: shortDay(s.date), seconds: s.seconds }, { canEdit: false });
   const name = (week) => weekName(data.weeks.find((w) => w.monday === week.monday) || week);
   return `<h3>${esc(t("The first weeks"))}</h3>${weeks.map((w) => `<h4>${esc(name(w))}</h4><ul class="plain wv-items">${w.sessions.map(row).join("")}</ul>`).join("")}`;
 }
@@ -482,7 +488,7 @@ function firstPlanHtml(data) {
 // The plan as weeks, the plan as it is next to the new one (#1191). The chart comes with the
 // first preview (fetchPreview): many pages load this module and never show one.
 let seasonChart = null;
-const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare" }) : "");
+const chartHtml = (data) => (data.chart && seasonChart ? seasonChart(data.chart, { view: "compare", plain: Boolean(data.template || data.plain) }) : "");
 
 export function bodyHtml(data) {
   if (data.glance) return firstPlanHtml(data);
@@ -597,6 +603,7 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       box.textContent = text;
       box.hidden = !text;
     };
+    el.querySelector("[data-first-steps]")?.addEventListener("click", () => { if (!busy) finish({ action: "first-steps" }); });
     const onCancel = (event) => {
       event.preventDefault();
       if (!busy) finish({ action: "cancel" });
