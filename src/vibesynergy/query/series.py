@@ -62,6 +62,11 @@ def daily_values(
             )
             for metric, day, value in rows:
                 out[metric][day] = value
+        second = (
+            _second_records(engine, window, sport)
+            if any(m in ACTIVITY_METRICS for m in metrics)
+            else frozenset()
+        )
         for metric in metrics:
             if metric not in ACTIVITY_METRICS:
                 continue
@@ -76,6 +81,7 @@ def daily_values(
             )
             if sport:
                 query = query.where(activity_unified.c.sport.ilike(f"%{sport}%"))
+            query = query.where(activity_unified.c.group_id.not_in(second))
             for day, v in conn.execute(query):
                 if v is not None:
                     out[metric][day] = float(v)
@@ -109,12 +115,20 @@ def daily_values(
     return out
 
 
+def _second_records(engine: Engine, window: Window, sport: str | None) -> frozenset[str]:
+    from vibesynergy.query import training  # imports this module
+
+    only = [activity_unified.c.sport.ilike(f"%{sport}%")] if sport else []
+    return training.second_records(engine, window.start, window.end, *only)
+
+
 def _own_load_per_day(engine: Engine, window: Window, sport: str | None) -> dict[date, float]:
     from vibesynergy.query import training  # imports this module
 
     t = activity_unified
     query = select(t.c.group_id, t.c.local_date).where(
-        t.c.local_date.between(window.start, window.end)
+        t.c.local_date.between(window.start, window.end),
+        t.c.group_id.not_in(_second_records(engine, window, sport)),
     )
     if sport:
         query = query.where(t.c.sport.ilike(f"%{sport}%"))

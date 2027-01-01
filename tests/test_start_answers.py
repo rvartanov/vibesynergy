@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from tests_helpers import free_start
 
 from vibesynergy.api.app import create_app
 from vibesynergy.core.timeutil import utc_now
@@ -48,7 +49,7 @@ def on(monkeypatch):
 def _did(rt, day: date, sport: str, minutes: float, **more: Any) -> str:
     """A training without anything of a brand; ``streams``: per column a value a second."""
     ident, key = f"act-{next(_IDS)}", None
-    begun = datetime.combine(day, time(8), UTC)
+    begun = free_start(rt.engine, day, sport)
     if streams := more.pop("streams", None):
         key = f"file-{ident}"
         seconds = len(next(iter(streams.values())))

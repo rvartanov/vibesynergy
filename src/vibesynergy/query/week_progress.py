@@ -77,24 +77,20 @@ def week_progress(
         if item["kind"] in plan_q.TRAINING_KINDS and lo <= item["date"] <= hi
     ]
     activities = activities_between(engine, monday, min(sunday, today))
-    own, twins = (
-        training.loads_and_twins(engine, Window(monday, min(sunday, today)), activities)
-        if activities
-        else ({}, set())
-    )
+    ids = [a["group_id"] for a in activities]
+    own = training.own_loads(engine, Window(monday, min(sunday, today)), ids) if ids else {}
     for act in activities:
         act["own_load"] = own.get(act["group_id"])
-        act["twin"] = act["group_id"] in twins
     icu = activity_effort.icu_for_groups(engine, raw, activities) if raw is not None else {}
     effort = activity_effort.for_groups(engine, raw, activities) if activities else {}
     by_id = {a["group_id"]: a for a in activities}
-    paired = {row["paired_event_id"]: gid for gid, row in icu.items() if row["paired_event_id"]}
+    paired = paired_with(icu, activities)
 
     used: set[str] = set()
     sessions: list[dict[str, Any]] = []
     loads = _planned_loads(engine, planned, today, load_of)
     for item in planned:
-        session = _planned_session(item, today, by_id, paired, icu, effort)
+        session = _planned_session(item, today, by_id, paired, effort)
         if item.get("session_id") in loads:
             session["planned"]["load"] = loads[item["session_id"]]
         if session["activity_id"]:
@@ -116,7 +112,7 @@ def week_progress(
     model = plan_model.summary(engine, counts=False)  # read once for the season and the judge
     overall = _judge(engine, sports, model)
     counts = {
-        status: sum(1 for s in sessions if s["status"] == status)
+        status: sum(1 for s in sessions if s["status"] == status and not _second(s))
         for status in (
             "done",
             "changed",
@@ -221,7 +217,9 @@ def activities_between(engine: Engine, start: date, end: date) -> list[dict[str,
             .order_by(activity_unified.c.start_utc)
         ).mappings()
         out = [dict(row) for row in rows]
+    second = training.second_records(engine, start, end)
     for row in out:
+        row["twin"] = row["group_id"] in second  # a second record: in the lists, in no total
         row["family"] = plan_q.report_family(plan_q.family(row["sport"]))
         row["sources"] = row.get("sources") or []
     return out
@@ -241,6 +239,34 @@ def _start(act: dict[str, Any]) -> datetime | None:
         except ValueError:
             return None
     return None
+
+
+def paired_with(icu: dict[str, dict[str, Any]], activities: list[dict[str, Any]]) -> dict[str, str]:
+    """Activity id per plan workout's intervals.icu copy, where intervals.icu paired them. When
+    it paired the second record of a session, the workout belongs to the record that counts."""
+    second = {a["group_id"]: a for a in activities if a["twin"]}
+    return {
+        str(row["paired_event_id"]): _counted(second[gid], activities) if gid in second else gid
+        for gid, row in icu.items()
+        if row["paired_event_id"]
+    }
+
+
+def _counted(twin: dict[str, Any], activities: list[dict[str, Any]]) -> str:
+    """The record that counts for a second record: the one it overlaps most."""
+    begin = _start(twin)
+
+    def shared(act: dict[str, Any]) -> float:
+        when = _start(act)
+        if begin is None or when is None or act["twin"] or act["family"] != twin["family"]:
+            return 0.0
+        first, last = (
+            x + timedelta(seconds=seconds_of(a)) for x, a in ((begin, twin), (when, act))
+        )
+        return (min(first, last) - max(begin, when)).total_seconds()
+
+    best = max(activities, key=shared)
+    return best["group_id"] if shared(best) > 0 else twin["group_id"]
 
 
 def multisport_wholes(activities: list[dict[str, Any]]) -> set[str]:
@@ -289,10 +315,11 @@ def _actual(act: dict[str, Any]) -> dict[str, Any]:
         "distance_m": act.get("distance_m") or None,
         "load": act.get("own_load"),
         "coaching": act.get("kind") == "coaching",
+        "recorded_twice": bool(act.get("twin")),
     }
 
 
-def _planned_session(item, today, by_id, paired, icu, effort) -> dict[str, Any]:
+def _planned_session(item, today, by_id, paired, effort) -> dict[str, Any]:
     extra = item.get("extra") or {}
     status = item.get("status") or "upcoming"
     match = (item.get("done_by") or [None])[0]
@@ -302,8 +329,7 @@ def _planned_session(item, today, by_id, paired, icu, effort) -> dict[str, Any]:
     if icu_id and icu_id in paired and paired[icu_id] in by_id:
         gid, method = paired[icu_id], "paired"
     act = by_id.get(gid) if gid else None
-    icu_row = icu.get(gid) if gid else None
-    if method == "paired" and icu_row and status not in ("done", "changed"):
+    if method == "paired" and status not in ("done", "changed"):
         status = "changed" if plan_q.departs_from_plan(item, act or {}) else "done"
     # An optional session ("optie", "(optioneel)") is no debt and does not count towards
     # the week's goal. Not done, it is just "option": not "skipped", since rest
@@ -368,14 +394,13 @@ def _extra_session(act, found) -> dict[str, Any]:
 # Per sport -----------------------------------------------------------------------------
 
 
+def _second(session: dict[str, Any]) -> bool:
+    """An extra session that is the second record of another one: listed, not counted."""
+    return session["status"] == "extra" and session["actual"]["recorded_twice"]
+
+
 def _sum(values) -> float:
     return round(sum(v or 0 for v in values), 1)
-
-
-def _load(act: dict[str, Any]) -> float | None:
-    """VibeSynergy's own load of the activity (``training.own_loads``); none for the second
-    record of a session that is there twice, as in the fitness."""
-    return None if act.get("twin") else act.get("own_load")
 
 
 def goal_s_of(target_s, required_s, optional_s) -> float:
@@ -387,10 +412,12 @@ def goal_s_of(target_s, required_s, optional_s) -> float:
 
 def counts_as_done(act: dict[str, Any], used: set[str], containers: set[str]) -> bool:
     """Whether an activity counts as done training of its week: everything, except a training
-    you gave that matched no plan workout, a multisport whole whose parts are counted, and a
-    short record without a sport. The one rule of the week bar and the season chart (#1191)."""
+    you gave that matched no plan workout, a multisport whole whose parts are counted, the
+    second record of a session (``training.second_records``) and a short record without a sport.
+    The one rule of the week bar and the season chart (#1191)."""
     return (
         act["group_id"] not in containers
+        and not act.get("twin")
         and (act["kind"] != "coaching" or act["group_id"] in used)
         and (act["family"] is not None or seconds_of(act) >= MIN_EXTRA_S)
     )
@@ -459,7 +486,7 @@ def _sports(
                 "basis": "target" if target_s else "planned" if planned_s else None,
                 "done_s": _sum(seconds_of(a) for a in done),
                 "done_distance_m": _sum(a.get("distance_m") for a in done) or None,
-                "done_load": _sum(_load(a) for a in done) or None,
+                "done_load": _sum(a.get("own_load") for a in done) or None,
                 "done_count": len(done),
                 "remaining_s": _sum((s["planned"] or {}).get("duration_s") for s in remaining),
                 # Where the plan says you should be by now (#424 phase c): the required

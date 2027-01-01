@@ -156,6 +156,9 @@ def activities_between(rt, conn, start: date, end: date) -> list[dict]:
         )
         .order_by(activity_unified.c.local_date, activity_unified.c.start_utc)
     ).mappings()
+    second = training.second_records(
+        snapshot.SnapshotReader(conn), start, end, assessments.own_training()
+    )
     refs = []
     row_list = []
     seen: set[str] = set()
@@ -178,6 +181,7 @@ def activities_between(rt, conn, start: date, end: date) -> list[dict]:
                 "sport": row["sport"],
                 "moving_s": row["moving_s"],
                 "distance_m": row["distance_m"],
+                **({"recorded_twice": True} if row["group_id"] in second else {}),
                 "assessment_state": saved["state"],
                 "assessment_version": saved["input_version"],
                 "assessment": saved["advice"],
