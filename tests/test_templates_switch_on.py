@@ -459,7 +459,7 @@ def test_with_the_switch_off_a_plan_says_that_the_weeks_are_calculated_from_now_
     assert now == {r["id"]: r for r in plan if r["status"] == "planned"}
 
 
-@pytest.mark.parametrize("asks", ["a holiday", "mobility"])
+@pytest.mark.parametrize("asks", ["a replan", "a setting"])
 def test_a_template_plan_that_has_not_begun_is_not_made_again_by_the_weeks(life, monkeypatch, asks):
     """Made on a Wednesday for next Monday: what a template cannot hold is refused with its
     reason, as in a plan that has begun, instead of another plan without a word."""
@@ -469,12 +469,12 @@ def test_a_template_plan_that_has_not_begun_is_not_made_again_by_the_weeks(life,
     who.thresholds("pace", "heart_rate")
     _form(who, "10k", "pyramidal")
     plan = who.plan()
-    if asks == "mobility":
-        done = who.settings(mobility={"on": True})
-        assert done["code"] == "template_stays" and "mobility" in done["error"], done
+    # Whatever a template cannot hold, so the test does not lean on today's list of it.
+    monkeypatch.setattr(template_season, "_unfit", lambda *_a: [template_season.EVENTS])
+    if asks == "a setting":
+        done = who.settings(hours_max=7)
+        assert done["code"] == "template_stays" and "event" in done["error"], done
     else:
-        week = {"date": str(_monday(5)), "end_date": str(_monday(5) + timedelta(days=6))}
-        who.ask("races", {"kind": "unavailable", "name": "Holiday", **week})
         assert "event" in _replan(who)["no"]
     assert who.plan() == plan
     assert template_season.in_use(who.rt.engine)
