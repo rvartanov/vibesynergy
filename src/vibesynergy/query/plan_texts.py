@@ -434,7 +434,7 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
         "recent": tr("a plan that does not build on your recent training"),
         "calm_start": tr("a calm start"),
         "hours": tr("fewer hours a week than the smallest plan of this method asks"),
-        "faults": tr("your training days, hours and calendar together"),
+        "faults": tr("your training days, hours, limits and calendar together"),
         "not_enough": tr("a season this far from your goal"),
     }
     return ", ".join(str(words.get(c, c)) for c in codes)

@@ -1494,7 +1494,7 @@ def test_a_limit_a_template_cannot_follow_at_all(runtime, on, seeded, monkeypatc
     _settings(runtime, **RUN_10K)
     _apply(runtime)
     monkeypatch.setattr(plan_templates, "faults", lambda *a, **k: ["made up"])
-    with pytest.raises(plan_builder.Stays, match="days and limits together"):
+    with pytest.raises(plan_builder.Stays, match="limits and calendar together"):
         _apply(runtime, LATER)
     out = _apply(runtime, LATER, cause={"kind": "limit"})
     assert out["revision"] and _record(runtime)["kind"] == "weeks"
