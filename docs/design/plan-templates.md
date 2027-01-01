@@ -602,7 +602,10 @@ plan template made; any other run keeps such a step without a target, as before.
   the plan goes on with it, and the notes of the plan name what it does not count on. A race, an
   event or a fixed moment stays in the calendar; a setting stays as it is. What a template can
   hold, but takes the room the goal needs, is asked in the same way, and then left out of the
-  season.
+  season. All that is in the way is named at once, and no more than it takes: each way out is
+  really made as the plan it gives, with the same settings (`_Maker._in_the_way`), so who
+  follows the advice never gets a second refusal. When leaving it out is not enough, because of
+  too few hours or too little time, that is named with it and leaving out is not offered.
 - **Not enough time is an answer.** When there is a template for the goal and the method and the
   season does not reach the goal, no plan is made, not by the week calculation either: that one
   would fill the same weeks with harder work and not say so. The athlete reads what is lacking and
