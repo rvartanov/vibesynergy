@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import catalog, periods, training
+from vibesynergy.query import catalog, periods, race_events, training
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import activity_unified, daily_unified
@@ -167,11 +167,11 @@ def upcoming(engine: Engine, today: date, days: int = UPCOMING_DAYS) -> dict[str
     reply = plan_q.plan(engine, window, today, include_calendar=False, include_sync_status=False)
     by_day: dict[str, list[dict[str, Any]]] = {str(d): [] for d in window.days()}
     # An event the plan has a session for (a club training) is that session, once.
-    planned = {str(i["session_id"]) for i in reply["items"] if i.get("session_id")}
+    planned = {str(i["session_id"]): i["date"] for i in reply["items"] if i.get("session_id")}
     strides = _with_strides(engine, reply["items"])
     for item in reply["items"]:
         carried = ((item.get("extra") or {}).get("session") or {}).get("session_id")
-        if item["kind"] == "event" and carried and str(carried) in planned:
+        if item["kind"] == "event" and race_events.shown_as(carried, item["date"], planned):
             continue
         shown = _shown(item, strides)
         if shown is None:

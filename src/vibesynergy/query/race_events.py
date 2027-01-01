@@ -743,6 +743,26 @@ def session_states(engine: Engine, rows: list[dict[str, Any]]) -> dict[str, dict
     return out
 
 
+def can_remove(engine: Engine, row: dict[str, Any], state: dict[str, Any]) -> bool:
+    """Whether taking the workout off event ``row`` does anything. A fixed moment of the plan
+    form is a training of the plan also without a workout of its own, so there only a workout
+    made for it can go; the plan's own session is skipped instead."""
+    from vibesynergy.query import fixed_events
+
+    if state.get("session_id") and not state.get("moment"):
+        return True
+    return not fixed_events.linked(engine, {str(row["id"]), str(row.get("series_id") or row["id"])})
+
+
+def shown_as(workout_id: Any, day: Any, sessions: dict[str, Any]) -> str | None:
+    """The planned session that stands for an event of ``day`` where the two are shown once
+    (Today, the iCal feed, the copied calendar), or None: then the event is shown itself.
+    ``sessions``: the day of each session shown there, by id. A workout moved to another day
+    leaves the event where it is."""
+    ident = str(workout_id or "")
+    return ident if ident in sessions and str(sessions[ident]) == str(day) else None
+
+
 def workout_text(engine: Engine, session_id: str) -> str:
     """The steps of a linked planned session as intervals.icu text (empty when it is gone)."""
     from vibesynergy.query import plan_model

@@ -192,9 +192,9 @@ function linkedWorkoutHtml(session) {
       </div>`;
 }
 
-function workoutBlockHtml(v, { fromSource = false } = {}) {
+export function workoutBlockHtml(v, { fromSource = false } = {}) {
   const session = v.session;
-  const remove = session ? `<button class="btn small danger" type="button" data-workout-remove>${esc(fromSource ? t("Delete workout") : t("Remove workout"))}</button>` : "";
+  const remove = session && v.can_remove !== false ? `<button class="btn small danger" type="button" data-workout-remove>${esc(fromSource ? t("Delete workout") : t("Remove workout"))}</button>` : "";
   return `<div class="item-block" data-event-only data-workout-box>
       <div class="item-row"><span class="item-k" id="item-workout-label">${esc(t("Workout"))}</span>
         <span class="item-v" data-workout-shown>${esc(session ? sessionText(session) : t("None"))}</span>

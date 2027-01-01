@@ -159,6 +159,67 @@ def test_a_workout_for_the_club_training_replaces_its_session(plan):
     assert len(runs) == 1
 
 
+def test_an_event_stays_when_its_own_workout_moves_to_another_day(plan):
+    """Today, the feed and the copied calendar: each has the event on its day and the workout
+    on the other."""
+    other = CLUB + timedelta(days=1)
+    (mine,) = [i for i in _items(plan, CLUB) if i["kind"] == "group_training"]
+    made = race_events.make_workout(
+        plan.engine, mine["id"], name="Hills", description="- 50m 70%", author="athlete"
+    )
+    ident = made["session_id"]
+
+    def shown() -> tuple[list[Any], bool, list[Any]]:
+        days = {d["date"]: d["items"] for d in start_page.upcoming(plan.engine, CLUB)["days"]}
+        today = [
+            (d, i["kind"])
+            for d in (str(CLUB), str(other))
+            for i in days[d]
+            if i["title"] in ("Hills", mine["title"])
+        ]
+        feed = ical_feed.render(
+            plan.engine, MONDAY, MONDAY + timedelta(days=14), tr=i18n.Translator("en")
+        ).decode()
+        feed = feed.replace("\r\n ", "")
+        assert ical_feed.uid("session", ident) in feed
+        wanted, _ = calendar_mirror.load_desired(plan.engine, MONDAY)
+        keys = (f"vs:session:{ident}", f"vs:event:{mine['id']}")
+        copied = [(str(d.day), d.origin_id) for d in wanted if d.origin_id in keys]
+        return today, ical_feed.uid("event", mine["id"]) in feed, copied
+
+    assert shown() == ([(str(CLUB), "workout")], False, [(str(CLUB), f"vs:session:{ident}")])
+    plan_model.move_session(
+        plan.engine, session_id=ident, day=other, reason="made up", author="athlete"
+    )
+    today, in_feed, copied = shown()
+    assert today == [(str(CLUB), "event"), (str(other), "workout")]
+    assert in_feed
+    assert sorted(copied) == [
+        (str(CLUB), f"vs:event:{mine['id']}"),
+        (str(other), f"vs:session:{ident}"),
+    ]
+
+
+def test_only_a_workout_that_can_go_is_offered_to_be_removed(plan):
+    """Of a fixed moment of the plan form the plan's session comes back at the next build."""
+    (mine,) = [i for i in _items(plan, CLUB) if i["kind"] == "group_training"]
+    series = mine["id"].split("@")[0]
+
+    def can() -> bool:
+        row = race_events.get(plan.engine, mine["id"])
+        assert row is not None
+        state = race_events.session_states(plan.engine, [row])[mine["id"]]
+        return race_events.can_remove(plan.engine, row, state)
+
+    assert can() is True  # an event of the calendar
+    fixed_events._link(plan.engine, series, {"kind": "run"})
+    assert can() is False
+    race_events.make_workout(
+        plan.engine, mine["id"], name="Hills", description="- 50m 70%", author="athlete"
+    )
+    assert can() is True  # the workout made for it
+
+
 def test_an_event_without_its_workout_is_not_planned_again(plan):
     """The session the plan once made of it gives the event no workout back."""
     (mine,) = [i for i in _items(plan, CLUB) if i["kind"] == "group_training"]
