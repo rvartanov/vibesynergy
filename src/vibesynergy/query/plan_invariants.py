@@ -17,6 +17,7 @@ database it is given.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -322,6 +323,7 @@ class Context:
     workout: Any
     defs: dict[str, Any]
     plans: dict[tuple[str, str, str], Any] = field(default_factory=dict)
+    template_hard: Any = None  # ``template_season.HardDays``, made when a template is read
 
     @classmethod
     def load(cls, engine: Any) -> Context:
@@ -468,9 +470,14 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         out.append(_fail("season.deterministic", case, "", "two builds differ"))
     plan = ctx.plan(case)
     kb = ctx.season_kb(plan)
-    for fn in SEASON_CHECKS:
+    # A template's season keeps the rules of its own article (``plan_templates.faults``, before
+    # it is given); the others here measure by the pattern of the week calculation.
+    of_template = _template_season(season)
+    for fn in ANY_BUILDER if of_template else SEASON_CHECKS:
         out += fn(ctx, case, season, plan, kb)
-    out += _workouts(ctx, case, season)
+    found = _workouts(ctx, case, season)
+    # Its sessions have repeats of their own, not those of the workout method's templates.
+    out += [f for f in found if not (of_template and f.invariant == "workout.reps_sane")]
     return out
 
 
@@ -1617,9 +1624,47 @@ def _pinned_hard(w: dict[str, Any]) -> dict[date, str]:
     return out
 
 
+def _is_hard(ctx: Context, s: dict[str, Any]) -> bool:
+    """Whether a session's work is hard: its load, and for a workout of a plan template the
+    template's own rule."""
+    if not _of_template(s):
+        return s.get("load") == "hard"
+    if ctx.template_hard is None:
+        from vibesynergy.query import template_season
+
+        ctx.template_hard = template_season.HardDays(ctx.engine, ctx.workout)
+    return ctx.template_hard(s)
+
+
+def _is_key(ctx: Context, s: dict[str, Any]) -> bool:
+    """Whether a session is a key one; a template's short set at CSS pace is none."""
+    return s.get("role") in KEY_ROLES and (not _of_template(s) or _is_hard(ctx, s))
+
+
+def _template_season(season: dict[str, Any]) -> bool:
+    return (season.get("builder") or {}).get("kind") == "template"
+
+
+def _template_spacing(ctx: Context, case: Any, season: dict[str, Any]) -> list[Failure]:
+    """The hard days of a plan from a template, over the weeks' ends too, as far apart as its
+    article says (``hours_between``): a session that was moved can break that."""
+    from vibesynergy.query import plan_templates
+
+    hours = plan_templates.load(ctx.engine)["rules"]["hours_between"]
+    gap = math.ceil(hours / 24)
+    days = {_day(s) for w in season["weeks"] for s in _hard_day_sessions(ctx, w)}
+    return [
+        _fail("hard.spacing", case, b.isoformat(), f"{a} and {b}: under {gap} days")
+        for a, b in pairwise(sorted(days))
+        if (b - a).days < gap
+    ]
+
+
 def _hard(ctx, case, season, plan, kb) -> list[Failure]:
     from vibesynergy.query import plan_builder
 
+    if _template_season(season):
+        return _template_spacing(ctx, case, season)
     if plan is None:
         return []
     rules = plan.data.get("hard_days") or {}
@@ -1678,7 +1723,7 @@ def _before_race(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     hard = {}
     for _w, s in _sessions(season):
-        if s.get("load") == "hard" and not s.get("fixed") and s["sport"] not in LIGHT:
+        if _is_hard(ctx, s) and not s.get("fixed") and s["sport"] not in LIGHT:
             hard.setdefault(_day(s), s)
     for day, priority in _races(season, case):
         before = season_method.number(kb, "races", priority, "easy_days_before")
@@ -1955,11 +2000,7 @@ def _race_easy_days(ctx, case, season, plan, kb) -> list[Failure]:
             continue
         role = s.get("role")
         eased = bool(s.get("eased_for")) and role in KEY_ROLES  # its easier template
-        if (
-            role in ("long", "brick", "test")
-            or (role in KEY_ROLES and not eased)
-            or s.get("load") == "hard"
-        ):
+        if role in ("long", "brick", "test") or (_is_key(ctx, s) and not eased) or _is_hard(ctx, s):
             out.append(
                 _fail("race.easy_days", case, s["date"], f"{s['name']} ({role}) near a race")
             )
@@ -2152,11 +2193,7 @@ def _race_recovery(ctx, case, season, plan, kb) -> list[Failure]:
         if s.get("fixed") or s["sport"] in LIGHT or _day(s) not in days:
             continue
         role = s.get("role")
-        if (
-            role == "test"
-            or (role in KEY_ROLES and not s.get("eased_for"))
-            or s.get("load") == "hard"
-        ):
+        if role == "test" or (_is_key(ctx, s) and not s.get("eased_for")) or _is_hard(ctx, s):
             seen = f"{s['name']} ({role}) after a race"
             out.append(_fail("race.recovery", case, s["date"], seen))
     # No strength in those days when the KB says so (#783).
@@ -2348,16 +2385,21 @@ def _race_sim_matches(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
-def _hard_day_sessions(w: dict[str, Any]) -> list[dict[str, Any]]:
+def _hard_day_sessions(ctx: Context, w: dict[str, Any]) -> list[dict[str, Any]]:
     """The sessions of a week that make a day a hard one: key, hard or test, not the athlete's
-    own fixed moments and not light ones (strength, mobility, core)."""
+    own fixed moments and not light ones (strength, mobility, core). The run of a template's
+    brick goes with its ride: together they are one."""
+    from vibesynergy.query import triathlon_templates as tt
+
+    rides = {s["date"] for s in w["sessions"] if s.get("template") in (tt.RACE_RIDE, tt.PLAIN_RIDE)}
     return [
         s
         for s in w["sessions"]
         if s["sport"] not in LIGHT
         and not s.get("fixed")
         and not s.get("eased_for")
-        and (s.get("role") in (*KEY_ROLES, "test") or s.get("load") == "hard")
+        and (_is_key(ctx, s) or s.get("role") == "test" or _is_hard(ctx, s))
+        and not (_of_template(s) and s.get("role") == "brick" and s["date"] in rides)
     ]
 
 
@@ -2367,7 +2409,7 @@ def _one_hard(ctx, case, season, plan, kb) -> list[Failure]:
     two days' load on one."""
     out = []
     for w in season["weeks"]:
-        hard = _hard_day_sessions(w)
+        hard = _hard_day_sessions(ctx, w)
         # The method's double day (#805) is one hard day: its pair counts once per sport.
         per_day = Counter(s["date"] for s in hard if not s.get("double"))
         per_day.update(
@@ -3023,6 +3065,23 @@ SEASON_CHECKS = (
     _progression,
     _variety,
 )
+# What holds whichever builder made the season (``plan_checks.ANY_BUILDER``).
+ANY_BUILDER = (
+    _endurance_once,
+    _one_hard,
+    _rest_days,
+    _event_exists,
+    _before_race,
+    _hard,
+    _multisport_whole,
+    _race_days,
+    _race_easy_days,
+    _race_recovery,
+    _rest_streak,
+    _test_before_long,
+    _test_near_race,
+    _test_long,
+)
 
 
 # --- workouts -----------------------------------------------------------------------------------
@@ -3556,16 +3615,19 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
     horizon = case.race_date + timedelta(days=7)
 
     def apply(reason: str, until: date | None = None) -> dict[str, Any]:
-        return plan_builder.apply(
-            engine,
-            data_dir,
-            TODAY,
-            reason=reason,
-            author="athlete",
-            horizon_end=horizon,
-            until=until,
-            judge=False,
-        )
+        try:
+            return plan_builder.apply(
+                engine,
+                data_dir,
+                TODAY,
+                reason=reason,
+                author="athlete",
+                horizon_end=horizon,
+                until=until,
+                judge=False,
+            )
+        except plan_builder.Stays:  # a plan from a template that cannot hold it: no change
+            return {}
 
     with with_races(engine, case), plan_builder.pending(case.settings()):
         apply("audit build")
@@ -3666,16 +3728,19 @@ def _local_setting(engine: Any, data_dir: Any, case: Any, horizon: date) -> list
     cause = {"kind": "settings", "items": [{"kind": "settings", "settings": ["mobility"]}]}
     before = _state(engine)
     with plan_builder.pending(toggled):
-        changed = plan_builder.apply(
-            engine,
-            data_dir,
-            TODAY,
-            reason="audit mobility",
-            author="athlete",
-            cause=cause,
-            horizon_end=horizon,
-            judge=False,
-        )
+        try:
+            changed = plan_builder.apply(
+                engine,
+                data_dir,
+                TODAY,
+                reason="audit mobility",
+                author="athlete",
+                cause=cause,
+                horizon_end=horizon,
+                judge=False,
+            )
+        except plan_builder.Stays:  # a plan from a template that cannot hold it: no change
+            changed = {}
     items = (changed.get("changes") or {}).get("sessions") or []
     other = [i["id"] for i in items if _slot_of(i["id"]) != "mobility"]
     counts = changed.get("counts") or {}

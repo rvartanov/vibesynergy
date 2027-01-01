@@ -513,7 +513,10 @@ athlete does by hand is stored, with its cost named once.
 is off: the environment variable `VIBESYNERGY_PLAN_TEMPLATES=1` and the builder setting
 `builder = "template"`. With the switch off the setting does not exist and the builder does what
 it did: `builder` in a change of settings is an unknown setting like any other, and a choice
-that was stored while the switch was on is not read and not stored again. A run step in % of
+that was stored while the switch was on is not read and not stored again. A plan made from a
+template stays as it is when the switch goes off, and can be moved and skipped; the next whole
+rebuild calculates its weeks, and that revision says why (`template_off`). After that the plan
+stays with the week calculation, also when the switch goes on again. A run step in % of
 power gets a power target on the watch, and passes the plan check, only in a workout that a
 plan template made; any other run keeps such a step without a target, as before.
 
@@ -556,6 +559,12 @@ plan template made; any other run keeps such a step without a target, as before.
   builds, checks or recognises a stored workout again uses it. So a new threshold, a limit or
   another language keeps the same blocks in the same measure, and a workout of the week
   calculation goes as before.
+- **The plan check reads what a move can break.** On a plan from a template
+  `vibesynergy_plan_check` leaves out the rules that measure by the season method's pattern, and
+  names them. It keeps the rules about days (`plan_checks.ANY_BUILDER`): two hard sessions on one
+  day, hard days closer than `hours_between`, hard work close to a race or a test, a day of rest.
+  Which session is hard follows from the template's own rules: a short set at CSS pace is not, and
+  the two parts of a brick are one.
 - **A plan keeps its builder.** The revision that stores a plan records, in the same transaction,
   which builder made it and, for a template, the method, goal, size, first week, measures and the
   athlete's start. A plan that is under way is made again from that start, with the weeks behind
@@ -594,7 +603,8 @@ plan template made; any other run keeps such a step without a target, as before.
   done; when a template cannot make the rest of the season, the choice is refused with the
   reason. A plan the week calculation made keeps that builder, also at a replan before its first week:
   only the athlete moves one that has not begun to a template, by choosing the template after it
-  was made. Undoing
+  was made. The other way round too: a plan from a template that has not begun stays, with the
+  reason, when a template can no longer hold it; only a limit still makes it again. Undoing
   either revision gives both back, the plan and the choice. Taking it back is the builder setting
   set to nothing (`null`), and like any other setting it is refused when the plan it leads to
   would not hold the goal.
