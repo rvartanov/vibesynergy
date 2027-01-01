@@ -1485,9 +1485,11 @@ def _season(
             long = _round(near.long(g["sport"], long, own), to)
         if near.after_long is not None:
             long = min(long, _round(longs.last * near.after_long, to))
-        if kind == "recovery" and fixed and (most := _block_most(out)) is not None:
+        beside = kind == "recovery" and bool(fixed)
+        if beside and not first_plan and (most := _block_most(out)) is not None:
             # Beside the athlete's own moments a load week can have less room for training than
-            # a recovery week, which then would be the largest of its block.
+            # a recovery week, which then would be the largest of its block. A week under way is
+            # held by the one of the season from the start.
             room, wanted = min(most, most if room is None else room), min(wanted, most)
         whole_room = room
         limit = None  # what the season from the start held: a week under way holds no more
@@ -1674,7 +1676,7 @@ def _season(
         most = usual_top if kind == "recovery" else low + stride["above_easy_minutes"]
         short = min(most, max(_round(wanted / stride["week_parts"], to), stride["least_minutes"]))
         short = min(short, top)
-        if kind == "recovery" and fixed and room is not None:  # shorter, before it goes
+        if beside and room is not None:  # shorter, before it goes
             rest = room - long - sum(s["did"]["minutes"] for s in fixed)
             short = min(short, max(int(rest / to) * to, stride["least_minutes"]))
 

@@ -978,8 +978,9 @@ class _Season:
                 sessions = [s for s in sessions if DAYS.index(s["day"]) < last]
             self.strides(sessions)
             self.blocks(sessions, left)
-            if kind == "recovery" and any(s["role"] == FIXED for s in sessions):
-                self.below_the_block(out)
+            own = any(s["role"] == FIXED for s in sessions)
+            if own and kind == "recovery" and not self.first_plan:
+                self.below_the_block(out)  # a week under way is held by the one of the start
             laid = sessions
             # The whole week first: what a limit takes out makes the rest no heavier.
             sessions, off = self.available(self.lighten(sessions), left)
