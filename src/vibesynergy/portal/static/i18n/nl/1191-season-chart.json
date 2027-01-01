@@ -21,7 +21,7 @@
  "load not known": "belasting onbekend",
  "+ {n} not known": "+ {n} onbekend",
  "Longest: {name}, {time}": "Langste: {name}, {time}",
- "Days with a key or hard workout: {n}": "Dagen met een sleuteltraining of zware training: {n}",
+ "Days with a key or hard workout: {n}": "Dagen met een zware of belangrijke training: {n}",
  "Coaching, not in the totals: {amounts}": "Coaching, niet in de totalen: {amounts}",
  "Only a target for this week, no workouts yet.": "Alleen een doel voor deze week, nog geen trainingen.",
  "No workouts in this week.": "Geen trainingen in deze week.",

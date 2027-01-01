@@ -157,20 +157,17 @@ _STANDARD_KM = {
 
 
 def race_distance(sport: str | None, km: float | None, title: str = "") -> str | None:
-    """The builder distance of a race of this builder sport, from its distance in km and its
-    name (#339, #417). None: the race does not say (no usable distance)."""
+    """The builder distance of a race of this builder sport, from its distance in km and, only
+    without one, its name (#339, #417). None: the race does not say (no usable distance)."""
     if sport == "triathlon":
-        # From 100 km on the kilometres decide, not the title (#740: a "half" or "xxl" in the
-        # name of a 180 km race does not make it a middle distance); below that, or without
-        # kilometres, the title can still say it.
+        # The kilometres decide, not the title (#740: a "half" or "xxl" in the name of a 180 km
+        # race does not make it a middle distance, nor a sprint of the athlete's own choice).
         if km is not None and km >= 100:
             return "full" if km >= 180 else "middle"
-        if _FULL.search(title):
-            return "full"
-        if _MIDDLE.search(title):
-            return "middle"
         if km is None:
-            return None
+            if _FULL.search(title):
+                return "full"
+            return "middle" if _MIDDLE.search(title) else None
         if 40 <= km < 100:
             return "olympic"
         if 20 <= km < 40:
@@ -554,6 +551,13 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
             short = None if item is None else template_season.short_of_goal(item)
             if short is not None or removals:
                 out[key] = short
+        elif key == "leave_out" and _templates():
+            from vibesynergy.query import template_season
+
+            # What a plan for this goal goes without; None takes it back.
+            left = None if item is None else template_season.leave_out(item)
+            if left is not None or removals:
+                out[key] = left
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     if isinstance(out.get("rest_days"), list):

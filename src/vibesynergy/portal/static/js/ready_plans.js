@@ -38,14 +38,17 @@ function planHtml(plan, picked) {
       <p>${esc(plan.summary)}</p><p class="sub">${esc(t("Sources"))}: ${plan.sources.map(esc).join("; ")}</p></details></li>`;
 }
 
-/** `only`: show just the plan with this id, already chosen (the one plan form, #1189). */
-export async function mountReadyPlans(host, { today = isoToday(), changed, only = null } = {}) {
+/** `only`: show just the plan with this id, already chosen (the one plan form, #1189). `days` and
+ * `long`: the training days and the day of the long session the athlete chose there. */
+export async function mountReadyPlans(host, { today = isoToday(), changed, only = null, days = null, long = 5 } = {}) {
   const nextMonday = addDays(mondayOf(today), 7);
   // With a race ahead the plan is built around it; without one, or when it cannot be read, from
   // next Monday.
   const ahead = await get("plan/ready", {}).then(({ data }) => data.race, () => null);
   if (host.firstChild) return;
   const dates = { start: nextMonday, race: ahead?.date || nextMonday };
+  const trains = days?.length ? days : [1, 3, 5, 6];
+  const longDay = trains.includes(long) ? long : trains.includes(5) ? 5 : trains.at(-1);
   const around = ahead && !only ? "race" : "start"; // one chosen as a goal has no race
   const chosenMode = (mode) => (mode === around ? " selected" : "");
   host.innerHTML = `<form data-dirty-key="ready-plans" class="ready-form" data-ready-form novalidate>
@@ -54,9 +57,9 @@ export async function mountReadyPlans(host, { today = isoToday(), changed, only 
           <select class="btn" id="ready-mode" name="mode"><option value="start"${chosenMode("start")}>${esc(t("Start date"))}</option><option value="race"${chosenMode("race")}>${esc(ahead ? `${t("Race date")}: ${ahead.name}` : t("Race date"))}</option></select></div>
         <div class="field"><label for="ready-date">${esc(t("Date"))}</label><input class="btn" type="date" id="ready-date" name="date" min="${esc(today)}" value="${esc(dates[around])}"></div>
         <div class="field"><label for="ready-long">${esc(t("Long session day"))}</label>
-          <select class="btn" id="ready-long" name="long_day">${DAYS.map((d) => `<option value="${d}"${d === 5 ? " selected" : ""}>${esc(weekdayName(d, { long: true }))}</option>`).join("")}</select></div>
+          <select class="btn" id="ready-long" name="long_day">${DAYS.map((d) => `<option value="${d}"${d === longDay ? " selected" : ""}>${esc(weekdayName(d, { long: true }))}</option>`).join("")}</select></div>
       </div>
-      <fieldset class="settings-fieldset"><legend>${esc(t("Training days"))}</legend><div class="ready-days">${DAYS.map((d) => `<label class="check"><input type="checkbox" name="days" value="${d}"${[1, 3, 5, 6].includes(d) ? " checked" : ""}> <span aria-hidden="true">${esc(weekdayName(d))}</span><span class="visually-hidden">${esc(weekdayName(d, { long: true }))}</span></label>`).join("")}</div></fieldset>
+      <fieldset class="settings-fieldset"><legend>${esc(t("Training days"))}</legend><div class="ready-days">${DAYS.map((d) => `<label class="check"><input type="checkbox" name="days" value="${d}"${trains.includes(d) ? " checked" : ""}> <span aria-hidden="true">${esc(weekdayName(d))}</span><span class="visually-hidden">${esc(weekdayName(d, { long: true }))}</span></label>`).join("")}</div></fieldset>
       <fieldset class="settings-fieldset"><legend>${esc(t("Which plan?"))}</legend><ul class="plain" data-ready-list></ul></fieldset>
       <p class="actions"><button class="btn primary" type="submit">${esc(t("Show preview"))}</button></p>
     </form>

@@ -22,6 +22,7 @@ from test_template_season import (
     TODAY,
     _answer,
     _apply,
+    _choose,
     _notes,
     _plan,
     _rows,
@@ -335,6 +336,24 @@ def test_races_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
         day = race - timedelta(weeks=n)
         add_race(runtime.engine, f"Made-up {n}", day, "B", sport="run", distance_m=10000.0)
     assert _answer(runtime).reasons == (template_season.RACE_BETWEEN,)
+    season = _left_out(runtime, template_season.RACE_BETWEEN)
+    assert not any(n["kind"].startswith("race") for n in season["notes"])
+
+
+def _left_out(rt, *codes: str, longest: int = 75, week: int = 160) -> dict[str, Any]:
+    """The season of an athlete with answers about the start, who leaves out of it what the
+    plan form says stands in the way: then there is a plan, and it says so."""
+    said = {"longest": longest, "week": week, "quality": 0}
+    _choose(rt, starting_point={"day": TODAY.isoformat(), "run": said})
+    with pytest.raises(plan_builder.Stays) as stays:
+        _answer(rt)
+    blocked = template_season.blocked(stays.value.flag, "en")
+    assert blocked is not None and blocked["leave_out"]["what"] == sorted(codes)
+    _choose(rt, leave_out=blocked["leave_out"])
+    season = _answer(rt).season
+    (note,) = (n for n in season["notes"] if n["kind"] == "template_unfit")
+    assert note["chosen"] and sorted(note["reasons"]) == sorted(codes)
+    return season
 
 
 def test_a_race_after_the_goal_goes_on_as_the_week_calculation_does(runtime, on):

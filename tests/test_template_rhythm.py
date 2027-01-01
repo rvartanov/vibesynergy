@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from test_template_life import NOW
-from test_template_races import DAYS, PAIRS, RUNNERS, _tools, _who
+from test_template_races import DAYS, PAIRS, RUNNERS, _left_out, _tools, _who
 from test_template_season import (
     HALF,
     OLYMPIC,
@@ -127,6 +127,16 @@ def test_the_athlete_s_rhythm_and_taper_are_in_the_plan(runtime, on, chosen):
     assert kinds[-3:] == ["taper", "taper", "race"]
     rest = [n for n, kind in enumerate(kinds) if kind == "recovery"]
     assert len(rest) >= 3 and {b - a for a, b in itertools.pairwise(rest)} == {3}
+
+
+def test_a_rhythm_or_taper_in_the_way_is_left_out(runtime, on):
+    plain = _settings(runtime, **HALF) and _kinds(_answer(runtime).season)
+    _settings(runtime, plan=False, **HALF, rhythm="2:1")
+    season = _left_out(runtime, template_season.RHYTHM, longest=0, week=0)
+    assert _kinds(season) == plain
+    _settings(runtime, plan=False, **{**HALF, "weeks": 19}, taper_weeks=3)
+    season = _left_out(runtime, template_season.TAPER, longest=0, week=0)
+    assert _kinds(season)[-3:] == ["load", "taper", "race"]
 
 
 def test_a_taper_stays_within_what_the_method_has(runtime, on):
