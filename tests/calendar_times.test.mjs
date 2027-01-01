@@ -7,7 +7,7 @@ import test from "node:test";
 globalThis.navigator ??= { language: "en" };
 globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
 
-const { endFor } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
+const { endFor, filled } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
 const { clockOfText, isoToday, mondayOf, setLocalisation, weekStartOf } = await import("../src/vibesynergy/portal/static/js/format.js");
 const { itemHtml, shownItems, weekViewHtml } = await import("../src/vibesynergy/portal/static/js/week_view.js");
 const { clockText } = await import("../src/vibesynergy/portal/static/js/sleep_detail.js");
@@ -117,4 +117,11 @@ test("no page takes today from the UTC date", () => {
     .filter((f) => f.endsWith(".js"))
     .filter((f) => /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/.test(readFileSync(new URL(f, root), "utf8")));
   assert.deepEqual(wrong, []);
+});
+
+test("a race that is proposed on another day still lasts as many days", () => {
+  const race = { date: "2027-05-29", end_date: "2027-05-30", name: "Made-up" };
+  assert.deepEqual(filled(race, { date: "2027-07-04" }), { ...race, date: "2027-07-04", end_date: "2027-07-05" });
+  assert.deepEqual(filled(race, { distance_m: 10000 }), { ...race, distance_m: 10000 });
+  assert.equal(filled({ ...race, end_date: null }, { date: "2027-07-04" }).end_date, null);
 });
