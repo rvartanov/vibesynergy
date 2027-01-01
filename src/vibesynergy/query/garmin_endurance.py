@@ -73,15 +73,22 @@ SWIM_INTENSITY_IDS = {
 }
 
 
-def swim_intensity(step: dict[str, Any], table: dict[str, Any] | None) -> str | None:
+def swim_intensity(
+    step: dict[str, Any], table: dict[str, Any] | None, *, bare: bool = False
+) -> str | None:
     """The Garmin swim intensity of a step from the method's ``[garmin_swim]`` table: the first
-    word of its cue (``Licht``), else its pace zone; None when the table names neither."""
+    word of its cue (``Licht``, also with a mark after it: ``Zwaar: op CSS-tempo``), else its
+    pace zone; None when the table names neither. ``bare``: only a word without a mark counts,
+    as in the fingerprint (``desired``)."""
     if not table:
         return None
     words = {k.casefold(): v for k, v in (table.get("words") or {}).items()}
     first = (step.get("cue") or "").split()
-    if first and first[0].casefold() in words:
-        return words[first[0].casefold()]
+    word = first[0].casefold() if first else ""
+    if not bare:
+        word = word.rstrip(":;,.=-")
+    if word in words:
+        return words[word]
     target = step.get("target") or {}
     if target.get("type") == "pace_zone":
         return (table.get("pace_zone") or {}).get(str(target["low"]))
@@ -165,7 +172,8 @@ def _wall_rest(step: dict[str, Any], sport: str) -> bool:
 
 def _step(step: dict[str, Any], context: tuple) -> dict[str, Any]:
     """One step. ``context`` is (sport, threshold values) and for a swim the method's
-    ``[garmin_swim]`` table as a third item."""
+    ``[garmin_swim]`` table as a third item, and whether only a bare word counts
+    (``swim_intensity``) as a fourth."""
     sport, values = context[0], context[1]
     swim_table = context[2] if len(context) > 2 else None
     rest = _wall_rest(step, sport)
@@ -206,7 +214,7 @@ def _step(step: dict[str, Any], context: tuple) -> dict[str, Any]:
     swimming = "distance_m" in step or step["kind"] not in _RESTS
     if sport == "swim" and swimming:
         out["strokeType"] = dict(_ANY_STROKE)
-        intensity = swim_intensity(step, swim_table)
+        intensity = swim_intensity(step, swim_table, bare=len(context) > 3 and context[3])
         if intensity in SWIM_INTENSITY_IDS:
             out["secondaryTargetType"] = dict(_SWIM_INSTRUCTION)
             out["secondaryTargetValueOne"] = float(SWIM_INTENSITY_IDS[intensity])
@@ -309,10 +317,12 @@ def build_swim(
     workout: workout_model.Workout,
     intensities: dict[str, Any] | None = None,
     pool_m: float = equipment.POOL_M,
+    *,
+    bare: bool = False,
 ) -> dict[str, Any]:
     """A pool swim; ``intensities`` is the workout method's ``[garmin_swim]`` table (#244),
-    ``pool_m`` the length of the athlete's pool (#256)."""
-    steps = _steps(trim_rest_before_lap(workout.steps), ("swim", {}, intensities))
+    ``pool_m`` the length of the athlete's pool (#256), ``bare`` as in ``swim_intensity``."""
+    steps = _steps(trim_rest_before_lap(workout.steps), ("swim", {}, intensities, bare))
     _on_lengths(steps, pool_m)
     _number(steps)
     out: dict[str, Any] = {
@@ -370,6 +380,7 @@ def _combined_entry(
     title = multisport.combined_title([out[k]["title"] for k in ids], room)
     name = garmin_strength.marked(title, mark, sports)
     workout = build_multisport(name, [(out[k]["sport"], out[k]["workout"]) for k in ids])
+    known = build_multisport(name, [(out[k]["sport"], out[k]["known"]) for k in ids])
     day = out[ids[-1]]["date"]
     key = "brick:" + "+".join(ids)
     return key, {
@@ -378,7 +389,7 @@ def _combined_entry(
         "name": name[:80],
         "workout": workout,
         "parts": list(ids),
-        "fingerprint": evidence.digest({"name": name, "date": day.isoformat(), "workout": workout}),
+        "fingerprint": evidence.digest({"name": name, "date": day.isoformat(), "workout": known}),
     }
 
 
@@ -469,8 +480,12 @@ def desired(
             name = garmin_strength.marked(
                 (row.name or "").strip() or sport.capitalize(), mark, sport
             )
+            known = None
             if sport == "swim":
                 workout = build_swim(name, parsed, swim_table, pool_m)
+                # A word with a mark after it was not read before. That says nothing new about
+                # the plan, so it is no reason to send a swim to the watch again.
+                known = build_swim(name, parsed, swim_table, pool_m, bare=True)
             elif sport == "ride":
                 workout = build_ride(name, parsed, values)
             elif getattr(row, "of_template", False):
@@ -488,8 +503,9 @@ def desired(
                 "sport": sport,
                 "seconds": workout_model.total_seconds(parsed.steps),
                 "workout": workout,
+                "known": known or workout,  # what the fingerprint counts
                 "fingerprint": evidence.digest(
-                    {"name": name, "date": row.date.isoformat(), "workout": workout}
+                    {"name": name, "date": row.date.isoformat(), "workout": known or workout}
                 ),
             }
     out.update(_bricks(out, seen, mark, _linked_groups(engine, today, lookahead)))

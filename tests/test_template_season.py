@@ -1179,6 +1179,34 @@ def test_the_goal_check_counts_the_bricks_of_the_template(runtime, on):
     assert found == []
 
 
+def test_a_season_with_one_long_brick_less_is_stored_and_says_so(runtime, on):
+    """The judgement of the template and the check of the goal are one: what reads tight is
+    stored with its note, and not refused for the brick that fell out."""
+    names = {"Swim": "swimming", "Ride": "cycling", "VirtualRide": "cycling", "Run": "running"}
+    _thresholds(runtime)
+    _swims_rides_and_runs(runtime)
+    race = _settings(runtime, **{**FULL, "weeks": 26})
+    _apply(runtime)
+    rows = [r for r in _rows(runtime) if r["sport"] in names]
+    bricks = sorted({r["date"] for r in rows if _stamp(r)["id"] == "run_brick_race"})
+    today = race - timedelta(days=13)
+    assert len(bricks) >= 2 and bricks[-1] < today
+    for row in rows:
+        left_out = row["sport"] == "Run" and row["date"] in bricks[1:]  # the ride was done
+        if row["date"] < today and not left_out:
+            _activity(runtime, row["date"], names[row["sport"]], row["duration_s"] / 60)
+    with runtime.engine.begin() as conn:  # as the night marks a session that was not done
+        runs = plan_session.c.date.in_(bricks[1:]) & (plan_session.c.sport == "Run")
+        conn.execute(plan_session.update().where(runs).values(status=plan_model.SKIPPED))
+    _synchronised(runtime, MONDAY, today)
+    _apply(runtime, today, whole=True)  # not refused: it is stored, or it is there already
+    season = _answer(runtime, today).season
+    assert season is not None
+    (note,) = [n for n in season["notes"] if n.get("state") == "tight"]
+    (short,) = [r for r in note["reasons"] if r["code"] == "bricks"]
+    assert (short["reached"], short["wanted"]) == (1, 2)
+
+
 def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
     _trained(runtime)
     _settings(runtime, **HALF)
@@ -2931,6 +2959,29 @@ def test_a_start_from_nothing_is_said_in_words():
         text = plan_texts.with_text({**tight, "reasons": reasons})["text"]
         assert ("20 minuten achter elkaar" in text) is named
         assert ("Beginnen met wandelen en lopen" in text) is named
+
+
+@pytest.mark.parametrize("longest, week, quality", [(60, 120, 0), (90, 240, 20), (120, 300, 25)])
+def test_six_hours_hold_the_smallest_time_trial_plan(runtime, on, seeded, longest, week, quality):
+    """With both strength sessions of the base, and for who rides more as well."""
+    _settings(
+        runtime,
+        16,
+        sport="ride",
+        distance="time_trial",
+        method="coggan",
+        hours_min=2,
+        hours_max=6,
+        training_days=[1, 3, 5, 6],
+        starting_point={
+            "day": TODAY.isoformat(),
+            "ride": {"longest": longest, "week": week, "quality": quality},
+        },
+    )
+    found = _answer(runtime).season
+    assert found is not None and max(w["hours"] for w in found["weeks"]) <= 6.25
+    strength = [sum(s["sport"] == "strength" for s in w["sessions"]) for w in found["weeks"]]
+    assert max(strength) == 2
 
 
 def test_too_few_hours_for_a_ride_plan_leaves_no_other_plan_in_its_place(runtime, on, seeded):

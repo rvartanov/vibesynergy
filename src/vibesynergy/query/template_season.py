@@ -1854,7 +1854,7 @@ class _Maker:
         record = {k: v for k, v in record.items() if k != SHORT} | {GOAL_TIME: self.goal_s}
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
-        wanted = self._asks()
+        wanted = self._asks(found["under_way"])
         pair = self._pair()
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":
@@ -1877,6 +1877,9 @@ class _Maker:
         if pair is not None:
             n, _why = brick_pairs.count({"race_date": race, "weeks": weeks}, pair)
             made = {"made": n, "asked": int(pair["count_min"])}
+            if any(r["code"] == "bricks" for r in outlook["reasons"]):
+                # Fewer is tight, and its note says so: no reason to refuse the season it is in.
+                pair["count_min"] = min(n, pair["count_min"])
         self.season = {
             "race_date": race,
             "race_name": asked.name,
@@ -1910,11 +1913,11 @@ class _Maker:
 
     # --- what the goal asks ---
 
-    def _asks(self) -> dict[str, float]:
+    def _asks(self, under_way: bool) -> dict[str, float]:
         """Per sport the minutes its longest session has to reach: where the template's own
         judgement turns from tight to not enough."""
         enough = self.kb["goals"][self.asked.goal]["enough"]
-        share = pt.tight_share(self.kb, self.asked.goal)
+        share = pt.tight_share(self.kb, self.asked.goal, under_way)
         if self.asked.three:
             return {sport: enough[sport] * share for sport in ("ride", "run")}
         sport = self.asked.sports[0]

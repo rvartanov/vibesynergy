@@ -354,6 +354,8 @@ def _lives(who: Life, goal: str, method: str, way: str, measures: tuple[str, ...
             line["limit"] = who.said[-1][3].get("data", {}).get("plan")
         if week < weeks - 1 and week % 2:  # as an athlete who asks for a new look
             line["replan"] = _replan(who)
+            if line["replan"].get("no") and not line["replan"]["nl"]:
+                faults.append(f"refused without what does work: {line['replan']['no']}")
         box = who.get("inbox")
         line["notices"] = [x["kind"] for x in box["notices"]]
         line["decisions"] = [x.get("why") or x["kind"] for x in box["decisions"]]

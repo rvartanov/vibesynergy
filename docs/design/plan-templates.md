@@ -230,12 +230,17 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   missed just before the race count against it, whatever was reached before them. It is
   information; the athlete decides.
 - **A long race asks weeks, not only length.** A goal can have a least number of weeks, for who
-  runs already and for who starts from nothing (`least_weeks`), and its own line between tight and
-  not enough (`tight_share`). Under either there is no template, whatever the growth rules allow.
-  The marathon has both. What is enough can be the fullest week (`minutes`) or, when the source
-  speaks of one, an average over some weeks before the race (`average`, `average_weeks`). The
-  marathon's longest run has a limit in time, the same for every pace; when that is under half the
-  distance at the athlete's own pace, a note with the plan says how far it is and what that means.
+  runs already and for who starts from nothing (`least_weeks`), and its own line between tight
+  and not enough (`tight_share`). Under either there is no template, whatever the growth rules
+  allow. The marathon has both. **That line is for who begins.** A plan that is under way is
+  judged by what the athlete can really do on the day: a goal can have a second, lower line for
+  it (`tight_share_under_way`: the marathon from 120 of the 150 minutes, the 5 km from 28 of the
+  40). A long brick or a long swim that was done a little shorter (`tight_share` of its length)
+  still counts for tight, and so does one of the two long swims; neither counts for enough. What
+  is enough can be the fullest week (`minutes`) or, when the source speaks of one, an average
+  over some weeks before the race (`average`, `average_weeks`). The marathon's longest run has a
+  limit in time, the same for every pace; when that is under half the distance at the athlete's
+  own pace, a note with the plan says how far it is and what that means.
 - **From nothing, running starts slowly.** The first weeks (`easy_weeks_from_nothing`) hold no
   strides or other fast work. The outlook says that the plan is for who can run 20 minutes
   without stopping, and names the ready-made plan of walking and running for who cannot.
@@ -637,7 +642,8 @@ plan template made; any other run keeps such a step without a target, as before.
   template, or would not reach its goal any more, it stays as it is and the athlete reads why and
   what helps. A setting that causes this is refused before it is saved. A race or an event is
   saved, as always, and named at the next rebuild. A season that is tight is stored, and its notes
-  say what is short.
+  say what is short. The check of the goal asks no more than that judgement: a brick less is tight,
+  so the plan is not refused for it.
 - **Safe, and within reach, are two questions.** What the weeks to come may hold follows from
   what was done, whether or not the goal can still be reached. When it cannot, the app stores
   nothing by itself, and it does not leave the athlete with the old weeks in silence either: it

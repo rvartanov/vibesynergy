@@ -369,7 +369,7 @@ def test_the_replay_swims_at_the_pace_of_the_athlete():
     s = {"sport": "swim", "role": "css", "template": "swim_css"}
     s["params"] = {"reps": 6, "metres": 100}
     slow, usual = (player.session(s, a)[1]["minutes"] for a in (who, Athlete()))
-    assert slow == pytest.approx(38.5, abs=0.1) and usual < 32
+    assert slow == pytest.approx(37.4, abs=0.1) and usual < 32
     whole = _season(FULL, 20, who)
     for week in player.run(20, who, replay.everything):
         n = 19 - week.left

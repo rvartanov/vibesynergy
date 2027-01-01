@@ -941,7 +941,8 @@ def _triathlete(dice: random.Random) -> tuple[tuple[str, str, str], int, Athlete
 # with four days as the usual week of a small half marathon plan.
 # Two more (#1189): the first recovery week of who once rode far longer than the season goes is
 # a share of the season. And in the full distance the brick with race pace and a long ride or run
-# that is still short go before the key session (#1182).
+# that is still short go before the key session (#1182). One more: a threshold swim is swum at CSS
+# pace, so it takes a little less time (#1217).
 BEFORE = {
     "run": (
         "41ba20af5d 0032409621 5b0109035c debf85b48b 9e0fa92908 d27c4114d8 a9c7fea34e 64ea9c7133 "
@@ -954,7 +955,7 @@ BEFORE = {
         "b114be9fe2 25eb244ca2 c2bd13c237 de2fe5386f"
     ),
     "full": (
-        "ba2dfde7fd 587c1a23e6 6730dd7334 c77bd70118 86ca3c9b45 b80e045d8c d2b64a9bec 00a380cc75 "
+        "af1b3f4b6e 587c1a23e6 6730dd7334 c77bd70118 86ca3c9b45 b80e045d8c d2b64a9bec 00a380cc75 "
         "2ea129346d 23e32a8ec4 80601ec5a0 f1ec9efcc4"
     ),
 }
