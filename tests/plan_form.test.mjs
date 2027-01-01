@@ -186,6 +186,8 @@ test("the preview says where you start, the outlook and the first weeks, with on
   // Counted as the chart above it does, with what comes on top.
   const glance = { ...PREVIEW.glance, first_hours: 1.95, fixed_min: 75 };
   assert.match(bodyHtml({ ...PREVIEW, glance, template: template() }), /start with 1 h 57 min a week, and grow to 5 h 00 min\..*fixed trainings come on top of that: up to 1 h 15 min a week/s);
+  const above = { ...PREVIEW.glance, on_top: { minutes: 40, what: ["core", "mobility"] } };
+  assert.match(bodyHtml({ ...PREVIEW, glance: above, template: template() }), /On top of that: core and mobility, up to 40 min a week\./);
   assert.match(bodyHtml({ ...PREVIEW, template: template({ asks: { swim: 42 } }) }), /longest swim of at least 42 min/);
   assert.match(html, /, 15 min of hard work/);
   assert.match(templateHtml({ template: template({ starts: { run: { quality: 25 } } }), new_plan: true }), />an estimated 25 min of hard work/);

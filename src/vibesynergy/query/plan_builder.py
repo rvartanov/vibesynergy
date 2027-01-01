@@ -8622,9 +8622,11 @@ def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> di
     week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
     Weeks after the goal race (toward a later race) do not count. A season from a plan
     template counts its own workouts; ``fixed_min``: what the athlete's fixed trainings take
-    at most of a week on top of them (the chart's weeks have both). ``beside``: the minutes a
+    at most of a week on top of them (the chart's weeks have both). Work outside the hours
+    (core and mobility) is in the totals of a block, whose hours are to hold it; for a race it
+    is said apart as ``on_top``. ``beside``: the minutes a
     week will really hold more or less than the season gives it (``merge``)."""
-    from vibesynergy.query import template_season
+    from vibesynergy.query import plan_blocks, template_season
 
     if beside:
         weeks = [
@@ -8651,22 +8653,25 @@ def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> di
         + [round(w["hours_detail"]["counted_min"] / 60, 1) for w in over if w.get("hours_detail")]
     )
     first, more = loads[0]["hours"], {}
-    if (season.get(template_season.RECORD) or {}).get("kind") == template_season.TEMPLATE:
-        fixed = [
-            sum(
-                x["minutes"]
-                for x in w["sessions"]
-                if x.get("fixed")
-                and plan_week_hours.counts(
-                    x, (), w["hours_detail"]["covers"], bool(w.get("own_lengths"))
-                )
-            )
-            for w in loads
-        ]
-        own = [w["hours"] - took / 60 for w, took in zip(loads, fixed, strict=True)]
+    record = season.get(template_season.RECORD) or {}
+    if record.get("kind") == template_season.TEMPLATE:
+        block = plan_blocks.is_key(str(record.get("key")))
+        own, fixed, light, what = list[float](), list[float](), list[float](), set[str]()
+        for w in loads:
+            covers, lengths = w["hours_detail"]["covers"], bool(w.get("own_lengths"))
+            out = [x for x in w["sessions"] if not plan_week_hours.counts(x, (), covers, lengths)]
+            set_by_athlete = [x for x in w["sessions"] if x.get("fixed")]
+            fixed.append(sum(x["minutes"] for x in set_by_athlete))
+            counted = sum(x["minutes"] for x in set_by_athlete if x not in out)
+            besides = [x for x in out if not x.get("fixed")]
+            light.append(sum(x["minutes"] for x in besides))
+            what |= {x["sport"] for x in besides}
+            own.append(w["hours"] - counted / 60 + (light[-1] / 60 if block else 0))
         first, peak = round(own[0], 2), round(max(own), 2)
         if took := round(max(fixed)):
             more["fixed_min"] = took
+        if (took := round(max(light))) and not block:
+            more["on_top"] = {"minutes": took, "what": sorted(what)}
     return {
         "weeks": len(weeks),
         "race_date": goal,

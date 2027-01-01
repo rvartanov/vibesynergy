@@ -433,6 +433,19 @@ def test_what_is_too_little_follows_from_what_works(helps, short):
         assert head in str(plan_texts.build(flag, language))
 
 
+def test_too_little_time_for_a_race_in_the_calendar_names_a_later_day(runtime):
+    """The athlete's own race moves with the question: it is no main race before itself."""
+    start = _said(TODAY, longest=90, week=200, quality=15)
+    chosen = {"distance": "marathon", "hours_max": "", "hours_min": "", "starting_point": start}
+    day = MONDAY + timedelta(weeks=10, days=6)
+    race = add_race(runtime.engine, "Made-up Marathon", day, "A", sport="run", distance_m=42195)
+    _settings(runtime, plan=False, **{**chosen, "goal": {"race": race}})
+    stays = _look(runtime, TODAY, tests=True)["stays"]
+    assert stays["no_time"]["from"] == (day + timedelta(weeks=1)).isoformat()
+    assert stays["no_time"]["short"] == "time"
+    assert "te weinig tijd voor dit doel" in stays["text"]
+
+
 def _too_far(rt, **more: Any) -> dict[str, Any]:
     start = _said(TODAY, longest=0, week=0, quality=0)
     chosen = {"distance": "marathon", "hours_max": "", "hours_min": "", "starting_point": start}

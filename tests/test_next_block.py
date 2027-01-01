@@ -661,7 +661,7 @@ def test_core_and_mobility_go_before_strength_and_the_sport(who):
     made = who.sessions(MONDAY, END)
     assert not [s for s in made if s["sport"] == "Yoga" or s["name"].startswith("Core")]
     assert any(_strong(s) for s in made)
-    assert "core en mobiliteit" in _flags(who)["template_outlook"]["text"]
+    assert "geen core of mobiliteit" in _flags(who)["template_outlook"]["text"]
 
 
 def test_core_the_athlete_chose_comes_on_top_and_the_preview_says_how_much(who):
@@ -724,3 +724,121 @@ def test_a_main_race_with_too_little_time_is_named_with_the_next_block(who, week
     who.night()
     offer = who.get("plan/form")["offer"]
     assert offer["race"] is False and offer["short_for"]["name"] == "Made-up Race"
+
+
+def _seasons(who: Life, **chosen: Any) -> dict[str, Any]:
+    """The season these settings make, without storing it."""
+    from vibesynergy.portal import prefs
+
+    data_dir = who.rt.settings.data_dir
+    now = {**prefs.load(data_dir)["plan_builder"], **chosen}
+    prefs.save(data_dir, {"plan_builder": {k: v for k, v in now.items() if v is not None}})
+    season = template_season.answer(who.rt.engine, data_dir, who.day).season
+    assert season is not None, chosen
+    return season
+
+
+@pytest.mark.parametrize("strength", [None, True, False], ids=["unanswered", "yes", "no"])
+@pytest.mark.parametrize(("block", "quality"), [("fit", None), ("fit", 15), ("base", None)])
+def test_more_hours_never_give_less_strength(who, block, quality, strength):
+    """From one and a half to eight hours, with every answer about strength, from the training
+    there is and from what the athlete says to do now."""
+    method = "stayfit" if block == "fit" else "pyramidal"
+    _make(who, f"block:{block}:run", method, days="136")
+    start: dict[str, Any] = {"day": str(who.day)}
+    if quality:
+        start["run"] = {"week": 120, "longest": 60, "quality": quality}
+    before, table = 0, []
+    for half in range(3, 17):
+        hours = half / 2
+        season = _seasons(
+            who, hours_min=1, hours_max=hours, strength=strength, starting_point=start
+        )
+        weeks = [w["sessions"] for w in season["weeks"]]
+        most = max(sum(s["sport"] == "strength" for s in w) for w in weeks)
+        full = max(sum(s["minutes"] for s in w) for w in weeks)
+        said = "template_hours" in {n["kind"] for n in season["notes"]}
+        table.append((hours, most, round(full), said))
+        assert said or full <= 60 * hours, table
+        assert most >= before, table
+        before = most
+    assert bool(before) is (strength is not False), table
+
+
+def test_the_ai_coach_reads_whether_there_is_a_test(who):
+    """The block ends with a test, whatever the method does in a season with a race."""
+    assert _test_day(who)
+    assert _as_the_coach_reads(who)["tests"] is True
+    _make(who, "block:fit:run", "stayfit", tests=False)
+    assert not [s for s in who.sessions(LAST, END) if "test" in s["name"].lower()]
+    assert _as_the_coach_reads(who)["tests"] is False
+    _make(who, "block:fit:run", "stayfit", days="136", hours_max=1, tests=True)
+    held = [s for s in who.sessions(LAST, END) if "test" in s["name"].lower()]
+    assert _as_the_coach_reads(who)["tests"] is bool(held)
+
+
+@pytest.mark.parametrize("sport", ["run", "ride"])
+def test_the_ai_coach_reads_the_taper_the_plan_has(who, sport):
+    """The weeks of the template, the race week included, and not what the method usually does."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_week as w
+
+    kind: dict[str, Any] = {}
+    if sport == "run":
+        race = _race(who, 16)
+    else:
+        day = str(MONDAY + timedelta(weeks=16, days=6))
+        body = {"name": "Made-up Ride", "date": day, "sport": "ride", "distance_km": 40}
+        race = str(who.ask("races", body | {"priority": "A"})["race"]["id"])
+        start = {"week": 300, "longest": 120, "quality": 15}
+        kind = {"distance": "time_trial"}
+        kind["starting_point"] = {"day": str(who.day), "ride": start}
+    _make(who, race, {"run": "pyramidal", "ride": "coggan"}[sport], **kind)
+    assert template_season.stored(who.rt.engine, who.plan_id())["kind"] == "template"
+    with who.rt.engine.connect() as conn:
+        phases = conn.execute(select(w.c.phase).where(w.c.plan_id == who.plan_id())).scalars()
+        taper = sum(phase in ("taper", "race") for phase in phases)
+    assert taper == {"run": 1, "ride": 2}[sport]
+    assert _as_the_coach_reads(who)["taper_weeks"] == taper
+
+
+@pytest.mark.parametrize("chosen", [False, True], ids=["of-the-method", "chosen"])
+def test_every_total_of_a_block_counts_the_same(who, chosen):
+    """The sentence below the chart, the chart and the calendar all have core and mobility."""
+    more = {"core": {"on": True}, "mobility": {"on": True}} if chosen else {}
+    _make(who, "block:fit:run", "stayfit", days="1356", hours_max=5, strength=True, **more)
+    weeks = _week_minutes(who)
+    chart = who.get("season-chart")["weeks"]
+    drawn = [sum(x["s"] or 0 for x in w["planned"].values()) / 60 for w in chart]
+    assert max(drawn) == pytest.approx(max(weeks), abs=1)
+    first = who.get("schedule", start=str(MONDAY), end=str(MONDAY + timedelta(days=6)))
+    assert first["week_goal_s"][str(MONDAY)] / 60 == pytest.approx(weeks[0], abs=1)
+
+
+@pytest.mark.parametrize(("goal", "core"), [("block", True), ("race", True), ("race", False)])
+def test_the_sentence_below_the_chart_counts_as_the_chart_or_says_what_it_leaves_out(
+    who, goal, core
+):
+    from vibesynergy.query import plan_builder
+
+    if goal == "race":
+        _make(who, _race(who, 16), "pyramidal", core={"on": core}, mobility={"on": core})
+    season = template_season.answer(who.rt.engine, who.rt.settings.data_dir, who.day).season
+    assert season is not None
+    seen = plan_builder.glance(season)
+    loads = [w for w in season["weeks"] if w["kind"] == "load"]
+    totals = [sum(s["minutes"] for s in w["sessions"]) for w in loads]
+    light = [
+        sum(s["minutes"] for s in w["sessions"] if s["sport"] in ("core", "mobility"))
+        for w in loads
+    ]
+    if goal == "block":
+        assert max(light) > 0 and "on_top" not in seen
+        assert seen["first_hours"] * 60 == pytest.approx(totals[0], abs=1)
+        assert seen["peak_hours"] * 60 == pytest.approx(max(totals), abs=1)
+    elif core:
+        assert seen["on_top"] == {"minutes": max(light), "what": ["core", "mobility"]}
+        assert seen["peak_hours"] * 60 <= max(totals)
+    else:
+        assert "on_top" not in seen

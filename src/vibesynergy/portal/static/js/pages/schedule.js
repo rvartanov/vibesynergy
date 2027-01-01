@@ -163,7 +163,11 @@ function cellHtml(day, { today, month, selected, races, events }) {
 export function weekSummaryHtml(start, data, uid = "sched") {
   const s = data.week_summary?.[start];
   const week = data.weeks.find((w) => w.start === start);
-  const { name, meta, hours } = planWeekWords(week);
+  const words = planWeekWords(week);
+  const { name, meta } = words;
+  // The week's one planned total, as the week view and the chart count it.
+  const goal = data.week_goal_s?.[start];
+  const hours = goal ? hoursMinutes(goal) : words.hours;
   const title = (name ? [name, meta, hours].filter(Boolean).join(" · ") : week?.title) || t("Week of {date}", { date: longDate(start) });
   const facts = [
     [t("Time"), hoursMinutes(s?.time_s || 0), "data-sched-time"],

@@ -406,7 +406,9 @@ when there is no template for it (`query/plan_start.py`).
   only a ride takes. With the switch off it is not read.
 - **One way of counting.** The preview counts its weeks and hours as the chart does: from the first
   week to the race, a week off included, and the workouts of the plan itself. What the athlete's
-  fixed trainings take on top is said beside it.
+  fixed trainings take on top is said beside it. Core and mobility are in the totals of a block;
+  in a plan for a race, whose hours do not hold them, the line says how much they add. The week's
+  heading in the calendar has the same total as its chart.
 - **The first method** of a goal is the one the knowledge base recommends for it (`first_choice`
   in `[goals.*]`), unless the athlete chose another or has a plan for that goal.
 - **For who starts out** the season chart begins with hours in the form, and says what load is
@@ -442,7 +444,8 @@ sizes and key sessions they have.
   them, the outlook says how many minutes come on top. The chart in the preview names
   the heaviest week with everything in it.
 - **The AI coach** reads the settings as the block is made from them: the method's own core and
-  mobility, less what the hours left no room for, and no distance, course or taper.
+  mobility, less what the hours left no room for, whether the plan holds a test, and no
+  distance, course or taper. Of a plan for a race it reads the taper the template gave it.
 - **The test** is left out when tests are off in the settings, or when the last week is too small
   for it. The plan then says so.
 - **Its end is shown**: a note on the last day in the calendar, a mark in the season chart, and a

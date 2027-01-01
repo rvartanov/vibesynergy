@@ -905,7 +905,7 @@ def goal_time_first(flag: dict[str, Any], language: str, tight: str | None) -> s
     return f"{finish} {text} {what}"
 
 
-def _light_words(what: list[str], tr: i18n.Translator) -> str:
+def _light_words(what: list[str], tr: i18n.Translator, *, without: bool = False) -> str:
     words = {
         "strength": tr("strength training"),
         "core": tr("core"),
@@ -913,7 +913,8 @@ def _light_words(what: list[str], tr: i18n.Translator) -> str:
         "fixed": tr("your fixed training"),
     }
     *most, last = [str(words[k]) for k in words if k in what]
-    return f"{', '.join(most)} {tr('and')} {last}" if most else last
+    joined = tr("or") if without else tr("and")
+    return f"{', '.join(most)} {joined} {last}" if most else last
 
 
 def _block_outlook(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
@@ -951,7 +952,10 @@ def _block_outlook(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
             )
         elif r["code"] == "no_light":
             out.append(
-                tr("To fit your hours there is no {what} in it.", what=_light_words(r["what"], tr))
+                tr(
+                    "To fit your hours there is no {what} in it.",
+                    what=_light_words(r["what"], tr, without=True),
+                )
             )
         elif r["code"] == "on_top":
             out.append(

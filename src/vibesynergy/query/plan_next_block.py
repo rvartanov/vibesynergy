@@ -90,7 +90,7 @@ def test_outcome(
             .where(t.c.sport.in_(names), t.c.metric == metric, t.c.date_set.is_not(None))
             .order_by(t.c.date_set.desc(), t.c.id.desc())
         ).all()
-    planned = _tests(engine, sport, first, until)
+    planned = tests_in(engine, sport, first, until)
     days = [s["date"] for s in planned if (s["status"] or "planned") != "skipped"]
     day = max((d for d in days if d <= today), default=None)
     since = min([until - timedelta(days=6), *days])
@@ -130,7 +130,7 @@ def test_outcome(
     return {**out, "state": state, "was": before}
 
 
-def _tests(engine: Engine, sport: str, first: date, until: date) -> list[dict[str, Any]]:
+def tests_in(engine: Engine, sport: str, first: date, until: date) -> list[dict[str, Any]]:
     """The tests of this sport in a block: the one of the template wherever it was moved to, and
     in the last week also one by its name."""
     from vibesynergy.query import plan_model, race_test_marks

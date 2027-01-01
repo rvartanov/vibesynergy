@@ -25,7 +25,7 @@ import os
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from functools import cached_property, lru_cache
-from itertools import combinations, pairwise
+from itertools import combinations, pairwise, takewhile
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -377,6 +377,27 @@ def method_for(stamp: Any, base: Any, engine: Engine | None = None) -> Any:
 def stored(engine: Engine, plan_id: str | None) -> dict[str, Any] | None:
     """What the newest revision that says so holds about the plan's builder."""
     return next(iter(_records(engine, plan_id)), None)
+
+
+def taper_of(
+    engine: Engine, plan_id: str | None, record: dict[str, Any], current: dict[str, Any]
+) -> int | None:
+    """The weeks of the taper in the plan from a template for the race these settings ask, the
+    race week included; None without such a plan."""
+    from vibesynergy.store.schema import plan_week as w
+
+    if record.get("kind") != TEMPLATE or plan_blocks.is_key(str(record.get("key"))):
+        return None
+    race = _race_of(record)
+    if not _same_goal(record, _key(current, race)):
+        return None
+    with engine.connect() as conn:
+        phases = conn.execute(
+            select(w.c.phase)
+            .where(w.c.plan_id == plan_id, w.c.monday <= race)
+            .order_by(w.c.monday.desc())
+        ).scalars()
+        return len([*takewhile(lambda phase: phase in ("taper", "race"), phases)]) or None
 
 
 def _records(engine: Engine, plan_id: str | None) -> list[dict[str, Any]]:
@@ -2138,6 +2159,9 @@ class _Maker:
     def _question(self, **other: Any) -> _Asked:
         asked = self.question
         race = other.get("race", asked.race)
+        if race != asked.race and not asked.block:  # the race of this plan moves along
+            moved = [{**r, "date": race} if r["date"] == asked.race else r for r in asked.upcoming]
+            other = {"upcoming": moved, **other}
         if race > asked.race:  # the races after this one come before it then
             after = [r for r in asked.upcoming if asked.race < r["date"] < race]
             other = {"between": [*asked.between, *after], **other}

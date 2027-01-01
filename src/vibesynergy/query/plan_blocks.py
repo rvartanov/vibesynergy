@@ -67,7 +67,7 @@ def kept(kb: dict[str, Any], goal: str) -> dict[str, Any]:
 
 
 LIGHT = ("core", "mobility")
-TRIES = 6  # how often a block is made smaller to fit the hours
+TRIES = 6  # how often a block is made smaller to fit the hours, the last time to its least
 ROUNDING = 0.01  # of an hour: a week's hours are kept in two decimals
 
 
@@ -135,7 +135,8 @@ def within_hours(maker: Any) -> list[str]:
     begin = min(float(origin.get(pt.MOST_WEEK) or math.inf), limit)
     if begin == math.inf:
         return list(maker._make())
-    first = float(pt.rules_of(whole, goal)["first_week_minutes"])
+    rules = pt.rules_of(whole, goal)
+    first, grid = float(rules["first_week_minutes"]), float(rules["round_minutes"])
     useful = whole["goals"][goal]["enough"].get("minutes") or min(
         z["week_minutes"][0] for z in whole["goals"][goal]["sizes"].values()
     )
@@ -163,13 +164,15 @@ def within_hours(maker: Any) -> list[str]:
         why, above = list[str](), 0.0
         last = strength is not None or (light, strength) == steps[-1]
         most, least = begin, first if last else useful
-        for _ in range(TRIES):
+        for n in range(1, TRIES + 1):
             why = made(most, light, strength)
             above = 60 * maker.fullest - limit  # also of a plan under way, which is always made
             less = min(most, maker.in_sport) - above
             if above <= 60 * ROUNDING or most <= least:
                 break
-            most = max(less, least)
+            # A few minutes less make the same rounded workouts: each step is larger than the one
+            # before, and nothing else is taken out before the smallest block was tried.
+            most = max(min(less, most - n * grid), least) if n < TRIES - 1 else least
         if set(why) - {"hours"} or above <= 60 * ROUNDING:
             return why
     maker.over_hours = True
@@ -417,6 +420,7 @@ def told_now(
     """The settings as the plan is made from them: what the athlete did not choose is what the
     method adds by itself, without what the hours of a block left no room for."""
     from vibesynergy.query import plan_builder, plan_custom_distance, plan_methods, plan_model
+    from vibesynergy.query import plan_next_block as pn
     from vibesynergy.query import template_season as ts
     from vibesynergy.query.plan_templates import LESS_STRENGTH, NO_LIGHT
 
@@ -426,10 +430,18 @@ def told_now(
         judged = plan_custom_distance.shown(engine, current)
         about = plan_methods.card_info(defn, judged.get("sport"), judged.get("distance"), lang)
         plan_builder.complete_options(current, chosen, about)
-    record = ts.stored(engine, plan_model.current_plan_id(engine)) or {}
+    plan_id = plan_model.current_plan_id(engine)
+    record = ts.stored(engine, plan_id) or {}
+    if asked(current):  # a block ends with a test, also of a method that has none in a season
+        current["tests"] = bool(chosen.get("tests", True))
+    elif "taper_weeks" not in chosen and (taper := ts.taper_of(engine, plan_id, record, current)):
+        current["taper_weeks"] = taper
     if asked(current) and record.get("key") == key(
-        current, date.fromisoformat(current["goal"][UNTIL])
+        current, until := date.fromisoformat(current["goal"][UNTIL])
     ):
+        first = date.fromisoformat(record["first"])
+        found = pn.tests_in(engine, current["sport"], first, until)
+        current["tests"] = any((s["status"] or "planned") != "skipped" for s in found)
         for light in record.get(NO_LIGHT) or ():
             if light not in chosen:
                 current[light] = {"on": False, "left_out": "no room in the hours"}
