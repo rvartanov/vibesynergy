@@ -130,9 +130,10 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   left out when the week would lose too much riding by it (`second_week_share`), unless an
   easy ride still fits next to it and the week holds what the goal asks and most of what it
   would hold without (`second_kept_share`). On three rides a week more riding therefore gives
-  a longer easy ride and one key session, not less riding. Without a long day of the athlete's own, the long ride goes to the
-  other day of the weekend when only that leaves 48 hours around two key sessions. When hard
-  work has to wait, both key sessions get shorter before the second one goes.
+  a longer easy ride and one key session, not less riding. Without a long day of the athlete's
+  own, the long ride goes to the other day of the weekend when only that leaves 48 hours around
+  two key sessions, also when a size has the second one in its base alone. When hard work has to
+  wait, both key sessions get shorter before the second one goes.
 - Somebody without hard work behind them starts with two key sessions of tempo or sweet spot,
   also when those weeks fall in the build of a short season (`base_first`).
 - An FTP test comes every 8 weeks: a recovery week comes every 4, and two tests are at least 6

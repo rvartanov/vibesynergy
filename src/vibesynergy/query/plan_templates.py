@@ -1132,7 +1132,8 @@ def _season(
         start = replace(start, week=max(start.week or 0, least * rules["first_long_minutes"]))
     every, easy_minutes = z.get("sessions", m["sessions"]), z.get("easy_minutes", m["easy_minutes"])
     pairs = "second_week_share" in rules  # the sports that promise two key sessions a week
-    day = layout(m, rules, start, every["load"], pairs and bool(keys["second"]))
+    both = bool(keys["second"] or keys.get("second_base"))  # in the build, or in the base alone
+    day = layout(m, rules, start, every["load"], pairs and both)
     long_race = _long_race(kb, method, goal, size)
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
 
