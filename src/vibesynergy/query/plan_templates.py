@@ -270,6 +270,9 @@ def targets(
         if bounds := values.get(measure):
             if effort == "race":
                 bounds = [math.floor(b + shift) for b in bounds]  # never past what it allows
+                easy = kb["measures"][sport]["easy"].get(measure)
+                if shift < 0 and measure == "heart_rate" and easy and bounds[0] < easy[0]:
+                    bounds = easy  # a goal far slower than likely: an easy run, never less
             target = {"type": TARGET[measure], "low": bounds[0], "high": bounds[1]}
             out[effort] = {"target": target}
         else:
@@ -1440,18 +1443,25 @@ def _season(
             # A moment shorter than the easy one it stands for: one more holds what it leaves, or
             # the week shrinks and the long one with it.
             most = 1
-        free = free[: max(most, 0)]
+        free, least = free[: max(most, 0)], low
         if start.week:  # a small week has fewer sessions, not shorter ones
-            free = free[: max(int((wanted - used) / low + 0.5), 0)]
-        each = low
+            fits = max(int((wanted - used) / low + 0.5), 0)
+            shortest = min(low, easy_minutes["race"][0])
+            spare = (wanted if room is None else room) - used + 1e-6
+            if fixed and kind == "load" and fits <= 1 and shortest <= spare < low:
+                # Beside the athlete's own moments the shortest there is, or the week stays
+                # behind by less than an easy one, every week again, and the long one with it.
+                fits, least = 1, shortest
+            free = free[:fits]
+        each = least
 
         def length(on: str) -> int:
             """The day before a B race holds the shortest there is."""
             return min(each, easy_minutes["race"][0]) if on in near.eve else each
 
         while free:
-            each = min(max(_round((wanted - used) / len(free), to), low), top)
-            while room and each - to >= low and used + sum(map(length, free)) > room + 1e-6:
+            each = min(max(_round((wanted - used) / len(free), to), least), top)
+            while room and each - to >= least and used + sum(map(length, free)) > room + 1e-6:
                 each -= to
             if not room or used + sum(map(length, free)) <= room + 1e-6:
                 break

@@ -660,7 +660,7 @@ plan template made; any other run keeps such a step without a target, as before.
     any day to train is a rest itself (`template_events.rhythm`, as `missed_is_recovery` in the week
     calculation), so the recovery weeks around it are laid again: never right beside a week off,
     never with more load weeks in a row than the method has, never as the last week before the
-    peak, and as near to the method's own places as that leaves. A test moves along, each to a
+    peak (unless a method with three load weeks in a row has its own there), and as near to the method's own places as that leaves. A test moves along, each to a
     recovery week of its own. The weeks behind keep the kind they were stored with, also when the
     event goes, and the recovery weeks to come are laid after them. What the week off costs counts
     as missed: the weeks after it build up again. After a hard day the day after it stays easy, and
@@ -669,6 +669,13 @@ plan template made; any other run keeps such a step without a target, as before.
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one
     first, so no hard session goes for an easy or moderate moment: in a small week the long
     session gets shorter first, down to an easy one, and then the key session has fewer repeats.
+    In a triathlon a long session that is still behind what the distance asks does not wait for
+    that: then the key session makes way, and a long one that got shorter for a key session that
+    had no room in the end gets its minutes back when no other sport loses any. Beside a moment an easy run may be the
+    shortest there is (20 minutes): without it the week stays a few minutes short of one more
+    run, every week again. The long ride with a run after it takes a day without a moment, and
+    the long swim without a stop is the last swim to go, also in the last weeks of a season with a
+    week off. A long swim that is just too long is swum 100 m shorter, not left out.
     The easy run with strides of the first weeks stays, as it opens the way to hard running.
     One as long as the long session takes the place of the long session, and the race pace of
     that one goes in the key session of the week; otherwise the long session moves off its day.
@@ -681,14 +688,21 @@ plan template made; any other run keeps such a step without a target, as before.
     moment takes the place of general hard work (the second key session when the week has two), and never of the
     work of the race itself: a session at race pace goes on another day, and without a day its
     blocks go in the long run (not in a long swim, which has no race pace). A strength moment stands for a strength session. An optional moment holds nothing.
-  - What makes way is found by comparison with the same season without events and moments, so
-    every key, long, test and brick session that is gone is named with why.
+  - What makes way is found by comparison with the same season without events and moments
+    (in a triathlon with the recovery weeks where a week off or a long race puts them, and as it was planned, not
+    as it was done), so every key, long, test and brick session that is gone is named with why.
   - In the last weeks (`enough_weeks`) the outlook counts the sessions at race pace that the
     moments leave. One that had no room makes the season tight (`missed_tight`); more than that,
     with less than `tight_share` left, and the season does not hold its goal.
   - A new season that lacks something in one size is tried in the smaller ones first. What keeps
-    it from its goal in all of them is the reason (`fixed_moments`, `events`), and the week
-    calculation builds the plan.
+    it from its goal in all of them is the reason (`fixed_moments`, `events`). Then no plan is
+    made: the athlete reads what the season lacks and what does work, and chooses to leave it out
+    or to take the week calculation. That one never takes over without a word. What does work is
+    only what was really made (`_Maker.beside`): one training day more, with how many that makes,
+    and a later race, with its day. When leaving out the moments or the events alone is not
+    enough, both are named.
+  - A long swim that the plan had in a week off, or that had no room, moves to another of the
+    last weeks when too few are left (triathlon).
   - Added, moved or taken out under way, both change the plan at the next rebuild, from the week
     after the running one. A moment new in the running week changes nothing in that week. A day
     off new in that week leaves the long and hard sessions on it when the week stays as it is
