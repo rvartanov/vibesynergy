@@ -308,6 +308,11 @@ def _easy_weeks(race: Race) -> range:
     return range(race.day // WEEK + 1, race.day // WEEK + 1 + race.easy_weeks)
 
 
+def eased(race: Race) -> tuple[int, ...]:
+    """Those weeks in weeks to the goal; none for a race that is not that long."""
+    return () if race.lighter is None else tuple(-n for n in _easy_weeks(race))
+
+
 def rhythm(
     kinds: list[tuple[int, str, str]], found: Sequence[Race], every: int
 ) -> list[tuple[int, str, str]]:
@@ -315,9 +320,7 @@ def rhythm(
     starts again there, in the phases that have one."""
     out = list(kinds)
     for r in found:
-        if r.lighter is None:
-            continue
-        after = [-n for n in _easy_weeks(r)]  # weeks before the goal
+        after = eased(r)
         easy = [n for n, (left, kind, _) in enumerate(out) if left in after and kind == "load"]
         if not easy:
             continue

@@ -204,7 +204,6 @@ KNOWN_FAILURES: list[Known] = [
         "69914e4b9e",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("block", "workout.progression", 3, "12f8a93440", "F13 no progression over the phase"),
     Known(
         "coggan",
         "brick.grows",
@@ -364,7 +363,7 @@ KNOWN_FAILURES: list[Known] = [
         "b86fbe1168",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("daniels", "workout.progression", 2, "e00869c9d2", "F13 no progression over the phase"),
+    Known("daniels", "workout.progression", 1, "f5e16b573e", "F13 no progression over the phase"),
     Known(
         "daniels",
         "workout.variety",
@@ -804,7 +803,7 @@ KNOWN_FAILURES: list[Known] = [
         "#735: a retest the builder had no room for (hours, hard days, a race), named",
     ),
     Known("polarised", "week.complete", 9, "f9a7f7cada", "F3 pattern sessions dropped"),
-    Known("polarised", "workout.progression", 4, "e935037bce", "F13 no progression over the phase"),
+    Known("polarised", "workout.progression", 3, "1b2ea9062d", "F13 no progression over the phase"),
     Known(
         "pyramidal", "input.named", 3, "65c906d94c", "F2 hours/taper outside the method, not named"
     ),
@@ -855,7 +854,7 @@ KNOWN_FAILURES: list[Known] = [
         "c1a328fcf1",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("pyramidal", "workout.progression", 4, "b006dcff24", "F13 no progression over the phase"),
+    Known("pyramidal", "workout.progression", 2, "506bb8d1a8", "F13 no progression over the phase"),
     Known(
         "pyramidal",
         "workout.variety",
@@ -1098,6 +1097,18 @@ def test_fast_matrix_matches_the_known_failures(audit, method: str) -> None:
                 "the failing cases or their severity changed"
             )
     assert not problems, "\n".join(problems) + "\nKnown lines now:\n" + _paste(method, found)
+
+
+def test_a_key_swim_keeps_its_set_when_only_the_rounding_of_the_week_changes(audit) -> None:
+    """Two peak weeks of the same hours, of which the brick of the second is one minute longer:
+    the swim went from 11 to 9 times 100 metres."""
+    case = next(c for c in FAST if c.id == "polarised:triathlon-custom:cb121c0a")
+    season, refused, error = plan_audit.build(audit, case)
+    assert season is not None, refused or error
+    weeks = [w for w in season["weeks"] if w["kind"] == "load" and w["phase"] == "peak"]
+    sets = [s["params"] for w in weeks for s in w["sessions"] if s["template"] == "swim_css"]
+    assert len(sets) == 2 and len({w["hours"] for w in weeks}) == 1
+    assert sets[0] == sets[1]
 
 
 def test_kb_findings_match_the_known_ones(audit) -> None:

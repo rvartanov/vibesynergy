@@ -11,6 +11,7 @@ import pytest
 
 from vibesynergy.query import plan_blocks, plan_templates, workout_method
 from vibesynergy.query.plan_templates import Start
+from vibesynergy.query.template_events import Events
 
 PAIRS = (
     ("fit_run", "stayfit"),
@@ -117,3 +118,20 @@ def test_a_goal_with_a_race_is_as_it_was():
     kb = _tools()[0]
     assert plan_blocks.into(kb, "10k") is kb
     assert not set(plan_blocks.goals(kb)) & set(kb["goals"])
+
+
+@EVERY
+@pytest.mark.parametrize("off", [1, 2, 3, 4])
+def test_a_week_off_near_the_end_does_not_cost_the_test(goal, method, off):
+    """A week off moves the recovery weeks around it; the block still ends calm with its test."""
+    away = Events(off=frozenset(n - 7 * off for n in range(7)))
+    given = {"longest": 70, "week": 200, "quality": 15, "days": DAYS[5], "events": away}
+    kb, base, found = _block(goal, method, **given)
+    last = found["weeks"][-1]
+    assert last["kind"] == "recovery"
+    tested = [s["role"] for s in last["sessions"]].count("test")
+    if (goal, off) == ("fit_run", 2):  # right after it the week is too small: that is said
+        said = plan_templates.outlook(kb, base, found)["reasons"]
+        assert not tested and "no_test" in [r["code"] for r in said]
+    else:
+        assert tested == 1

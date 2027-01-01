@@ -29,6 +29,7 @@ from typing import Any
 from sqlalchemy import Engine
 
 from vibesynergy.query import (
+    goal_time,
     season_method,
     template_events,
     template_races,
@@ -296,11 +297,32 @@ def _swim_words(kb: dict[str, Any], race: str) -> dict[Any, dict[str, Any]]:
     return {**feel, "race": table["race"][race]}
 
 
+def _felt(kb: dict[str, Any], sport: str, race: str, shift: float) -> Any:
+    """How race pace feels: as the race does, or when the goal is much slower than that pace
+    (``shift``) as the effort of which the pace is nearest."""
+    table = kb["measures"][sport]
+    own = table["race"][race]
+    if shift >= -kb["goal_time"]["shift_max"]:
+        return own["rpe"]
+    middle = sum(own["pace"]) / 2 + shift
+    known = [x for x in (*table.values(), *table["race"].values()) if "pace" in x and "rpe" in x]
+    return min(known, key=lambda x: abs(sum(x["pace"]) / 2 - middle))["rpe"]
+
+
 def measured(
-    kb: dict[str, Any], base: Method, sport: str, measure: str, race: str, shift: float = 0.0
+    kb: dict[str, Any],
+    base: Method,
+    sport: str,
+    measure: str,
+    race: str,
+    shift: float = 0.0,
+    pace: dict[str, Any] | None = None,
 ) -> Method:
-    """The workout method with the templates' workouts, every step in ``measure``."""
+    """The workout method with the templates' workouts, every step in ``measure``. ``pace``:
+    what race pace is next to the goal time (``goal_time.paced``); the workouts with race pace
+    say so."""
     templates = {**base.templates, **kb["workouts"]}
+    told = goal_time.words(kb, pace, measure == "pace")
     paced = _swim_words(kb, race) if sport == "swim" else {}
     for ident, efforts in kb["steps"].items():
         values = templates[ident]
@@ -313,8 +335,20 @@ def measured(
             # Counted as easy, so the athlete reads that it is easy.
             steps["work"] = {**steps["work"], "cue": words["work"], "rpe": words["rpe"]}
             values = {**values, "cue": words["cue"]}
+        if told and "race" in efforts.values():
+            own = values["cue"]
+            values = {**values, "cue": {k: f"{own[k]} {x}" for k, x in told["line"].items()}}
+            # Steered by pace, the step has that as its target.
+            if "step" in told and measure != "pace":
+                steps = {
+                    k: {**s, "cue": told["step"]} if s.get(EFFORT) == "race" else s
+                    for k, s in steps.items()
+                }
         templates[ident] = {**values, "steps": steps}
     table = targets(kb, sport, measure, race, shift)
+    if "step" in told and measure != "pace":
+        # With how it feels: else the zone of the target speaks, which has another pace.
+        table["race"] = {**table["race"], "rpe": _felt(kb, sport, race, shift)}
     table = {name: {**found, "counts": effort(kb, name, race)} for name, found in table.items()}
     settings = {**base.settings, EFFORT: table}
     if "swim_time" in kb:
@@ -1314,7 +1348,10 @@ def _season(
     ]
     usual = g.get("weeks", m["weeks"])
     kinds = _kinds(m, g["taper_weeks"], weeks or usual, block)
-    kinds = template_races.rhythm(kinds, start.races, m["recovery_every"])
+    tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
+    kinds, tests = template_events.rhythm(kinds, start, m, tests)
+    if block:  # it ends calm with its test, also when a week off moved the rhythm
+        kinds, tests = [*kinds[:-1], (0, "recovery", kinds[-1][2])], m["tests"]
     # A template at its own length shows its own faults; every other season keeps to the rules.
     strict = not template or len(kinds) < usual
     work = [left for left, kind, _ in kinds if kind in ("load", "peak")]
@@ -1340,7 +1377,6 @@ def _season(
     easy_first = _calm_weeks(rules) if nothing else 0
     ran: list[bool] = []  # per week: was there any running
     hard_work = _hard_work(rules, None if template else start.quality or 0)
-    tests = m.get("goal_tests", {}).get(goal, g.get("tests", m["tests"]))
     ladder = {
         "base": _Ladder(
             # Every form of a block that stays level has its turn, whatever was done before.
@@ -1506,6 +1542,12 @@ def _season(
             long = _round(near.long(g["sport"], long, own), to)
         if near.after_long is not None:
             long = min(long, _round(longs.last * near.after_long, to))
+        beside = kind == "recovery" and bool(fixed)
+        if beside and not first_plan and (most := _block_most(out)) is not None:
+            # Beside the athlete's own moments a load week can have less room for training than
+            # a recovery week, which then would be the largest of its block. A week under way is
+            # held by the one of the season from the start.
+            room, wanted = min(most, most if room is None else room), min(wanted, most)
         whole_room = room
         limit = None  # what the season from the start held: a week under way holds no more
         if first_plan:
@@ -1691,6 +1733,9 @@ def _season(
         most = usual_top if kind == "recovery" else low + stride["above_easy_minutes"]
         short = min(most, max(_round(wanted / stride["week_parts"], to), stride["least_minutes"]))
         short = min(short, top)
+        if beside and room is not None:  # shorter, before it goes
+            rest = room - long - sum(s["did"]["minutes"] for s in fixed)
+            short = min(short, max(int(rest / to) * to, stride["least_minutes"]))
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
@@ -1884,6 +1929,19 @@ def _demanding(rules: dict[str, Any], x: dict[str, float], sport: str = "run") -
     the day hard as threshold work does; they count for the room around the day only."""
     hard = _hard(rules, {**x, "threshold": x["threshold"] + x.get(SHOWN, 0.0)})
     return hard or x["minutes"] >= long_day(rules, sport)
+
+
+def _block_most(out: list[dict[str, Any]]) -> float | None:
+    """The minutes of the largest load week since the last recovery week; None without one, or
+    when a limit took days out of them: that says nothing about the block."""
+    block = []
+    for week in reversed(out):
+        if week["kind"] not in ("load", "peak"):
+            break
+        if week["off"]:
+            return None
+        block.append(week["meant"]["week"])
+    return max(block, default=None)
 
 
 def _week_limit(method: Method, week: dict[str, Any], css: float | None = None) -> dict[str, float]:
