@@ -694,6 +694,11 @@ plan template made; any other run keeps such a step without a target, as before.
     off new in that week leaves the long and hard sessions on it when the week stays as it is
     stored; the notes then name them. A race or a day off new in that week that takes a long or
     key session out of it is named too.
+  - In a taper a moment longer than the session it stands for costs no session: the shortest easy
+    one stays while the week is at most `taper_most_share` of the heaviest (run, ride and swim).
+- **Strength without an answer** (`Start.strength_open`, one sport): when `strength` is not among the
+  settings the athlete chose, a week that asks less than `strength_twice_minutes` of the sport has
+  strength once. A chosen answer stays: the method's number, or none.
 - **Race blocks** (`query/template_blocks.py`). A B or C race in a sport the season does not train
   gets that sport's training, as the week calculation makes it from `[blocks]`. It takes at most
   `max_borrow_share` of the hours the athlete has in that week, the same hours as in the week

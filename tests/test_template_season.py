@@ -1659,6 +1659,19 @@ def test_with_the_shipped_knowledge_base_a_goal_without_a_template_gets_a_whole_
     assert _made_by_template(runtime) == {False}
 
 
+@pytest.mark.parametrize(("strength", "times"), [(None, 1), (True, 2), (False, 0)])
+def test_strength_without_an_answer_stays_beside_little_running(
+    runtime, on, seeded, strength, times
+):
+    _trained(runtime, (1, 20), (3, 20), (6, 30))
+    _settings(runtime, distance="5k")
+    _choose(runtime, strength=strength)
+    season = _answer(runtime).season
+    assert season is not None
+    first = season["weeks"][0]
+    assert sum(s["sport"] == "strength" for s in first["sessions"]) == times
+
+
 # --- a first plan ---------------------------------------------------------------------------
 
 

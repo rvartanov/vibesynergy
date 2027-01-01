@@ -105,6 +105,32 @@ def _held(week: dict[str, Any]) -> list[tuple[str, str]]:
     return [(s["day"], s["role"]) for s in week["sessions"] if s["role"] != "strength"]
 
 
+@pytest.mark.parametrize("week", [235, 240, 245])
+def test_a_long_club_training_leaves_a_run_in_the_weekend_of_the_taper(week):
+    """Fewer minutes, not fewer runs: the third one stays, the shortest there is."""
+    kb, base = _tools()
+    club = Events(moments=_every_week(1, "run", 75, "hard", 18))
+    days = ("tue", "thu", "sat", "sun")
+    who = plan_templates.Start(longest=95, week=week, quality=20, days=days, events=club)
+    season = plan_templates.season(kb, base, "pyramidal", "half", "small", weeks=18, start=who)
+    taper = _at(season, 1)
+    assert taper["kind"] == "taper" and len(_held(taper)) == 3
+    assert any(day in ("sat", "sun") for day, _ in _held(taper))
+    minutes = _minutes(plan_templates, season)
+    most = max(minutes[w["to_race"]] for w in season["weeks"] if w["kind"] == "load")
+    assert minutes[1] <= kb["rules"]["taper_most_share"] * most + kb["rules"]["round_minutes"] / 2
+    assert plan_templates.faults(kb, base, season) == []
+
+
+def test_a_taper_week_that_is_full_with_a_club_training_gets_no_run_on_top():
+    kb, base = _tools()
+    club = Events(moments=_every_week(1, "run", 90, "hard", 18))
+    days = ("tue", "thu", "sat", "sun")
+    who = plan_templates.Start(longest=60, week=160, quality=20, days=days, events=club)
+    season = plan_templates.season(kb, base, "pyramidal", "half", "small", weeks=18, start=who)
+    assert _held(_at(season, 1)) == [("tue", FIXED), ("thu", "key")]
+
+
 def test_a_club_training_takes_the_place_of_a_session_of_its_kind():
     plain = _at(_laid(*HALF_PLAN, Events())[1], 14)
     week = _at(_laid(*HALF_PLAN, Events(moments=_every_week(3, "run", 75, "moderate")))[1], 14)
@@ -774,8 +800,9 @@ def test_a_club_training_and_a_trip_are_left_out_one_after_the_other(runtime, on
     assert not any(s.get("fixed") for w in season["weeks"] for s in w["sessions"])
 
 
-def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
-    _settings(runtime, **RUN_10K, **LIGHT)
+@pytest.mark.parametrize(("chosen", "times"), [({"strength": True}, 2), ({}, 1)])
+def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on, chosen, times):
+    _settings(runtime, **RUN_10K, **LIGHT, **chosen)
 
     def strength() -> dict[int, int]:
         weeks = _made(runtime)["weeks"]
@@ -787,7 +814,7 @@ def test_a_strength_class_stands_for_one_of_the_strength_sessions(runtime, on):
     was = strength()
     _club(runtime, MONDAY + timedelta(days=2), "strength", 45)
     now = strength()
-    assert max(was.values()) == 2 and all(now[n] == max(was[n] - 1, 0) for n in range(4))
+    assert max(was.values()) == times and all(now[n] == max(was[n] - 1, 0) for n in range(4))
 
 
 # --- a club training takes its own place, and no more ---------------------------------------------
