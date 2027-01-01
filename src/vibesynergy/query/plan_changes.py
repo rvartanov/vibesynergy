@@ -788,9 +788,12 @@ def preview(
     *,
     horizon_end: date | None = None,
     drawn: dict[str, Any] | None = None,
+    form: bool = True,
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
-    the edits applied in memory. Nothing is written. ``drawn`` takes what the season chart
+    the edits applied in memory. Nothing is written. ``form``: as the athlete's own plan form
+    carries it out, whole (``commit``); False: as a replan after a settings change does, which
+    leaves the weeks the athlete agreed to. ``drawn`` takes what the season chart
     draws the plan before and after from (``season_chart.compare``), beside the answer: the
     token is made from the answer alone."""
     from vibesynergy.query import (
@@ -869,6 +872,7 @@ def preview(
                 horizon_end=horizon_end,
                 dry_run=True,
                 create=out["new_plan"],
+                release_agreed=form and chosen is not None,
             )
         except ValueError as exc:
             out["error"] = str(exc)
@@ -1327,6 +1331,7 @@ def follow(
     agreements_before: dict[str, Any] | None = None,
     agreements_after: dict[str, Any] | None = None,
     choice: dict[str, Any] | None = None,
+    release_agreed: bool = False,
     queue: bool = True,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
@@ -1345,6 +1350,8 @@ def follow(
     wrote them: ``agreements_after``, so its undo leaves a newer choice alone).
     ``choice``: the settings before and after the change (``template_season.choice``), so the
     undo of the plan it makes puts them back.
+    ``release_agreed``: the athlete asked for this plan in the form, so they get it whole; only
+    what they set, moved or skipped one by one stays (``plan_builder.merge``).
     ``queue``: False when another change that queues the replan follows right after.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
@@ -1432,6 +1439,7 @@ def follow(
                 "agreements_before": agreements_before,
                 "agreements_after": agreements_after,
                 **({"choice": choice} if choice else {}),
+                **({"release_agreed": True} if release_agreed else {}),
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
@@ -1545,6 +1553,7 @@ def follow(
                 horizon_end=horizon_end,
                 into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
                 create=first_plan,
+                release_agreed=release_agreed and bool(settings),
             )
 
         try:
@@ -1706,6 +1715,7 @@ def commit(
         today=today,
         interrupted=interrupted,
         choice=template_season.choice(chosen_before or {}, wrote) if build else None,
+        release_agreed=build,
     )
     if only:
         followed["answers_only"] = True

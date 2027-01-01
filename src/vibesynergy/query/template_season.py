@@ -1125,6 +1125,7 @@ def answer(
     lighter: bool = False,
     own: bool = False,
     picked: bool = False,
+    release_agreed: bool = False,
 ) -> Answer:
     """The season from next Monday from a plan template, or why no template fits. A plan
     from a template that is under way is made from its own start with the weeks behind the
@@ -1150,7 +1151,8 @@ def answer(
 
     ``limit``: a limit of the athlete holds at once, so the season is always made: without
     what a template cannot hold, and at worst by the week calculation; its notes say so.
-    ``partial``: only a part of the season is stored, so the builder of the plan stays."""
+    ``partial``: only a part of the season is stored, so the builder of the plan stays.
+    ``release_agreed``: only what the athlete changed one by one stays (``_stays``)."""
     from vibesynergy.query import plan_builder, plan_model, plan_texts
 
     plan_id = plan_model.current_plan_id(engine)
@@ -1214,6 +1216,7 @@ def answer(
     if not isinstance(asked, str) and (not waits or (limit and running is not None)):
         made_now = _Maker(engine, data_dir, today, kb, asked, running, plan_id)
         made_now.limit, made_now.partial, made_now.lighter = limit, partial, lighter
+        made_now.release = release_agreed
         made_now.own = own and running is not None and _asked(engine, key)
         made_now.agreed = agreed
         reasons, outlook = made_now.make(), made_now.outlook
@@ -1452,7 +1455,7 @@ class _Maker:
         self.origin, self.plan_id = origin, plan_id
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
-        self.limit = self.partial = self.lighter = self.own = False
+        self.limit = self.partial = self.lighter = self.own = self.release = False
         self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
@@ -2556,15 +2559,22 @@ class _Maker:
         from vibesynergy.query import chat_approval, plan_builder, workout_method
 
         assert self.plan_id is not None
-        agreed = plan_builder.agreements(self.engine, self.plan_id)
+        agreed = plan_builder.agreements(self.engine, self.plan_id, release=self.release)
+        single, _, undone = plan_builder.own_edits(self.engine, self.plan_id)
+        free: set[str] = set()
+        if not self.release:
+            soon = self.today + timedelta(days=1)
+            whole = plan_builder.kept_whole
+            _, free = whole(self.engine, self.plan_id, self.rows, soon, limit=self.limit)
         with self.engine.connect() as conn:
             asked = chat_approval.asked_sessions(conn, self.plan_id)
         methods = workout_method.versions(self.engine)
         return {
             r["id"]
             for r in self.rows
-            if r["version"] in agreed
+            if (r["version"] in agreed and r["id"] not in free)
             or r["id"] in asked
+            or (r["version"] in undone and r["id"] in single)
             or _is_moment(r)
             or plan_builder._hand_made(self.engine, r, methods)  # pyright: ignore[reportPrivateUsage]
         }

@@ -6464,6 +6464,7 @@ def _season(
     lighter: bool = False,
     own: bool = False,
     picked: bool = False,
+    release_agreed: bool = False,
 ) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written. ``from_day`` (a replan, #824): when it is later than
@@ -6477,7 +6478,7 @@ def _season(
     ``limit``: a limit of the athlete asks for this build; ``partial``: only a part of it is
     stored; ``lighter``: the athlete chose the weeks that follow on what was done, also when
     the goal is then out of reach; ``own``: the athlete asks for it by a setting;
-    ``picked``: that setting is the builder itself."""
+    ``picked``: that setting is the builder itself; ``release_agreed``: as in ``merge``."""
     from vibesynergy.query import template_season
 
     asked = template_season.answer(
@@ -6490,6 +6491,7 @@ def _season(
         lighter=lighter,
         own=own,
         picked=picked,
+        release_agreed=release_agreed,
     )
     if asked.season is not None:
         return asked.season
@@ -7945,6 +7947,147 @@ def _retimed(
     return out
 
 
+def _is_fixed(row: dict[str, Any]) -> bool:
+    """Whether a stored session is the one of a fixed moment."""
+    stamp = (row.get("workout") or {}).get("template")
+    return isinstance(stamp, dict) and stamp.get("id") == "fixed"
+
+
+def _days_off(engine: Any, first: date, last: date) -> set[date]:
+    """The days of events the athlete does not train on (a holiday)."""
+    from vibesynergy.query import races, season_method
+
+    kb = season_method.load(engine)
+    off: set[date] = set()
+    for event in races.event_rows(engine, first, last, first):
+        if season_method.trains_on(kb, event.get("event_kind") or ""):
+            continue
+        end = date.fromisoformat(event["extra"]["end"])  # the day after its last day
+        off |= {event["date"] + timedelta(days=n) for n in range((end - event["date"]).days)}
+    return off
+
+
+def kept_whole(
+    engine: Any, plan_id: str, rows: list[dict[str, Any]], first: date, *, limit: bool = False
+) -> tuple[set[date], set[str]]:
+    """Of the stored sessions ``rows``: the weeks (their Monday) from ``first`` that a rebuild
+    keeps whole, for they hold sessions that are agreed through a revision or that an undo of
+    the athlete put back; and the ids of the sessions that are free to be built again after
+    all. An undo is no yes to what came later: for a ``limit``, and in a week with such a
+    session on a day off, what only an undo put back is built again with its week."""
+    from vibesynergy.query import chat_approval, workout_method
+
+    agreed = agreements(engine, plan_id)
+    single, _, undone = own_edits(engine, plan_id)
+    with engine.connect() as conn:
+        single = single | chat_approval.asked_sessions(conn, plan_id)
+    methods = workout_method.versions(engine)
+    weeks: dict[date, list[dict[str, Any]]] = {}
+    for r in rows:
+        if (
+            r["status"] == "planned"
+            and r["date"] >= first
+            and r["version"] in agreed
+            and r["id"] not in single
+            and not _is_fixed(r)
+            and not _hand_made(engine, r, methods)
+        ):
+            weeks.setdefault(_monday(r["date"]), []).append(r)
+    if not weeks:
+        return set(), set()
+    off = _days_off(engine, min(weeks), max(weeks) + timedelta(days=6))
+    free = {
+        monday
+        for monday, held in weeks.items()
+        if all(r["version"] in undone for r in held)
+        and (limit or any(r["date"] in off for r in held))
+    }
+    return set(weeks) - free, {r["id"] for monday in free for r in weeks[monday]}
+
+
+def two_sets(
+    stored: list[dict[str, Any]],
+    written: list[dict[str, Any]],
+    wanted: list[dict[str, Any]],
+    own: set[str],
+    first: date,
+    until: date | None,
+) -> list[str]:
+    """The weeks (their Monday) that would hold two sets of sessions: two or more stored ones
+    stay beside as many new ones, and together they are more than the week has now and more
+    than the season gives it. ``own``: what the athlete set, moved or wrote, and the fixed
+    moments; these come on top of any plan. Only weeks that are built whole are looked at."""
+    writes = {str(s["id"]): s for s in written}
+    out = []
+    for w in wanted:
+        monday = date.fromisoformat(w["start"])
+        sunday = monday + timedelta(days=6)
+        if monday < first or (until is not None and sunday > until):
+            continue
+        had = {
+            str(r["id"])
+            for r in stored
+            if r["status"] == "planned" and monday <= r["date"] <= sunday and r["id"] not in own
+        }
+        new = {
+            i
+            for i, s in writes.items()
+            if not s.get("remove")
+            and not s.get("left_out")
+            and monday <= s["date"] <= sunday
+            and i not in had
+            and (s.get("template") or {}).get("id") != "fixed"
+        }
+        stays = {i for i in had if i not in writes}
+        there = len(new) + sum(1 for i in had if not writes.get(i, {}).get("remove"))
+        gives = sum(1 for s in w["sessions"] if not s.get("fixed"))
+        if len(stays) > 1 and len(new) > 1 and there > max(len(had), gives) + 1:
+            out.append(monday.isoformat())
+    return out
+
+
+def _beside(
+    stored: list[dict[str, Any]],
+    written: list[dict[str, Any]],
+    wanted: list[dict[str, Any]],
+    first: date,
+) -> dict[str, float]:
+    """Per week (its Monday) the minutes the plan will really hold more, or less, than the
+    season gives it: what the athlete set, moved or skipped stays so."""
+    writes = {str(s["id"]): s for s in written}
+    out = {}
+    for w in wanted:
+        monday = date.fromisoformat(w["start"])
+        if monday < first:
+            continue  # a week that is running has its days behind it
+        days = {monday + timedelta(days=n) for n in range(7)}
+        ids = {i for i, s in writes.items() if s["date"] in days}
+        season = {(s["date"], slot_head(s["sport"])) for s in w["sessions"]}
+        more = sum(
+            (r["duration_s"] or 0) / 60
+            for r in stored
+            if r["status"] == "planned"
+            and r["date"] in days
+            and str(r["id"]) not in ids
+            and (r["date"].isoformat(), slot_head(r.get("slot"))) not in season
+        )
+        there = {
+            (r["date"].isoformat(), slot_head(r.get("slot")))
+            for r in stored
+            if r["status"] == "planned" and str(r["id"]) not in ids
+        } | {
+            (s["date"].isoformat(), slot_head(s.get("slot")))
+            for s in writes.values()
+            if not s.get("remove")
+        }
+        less = sum(
+            s["minutes"] for s in w["sessions"] if (s["date"], slot_head(s["sport"])) not in there
+        )
+        if round(more - less):
+            out[w["start"]] = more - less
+    return out
+
+
 def merge(
     engine: Any,
     plan_id: str,
@@ -7955,6 +8098,7 @@ def merge(
     only: frozenset[str] | None = None,
     release_agreed: bool = False,
     until: date | None = None,
+    limit: bool = False,
 ) -> dict[str, Any]:
     """The season from ``first`` merged with what must stay: past days, agreements (plan
     versions with the athlete's yes), hand edits (a session without a template, or one
@@ -7965,6 +8109,9 @@ def merge(
     ``release_agreed``: the athlete asked to rebuild the agreed weeks too; the weeks and
     sessions that are agreed only through a plan revision (``agreements``) are built again
     and listed in ``released``; his own single edits and hand-made sessions stay.
+    Without it a week with sessions that are agreed so, or that an undo of the athlete put
+    back, stays whole: nothing of the new season comes beside them but a fixed moment; or it
+    is built whole, for a ``limit`` or a holiday that came after the undo (``kept_whole``).
     A coached group training keeps the workout it was filled with (``_filled_moments``).
     ``until`` (#807): the last day of the change window (a B or C race, ``window_end``), which
     may fall midweek; the sessions after it and the weeks that start after it stay exactly as
@@ -7986,6 +8133,7 @@ def merge(
     all_agreed = agreements(engine, plan_id)
     agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
     edited, edited_weeks, undone = own_edits(engine, plan_id)
+    single = set(edited)
     if not release_agreed:  # an undo of the athlete is an agreement by itself
         edited_weeks, undone = set(), set()
     # An own edit that a standing agreement wrote over is still the athlete's.
@@ -8054,13 +8202,19 @@ def merge(
         asked = chat_approval.asked_sessions(conn, plan_id)
         asked_weeks = chat_approval.asked_weeks(conn, plan_id)
         goals |= chat_approval.removed_targets(conn, plan_id)
+    whole: set[date] = set()
+    free: set[str] = set()
+    if only is None and not release_agreed:
+        whole, free = kept_whole(engine, plan_id, current, first, limit=limit)
+    loose = {_monday(r["date"]) for r in current if r["id"] in free}
     for w in wanted:
         monday = date.fromisoformat(w["start"])
         row = weeks.get(monday)
         if only is not None:
             continue  # a local change leaves the week's phase, kind and hours as they are
         if row is not None and (
-            row["version"] in agreed
+            monday in whole
+            or (row["version"] in agreed and monday not in loose)
             or row["n"] in asked_weeks
             or (row["version"] in undone and row["n"] in edited_weeks)
         ):
@@ -8091,7 +8245,9 @@ def merge(
         why = None
         if row["date"] <= today:
             why = "past"
-        elif (
+        elif row["id"] in free:
+            why = None
+        elif (row["date"] >= first and _monday(row["date"]) in whole) or (
             row["version"] in agreed
             or row["id"] in asked
             or (row["version"] in undone and row["id"] in edited)
@@ -8166,6 +8322,8 @@ def merge(
             ):
                 waited.append((w["start"], day.isoformat()))  # no test so soon after one (#784)
                 continue
+            if _monday(day) in whole and not s.get("fixed"):
+                continue  # the week stays as it is, whole
             sport = sport_types.normalise(_SPORT_TYPE.get(s["sport"], s["sport"]))
             if (day, _row_family(sport, s["sport"])) in taken:
                 continue  # a hand edit or an agreement holds that day for this sport
@@ -8271,7 +8429,13 @@ def merge(
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:
         season["notes"].append(note)
-    return {**out, "kept": kept, "released": released}
+    double, beside = [], {}
+    if only is None:
+        own = single | asked | {r["id"] for r in current if _is_fixed(r)}
+        own |= {k["session"] for k in kept if k["why"] == "hand_edit"}
+        double = two_sets(current, out["sessions"], wanted, own, first, until)
+        beside = _beside(current, out["sessions"], wanted, first)
+    return {**out, "kept": kept, "released": released, "double": double, "beside": beside}
 
 
 # The weeks the athlete agreed to keep their hours (#731); a change of ``hours_max`` or of what
@@ -8463,13 +8627,21 @@ def _beyond_note(
     )
 
 
-def glance(season: dict[str, Any]) -> dict[str, Any]:
+def glance(season: dict[str, Any], beside: dict[str, float] | None = None) -> dict[str, Any]:
     """The season in a few numbers, for the athlete who chooses it: how long, the hours a
     week it starts and peaks at, its longest ride and run, and the weeks over the maximum.
     Weeks after the goal race (toward a later race) do not count. A season from a plan
     template counts its own workouts; ``fixed_min``: what the athlete's fixed trainings take
-    at most of a week on top of them (the chart's weeks have both)."""
+    at most of a week on top of them (the chart's weeks have both). ``beside``: the minutes a
+    week will really hold more or less than the season gives it (``merge``)."""
     from vibesynergy.query import template_season
+
+    if beside:
+        weeks = [
+            {**w, "hours": max(round(w["hours"] + beside.get(w["start"], 0) / 60, 2), 0)}
+            for w in season["weeks"]
+        ]
+        season = {**season, "weeks": weeks}
 
     goal = season["race_date"]
     weeks = [w for w in season["weeks"] if not goal or str(w["start"]) <= str(goal)]
@@ -8573,6 +8745,7 @@ def apply(
     only = None if plan_id is None else local_slots(cause)
     limit = "limit" in ((cause or {}).get("kinds") or [(cause or {}).get("kind")])
     partial = until is not None or only is not None
+    release_agreed = release_agreed and only is None  # a local change builds no week again
     from vibesynergy.query import template_season
 
     # Only a plan from a template knows these weeks: any other plan holds its goal or stays.
@@ -8593,6 +8766,7 @@ def apply(
             lighter=lighter,
             own=own,
             picked=picked,
+            release_agreed=release_agreed,
         )
     except Stays as exc:
         # The plan stays for another reason: nothing changed, so a proposal that waits does.
@@ -8621,7 +8795,10 @@ def apply(
         only=only,
         release_agreed=release_agreed,
         until=until,
+        limit=limit,
     )
+    if found["double"]:
+        raise plan_guard.Broken(plan_guard.two_sets(found["double"]))
     if until is not None and only is None:
         beyond = _beyond_note(engine, plan_id, season, first, today, release_agreed, until)
         if beyond is not None:
@@ -8697,7 +8874,7 @@ def apply(
     out["released"] = found["released"]
     out["season"] = {k: season[k] for k in SEASON_KEYS}
     if dry_run:
-        out["season"]["glance"] = glance(season)
+        out["season"]["glance"] = glance(season, found["beside"])
         out["season"]["template"] = template_season.shown(
             season, str(season.get("language") or "nl")
         )

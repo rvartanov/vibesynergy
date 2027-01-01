@@ -213,7 +213,7 @@ def register(kit: ToolKit) -> None:
                 }
             )
         try:
-            found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits)
+            found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits, form=False)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         found.update(_shown(plan_builder.chosen_settings(rt.settings.data_dir)))

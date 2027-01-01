@@ -5,6 +5,8 @@ builder, a ready-made plan, a proposal, a concept or the AI coach. It looks for 
 breaks without anyone meaning to:
 
 - **a half group**: a part of a combined workout gone while the other parts stay as they were;
+- **a week twice**: the sessions a week has stay beside those of a new plan
+  (``plan_builder.two_sets``, for what the builder makes);
 - **a lost stimulus**: a session whose name and template promise blocks its steps do not have.
 
 It guards the work of the app, not the athlete: only what this change breaks counts, never
@@ -26,6 +28,7 @@ from vibesynergy.query import multisport
 
 GROUP = "group"
 STIMULUS = "stimulus"
+WEEK = "week"
 PLANNED = "planned"
 # The two sessions of a brick the builder writes in the ride's and the run's own slots.
 PAIR = "brick pair"
@@ -33,6 +36,19 @@ PAIR_PARTS = {"ride_brick": 1, "run_brick": 2}
 LOSES = "the combined workout on {day} would lose a part"
 SMALLER = "; to make it smaller, change the parts that stay too"
 TWICE = "the combined workout on {day} would have two parts in one place"
+
+
+def two_sets(weeks: list[str]) -> list[dict[str, Any]]:
+    """The faults of weeks (their Monday) that would hold two sets of sessions."""
+    return [
+        {
+            "kind": WEEK,
+            "date": monday,
+            "sessions": [],
+            "text": f"the week of {monday} would have the sessions of two plans",
+        }
+        for monday in weeks
+    ]
 
 
 class Broken(ValueError):
