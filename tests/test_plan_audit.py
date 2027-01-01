@@ -204,7 +204,6 @@ KNOWN_FAILURES: list[Known] = [
         "69914e4b9e",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("block", "workout.progression", 3, "12f8a93440", "F13 no progression over the phase"),
     Known(
         "coggan",
         "brick.grows",
@@ -364,7 +363,7 @@ KNOWN_FAILURES: list[Known] = [
         "b86fbe1168",
         "P04 counted minutes off the target without a reason (#679)",
     ),
-    Known("daniels", "workout.progression", 2, "e00869c9d2", "F13 no progression over the phase"),
+    Known("daniels", "workout.progression", 1, "f5e16b573e", "F13 no progression over the phase"),
     Known(
         "daniels",
         "workout.variety",
@@ -855,7 +854,7 @@ KNOWN_FAILURES: list[Known] = [
         "c1a328fcf1",
         "#731: above the maximum, named in the revision (hours_cap flag)",
     ),
-    Known("pyramidal", "workout.progression", 4, "b006dcff24", "F13 no progression over the phase"),
+    Known("pyramidal", "workout.progression", 2, "506bb8d1a8", "F13 no progression over the phase"),
     Known(
         "pyramidal",
         "workout.variety",
