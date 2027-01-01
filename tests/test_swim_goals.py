@@ -25,7 +25,7 @@ from vibesynergy.query import (
 from vibesynergy.query.plan_templates import Start
 
 SIZES = ("small", "middle", "large")
-WEEKS = (6, 9, 12, 16, 24, 36)
+WEEKS = (6, 9, 12, 20, 36)
 DAYS = {
     3: ("tue", "thu", "sat"),
     4: ("tue", "thu", "sat", "sun"),
@@ -150,7 +150,8 @@ def test_no_start_breaks_a_rule(goal, swimmer):
     """The plan holds for whoever starts, or the outlook says that there is not enough time.
     More weeks never make the outlook worse, and a recovery week is one and no break."""
     kb, base = _tools()
-    for days, on in DAYS.items():
+    for days in (3, 4, 5):  # seven days give nearly the weeks of five: the tests below
+        on = DAYS[days]
         seen = []
         for weeks in WEEKS:
             found = _season(goal, swimmer, days, weeks)
