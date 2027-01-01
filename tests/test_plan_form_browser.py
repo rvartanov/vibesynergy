@@ -18,6 +18,7 @@ from datetime import timedelta
 import pytest
 from browser_helpers import (
     axe_script,
+    former_plan_form,
     open_plan_group,
     portal_server,
     require_browser,
@@ -114,8 +115,7 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
-        main = page.locator("main")
+        main = former_plan_form(page)
         # Exactly one form and one primary button; no settings link, no Save, no draft card.
         assert page.locator("[data-plan-request]").count() == 1
         assert main.locator(".btn.primary").count() == 1
@@ -168,7 +168,7 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
         # The former settings address goes to the one form.
         page.goto(f"{base}/#/planning/builder/settings")
         page.wait_for_function("() => location.hash === '#/planning/builder'", timeout=10000)
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         assert page.locator("[data-plan-request]").count() == 1
         assert not errors, errors
         browser.close()
@@ -198,7 +198,7 @@ def test_strength_equipment_follows_the_strength_choice(runtime, monkeypatch) ->
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         open_plan_group(page, "equipment")
         riding = page.locator("fieldset.equipment-ticks").filter(has_text="Vermogensmeter")
         assert riding.locator("legend").inner_text() == "Fietsen"
@@ -267,7 +267,7 @@ def test_nothing_announced_on_open_and_one_line_after_an_own_change(runtime, mon
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
         form = page.locator("[data-plan-request]")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         page.wait_for_timeout(400)
         # Nothing announced: no notice, no moved line, an empty status.
         lines = form.locator("[data-fn-change]").all_inner_texts()
@@ -315,8 +315,7 @@ def test_without_an_ai_coach_the_same_form_and_one_line(runtime, monkeypatch) ->
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
-        main = page.locator("main")
+        main = former_plan_form(page)
         assert main.locator(".btn.primary").count() == 1
         assert page.locator("[data-builder]").count() == 0  # no second form
         assert page.locator("[data-fn-coachless] a").inner_text() == "AI-coach instellen"
@@ -352,7 +351,7 @@ def test_a_preferred_day_that_is_a_rest_day_is_warned_from_the_days_chips(
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         warning = "[data-pref-conflict-list]"
         assert not page.locator(warning).count()
         open_plan_group(page, "time")
@@ -390,7 +389,7 @@ def test_a_method_sets_the_test_weeks_tick_and_the_summary(runtime, monkeypatch)
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         summary = page.locator("[data-detail-summary='tests']")
         tick = page.locator("[name='tests']")
         assert tick.is_checked() and summary.inner_text().startswith("Testweken")
@@ -419,7 +418,7 @@ def test_a_power_meter_tick_keeps_the_focus(runtime, monkeypatch) -> None:
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         open_plan_group(page, "equipment")
         tick = page.locator('input[name="equipment"][value="power_meter"]')
         tick.focus()
@@ -441,7 +440,7 @@ def test_without_a_race_and_ai_coach_the_way_to_the_ready_made_plans(runtime, mo
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        former_plan_form(page)
         send = page.locator("[data-fn-send]")
         assert send.is_disabled()
         why = page.locator(f"#{send.get_attribute('aria-describedby')}")
@@ -449,9 +448,9 @@ def test_without_a_race_and_ai_coach_the_way_to_the_ready_made_plans(runtime, mo
         assert run_axe(page) == []
         assert page.evaluate(SIDEWAYS) <= 0
         why.locator("a").click()
-        page.locator("[data-ready] .ready-plan").first.wait_for()
+        page.locator(".ready-plan").first.wait_for()
         page.goto(f"{base}/#/planning")
         page.goto(f"{base}/#/planning/builder?ready=1")  # the same link from another page
-        page.locator("[data-ready] .ready-plan").first.wait_for()
+        page.locator(".ready-plan").first.wait_for()
         assert not errors, errors
         browser.close()

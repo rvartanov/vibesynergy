@@ -7,7 +7,14 @@ import json
 import re
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_ready_plans,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from tests_helpers import portal_login_off
 
 from vibesynergy.portal.app import create_portal_app
@@ -135,21 +142,21 @@ def test_a_login_that_ran_out_comes_back_to_the_page_with_what_was_typed(runtime
         # A form that its section loads later: the date, the days and the plan picked.
         page.locator("dialog[open] [data-quick-close]").click()
         page.goto(base + "/#/planning/builder")
-        page.locator("[data-ready] > summary").click()
-        page.locator("input[name='ready-plan']").first.wait_for()
+        plan = f"input[name='ready-plan'][value='{open_ready_plans(page)}']"
         with page.expect_response("**/plan/ready?*"):
             page.locator("[data-ready-form] input[name='days'][value='2']").check()
-        page.locator("input[name='ready-plan'][value='run-10k']:not([disabled])").check()
+        page.locator(f"{plan}:not([disabled])").check()
         context.clear_cookies()
         page.locator("[data-ready-form] [type=submit]").click()
         page.locator(notice).click()
         page.wait_for_url(re.compile(r"/login\?next="))
         _sign_in(page)
         page.wait_for_url(base + "/#/planning/builder")
-        page.locator("[data-ready] > summary").wait_for()
-        if page.locator("[data-ready][open]").count() == 0:
-            page.locator("[data-ready] > summary").click()
-        page.locator("input[name='ready-plan'][value='run-10k']:checked").wait_for()
+        if page.locator("[data-plan-form]").count():  # the new form asks first
+            page.locator("[data-plan-form] [data-unsaved-yes]").click()
+        else:
+            open_ready_plans(page)
+        page.locator(f"{plan}:checked").wait_for()
         assert page.locator("[data-ready-form] input[name='days'][value='2']").is_checked()
 
         # A password that is shown is not kept; the other fields are.

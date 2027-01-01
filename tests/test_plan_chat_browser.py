@@ -18,7 +18,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import axe_script, former_plan_form, portal_server, require_browser, run_axe
 from test_chat_functions import DAY, freeze
 from tests_helpers import add_race
 
@@ -135,6 +135,7 @@ def test_without_an_ai_coach_the_same_form_links_to_the_setting(rt) -> None:
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
+        former_plan_form(page)
         link = page.locator("[data-plan-request] [data-fn-coachless] a")
         link.wait_for(timeout=20000)
         assert link.get_attribute("href") == "#/coach/settings"
@@ -170,6 +171,7 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
+        former_plan_form(page)
         send = page.locator("[data-plan-request] [data-fn-send]")
         send.wait_for(timeout=20000)
         block = page.locator("[data-plan-request]")

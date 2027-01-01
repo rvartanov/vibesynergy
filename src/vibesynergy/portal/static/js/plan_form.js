@@ -15,7 +15,7 @@ import { mountWizard } from "./plan_wizard.js";
 import { mountSeasonChart } from "./season_chart_load.js";
 import { returning } from "./view_memory.js";
 
-const KEPT = "plan-form";
+const KEPT = "plan-start"; // not that of the form with every choice, below it on the same page
 const READY = "ready:"; // before the id of a plan without a race, among the goals
 const LIMITS = "#/injuries";
 const THRESHOLD_SPORT = { run: "run", ride: "bike", swim: "swim" };
@@ -120,7 +120,7 @@ export function goalsHtml(data, picked) {
   const races = data.goals.length
     ? `<ul class="plain">${data.goals.map((g) => goalHtml(g, picked)).join("")}</ul>`
     : `<p>${esc(t("No races yet. Add one; your plan then builds up to it."))}</p>`;
-  return `<form class="wizard" data-dirty-key="${KEPT}" data-stage="goal" novalidate>
+  return `<form class="wizard" data-dirty-key="${KEPT}" data-keep-own data-stage="goal" novalidate>
     <h2 tabindex="-1">${esc(t("What do you train for?"))}</h2>
     <fieldset class="wizard-ask"><legend>${esc(t("A race"))}</legend>${races}
       <p><button class="btn" type="button" data-race-new>${esc(t("+ Race"))}</button></p></fieldset>
@@ -185,7 +185,7 @@ export function makeHtml(data, picked, state) {
   const goal = raceOf(data, picked);
   const running = methodOf(data, picked)?.under_way;
   const radio = (name, value, text, about) => `<label class="check"><input type="radio" name="${name}" value="${value}"${(state[name] || "") === value ? " checked" : ""}> <span><b>${esc(text)}</b>${about ? `<br><span class="sub">${esc(about)}</span>` : ""}</span></label>`;
-  return `<form class="wizard" data-dirty-key="${KEPT}" data-stage="make" novalidate>
+  return `<form class="wizard" data-dirty-key="${KEPT}" data-keep-own data-stage="make" novalidate>
     <h2 tabindex="-1">${esc(t("Make your plan"))}</h2>
     <p>${esc(t("{name} on {date}", { name: goal.name, date: longDate(goal.date) }))} · ${esc(methodOf(data, picked).name)}</p>
     ${running ? `<fieldset class="wizard-ask"><legend>${esc(t("You are following a plan for this goal already"))}</legend>
