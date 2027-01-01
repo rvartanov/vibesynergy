@@ -1,0 +1,2 @@
+- Plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a plan that is under way no longer says too soon that your goal is out of reach. A marathon reads tight while a longest run of two hours can still be reached, and a long brick or a long swim that was a little shorter counts for tight. A new plan is held to the same line as before (#1182).
+- A plan for a triathlon that is tight because one long brick fell out is stored with its note, and no longer refused with only "no plan stored" (#1182).
