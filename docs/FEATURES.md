@@ -1526,6 +1526,8 @@ Details: [SOURCES.md](SOURCES.md).
   look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
   reliably from a stored plan (a hand-written session's role, a week without a kind) is
   skipped and listed as not checked, never guessed.
+  On a plan made from a plan template (`VIBESYNERGY_PLAN_TEMPLATES`, off) only the rules that
+  hold for any builder run; those of the season method are listed as not checked.
   The checks include one hard session a day (`day.one_hard`; a method whose core is a double
   day, such as the Norwegian threshold pair with a morning and an evening session, counts that
   pair once), a planned multisport with its parts in order and none missing

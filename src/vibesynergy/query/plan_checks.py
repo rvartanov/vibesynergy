@@ -194,6 +194,10 @@ SESSION_NEEDS: dict[str, tuple[str, ...]] = {
 }
 
 # The plan-wide inputs, in plain words (English; the catalog has the Dutch).
+TEMPLATE_TEXT = (
+    "the plan was made from a plan template, which has rules of its own for its weeks and was "
+    "held to them when it was made; this rule is about plans from the season method"
+)
 NEED_TEXT = {
     "settings": "the plan builder's settings (none are stored)",
     "method": "a training method that is complete in the knowledge base (the builder "
@@ -262,6 +266,7 @@ class StoredPlan:
     # Mondays of the weeks that hold a session no longer planned (done, skipped, moved away):
     # the stored plan keeps only the planned ones, so a count over the week is short.
     closed_weeks: set[str] = field(default_factory=set)
+    of_template: bool = False  # a plan template made it (``template_season``)
 
 
 def _number(value: Any) -> float | None:
@@ -381,6 +386,7 @@ def _week_roles(
             if s["sport"] == sport
             and not s.get("fixed")
             and not s.get("block")
+            and not s.get("measured")  # a plan template gave it its role
             and s.get("template")
         ]
         if not mine:
@@ -742,12 +748,14 @@ def stored(
         numbers[week["start"]] = row["n"]
         weeks.append(week)
     notes = _current(_notes(engine, plan_id), weeks)
+    record = template_season.stored(engine, str(plan_id)) or {}
     season = {
         "start": start.isoformat(),
         "race_date": goal_day.isoformat() if goal_day else None,
         "weeks": weeks,
         "notes": notes,
         "method": {"season_method": season_method.load(engine).get("_version")},
+        template_season.RECORD: record,
     }
     return StoredPlan(
         plan_id=str(plan_id),
@@ -760,6 +768,7 @@ def stored(
         weeks_without_kind=without_kind,
         week_numbers=numbers,
         engine=engine,
+        of_template=record.get("kind") == template_season.TEMPLATE,
         races=races,
         closed_weeks=closed,
     )
@@ -812,7 +821,7 @@ def _session(
 ) -> dict[str, Any]:
     """One stored session in the draft's shape, with its role and load where derived.
     ``by_stamp``: the method for a stamp (``template_season.method_for``)."""
-    from vibesynergy.query import strength_fill
+    from vibesynergy.query import strength_fill, template_season
 
     stamp = (row.get("workout") or {}).get("template")
     text = plan_model.session_text(row)
@@ -871,11 +880,13 @@ def _session(
     made = stamp.get("measured")
     built = _template_load(template, params, by_stamp(stamp, workout), renders, made)
     out.update(template=template, params=params, load=built["load"] if built else None)
-    if isinstance(made, dict):
-        out["measured"] = made  # a plan template's workout: how it was made
     if out["load"] is None:
         unknown["load"].append(where)
     out["role"] = None  # set per week (``_week_roles``)
+    if isinstance(made, dict):
+        out["measured"] = made  # a plan template's workout: how it was made
+        # Its stamp says its role; an easy session that stands in for a test is easy.
+        out["role"] = "easy" if stamp.get("instead_of") else template_season.session_role(made)
     if stamp.get("block"):
         # A race block's session (#254): the draft gives it no pattern role, so neither
         # does the stored plan, whatever its template shares with the week's easy sessions.
@@ -1774,6 +1785,12 @@ def _rule(stored_plan: StoredPlan, ctx: Any, invariant: str) -> dict[str, Any] |
     found = RULES.get(invariant)
     if found is None:
         return None
+    if stored_plan.of_template and invariant == "hard.spacing":
+        from vibesynergy.query import plan_templates
+
+        hours = plan_templates.load(stored_plan.engine)["rules"]["hours_between"]
+        article = plan_templates.SLUG
+        return {"article": article, "rule": "[rules] hours_between", "value": hours}
     kind, path = found
     if kind == "setting":
         chosen = stored_plan.case.chosen
@@ -1891,9 +1908,53 @@ def _named_place(seen: str, stored_plan: StoredPlan, place: dict[str, Any]) -> N
             return
 
 
+# What holds for a plan whichever builder made it, and what the athlete's own moves can break:
+# what shares a day, what lies close to a race, a test or another hard day, and days of rest. The
+# other rules measure by the week pattern, phases and workouts of the season method; a plan
+# template has its own (``plan_templates.faults``, read before the plan is given), so on its plan
+# they would call sound weeks a problem. Which session of a template is hard, and how far apart
+# hard days are, its own article says (``template_season.HardDays``, ``hours_between``).
+ANY_BUILDER = (
+    "day.endurance_once",
+    "day.one_hard",
+    "days.rest",
+    "fixed.event_exists",
+    "hard.before_race",
+    "hard.spacing",
+    "multisport.whole",
+    "race.day_free",
+    "race.easy_days",
+    "race.recovery",
+    "rest.streak",
+    "test.before_long",
+    "test.near_race",
+    "test.not_with_long",
+)
+
+
+# The rules about workouts that measure by the season method: how key work grows over a phase, and
+# the repeats of its own workouts.
+BY_METHOD = ("workout.progression", "workout.reps_sane", "workout.variety")
+
+
+def _for_template(ident: str) -> bool:
+    return ident in ANY_BUILDER or (ident.startswith("workout.") and ident not in BY_METHOD)
+
+
+def _needs(stored_plan: StoredPlan, ident: str) -> tuple[str, ...]:
+    """``NEEDS``; a template's article says itself how far apart its hard days are."""
+    return () if stored_plan.of_template and ident == "hard.spacing" else NEEDS[ident]
+
+
 def runnable(stored_plan: StoredPlan) -> list[str]:
-    """The invariants that run on this plan: none of what they need is missing."""
-    return sorted(i for i, needs in NEEDS.items() if not set(needs) & stored_plan.missing)
+    """The invariants that run on this plan: none of what they need is missing, and they do
+    not measure a plan from a template by the season method."""
+    return sorted(
+        i
+        for i in NEEDS
+        if not set(_needs(stored_plan, i)) & stored_plan.missing
+        and (not stored_plan.of_template or _for_template(i))
+    )
 
 
 def plan_findings(
@@ -2195,8 +2256,13 @@ def _not_checked(
     out: list[dict[str, Any]] = [
         {"ids": [ident], "why": _both(why)} for ident, why in NOT_FOR_STORED.items()
     ]
+    if stored_plan.of_template:
+        ids = [i for i in sorted(NEEDS) if not _for_template(i)]
+        out.append({"ids": ids, "why": _both(TEMPLATE_TEXT)})
     for ident in sorted(set(NEEDS) - ok):
-        lacking = [n for n in NEEDS[ident] if n in stored_plan.missing]
+        lacking = [n for n in _needs(stored_plan, ident) if n in stored_plan.missing]
+        if stored_plan.of_template and not _for_template(ident):
+            continue  # named above, whatever else it lacks
         out.append({"ids": [ident], "missing": lacking, "why": _both(NEED_TEXT[lacking[0]])})
     if "workout.adds_up" in ok:
         out.append({"ids": ["workout.adds_up"], "partly": True, "why": _both(ADDS_UP_NOTE)})
