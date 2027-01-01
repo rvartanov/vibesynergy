@@ -1395,6 +1395,7 @@ class _Maker:
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
         self.rows: list[dict[str, Any]] = []  # the stored sessions of the weeks behind
         self.anew: dict[str, list[dict[str, Any]]] = {}  # per sport the running week, lighter
+        self.cut: list[dict[str, Any]] = []  # what a race or days away take from it
         self.lang = plan_changes.plan_language(data_dir)
         # The method as the athlete can carry it out, as a later rebuild of a workout has it.
         own = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
@@ -1709,7 +1710,7 @@ class _Maker:
                 weeks, notes = self._weeks(found, behind)
                 over = [w["start"] for w in weeks if w["hours"] > most]
                 running = self._running(found, behind)
-                notes += self._on_days_away(found, behind)
+                notes += self._running_lost(found, behind)
                 made = (found, size, athlete, weeks, notes, outlook, running)
                 if not over:
                     self._finish(*made)
@@ -1944,9 +1945,10 @@ class _Maker:
         notes += self.blocks.notes(self.lang)
         return out, notes + light.notes() + limits.season_notes(self.limits, counts)
 
-    def _on_days_away(self, found: dict[str, Any], behind: int) -> list[dict[str, Any]]:
+    def _running_lost(self, found: dict[str, Any], behind: int) -> list[dict[str, Any]]:
         """The long and hard sessions of the running week on a day the athlete is away: that
-        week stays as it is stored, so it is said that they are still there."""
+        week stays as it is stored, so it is said that they are still there. And those that a
+        race or days away, new in that week, take out of it."""
         from vibesynergy.query import plan_builder
 
         if self.partial or not behind:
@@ -1962,7 +1964,14 @@ class _Maker:
             and monday + timedelta(days=pt.DAYS.index(s["day"])) >= self.today
         ]
         return plan_builder.completeness_notes(
-            [{"start": monday.isoformat(), "checks": stay}], 0, {}
+            [
+                {
+                    "start": monday.isoformat(),
+                    "checks": [*stay, *(self._gave(monday, s) for s in self.cut)],
+                }
+            ],
+            0,
+            {},
         )
 
     def _gave(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
@@ -2247,16 +2256,19 @@ class _Maker:
         a season that builds on it as if it were done would go on from training nobody did."""
         now = (self.today - self.first).days // 7
         out = [[dict(s) for s in week] for week in done]
-        self.anew = {}
+        self.anew, self.cut = {}, []
         for n in range(max(now, 1), len(done)):
             fits = self._template(size, athlete, out[:n])["weeks"][n]["sessions"]
             from_day = self.today.weekday() if n == now else 0
             # The week that runs is stored lighter too, when all the weeks after it are made.
             if n == now == len(done) - 1 and not self.partial:
                 self.anew = self._lighter_week(out[n], fits)
+                stored = list(out[n])
                 out[n] = [s for s in out[n] if s["sport"] not in self.anew or not self._open(s)]
                 out[n] += [s for sessions in self.anew.values() for s in sessions]
                 out[n].sort(key=lambda s: (pt.DAYS.index(s["day"]), s.get("at", 0.0), s["rank"]))
+                near = template_events.week(athlete, self.total - 1 - n)
+                self.cut = template_races.gone(stored, out[n], near)
             for sport in self.asked.sports:
                 pool = self._pool(sport, fits)
                 work = sum(s["did"]["work"] for s in pool)
@@ -2484,6 +2496,11 @@ class _Maker:
             for r in rows
             if r["id"] not in gone
         ]
+        blocks = [
+            _kind(r)
+            for r in rows
+            if ((r["workout"] or {}).get("template") or {}).get("block") and r["id"] not in gone
+        ]
         every = [*kept, *new]
         covers = plan_week_hours.covers_of(self.asked.current)
         counted = sum(s["minutes"] for s in every if plan_week_hours.counts(s, (), covers))
@@ -2495,7 +2512,7 @@ class _Maker:
             "hours": hours,
             "sports": {
                 sport: round(sum(s["minutes"] for s in every if s["sport"] == sport) / 60, 2)
-                for sport in self.asked.sports
+                for sport in dict.fromkeys((*self.asked.sports, *blocks))
             },
             "sessions": new,
             "keep": sorted(r["id"] for r in rows if r["id"] not in gone),

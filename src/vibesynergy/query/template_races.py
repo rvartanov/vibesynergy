@@ -348,10 +348,15 @@ def name_missing(
     A long race starts the rhythm of the recovery weeks again: of the weeks that became a load
     or a recovery week by that, only what the season lacks in all is missing."""
     later = Counter[tuple[str, str]]()  # what such weeks have more
-    whys, why = [], "recovery"
-    for now in weeks:  # after days away the season builds up again: that is why, too
+    whys, why, moved = [], "recovery", False
+    for was, now in zip(plain, weeks, strict=True):
         here = near(now["to_race"])
-        why = here.why if here.gives else "off" if why == "off" else "recovery"
+        easy = here.after_long is not None  # the recovery week of the race itself
+        moved = moved or (was["kind"] != now["kind"] and not easy)
+        if here.gives:
+            why = here.why
+        elif easy or why != "off":  # after days away the season builds up again: that is why, too
+            why = "recovery" if easy or not moved else "rhythm"
         whys.append(why)
     for was, now, why in reversed(list(zip(plain, weeks, whys, strict=True))):
         if now["past"]:
@@ -370,6 +375,14 @@ def name_missing(
             gone = kept
             later.update(_kind(s) for s in rest)
         now[GAVE] = [_named(s, here, sport, why) for s in gone]
+
+
+def gone(was: list[Any], now: list[Any], near: Week) -> list[dict[str, Any]]:
+    """The key, long, test and brick sessions of the running week (``was``) that it no longer
+    has (``now``), each with why, when a race or days away in it are the reason."""
+    if not (near.races or near.away):
+        return []
+    return [_named(s, near, "", near.why) for s in _unmatched(was, now)[0]]
 
 
 def _kind(s: dict[str, Any]) -> tuple[str, str]:

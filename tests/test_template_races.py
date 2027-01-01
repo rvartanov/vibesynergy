@@ -38,6 +38,7 @@ from vibesynergy.query import (
     plan_builder,
     plan_model,
     plan_templates,
+    plan_texts,
     season_method,
     template_races,
     template_season,
@@ -169,6 +170,35 @@ def no_longer(plain: dict[str, Any], season: dict[str, Any], left: int) -> bool:
 
 def _minutes(module: Any, season: dict[str, Any]) -> dict[int, float]:
     return {r["to_race"]: r["minutes"] for r in module.card(*_tools(), season)}
+
+
+def test_what_a_shifted_rhythm_costs_is_not_called_recovery():
+    """A long race starts the rhythm again: what falls out weeks later is for that."""
+    _, season = _laid("pyramidal", "10k", "experienced", 5, 16, (105, "A", "run", 42.2))
+    gave = [(w["to_race"], s["role"], s["why"]) for w in season["weeks"] for s in w["gave"]]
+    assert gave == [(8, "test", "rhythm"), (2, "key", "rhythm")]
+    said = plan_texts.build(
+        {"kind": "incomplete", "problem": "dropped", "sport": "run", "role": "test"}
+        | {"why": "rhythm", "weeks": ["2027-01-04"]},
+        "nl",
+    )
+    assert "de herstelweken vallen anders na een wedstrijd" in said
+
+
+def test_the_average_of_a_marathon_counts_its_other_races():
+    found = (42, "B", "run", 21.1), (28, "C", "run", 10)
+    who = ("pyramidal", "marathon", "experienced", 5, 20)
+    module, season = _laid(*who, *found)
+    kb, base = _tools()
+    near, far = kb["goals"]["marathon"]["average_weeks"]
+    rows = [r for r in module.card(kb, base, season) if near <= r["to_race"] <= far]
+    held = sum(r["minutes"] for r in rows) / len(rows)
+    goal = {**kb["goals"]["marathon"]}
+    goal["enough"] = {**goal["enough"], "average": held + 5}
+    tight = {**kb, "goals": {**kb["goals"], "marathon": goal}}
+    assert "average" not in {r["code"] for r in module.outlook(tight, base, season)["reasons"]}
+    goal["enough"]["average"] = held + sum(r.minutes for r in _races(*found)) / len(rows) + 5
+    assert "average" in {r["code"] for r in module.outlook(tight, base, season)["reasons"]}
 
 
 @pytest.mark.parametrize("day", range(7))

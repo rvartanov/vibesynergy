@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import json
 import os
+import pickle
 import re
+from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -22,11 +25,13 @@ from vibesynergy.query import (
     garmin_strength,
     ical_feed,
     plan_checks,
+    plan_methods,
     plan_model,
     plan_proposals,
     plan_replan,
     plan_texts,
     template_season,
+    workout_method,
     workout_model,
 )
 from vibesynergy.runtime import Runtime
@@ -185,6 +190,53 @@ def _trained_minutes(who: Life) -> float:
     return float(total or 0) / 60
 
 
+@pytest.fixture(autouse=True)
+def _quick_copies(monkeypatch):
+    """Every read of a method copies its parsed articles, a third of the time of a season: the
+    same plain tables, copied faster."""
+    quick = SimpleNamespace(deepcopy=lambda found: pickle.loads(pickle.dumps(found, -1)))
+    for module in (plan_methods, workout_method):
+        monkeypatch.setattr(module, "copy", quick)
+
+
+def _season(
+    who: Life, monkeypatch: Any, sport: str, on_from: int | None
+) -> Iterator[tuple[int, str]]:
+    """Lives through the season, the switch on from a week on or never: per week its state."""
+    _switch(monkeypatch, False)
+    who.at(TODAY)
+    _begin(who, sport)
+    for week in range(18):
+        _switch(monkeypatch, on_from is not None and week >= on_from)
+        who.at(_monday(week))
+        plan = who.plan()
+        who.night()
+        if week == on_from:
+            assert who.plan() == plan  # the switch itself changes nothing
+        _busy_week(who, week)
+        who.night()
+        who.live(_monday(week + 1), lambda row, n=week: _share(n))
+        who.night()
+        state = who.state()
+        who.pages()
+        yield week, state
+
+
+BEFORE: dict[str, tuple[list[str], str]] = {}  # per sport the season without the switch, once
+
+
+def _before(life: Any, monkeypatch: Any, sport: str) -> tuple[list[str], str]:
+    if sport not in BEFORE:
+        who = life("before")
+        states = [state for _, state in _season(who, monkeypatch, sport, None)]
+        BEFORE[sport] = states, _said(who)
+    return BEFORE[sport]
+
+
+def _said(who: Life) -> str:
+    return IDS.sub("", json.dumps(who.said, sort_keys=True))
+
+
 @pytest.mark.parametrize("moment", MOMENTS)
 @pytest.mark.parametrize("sport", ["run", "triathlon"])
 def test_a_plan_under_way_does_what_it_did(life, monkeypatch, sport, moment):
@@ -192,29 +244,12 @@ def test_a_plan_under_way_does_what_it_did(life, monkeypatch, sport, moment):
     the app answers and what the athlete reads stay the same, and the night changes nothing."""
     if not FULL and (sport, moment) not in SOME:
         pytest.skip("every moment runs with VIBESYNERGY_SEASONS_FULL=1")
-    _switch(monkeypatch, False)
-    before, after = life("before"), life("after")
-    for who in (before, after):
-        who.at(TODAY)
-        _begin(who, sport)
-    for week in range(18):
-        states = []
-        for who, on in ((before, False), (after, week >= MOMENTS[moment])):
-            _switch(monkeypatch, on)
-            who.at(_monday(week))
-            plan = who.plan()
-            who.night()
-            if who is after and week == MOMENTS[moment]:
-                assert who.plan() == plan  # the switch itself changes nothing
-            _busy_week(who, week)
-            who.night()
-            who.live(_monday(week + 1), lambda row, n=week: _share(n))
-            who.night()
-            states.append(who.state())
-            who.pages()
-        assert states[0] == states[1], (week, _differ(*states))
-    _keep(f"switch-{sport}-{moment}", after.said)
-    was, now = (IDS.sub("", json.dumps(w.said, sort_keys=True)) for w in (before, after))
+    states, was = _before(life, monkeypatch, sport)
+    who = life("after")
+    for week, state in _season(who, monkeypatch, sport, MOMENTS[moment]):
+        assert states[week] == state, (week, _differ(states[week], state))
+    _keep(f"switch-{sport}-{moment}", who.said)
+    now = _said(who)
     assert was == now, _differ(was, now)
 
 

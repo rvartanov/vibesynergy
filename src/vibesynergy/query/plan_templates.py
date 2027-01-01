@@ -1131,11 +1131,11 @@ def _season(
             twice = twice or (kind == "recovery" and not near.races)
             if fixed and not long:  # the moment is the long one: no other day is kept for it
                 day = {**day, "long": None}
-            # Longer than an easy run: not a second long day right before or after it.
+            # Longer than this size's first long run: not a second long day right beside it.
             far = {
                 DAYS[x.day % DAYS_A_WEEK]
                 for x in near.moments
-                if x.sport == g["sport"] and x.minutes > easy_minutes[kind][1]
+                if x.sport == g["sport"] and x.minutes > z["long_from"]
             }
             day = _around(day, near, g["sport"], fits, rules, twice or (moment and paced), far)
         closed = near.closed | near.alone(g["sport"])

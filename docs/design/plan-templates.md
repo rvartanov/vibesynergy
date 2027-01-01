@@ -540,8 +540,9 @@ plan template made; any other run keeps such a step without a target, as before.
   - *Every race*: no training on its day, no key, long, test or strength session on the easy days
     before it and in its recovery days, and never within 48 hours. A race that takes as long as the
     long session of its sport is that week's long session. After a race longer than
-    `recovery_week_over_minutes` comes a recovery week, easy only, and the rhythm starts again
-    there. No easy run or ride gets longer for what a race takes out.
+    `recovery_week_over_minutes` comes a recovery week, easy only and without a test, and the
+    rhythm starts again there; what that costs in later weeks is named as the shifted rhythm, not
+    as recovery. No easy run or ride gets longer for what a race takes out.
   - *A B race*: its week keeps `week_hours_share` of its minutes and at most one hard session per
     sport. Nothing moves to another day: what cannot stay goes. The day before it is short.
   - *A C race* is a training: it takes the place of the key session of its sport, and that session
@@ -549,7 +550,8 @@ plan template made; any other run keeps such a step without a target, as before.
     triathlon plan a race without a key session of its own sport takes the other one on land, and
     a race with running so soon after the brick takes the run of that brick.
   - *An A race just before the season* gives its recovery weeks (`[races.A] recovery_weeks`) first.
-  - The outlook counts what the races take. When a new season reaches its goal without them and not
+  - The outlook counts what the races take, and an `average` of weeks counts the minutes of the
+    races in the plan's own sport. When a new season reaches its goal without them and not
     with them, the reason is `race_between`, and the week calculation builds the plan.
   - *Every session that makes way is named*, as long as it was: the season is laid out without the
     races too, and each key, long, test and brick session that is in that one and not in this one
@@ -568,8 +570,15 @@ plan template made; any other run keeps such a step without a target, as before.
     it stays easy, and no hard session is within 48 hours of it.
   - *A fixed moment* is the athlete's own training: it keeps its day, length and load, and counts
     in the hours and in the build-up. It takes the place of a session of its sport: an easy one
-    first, so no hard session goes for an easy or moderate moment; one as long as the long
-    session that of the long session, which otherwise moves off its day. A hard moment takes the
+    first, so no hard session goes for an easy or moderate moment: in a small week the long
+    session gets shorter first, down to an easy one, and then the key session has fewer repeats.
+    The easy run with strides of the first weeks stays, as it opens the way to hard running.
+    One as long as the long session takes the place of the long session, and the race pace of
+    that one goes in the key session of the week; otherwise the long session moves off its day.
+    Beside a moment longer than the size's first long run (`long_from`) it keeps a day between
+    them while one is free. A moment adds to the week no more than its own minutes, and nothing
+    in the taper (triathlon), and brings no session that the week has no room for without it. A
+    hard moment takes the
     place of general hard work (the second key session when the week has two), and never of the
     work of the race itself: a session at race pace goes on another day, and without a day its
     blocks go in the long run. A strength moment stands for a strength session. An optional moment holds nothing.
@@ -578,19 +587,23 @@ plan template made; any other run keeps such a step without a target, as before.
   - In the last weeks (`enough_weeks`) the outlook counts the sessions at race pace that the
     moments leave. One that had no room makes the season tight (`missed_tight`); more than that,
     with less than `tight_share` left, and the season does not hold its goal.
-  - What keeps a new season from its goal is the reason (`fixed_moments`, `events`), and the week
+  - A new season that lacks something in one size is tried in the smaller ones first. What keeps
+    it from its goal in all of them is the reason (`fixed_moments`, `events`), and the week
     calculation builds the plan.
   - Added, moved or taken out under way, both change the plan at the next rebuild, from the week
     after the running one. A moment new in the running week changes nothing in that week. A day
     off new in that week leaves the long and hard sessions on it when the week stays as it is
-    stored; the notes then name them.
+    stored; the notes then name them. A race or a day off new in that week that takes a long or
+    key session out of it is named too.
 - **Race blocks** (`query/template_blocks.py`). A B or C race in a sport the season does not train
   gets that sport's training, as the week calculation makes it from `[blocks]`. It takes at most
   `max_borrow_share` of the hours the athlete has in that week, the same hours as in the week
   calculation: they rise from the training of the weeks before the season (kept in the record as
   `begin`) to `hours_max`. The easy training lends the minutes: no key or long session goes, but
   the long one can be shorter in a smaller week. Its sessions come last, not beside a key or long session while another day is
-  free, and the week keeps its day off. A block that asks more than its share gets what fits, and
+  free, and the week keeps its day off. Its sport has hours and a
+  weekly target of its own; a swim on a day without a pool is left out and comes back with the
+  pool. A block that asks more than its share gets what fits, and
   the notes name the choices, as in the week calculation. When a new season reaches its goal
   without the blocks and not with them, the reason is `race_blocks`.
 - **The athlete's rhythm and taper** (`plan_templates.adapted`). A chosen rhythm or taper changes
