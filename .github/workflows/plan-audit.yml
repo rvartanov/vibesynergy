@@ -39,7 +39,7 @@ on:
         options: [audit, suite, browser, seasons]
         default: audit
       templates:
-        description: With plan templates (off: without them)
+        description: With plan templates; off is without them
         type: boolean
         default: true
 
