@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import itertools
 from functools import cache
+from itertools import pairwise
 
 import pytest
 from test_run_goals import OF_THE_CALCULATION
@@ -184,6 +185,60 @@ def test_who_rides_much_gets_the_hard_days_of_the_method(goal, days, weeks, much
     rows = [r for r in plan_templates.card(kb, base, season) if r["kind"] == "load"]
     easy = sum(r["easy_share"] * r["minutes"] for r in rows) / sum(r["minutes"] for r in rows)
     assert 75 <= easy <= 89
+
+
+@pytest.mark.parametrize("goal", ["time_trial", "road_race"])
+@pytest.mark.parametrize("weeks", [8, 12, 16])
+def test_from_nothing_the_first_hard_rides_are_tempo_or_sweet_spot(goal, weeks):
+    """Also when the weeks without hard work take up the whole base of a short season."""
+    season = _season("coggan", goal, "never rides", 4, weeks)
+    keys = [s["template"] for w in season["weeks"] for s in w["sessions"] if s["role"] == "key"]
+    assert set(keys[:1]) <= {"ride_sweetspot", "ride_tempo"}
+    if weeks > 8:
+        assert set(keys[:3]) <= {"ride_sweetspot", "ride_tempo"}
+
+
+def test_fast_repeats_stay_within_what_can_be_done():
+    """No more than 25 minutes of fast work in one ride, and the small time trial has some."""
+    for goal in ("time_trial", "road_race", "gran_fondo"):
+        for size in SIZES:
+            rides = [s for w in _template("coggan", goal, size)["weeks"] for s in w["sessions"]]
+            fast = [s["params"] for s in rides if s["template"] == "ride_vo2"]
+            assert all(p["reps"] * p["work_min"] <= 25 for p in fast), (goal, size)
+            assert fast, (goal, size)
+    small = [w["sessions"] for w in _template("coggan", "time_trial", "small")["weeks"]]
+    assert sum(any(s["template"] == "ride_vo2" for s in w) for w in small) >= 3
+
+
+@EVERY
+def test_a_ride_test_has_six_weeks_before_the_next(method, goal):
+    for size in SIZES:
+        found = _template(method, goal, size)["weeks"]
+        tests = [w["to_race"] for w in found if any(s["role"] == "test" for s in w["sessions"])]
+        assert tests and all(a - b >= 6 for a, b in pairwise(tests)), (size, tests)
+
+
+def test_race_pace_is_lower_for_a_longer_race_by_every_measure():
+    told = _tools()[0]["measures"]["ride"]
+    for measure in ("heart_rate", "power", "rpe"):
+        ranges = [told["race"][g][measure] for g in ("gran_fondo", "road_race", "time_trial")]
+        for (low, high), (low_next, high_next) in pairwise(ranges):
+            assert low < low_next and high < high_next, measure
+    # Heart rate says the same as power: a long day is well under the threshold.
+    assert told["race"]["gran_fondo"]["heart_rate"][1] < 90
+
+
+def test_much_riding_asks_more_of_it_easy_and_a_long_ride_is_a_day_of_its_own():
+    kb, _ = _tools()
+    coggan = plan_templates.method_of(kb, "coggan", "ride")
+    rules = plan_templates.rules_of(kb, "gran_fondo")
+    share = coggan["easy_share_week"]
+    assert plan_templates._easy_share(coggan, share, 479) == share
+    assert plan_templates._easy_share(coggan, share, 481) == coggan["easy_share_over"]["share"]
+    easy = {"threshold": 0.0, "race": 0.0, "above": 0.0, "work": 0.0}
+    long = rules["long_day_ride_minutes"]
+    assert plan_templates._demanding(rules, {**easy, "minutes": long}, "ride")
+    assert not plan_templates._demanding(rules, {**easy, "minutes": long - 1}, "ride")
 
 
 @pytest.mark.parametrize("size", SIZES)

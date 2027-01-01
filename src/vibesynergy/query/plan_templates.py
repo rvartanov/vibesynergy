@@ -1216,7 +1216,7 @@ def season(
         top = min(top, int((most + 1e-6) / to) * to)
         if calm and long:  # the long run is the longest, or an easy one sets how far to go next
             top = min(top, max(low, long))
-        role, entry, on = "easy", None, now["key"]
+        role, entry, on, stage = "easy", None, now["key"], phase
         if kind == "race":
             on = None if calm else _before_race(day, before, start.race_day, rules)
         easy_only = on is None and kind != "race"
@@ -1225,7 +1225,11 @@ def season(
         if intro or easy_only:
             pass  # first some weeks with only strides, whatever kind of week it is
         elif kind == "load":
-            entry = ladder[phase].peek(turn)
+            # In a short season the base can be over before its first key session: the build does
+            # not open with threshold for who did no hard work before.
+            first = 0 if template or start.quality else rules.get("base_first", 0)
+            stage = "base" if phase == "build" and ladder["base"].n < first else phase
+            entry = ladder[stage].peek(turn)
         elif kind == "peak":
             entry = _wanted(m, start, keys["peak"])
         elif kind == "recovery":
@@ -1238,8 +1242,8 @@ def season(
         role = "key" if entry and role != "test" else role
         second = None
         free_second = now["second"] and not blocks and entry
-        after = keys["second"] if phase == "build" else keys.get("second_base", ())
-        nth = seconds.get(phase, 0)
+        after = keys["second"] if stage == "build" else keys.get("second_base", ())
+        nth = seconds.get(stage, 0)
         if pairs and after:  # a longer season than the method's goes on with the last one
             nth = min(nth, len(after) - 1)
         if kind == "load" and free_second and nth < len(after):
@@ -1307,9 +1311,9 @@ def season(
             keys_held = [s for s in runs if s["role"] == "key"]
             ranks = {s["rank"] for s in keys_held if achieved(any_measure, s, "work", rules, css)}
             if 2 in ranks:
-                ladder[phase].n += 1
+                ladder[stage].n += 1
                 turn += 1
-            seconds[phase] += 4 in ranks
+            seconds[stage] += 4 in ranks
             if any(x["strides"] for x in found):
                 intro = max(intro - 1, 0)
         ran.append(any(x["minutes"] for x in found))
