@@ -673,11 +673,12 @@ band = { high = 0.02, medium = 0.04 }
 # Zover boven of onder de gewone waarde mag een eigen doeltijd het racetempo zetten.
 shift_max = 3
 # Wat een training met wedstrijdtempo erover zegt als er een doeltijd is: `step` op de stap zelf, de
-# andere in de uitleg, naar waar het tempo vandaan komt.
+# andere in de uitleg, naar waar het tempo vandaan komt. `pace` en `asked` zijn een tempo met de
+# eenheid van de atleet erbij, zoals 4:50/km.
 [goal_time.words]
-step = { nl = "Wedstrijdtempo, rond {pace}/km", en = "Race pace, around {pace}/km" }
-goal = { nl = "Je wedstrijdtempo is dat van je doeltijd {goal}: rond {pace} per km.", en = "Your race pace is that of your goal time {goal}: around {pace} per km." }
-feasible = { nl = "Je wedstrijdtempo is rond {pace} per km: dat is haalbaar voor de wedstrijd. Je doeltijd {goal} vraagt {asked} per km, sneller dan nu te verwachten is.", en = "Your race pace is around {pace} per km: that is feasible by the race. Your goal time {goal} asks {asked} per km, faster than can be expected now." }
+step = { nl = "Wedstrijdtempo, rond {pace}", en = "Race pace, around {pace}" }
+goal = { nl = "Je wedstrijdtempo is dat van je doeltijd {goal}: rond {pace}.", en = "Your race pace is that of your goal time {goal}: around {pace}." }
+feasible = { nl = "Je wedstrijdtempo is rond {pace}: dat is haalbaar voor de wedstrijd. Je doeltijd {goal} vraagt {asked}, sneller dan nu te verwachten is.", en = "Your race pace is around {pace}: that is feasible by the race. Your goal time {goal} asks {asked}, faster than can be expected now." }
 method = { nl = "Je wedstrijdtempo komt van je methode, niet van je doeltijd {goal}.", en = "Your race pace comes from your method, not from your goal time {goal}." }
 
 # Regels voor elk sjabloon.

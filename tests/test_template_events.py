@@ -318,6 +318,23 @@ def test_the_weeks_behind_keep_their_kind_when_a_week_off_is_added():
     assert _at(late, 8)["kind"] == "load"  # and the one that came too soon is a week later
 
 
+def test_two_weeks_off_leave_every_test_a_week_of_its_own():
+    """Two tests that move never land on the same recovery week while another one is free."""
+    kb = _tools()[0]
+    m = kb["methods"]["pyramidal"]
+    kinds = plan_templates._kinds(m, 3, 22)
+    for first, second in itertools.combinations(range(4, 21), 2):
+        days = {n for left in (first, second) for n in range(-7 * left, -7 * left + 7)}
+        who = replace(_who("half", "trains", 5), events=Events(off=frozenset(days)))
+        for asked in ([16, 8], [20, 12, 4], [12, 4]):
+            new, tests = template_events.rhythm(kinds, who, m, asked)
+            assert len(set(tests)) == len(asked), (first, second, asked, tests)
+            rests = {n for n, kind, _ in new if kind == "recovery"} - {first, second}
+            lost = [n for n in tests if n not in rests]
+            free = [n for n in rests - set(tests) if lost and n < max(lost)]
+            assert not (lost and free), (first, second, asked, tests)
+
+
 @pytest.mark.parametrize("off", [range(4, 17), range(4, 16)])
 def test_a_season_with_a_week_off_keeps_its_rhythm_while_it_runs(off):
     """Whatever week it is: the weeks behind as they were stored give the same weeks to come."""

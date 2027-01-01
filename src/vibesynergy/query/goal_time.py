@@ -13,6 +13,7 @@ import math
 from datetime import date
 from typing import Any
 
+from vibesynergy.core import localisation
 from vibesynergy.query import race_predictions
 
 UNKNOWN = "unknown"
@@ -116,23 +117,23 @@ def paced(found: dict[str, Any] | None, goal_s: float | None, race: str) -> dict
     out: dict[str, Any] = {
         "from": source,
         "goal_s": round(goal_s),
-        "asked": round(goal_s / metres * 1000),
+        "asked": round(goal_s / metres * 1000, 1),
     }
-    return {**out, "pace": round(seconds / metres * 1000)} if seconds else out
+    return {**out, "pace": round(seconds / metres * 1000, 1)} if seconds else out
 
 
 def words(kb: dict[str, Any], pace: dict[str, Any] | None) -> dict[str, dict[str, str]]:
     """That as a line for the workout (``line``) and, when race pace has a number, as the cue
-    of its step (``step``), each per language."""
+    of its step (``step``), each per language. A pace is in the athlete's own unit."""
     table = kb["goal_time"].get("words") or {}
     if not pace or pace["from"] not in table:
         return {}
     hours, rest = divmod(pace["goal_s"], 3600)
-    values = {"goal": f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else _clock(rest)}
-    values |= {k: _clock(pace[k]) for k in ("pace", "asked") if k in pace}
+    values = {
+        "goal": f"{hours}:{rest // 60:02d}:{rest % 60:02d}"
+        if hours
+        else f"{rest // 60}:{rest % 60:02d}"
+    }
+    values |= {k: localisation.pace(1000 / pace[k]) for k in ("pace", "asked") if k in pace}
     found = {"line": table[pace["from"]], **({"step": table["step"]} if "pace" in pace else {})}
     return {k: {at: str(x).format(**values) for at, x in per.items()} for k, per in found.items()}
-
-
-def _clock(seconds: int) -> str:
-    return f"{seconds // 60}:{seconds % 60:02d}"

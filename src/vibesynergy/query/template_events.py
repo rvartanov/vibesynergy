@@ -110,7 +110,7 @@ def rhythm(
     for test in tests:
         if test in order and (names[test] != "recovery" or test in away):
             later = (n for n in order if n < test and names[n] == "recovery" and n not in away)
-            test = next((n for n in later if n not in tests), test)
+            test = next((n for n in later if n not in tests and n not in moved), test)
         moved.append(test)
     return out, moved
 

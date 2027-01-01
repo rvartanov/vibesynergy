@@ -4,11 +4,13 @@ and the same workouts by pace, heart rate, power or feel."""
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from datetime import date
 
 import pytest
 from test_recent_start import _activity
 
+from vibesynergy.core import localisation
 from vibesynergy.query import (
     garmin_endurance,
     goal_time,
@@ -470,15 +472,32 @@ def test_race_pace_lies_around_a_realistic_goal_else_around_what_is_feasible(kb,
         slow, fast = (threshold * 100 / target[k] for k in ("low", "high"))
         assert fast < pace / 21.0975 < slow
         said = goal_time.paced(found, goal, "half")
-        assert said and said["from"] == source and said["pace"] == round(pace / 21.0975)
+        assert said and said["from"] == source and said["pace"] == round(pace / 21.0975, 1)
         method = plan_templates.measured(
             kb, base, "run", "heart_rate", "half", found["shift"], said
         )
         text = workout_library.render("run_race_blocks", "en", method, reps=2, work_min=8)["text"]
-        clock = f"{said['pace'] // 60}:{said['pace'] % 60:02d}"
+        seconds = round(pace / 21.0975)
+        clock = f"{seconds // 60}:{seconds % 60:02d}"
         assert f"Race pace, around {clock}/km (RPE 6-7) 8m" in text
         words = "is that of your goal time" if source == "goal" else "feasible by the race"
         assert words in text.split("Warmup")[0]
+
+
+@pytest.mark.parametrize("goal", [6600, 5000])
+def test_race_pace_is_written_in_the_athletes_own_unit(kb, base, monkeypatch, goal):
+    miles = replace(localisation.region_defaults("nl"), distance="mi")
+    monkeypatch.setattr(localisation, "active", lambda: miles)
+    found = _judge(kb, goal, threshold_pace=300.0)
+    said = goal_time.paced(found, goal, "half")
+    method = plan_templates.measured(kb, base, "run", "heart_rate", "half", found["shift"], said)
+    text = workout_library.render("run_race_blocks", "en", method, reps=2, work_min=8)["text"]
+    seconds = round(min(goal, found["feasible"]["normal"], key=lambda s: -s) / 13.1094)
+    assert text.count(f"{seconds // 60}:{seconds % 60:02d}/mi") == 2  # the line and the step
+    assert "km" not in text
+    parsed = workout_model.parse_intervals(text)
+    again = workout_model.Workout(steps=parsed.steps, intro=parsed.intro)
+    assert not parsed.unparsed and workout_model.to_intervals(again) == text
 
 
 def test_a_goal_far_from_race_pace_is_said(kb):
