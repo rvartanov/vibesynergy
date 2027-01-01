@@ -7722,7 +7722,11 @@ def _before_undo(engine: Any, plan_id: str) -> dict[tuple[Any, ...], int]:
         }
     wrote = {r.id: _written(r.changes or {}) for r in rows}
     made = {r.version: r.id for r in rows}
-    tuned = {e["version"]: _written(e.get("own") or {}) for r in rows for e in r.tuning or []}
+    tuned = {
+        e["version"]: _written(e.get("own") or e.get("wrote") or {})
+        for r in rows
+        for e in r.tuning or []
+    }
     holds: dict[tuple[Any, ...], int] = {}
     mine: dict[int, set[int | None]] = {}  # the versions of a revision, with its fine-tuning
     before: dict[int, dict[tuple[Any, ...], int | None]] = {}
@@ -7743,7 +7747,7 @@ def _before_undo(engine: Any, plan_id: str) -> dict[tuple[Any, ...], int]:
                 if holds.get(key) not in versions:
                     before.setdefault(ident, {})[key] = holds.get(key)
                 elif not tuned.get(n):
-                    continue  # fine-tuned by the builder itself: which ones is not written down
+                    continue  # from before the builder wrote down which ones (``amend``)
                 holds[key] = n
             versions.add(n)
         elif "week" in s:
@@ -7772,6 +7776,17 @@ def standing(engine: Any, plan_id: str) -> Callable[..., int | None]:
     undone = own_edits(engine, plan_id)[2]
     holds = _before_undo(engine, plan_id) if undone else {}
     return lambda version, *key: holds.get(key) if version in undone else version
+
+
+def agreed_on(
+    engine: Any, plan_id: str, *, release: bool = False, asked: bool = True
+) -> Callable[..., bool]:
+    """Whether a stored part of the plan carries the athlete's agreement, asked as
+    ``standing`` is: ``is_agreed(version, "session", id)``. The one answer for a rebuild, a
+    limit, new training values and a concept. ``release`` and ``asked``: see ``agreements``."""
+    agreed = agreements(engine, plan_id, release=release, asked=asked)
+    stands = standing(engine, plan_id)
+    return lambda version, *key: stands(version, *key) in agreed
 
 
 def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
@@ -8113,10 +8128,9 @@ def merge(
     )
     from vibesynergy.store.schema import plan_session, plan_target, plan_week
 
-    all_agreed = agreements(engine, plan_id)
-    agreed = agreements(engine, plan_id, release=True) if release_agreed else all_agreed
+    is_agreed = agreed_on(engine, plan_id, release=release_agreed)
+    was_agreed = agreed_on(engine, plan_id) if release_agreed else is_agreed
     edited, edited_weeks, undone = own_edits(engine, plan_id)
-    stands = standing(engine, plan_id)
     # An own edit that a standing agreement wrote over is still the athlete's.
     undone = undone | standing_agreements.versions(engine, plan_id)
     methods = workout_method.versions(engine)
@@ -8178,7 +8192,7 @@ def merge(
         goals = {
             (r.week, r.sport)
             for r in conn.execute(select(plan_target).where(plan_target.c.plan_id == plan_id))
-            if stands(r.version, "target", day_of.get(r.week), r.sport) in agreed
+            if is_agreed(r.version, "target", day_of.get(r.week), r.sport)
         }
         # Asked for in a chat and written again since (new values, a limit): still his.
         asked = chat_approval.asked_sessions(conn, plan_id)
@@ -8189,9 +8203,8 @@ def merge(
         row = weeks.get(monday)
         if only is not None:
             continue  # a local change leaves the week's phase, kind and hours as they are
-        stood = stands(row["version"], "week", w["start"]) if row is not None else None
         if row is not None and (
-            stood in agreed
+            is_agreed(row["version"], "week", w["start"])
             or row["n"] in asked_weeks
             or (row["version"] in undone and row["n"] in edited_weeks)
         ):
@@ -8199,7 +8212,7 @@ def merge(
             stored = sum(float(v) for v in (row.get("hours") or {}).values())
             held.append((monday, stored, float(sum(w["sports"].values()))))
             continue
-        if row is not None and stood in all_agreed:
+        if row is not None and was_agreed(row["version"], "week", w["start"]):
             released.append({"week": row["n"], "monday": monday.isoformat()})
         out["weeks"].append(
             {
@@ -8223,7 +8236,7 @@ def merge(
         if row["date"] <= today:
             why = "past"
         elif (
-            stands(row["version"], "session", row["id"]) in agreed
+            is_agreed(row["version"], "session", row["id"])
             or row["id"] in asked
             or (row["version"] in undone and row["id"] in edited)
         ):

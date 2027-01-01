@@ -943,7 +943,8 @@ Details: [SOURCES.md](SOURCES.md).
   past days, agreements (a plan version with the athlete's yes, or his own change) and hand
   edits (a session not from a template), one session at a time; the rest of the week is built
   again. An undo agrees to nothing: what it puts back is built again like the rest, unless it
-  was agreed or changed by the athlete before the undone change. The preview of a change says
+  was agreed or changed by the athlete before the undone change. A limit, new training values
+  and a concept plan read it the same way (`plan_builder.agreed_on`). The preview of a change says
   how many agreed or changed sessions stay. A settings change that is only about mobility or
   core concerns only those sessions: the revision changes them and nothing else, so no week
   and no other day of the season moves. The plan model leaves out sessions a revision took
