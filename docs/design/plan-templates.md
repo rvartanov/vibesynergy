@@ -156,6 +156,8 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   most metres this swimmer swims in that time, from the sizes in `[swim_time.fits]`
   (`in_metres`). So a slower swimmer gets fewer metres and never a longer session than planned.
 - What is enough is the longest swim without a stop, in metres, next to the week.
+- What was swum counts by its metres when they are known, and not by its time (`_swum`). Only a
+  technique session has a margin for drills a watch misses (`drills_missed`).
 - Every session works by swim pace and by feel. Heart rate is no measure for a swim here.
 - A race in a pool and one in open water have the same template.
 - The longest part without a stop grows through the base: with `unbroken` a long swim gets the

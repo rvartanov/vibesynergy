@@ -963,6 +963,30 @@ def test_who_swims_every_metre_keeps_the_plan_at_any_pace(runtime, on, distance,
     assert _plan(runtime) == before
 
 
+@pytest.mark.parametrize("distance", ["1500m", "3800m"])
+@pytest.mark.parametrize("which", ["every swim", "the long swims"])
+def test_half_the_metres_of_a_swim_is_half_of_it_in_any_time(runtime, on, which, distance):
+    """In the time of the whole session, or more: what was not swum is seen."""
+    said = {"day": TODAY.isoformat(), "swim": {"longest": 60, "week": 180, "quality": 15}}
+    swim = {"sport": "swim", "distance": distance, "method": "css", "starting_point": said}
+    _settings(runtime, **swim, type="pool", weeks=18)
+    _apply(runtime)
+    before = _plan(runtime)
+    today = MONDAY + timedelta(weeks=14)
+    for row in _rows(runtime):
+        if row["date"] < today and row["sport"] == "Swim":
+            ident = row["workout"]["template"]["id"]
+            half = which == "every swim" or ident in ("swim_long", "swim_continuous")
+            metres = workout_model.total_metres(row["workout"]["steps"]) * (0.5 if half else 1)
+            _activity(runtime, row["date"], "swimming", row["duration_s"] / 60, metres=metres)
+    try:
+        _apply(runtime, today, whole=True)
+    except plan_builder.Stays as stays:  # the goal is out of reach, and that is said
+        assert stays.flag["kind"] == "template_stays"
+    else:
+        assert _plan(runtime) != before
+
+
 def test_a_missed_week_is_followed_from_the_plans_own_start(runtime, on):
     _settings(runtime, **RUN_10K)
     _apply(runtime)

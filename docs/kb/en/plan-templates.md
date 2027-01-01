@@ -51,6 +51,7 @@ A template fixes the **effort**: recovery, easy, tempo, race pace, threshold or 
 - Race pace in swimming is judgement: 750 m just faster than CSS, 1500 m at CSS, 3800 m and 5 km below it (zone 3). How heavily it counts (103, 100, 90 and 88) too.
 - What is enough for a swim race is judgement: 750 and 1500 m once without a rest, for 3800 m 3000 and for 5 km 3800 m without a rest. Per week 3, 4.5, 7 and 8.5 km. From nothing it takes at least 20 weeks to 3800 m and 24 to 5 km. For 750 and 1500 m the long swim is longer than the 45 minutes of `season-method`: with a warm-up and cool-down 1500 m without a rest does not fit in that.
 - Heart rate steers a swim badly: heart rate and intended effort are not interchangeable in the water (Sixsmith 2023). Without CSS it goes by feel.
+- What you swam counts by its metres: half the metres is half the session, however long it took. Only in a technique session a watch may miss 15%, because it does not always measure drills. That is judgement.
 - Riding by heart rate: the conversion `[ride_power]` in `workout-method`.
 - Half marathon pace (95 to 98% of the pace you can hold for an hour): calculated with the formulas of Daniels and Gilbert, for runners of about 1:18 to 2:20 hours.
 - Threshold by heart rate: Friel. Power: an interpretation of the five zones in `workout-method`. Other bounds: interpretation.

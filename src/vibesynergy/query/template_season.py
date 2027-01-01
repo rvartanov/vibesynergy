@@ -2368,6 +2368,9 @@ class _Maker:
             at = max(mine, key=lambda act: act.minutes)
             when = {"day": pt.DAYS[at.day.weekday()], "at": at.start}
             if n is None:  # done besides the plan
+                if sport == "swim" and all(act.metres for act in mine):
+                    swum = sum(act.metres for act in mine)
+                    minutes = pt.swim_minutes(self.kb, swum, self.css)
                 extra = {"sport": sport, "role": "easy", "rank": 9, "template": "", "params": {}}
                 did, planned = self._besides(extra, mine, self._easy(minutes)), self._easy(0)
                 out.append({**extra, **when, "did": did, "planned": planned})
@@ -2390,8 +2393,8 @@ class _Maker:
         self, session: dict[str, Any], asked: float, minutes: float, acts: list[_Act]
     ) -> float:
         """The ``minutes`` of a swim session that were done, by its metres: all of them is all
-        of it, however long that took. With fewer (a watch misses drills) its time counts too,
-        for no more than the session."""
+        of it and half of them is half, however long that took. A watch can miss metres of a
+        drill, so a technique session that took its time has a small margin (``drills_missed``)."""
         try:
             steps = pt.build(self.plain["swim"], session["template"], session["params"], self.css)
         except (ValueError, KeyError, TypeError, LookupError):
@@ -2399,7 +2402,11 @@ class _Maker:
         metres, swum = workout_model.total_metres(steps), sum(act.metres for act in acts)
         if not metres or not all(act.metres for act in acts):
             return minutes
-        return asked * swum / metres if swum >= metres else min(minutes, asked)
+        done = asked * swum / metres
+        if session["template"] == pt.PLAIN["swim"].easy and done < asked:
+            missed = float(self.kb["swim_time"]["drills_missed"])
+            done = max(done, min(done / (1 - missed), minutes, asked))
+        return done
 
     def _besides(
         self, session: dict[str, Any], acts: list[_Act], did: dict[str, float]

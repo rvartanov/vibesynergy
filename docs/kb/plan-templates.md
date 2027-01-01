@@ -52,6 +52,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Racetempo zwemmen is oordeel: 750 m net sneller dan CSS, 1500 m op CSS, 3800 m en 5 km daaronder (zone 3). Hoe zwaar het telt (103, 100, 90 en 88) ook.
 - Wat genoeg is voor een zwemrace is oordeel: 750 en 1500 m één keer zonder rust, voor 3800 m 3000 en voor 5 km 3800 m zonder rust. Per week 3, 4,5, 7 en 8,5 km. Van niets duurt het minstens 20 weken tot 3800 m en 24 tot 5 km. De lange zwem is voor 750 en 1500 m langer dan de 45 minuten van `season-method`: met in- en uitzwemmen past 1500 m zonder rust daar niet in.
 - Hartslag stuurt een zwemtraining slecht: hartslag en bedoelde inspanning zijn in het water niet uitwisselbaar (Sixsmith 2023). Zonder CSS gaat het op gevoel.
+- Wat je zwom, telt naar de meters: de helft van de meters is de helft van de training, hoe lang je er ook over deed. Alleen bij techniek mag een horloge 15 % missen, omdat het oefeningen niet altijd meet. Dat is oordeel.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
 - Tempo voor de halve marathon (95 tot 98 % van het tempo dat je een uur volhoudt): uitgerekend met de formules van Daniels en Gilbert, voor lopers van ongeveer 1:18 tot 2:20 uur.
 - Drempel op hartslag: Friel. Vermogen: interpretatie van de vijf zones in `workout-method`. Overige grenzen: interpretatie.
@@ -821,8 +822,11 @@ second_kept_share = 0.8
 # hooguit `part_growth` keer het langste tot dan toe. `near_metres`: hoeveel korter een zwem mag worden
 # voor langere stukken. Helemaal zonder stop komt pas als dat hooguit `jump` keer zo ver is.
 # `unbroken_share`: het deel van de langste zwem dat iemand bij de start al zonder stop zwom. Oordeel.
+# `drills_missed`: het deel van de meters dat een horloge bij techniek mag missen; elke andere
+# training telt naar zijn meters. Oordeel.
 [swim_time]
 of_css = 1.28
+drills_missed = 0.15
 least_metres = 760
 unbroken_share = 0.33
 [swim_time.fits]
