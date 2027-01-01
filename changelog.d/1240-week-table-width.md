@@ -1,0 +1,1 @@
+- On a phone the week chart on Today and under Training → Form stays within the screen when "The weeks as a table" is open; the table scrolls in its own box.

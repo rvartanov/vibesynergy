@@ -26,6 +26,15 @@ pytestmark = pytest.mark.integration
 
 CHART = "[data-season-chart]"
 SIDEWAYS = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+# The page can hide what sticks out (and a phone still pans to it), so each part of the chart is
+# measured against the place it stands in; what scrolls in its own box does not count.
+STICKS_OUT = """() => [...document.querySelectorAll('[data-season-chart]')].flatMap((chart) => {
+  const place = chart.parentElement.getBoundingClientRect();
+  const over = (el) => Math.round(el.getBoundingClientRect().right - place.right);
+  return [chart, ...chart.children].filter((el) => el.getClientRects().length
+    && !el.classList.contains('visually-hidden') && over(el) > 1)
+    .map((el) => `${el.className || el.tagName}: ${over(el)} px`);
+})"""
 # The asked colours are on the page: two frames, and every colour transition at its end
 # (evaluate waits for a promise, wait_for_function does not).
 PAINTED = """async () => {
@@ -111,6 +120,8 @@ def _checked(page, where: str, again: Callable[[], None] | None = None) -> None:
         layout_settled(page, width)
         page.evaluate(PAINTED)
         assert page.evaluate(SIDEWAYS) <= 0, f"{where} runs sideways at {width}"
+        out = page.evaluate(STICKS_OUT)
+        assert not out, f"{where} at {width}, wider than its place: {out}"
         found = run_axe(page)
         assert not found, f"{where} {width} {scheme}: {json.dumps(found, indent=1)}"
     page.set_viewport_size({"width": 1280, "height": 900})
@@ -208,6 +219,10 @@ def test_today_reads_it_when_the_tile_opens(portal) -> None:
         if not tile.evaluate("(d) => d.open"):
             tile.locator("> summary").click()
         tile.locator(CHART).wait_for(timeout=20000)
+        table = tile.locator("[data-sc-table]")
+        if not table.evaluate("(d) => d.open"):
+            table.locator("> summary").click()
+        table.locator(".sc-table").wait_for()
 
     _checked(page, "Today", opened)
 
