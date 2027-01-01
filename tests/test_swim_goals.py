@@ -258,7 +258,9 @@ def test_the_check_sees_that_the_long_swim_is_gone():
             {
                 **w,
                 "sessions": [
-                    {**s, "template": "swim_long"} if s["template"] == "swim_continuous" else s
+                    {**s, "template": "swim_long", "params": {"minutes": s["params"]["minutes"]}}
+                    if s["role"] == "long" and "minutes" in s["params"]
+                    else s
                     for s in w["sessions"]
                 ],
             }
@@ -345,6 +347,72 @@ def test_who_swims_much_gets_both_key_swims_every_week(goal, days, much):
     rows = [r for r in plan_templates.card(kb, base, season) if r["kind"] == "load"]
     easy = sum(r["easy_share"] * r["minutes"] for r in rows) / sum(r["minutes"] for r in rows)
     assert 70 <= easy <= 85
+
+
+@EVERY
+@pytest.mark.parametrize("swimmer", ["never swims", "swims weekly", "trains"])
+@pytest.mark.parametrize("css", [80, 170])
+def test_swimming_without_a_stop_grows_to_the_first_swim_without_any(goal, swimmer, css):
+    method = _plain(goal)
+    for weeks in (9, 20, 36):
+        longest, seen = 0.0, 0
+        for week in _season(goal, swimmer, 4, weeks, css)["weeks"]:
+            held = [
+                (s, plan_templates._session(method, s, css)["metres"])
+                for s in _swims(week)
+                if s["role"] != "test"
+            ]
+            for s, metres in held:
+                if s["template"] == "swim_continuous" and not seen:
+                    seen = metres
+                    assert metres <= 2.5 * longest + 1e-6, (weeks, week["to_race"], longest)
+            longest = max([longest, *(metres for _, metres in held)])
+        assert seen or _state(goal, swimmer, 4, weeks, css) == "not_enough", weeks
+
+
+@EVERY
+@pytest.mark.parametrize("css", [80, 120, 160, 200])
+def test_a_set_at_the_threshold_has_a_most_in_minutes_for_a_slow_swimmer(goal, css):
+    """A cap of 36 minutes, and it leaves a real set."""
+    most = [
+        plan_templates._session(_plain(goal), s, css)["threshold"]
+        for w in _season(goal, "experienced", 4, 20, css)["weeks"]
+        for s in _swims(w)
+        if s["role"] == "key"
+    ]
+    assert 10 <= max(most) <= 36
+
+
+@EVERY
+def test_a_long_swim_says_it_is_easy_as_it_is_counted(goal):
+    method = _plain(goal)
+    for ident, params in (
+        ("swim_long", {"reps": 2, "metres": 600}),
+        ("swim_continuous", {"hundreds": 15}),
+    ):
+        assert not plan_templates._session(method, {"template": ident, "params": params})["work"]
+        for language, word in (("en", "Easy"), ("nl", "Rustig")):
+            text = workout_library.render(ident, language, method, **params)["text"]
+            assert word in text and "RPE 3-4" in text
+            assert "Moderate" not in text and "Middel" not in text
+
+
+def test_race_pace_in_the_water_is_slower_for_a_longer_race():
+    kb = _tools()[0]
+    race = kb["measures"]["swim"]["race"]
+    zones = [race[kb["goals"][g]["race"]]["pace_zone"][0] for g in GOALS]
+    assert zones == sorted(zones, reverse=True)
+    # Zone 4 is at the threshold, and only that counts as threshold work.
+    for goal, zone in zip(GOALS, zones, strict=True):
+        counts = plan_templates.effort(kb, "race", kb["goals"][goal]["race"])["counts"]
+        assert (counts == "threshold") == (zone >= 4), goal
+
+
+def test_the_first_key_swim_follows_on_the_minutes_of_a_fast_and_a_slow_swimmer():
+    """Twelve minutes at the threshold are more metres for a fast swimmer."""
+    rungs = [["swim_css", n, 100] for n in (5, 6, 7, 8, 10, 12)]
+    first = [plan_templates._entry(rungs, 12, css)[0][1] for css in (80, 120, 200)]
+    assert first == [10, 6, 5]
 
 
 def test_more_weeks_bring_a_slow_swimmer_further():

@@ -44,8 +44,10 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Piramidaal en Friel voor de gran fondo: minstens 80 % rustig en één sleutelsessie per week. Piramidaal gaat van tempo naar drempel; Friel begint met kracht op de fiets en tempo, dan sweetspot, dan lange blokken rond de drempel. De volgorde per week is van ons.
 - Wat genoeg is voor een fietsrace is oordeel: 90 minuten en 4 uur per week voor een tijdrit, 2,5 en 5,5 uur voor een wegwedstrijd, 4 en 7 uur voor een gran fondo. Schema's voor een rit van 160 km hebben een langste rit van 4 tot 6 uur. Van niets duurt het minstens 12 weken tot een wegwedstrijd en 16 tot een gran fondo.
 - Zwemmen met CSS: elke week één sessie op de zwemdrempel, een lange zwem en techniek, om de 8 weken een test (`method-css`, Swim Smooth). Vanaf vier dagen komt er een tweede sleutelsessie bij; die is in de basis rustiger dan de drempel. Dat er twee zijn, is ons oordeel.
-- Herhalingen van 5 minuten net onder de zwemdrempel hielden zwemmers vol, net erboven maar ongeveer 20 minuten (Dekerle). Daarom is een drempelsessie hooguit 1800 m, en de tweede korter. Ook bij oudere zwemmers ligt CSS dicht bij de drempel (Rizzato 2018).
-- Verdeling: de beste openwaterzwemmers zwemmen ongeveer 77 % rustig, 18 % middel en 5 % hard (Baldassarre 2019). In onze belastingsweken is 69 tot 87 % rustig; Swim Smooth zelf vraagt meer hard werk: van elke drie sessies één op CSS en één net eronder. Bij recreatieve zwemmers is hier weinig onderzoek naar; bij masters hielp meer omvang op 400 en 2000 m en meer intensiteit op de drempel en 100 m (Pugliese 2015).
+- Zes keer 5 minuten op 5 % onder de kritische zwemsnelheid, met 2,5 minuut rust, hielden acht getrainde zwemmers vol; 5 % erboven maar ongeveer 20 minuten (Dekerle 2016). Zulke lange rust is anders dan onze 15 tot 20 seconden, dus het onderzoek onderbouwt onze sets niet. Dat een drempelsessie hooguit 1800 m en hooguit 36 minuten op drempel is, en de tweede korter, is oordeel.
+- Hoe ver je zonder stop zwemt, groeit stap voor stap: eerst stukken tot 400 m, daarna hooguit anderhalf keer het langste stuk tot dan toe. De eerste zwem helemaal zonder stop is hooguit 2,5 keer zo lang als dat stuk. Dat is oordeel; een onderzoek vonden we niet.
+- Ook bij oudere zwemmers ligt CSS dicht bij de drempel (Rizzato 2018).
+- Verdeling: de beste openwaterzwemmers zwemmen ongeveer 77 % rustig, 18 % middel en 5 % hard (Baldassarre 2019). In onze belastingsweken is 65 tot 92 % rustig; Swim Smooth zelf vraagt meer hard werk: van elke drie sessies één op CSS en één net eronder. Bij recreatieve zwemmers is hier weinig onderzoek naar; bij masters hielp meer omvang op 400 en 2000 m en meer intensiteit op de drempel en 100 m (Pugliese 2015).
 - Racetempo zwemmen is oordeel: 750 m net sneller dan CSS, 1500 m op CSS, 3800 m en 5 km daaronder (zone 3). Hoe zwaar het telt (103, 100, 90 en 88) ook.
 - Wat genoeg is voor een zwemrace is oordeel: 750 en 1500 m één keer zonder rust, voor 3800 m 3000 en voor 5 km 3800 m zonder rust. Per week 3, 4,5, 7 en 8,5 km. Van niets duurt het minstens 20 weken tot 3800 m en 24 tot 5 km. De lange zwem is voor 750 en 1500 m langer dan de 45 minuten van `season-method`: met in- en uitzwemmen past 1500 m zonder rust daar niet in.
 - Hartslag stuurt een zwemtraining slecht: hartslag en bedoelde inspanning zijn in het water niet uitwisselbaar (Sixsmith 2023). Zonder CSS gaat het op gevoel.
@@ -81,7 +83,7 @@ Bronnen:
 - Friel J. The Triathlete's Training Bible (2016), en zijn artikel over intervaltraining voor triatlon (2011, bijgewerkt in 2024).
 - Coggan AR. Power Training Levels, TrainingPeaks. En: Allen H, Coggan A. Training and Racing with a Power Meter.
 - Baldassarre R e.a. 2019. doi:10.1123/ijspp.2017-0845
-- Dekerle J. doi:10.1123/ijspp.2015-0429. Rizzato A 2018. doi:10.23736/S0022-4707.17.07570-3
+- Dekerle J 2016. doi:10.1123/ijspp.2015-0429. Rizzato A 2018. doi:10.23736/S0022-4707.17.07570-3
 - Pugliese L 2015. doi:10.1123/ijspp.2014-0171. Sixsmith H 2023. doi:10.1123/ijspp.2023-0009
 - Newsome P, Young A. Swim Smooth (Wiley, 2012).
 - Friel over racevermogen, uit de tweede hand: Tri247; The Power Meter Handbook (2012), overdruk.
@@ -796,6 +798,9 @@ first_long_minutes = 25
 first_week_minutes = 40
 # Voor een schema met alleen zwemmen. Zwemmen op drempel telt vanaf 20 minuten als zware dag.
 hard_threshold_minutes = 20
+# Hoeveel minuten op drempel er hooguit in één training zitten, hoe langzaam iemand ook zwemt. Oordeel,
+# 8 x 200 m op 2:00 per 100 m past er net in.
+set_minutes_max = 36
 hard_race_minutes = 30
 test_minutes = 15
 long_week_share = 0.55
@@ -807,13 +812,27 @@ second_kept_share = 0.8
 # en rustige meters duurt zoveel keer het CSS-tempo; uitgerekend met deze workouts. `least_metres`:
 # de kortste zwemtraining. `fits`: de lengtes waarin een training komt; het schema kiest per
 # zwemmer de langste die in de minuten past.
+# Zonder stop zwemmen groeit stap voor stap: een stuk is eerst hooguit `first_part` meter, en daarna
+# hooguit `part_growth` keer het langste tot dan toe. `near_metres`: hoeveel korter een zwem mag worden
+# voor langere stukken. Helemaal zonder stop komt pas als dat hooguit `jump` keer zo ver is.
+# `unbroken_share`: het deel van de langste zwem dat iemand bij de start al zonder stop zwom. Oordeel.
 [swim_time]
 of_css = 1.28
 least_metres = 760
+unbroken_share = 0.33
 [swim_time.fits]
 swim_technique = { params = ["drills", "sets"], sizes = [[2, 1], [2, 2], [4, 2], [4, 3], [4, 4], [6, 4], [6, 5], [6, 6], [8, 6], [8, 7], [8, 8], [8, 9], [8, 10], [8, 11], [8, 12], [8, 13], [8, 14], [8, 15], [8, 16], [8, 18], [8, 20]] }
-swim_long = { params = ["reps", "metres"], sizes = [[2, 200], [3, 200], [4, 200], [5, 200], [6, 200], [3, 300], [4, 300], [5, 300], [6, 300], [4, 400], [5, 400], [6, 400], [7, 400], [8, 400], [9, 400], [10, 400], [11, 400]] }
+swim_long = { params = ["reps", "metres"], sizes = [[2, 200], [3, 200], [4, 200], [5, 200], [6, 200], [3, 300], [4, 300], [5, 300], [6, 300], [4, 400], [5, 400], [6, 400], [7, 400], [8, 400], [9, 400], [10, 400], [11, 400]], first_part = 400, part_growth = 1.5, most_metres = 5000, near_metres = 200, jump = 2.5 }
 swim_continuous = { params = ["hundreds"], sizes = [[4], [5], [6], [7], [8], [9], [10], [11], [12], [13], [14], [15], [16], [17], [18], [19], [20], [21], [22], [23], [24], [25], [26], [27], [28], [29], [30], [31], [32], [33], [34], [35], [36], [37], [38], [39], [40], [41], [42], [43], [44], [45], [46], [47], [48], [49], [50]] }
+# Een lange zwem in zone 2 telt als rustig; zo staat hij er voor een zwemrace ook.
+[swim_time.words.swim_long]
+rpe = [3, 4]
+work = { nl = "Rustig", en = "Easy" }
+cue = { nl = "Rustig, RPE 3-4: een gelijkmatig tempo dat je alle stukken volhoudt; let op je techniek als je moe wordt.", en = "Easy, RPE 3-4: an even pace you hold in every part; mind your technique when tired." }
+[swim_time.words.swim_continuous]
+rpe = [3, 4]
+work = { nl = "Rustig", en = "Easy" }
+cue = { nl = "Rustig, RPE 3-4: gelijkmatig en zonder stop; zwem rechtuit en kijk elke 8 tot 10 slagen vooruit.", en = "Easy, RPE 3-4: even and without a stop; swim straight and sight every 8 to 10 strokes." }
 
 # Wat het doel vraagt. first_choice: de methode die een sporter als eerste krijgt aangeboden.
 [goals.half]
@@ -2232,7 +2251,7 @@ build = [["swim_race", 5, 200], ["swim_race", 4, 300], ["swim_race", 4, 400], ["
 second = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 8, 100], ["swim_css", 10, 100]]
 [methods.css.keys.1500m.large]
 base = [["swim_css", 10, 100], ["swim_css", 6, 200], ["swim_css", 7, 200], ["swim_css", 8, 200]]
-second_base = [["swim_steady", 3, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 5, 400]]
+second_base = [["swim_steady", 3, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400], ["swim_steady", 4, 400]]
 build = [["swim_race", 6, 200], ["swim_race", 5, 300], ["swim_race", 4, 400], ["swim_race", 5, 400]]
 second = [["swim_css", 8, 100], ["swim_css", 10, 100], ["swim_css", 10, 100], ["swim_css", 12, 100]]
 [methods.css.keys.3800m.small]

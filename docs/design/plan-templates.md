@@ -156,7 +156,10 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
 - What is enough is the longest swim without a stop, in metres, next to the week.
 - Every session works by swim pace and by feel. Heart rate is no measure for a swim here.
 - A race in a pool and one in open water have the same template.
-- In the build the long swim goes without a rest. Without a pool there is no swim template.
+- The longest part without a stop grows through the base: with `unbroken` a long swim gets the
+  longest parts that follow on what was swum so far (`_unbroken`). In the build the long swim
+  goes without a rest, as soon as that is no big jump any more (`jump`).
+- A threshold set has a most in minutes too (`set_minutes_max`), for a slow swimmer. Without a pool there is no swim template.
 
 `tests/test_swim_goals.py` holds these for swimmers from 1:20 to 3:20 per 100 m.
 
