@@ -1124,7 +1124,8 @@ def season(
                 least = rules["second_week_share"] * min(wanted, wanted if room is None else room)
                 without = long + held - _minutes(any_measure, *_key(second)) + (spare + 1) * top
                 kept = rules["second_kept_share"] * min(without, wanted)
-                least = min(least, max(g["enough"]["minutes"], kept))
+                if spare:  # with no easy session left in it the week would fall too far
+                    least = min(least, max(g["enough"]["minutes"], kept))
                 second = second if long + held + spare * top >= least else None
         # An easy run with strides: its length is the knowledge base's (``[rules] strides``).
         stride = rules["strides"]
