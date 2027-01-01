@@ -1393,6 +1393,11 @@ class _Maker:
             {r["date"] for r in asked.between},
             lambda sport, day: sport in limits.paused_sports(self.limits, day),
         )
+        if self._without(asked, FIXED_MOMENTS, self.moments):
+            self.moments, self.events = [], replace(self.events, moments=())
+        found = self.events
+        if self._without(asked, EVENTS, found.off or found.quiet or found.hard):
+            self.events = replace(template_events.NONE, moments=found.moments, room=found.room)
         swim = [pt.DAYS[d] for d in self._prefs().get("swim_days") or []]
         self.swim_days = tuple(d for d in swim if d in days)
 
