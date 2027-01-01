@@ -368,6 +368,7 @@ class Start:
     never: frozenset[str] = frozenset()  # workouts the athlete does not want
     varied: bool = False  # other forms of the same session, or the same form growing
     strength: int | None = None  # at most so many strength sessions a week
+    strength_open: bool = False  # the athlete said nothing about strength
     off: frozenset[tuple[int, str]] = frozenset()  # (weeks to the race, day) without the sport
     race_day: str = "sun"
     races: tuple[template_races.Race, ...] = ()  # the other races of the season
@@ -1713,6 +1714,16 @@ def _season(
         if beside and room is not None:  # shorter, before it goes
             rest = room - long - sum(s["did"]["minutes"] for s in fixed)
             short = min(short, max(int(rest / to) * to, stride["least_minutes"]))
+        if kind == "taper" and fixed and full:
+            # A moment longer than the session it stands for costs no training of the week: the
+            # shortest easy one stays, as long as the taper is light enough with it.
+            shortest = min(low, easy_minutes["race"][0])
+            use = _minutes(any_measure, *_key(entry), css) if entry else short
+            held = sum(s["did"]["minutes"] for s in fixed) + long + (use if on else 0)
+            count = len(fixed) + bool(long) + bool(on)
+            lacks = count < min(every[kind], len(day["days"])) and wanted - held < low / 2
+            if lacks and held + shortest <= _round(rules["taper_most_share"] * max(full), to):
+                low, wanted = shortest, max(wanted, held + shortest)
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
@@ -1739,6 +1750,8 @@ def _season(
         starts = phase == "base" and len(out) < m["strength_start_weeks"]
         names = m["strength_templates"].get("start" if starts else phase) or []
         n = m["strength"][f"load_{phase}" if kind == "load" else kind]
+        if start.strength_open and asked["week"][1] < rules["strength_twice_minutes"]:
+            n = min(n, 1)  # without a wish it stays beside the sport, never more than that
         n = max(n - len(near.counts_as(STRENGTH)), 0)
         n = min(n, len(now["strength"]), n if start.strength is None else start.strength)
         for i in range(0 if past else n):
