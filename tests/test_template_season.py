@@ -2904,6 +2904,29 @@ def test_a_start_from_nothing_is_said_in_words():
         assert ("Beginnen met wandelen en lopen" in text) is named
 
 
+@pytest.mark.parametrize("longest, week, quality", [(60, 120, 0), (90, 240, 20), (120, 300, 25)])
+def test_six_hours_hold_the_smallest_time_trial_plan(runtime, on, seeded, longest, week, quality):
+    """With both strength sessions of the base, and for who rides more as well."""
+    _settings(
+        runtime,
+        16,
+        sport="ride",
+        distance="time_trial",
+        method="coggan",
+        hours_min=2,
+        hours_max=6,
+        training_days=[1, 3, 5, 6],
+        starting_point={
+            "day": TODAY.isoformat(),
+            "ride": {"longest": longest, "week": week, "quality": quality},
+        },
+    )
+    found = _answer(runtime).season
+    assert found is not None and max(w["hours"] for w in found["weeks"]) <= 6.25
+    strength = [sum(s["sport"] == "strength" for s in w["sessions"]) for w in found["weeks"]]
+    assert max(strength) == 2
+
+
 def test_too_few_hours_for_a_ride_plan_leaves_no_other_plan_in_its_place(runtime, on, seeded):
     _settings(
         runtime,

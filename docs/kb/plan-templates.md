@@ -42,7 +42,7 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Drempel en VO2max op de fiets: 8 keer 4 minuten op 85 % van het piekvermogen gaf de grootste winst op een tijdrit van 40 km, 2,8 % (Stepto 1999, doi:10.1097/00005768-199905000-00018). Zes tot twaalf sessies van 6 tot 9 keer 5 minuten maakten getrainde fietsers in 4 tot 7 weken ook sneller (Lindsay 1996, doi:10.1097/00005768-199611000-00013; Westgarth-Taylor 1997, doi:10.1007/s004210050164). Dat waren kleine groepen getrainde fietsers, op 80 % van hun piekvermogen. Bij ons staat er hooguit 5 keer 5 minuten, want onze zone loopt door tot 120 % van FTP. Dat is oordeel. Wie nog geen hard werk deed, krijgt ook in een kort seizoen eerst twee keer tempo of sweetspot.
 - Racevermogen op de fiets: tijdrit 95 tot 100, wegwedstrijd 85 tot 95 en gran fondo 72 tot 80 % van FTP. De eerste twee volgen Coggans intensiteit per soort rit, uit de tweede hand; de gran fondo is oordeel, net onder zijn 75 tot 85 % omdat de dag langer duurt. Die 95 tot 100 % past bij een tijdrit van ongeveer een uur. Een kortere gaat harder: FTP is hier 95 % van wat je 20 minuten volhoudt, dus in een tijdrit van 20 minuten is dat ongeveer 105 %. Hoe zwaar het telt (99, 94 en 84) is ons oordeel.
 - Piramidaal en Friel voor de gran fondo: minstens 80 % rustig en één sleutelsessie per week. Piramidaal gaat van tempo naar drempel; Friel begint met kracht op de fiets en tempo, dan sweetspot, dan lange blokken rond de drempel. De volgorde per week is van ons.
-- Wat genoeg is voor een fietsrace is oordeel: 90 minuten en 4 uur per week voor een tijdrit, 2,5 en 5,5 uur voor een wegwedstrijd, 4 en 7 uur voor een gran fondo. Schema's voor een rit van 160 km hebben een langste rit van 4 tot 6 uur. Van niets duurt het minstens 12 weken tot een wegwedstrijd en 16 tot een gran fondo.
+- Wat genoeg is voor een fietsrace is oordeel: 90 minuten en 4 uur per week voor een tijdrit, 2,5 en 5,5 uur voor een wegwedstrijd, 4 en 7 uur voor een gran fondo. Kracht komt daar nog bij: het kleinste tijdritschema vraagt in zijn zwaarste week 5 tot ruim 6 uur, naar waar je begint. Wie daar geen tijd voor heeft, krijgt geen schema en leest waarom. Schema's voor een rit van 160 km hebben een langste rit van 4 tot 6 uur. Van niets duurt het minstens 12 weken tot een wegwedstrijd en 16 tot een gran fondo.
 - Fietsen op hartslag: de omrekening `[ride_power]` in `workout-method`.
 - Tempo voor de halve marathon (95 tot 98 % van het tempo dat je een uur volhoudt): uitgerekend met de formules van Daniels en Gilbert, voor lopers van ongeveer 1:18 tot 2:20 uur.
 - Drempel op hartslag: Friel. Vermogen: interpretatie van de vijf zones in `workout-method`. Overige grenzen: interpretatie.
@@ -1174,12 +1174,13 @@ taper_share = 0.6
 long = 90
 minutes = 240
 [goals.time_trial.sizes.small]
+# Een rustige rit tot 75 minuten: met twee keer kracht past de zwaarste week dan in 6 uur.
 days_min = 3
 long_from = 75
 long_to = 120
 week_minutes = [180, 300]
 sessions = { load = 3, recovery = 3, peak = 3, taper = 3, race = 2 }
-easy_minutes = { load = [30, 90], recovery = [30, 60], peak = [45, 75], taper = [40, 60], race = [30, 45] }
+easy_minutes = { load = [30, 75], recovery = [30, 60], peak = [45, 75], taper = [40, 60], race = [30, 45] }
 [goals.time_trial.sizes.middle]
 days_min = 4
 long_from = 90
