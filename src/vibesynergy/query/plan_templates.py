@@ -1289,8 +1289,8 @@ def _season(
             long = min(long, easy_minutes["race"][1])
         fixed = [s for s in template_events.rows(near, easy_load) if s["sport"] == g["sport"]]
         held = sum(s["did"]["minutes"] for s in fixed)
+        whole = wanted
         if near.races or fixed or near.lent:
-            whole = wanted
             wanted = near.minutes(whole)
             if near.lent and not near.races:  # never so much that one run is left
                 wanted = max(wanted, min(whole, max(long, held) + easy_minutes[kind][0]))
@@ -1446,9 +1446,10 @@ def _season(
                 # cost more of the week than it is worth, unless the week is enough for the goal.
                 held += sum(_minutes(any_measure, *_key(x)) for x in (entry, second) if x)
                 spare = max(min(now["runs"], len(day["days"])) - 3 - len(fixed), 0)
-                least = rules["second_week_share"] * min(wanted, wanted if room is None else room)
+                # The week with what it lends to a race block: that brings no hard session in.
+                least = rules["second_week_share"] * min(whole, whole if room is None else room)
                 without = long + held - _minutes(any_measure, *_key(second)) + (spare + 1) * top
-                kept = rules["second_kept_share"] * min(without, wanted)
+                kept = rules["second_kept_share"] * min(without, whole)
                 if spare:  # with no easy session left in it the week would fall too far
                     least = min(least, max(g["enough"]["minutes"], kept))
                 second = second if long + held + spare * top >= least else None
