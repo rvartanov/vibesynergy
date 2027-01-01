@@ -216,6 +216,23 @@ def test_a_goal_the_ai_coach_set_stays_and_counts_once(who):
     _agree(_shown(who, seen), _raw(who))
 
 
+def test_a_goal_set_for_a_sport_without_a_workout_counts(who):
+    start = str(MONDAY + timedelta(weeks=3))
+    plan_model.set_target(
+        who.rt.engine,
+        week=int(_stored(who)[start]["n"]),
+        sport="swim",
+        time_s=3600,
+        reason="a swim beside it",
+        author="client:agent-a",
+    )
+    meant = _raw(who)
+    _agree(_shown(who), {**meant, start: meant[start] + 60})
+    seen = _set(who, hours_max=5.5)
+    meant = _raw(who)
+    _agree(_shown(who, seen), {**meant, start: meant[start] + 60})
+
+
 def test_goals_an_earlier_version_left_behind_count_nowhere(who):
     """It kept the strength goals when strength was switched off."""
     _set(who, strength=False)

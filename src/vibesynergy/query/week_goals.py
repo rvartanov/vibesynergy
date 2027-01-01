@@ -6,8 +6,9 @@ template, and a week whose goals were set by hand, name strength apart. So the t
 itself is planned at is its goal without the strength that is ``within`` it, and a total that
 adds the strength sessions to that counts them once.
 
-A goal can also be left over from an earlier plan: the week has neither hours nor a session of
-that sport, and the sport is not in the plan any more. Such a goal counts nowhere.
+A goal can also be left over from an earlier plan: a builder wrote it, and the week has neither
+hours nor a session of that sport any more. Such a goal counts nowhere, and neither does a strength
+goal once the plan has no strength. Any other goal that somebody set counts, also without a session.
 
 Nothing is stored here: the hours, the goals, the sessions and the revision that wrote them say
 it, so a plan that was stored before is read the same way.
@@ -158,12 +159,11 @@ def read(
             ]
         took: dict[date, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         inside: dict[date, float] = defaultdict(float)
-        going_on: set[str] = set()  # the sports the plan still has from this week on
+        going_on = False  # whether the plan still has strength from this week on
         for s in sessions:
             sport, monday = _sport(s), _monday(s["date"])
             took[monday][sport] += s["duration_s"] or 0
-            if monday >= this:
-                going_on.add(sport)
+            going_on = going_on or (sport == STRENGTH and monday >= this)
             if sport == STRENGTH and monday in bare and _built(s):
                 inside[monday] += s["duration_s"] or 0
         concerned = {k for k in goals if k in asked or k[0] in inside}
@@ -175,7 +175,9 @@ def read(
         name = family(sport) or sport
         if took[monday].get(name):
             continue
-        if name not in going_on or goals[monday, sport].get("version") not in hand:
+        # One that somebody set stays; for strength only while the plan has it (it has a switch).
+        on = name != STRENGTH or going_on
+        if not on or goals[monday, sport].get("version") not in hand:
             del out[monday, sport]
     for monday, seconds in inside.items():
         if only.get(monday.isoformat()) == plan_week_hours.COVERS_ENDURANCE:
