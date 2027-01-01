@@ -1485,6 +1485,10 @@ def _season(
             long = _round(near.long(g["sport"], long, own), to)
         if near.after_long is not None:
             long = min(long, _round(longs.last * near.after_long, to))
+        if kind == "recovery" and fixed and (most := _block_most(out)) is not None:
+            # Beside the athlete's own moments a load week can have less room for training than
+            # a recovery week, which then would be the largest of its block.
+            room, wanted = min(most, most if room is None else room), min(wanted, most)
         whole_room = room
         limit = None  # what the season from the start held: a week under way holds no more
         if first_plan:
@@ -1670,6 +1674,9 @@ def _season(
         most = usual_top if kind == "recovery" else low + stride["above_easy_minutes"]
         short = min(most, max(_round(wanted / stride["week_parts"], to), stride["least_minutes"]))
         short = min(short, top)
+        if kind == "recovery" and fixed and room is not None:  # shorter, before it goes
+            rest = room - long - sum(s["did"]["minutes"] for s in fixed)
+            short = min(short, max(int(rest / to) * to, stride["least_minutes"]))
 
         sessions: list[dict[str, Any]] = []
         lost: list[dict[str, Any]] = []
@@ -1862,6 +1869,19 @@ def _demanding(rules: dict[str, Any], x: dict[str, float], sport: str = "run") -
     the day hard as threshold work does; they count for the room around the day only."""
     hard = _hard(rules, {**x, "threshold": x["threshold"] + x.get(SHOWN, 0.0)})
     return hard or x["minutes"] >= long_day(rules, sport)
+
+
+def _block_most(out: list[dict[str, Any]]) -> float | None:
+    """The minutes of the largest load week since the last recovery week; None without one, or
+    when a limit took days out of them: that says nothing about the block."""
+    block = []
+    for week in reversed(out):
+        if week["kind"] not in ("load", "peak"):
+            break
+        if week["off"]:
+            return None
+        block.append(week["meant"]["week"])
+    return max(block, default=None)
 
 
 def _week_limit(method: Method, week: dict[str, Any], css: float | None = None) -> dict[str, float]:

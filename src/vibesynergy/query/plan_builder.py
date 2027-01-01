@@ -2667,6 +2667,20 @@ def _sessions(
         if got <= left + 5 or factor <= 0.05:
             break
         factor *= left / got
+    kept = getattr(grow, "kept", None)
+    for i in held if kept is not None else ():
+        # The set of the load week before, when only the rounding of the week made it smaller:
+        # within the same five minutes above its hours that the week may have anyway.
+        spec, row = shared_specs[i], shared_rows[i]
+        params = kept(spec[1], spec[4], spec[2])
+        if params is None or params == row["params"]:
+            continue
+        was = {**_render(start, spec[0], spec[1], spec[2], params, method), "role": spec[4]}
+        high = caps[i][1] if caps[i] is not None else None
+        more = was["minutes"] - row["minutes"]
+        total = sum(r["minutes"] for r in shared_rows) + more
+        if 0 < more <= 5 and total <= left + 5 and (high is None or was["minutes"] <= high):
+            shared_rows[i] = was
     if fill:
         # Also when the set sessions scaled the shares down (#810): a session at its maximum
         # or its step leaves minutes over that another shared session can still take.
@@ -4369,6 +4383,8 @@ class LongSessions:
         self._targets: dict[tuple[str, str], list[float | None]] = {}
         self._asked: dict[tuple[str, str], dict[str, Any]] = {}
         self._started: set[str] = set()
+        # Per phase, sport, role and template the parameters of the last key session.
+        self.keys: dict[tuple[Any, ...], dict[str, Any]] = {}
         self.no_step: set[str] = set()
         self.start: dict[str, dict[str, Any]] = {}
         self.short: dict[str, list[dict[str, Any]]] = {}
@@ -4478,6 +4494,17 @@ class LongSessions:
         self._asked = {}
         return _WeekLong(self, index)
 
+    @staticmethod
+    def _phase(week: dict[str, Any]) -> tuple[Any, str]:
+        return week.get("segment"), week.get("method_phase") or week["phase"]
+
+    def kept(self, index: int, sport: str, role: str, template: str) -> dict[str, Any] | None:
+        """The parameters of this key session in the load week before in the same phase."""
+        week = self.frame[index]
+        if week["kind"] != "load":
+            return None
+        return self.keys.get((*self._phase(week), sport, role, template))
+
     def done(self, index: int, sessions: list[dict[str, Any]]) -> None:
         """Take in the week as it was built: where each growing session stands, and what
         it lacks of the KB's target or of what the athlete does now."""
@@ -4485,6 +4512,9 @@ class LongSessions:
         if week["kind"] != "load":
             return
         start = week["monday"].isoformat()
+        for s in sessions:
+            if s.get("role") in KEY_ROLES and not s.get("eased_for") and s.get("params"):
+                self.keys[(*self._phase(week), s["sport"], s["role"], s["template"])] = s["params"]
         for (sport, role), asked in sorted(self._asked.items()):
             mine = [
                 s["minutes"]
@@ -4570,6 +4600,9 @@ class _WeekLong:
 
     def most(self, sport: str, role: str | None) -> float | None:
         return self.owner.bounds(sport, role, self.index)[1]
+
+    def kept(self, sport: str, role: str, template: str) -> dict[str, Any] | None:
+        return self.owner.kept(self.index, sport, role, template)
 
     def scaled(self, spec: Spec) -> Spec:
         return self.owner.scaled(spec)
