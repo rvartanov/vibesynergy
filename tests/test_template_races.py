@@ -340,10 +340,10 @@ def test_races_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
     assert not any(n["kind"].startswith("race") for n in season["notes"])
 
 
-def _left_out(rt, *codes: str) -> dict[str, Any]:
+def _left_out(rt, *codes: str, longest: int = 75, week: int = 160) -> dict[str, Any]:
     """The season of an athlete with answers about the start, who leaves out of it what the
     plan form says stands in the way: then there is a plan, and it says so."""
-    said = {"longest": 75, "week": 160, "quality": 0}
+    said = {"longest": longest, "week": week, "quality": 0}
     _choose(rt, starting_point={"day": TODAY.isoformat(), "run": said})
     with pytest.raises(plan_builder.Stays) as stays:
         _answer(rt)

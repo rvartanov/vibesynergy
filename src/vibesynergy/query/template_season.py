@@ -1334,6 +1334,12 @@ class _Maker:
         self.gone: list[str] = []  # what there is and the athlete leaves out of the plan
         if self._without(asked, RACE_BETWEEN, asked.between):
             asked = replace(asked, between=[])
+        every = kb["methods"][asked.method]["recovery_every"]
+        if self._without(asked, RHYTHM, _chosen(engine, asked)["every"] not in (None, every)):
+            asked = replace(asked, chosen=asked.chosen - {"rhythm"})
+        taper = _chosen(engine, asked)["taper"]
+        if self._without(asked, TAPER, taper not in (None, kb["goals"][asked.goal]["taper_weeks"])):
+            asked = replace(asked, chosen=asked.chosen - {"taper_weeks"})
         self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
         self.data_dir = data_dir
         self.origin, self.plan_id = origin, plan_id

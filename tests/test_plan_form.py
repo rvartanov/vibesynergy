@@ -486,10 +486,12 @@ def test_the_preview_of_a_first_plan_says_where_you_start_and_the_outlook(runtim
 
 def test_the_preview_says_why_no_template_fits(runtime):
     kb_seeds.sync(runtime.engine, create_only=True)
-    _settings(runtime, plan=False, **{**HALF, "type": "trail"})
+    _settings(runtime, plan=False, **{**HALF, "method": "maf"})
     said = _said(TODAY, MONDAY, longest=60)
     seen = _look(runtime, TODAY, starting_point=said)
-    assert seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "dit soort parcours"
+    assert (
+        seen["template"]["kind"] == "weeks" and seen["template"]["why"] == "deze trainingsmethode"
+    )
 
 
 def test_without_the_choice_for_a_template_the_preview_is_as_it_was(runtime):
