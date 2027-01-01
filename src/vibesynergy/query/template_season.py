@@ -598,7 +598,7 @@ def _read(
         method=method,
         key=key,
         upcoming=[r for r in own_races.rows(engine, today, since=start) if r["date"] >= start],
-        between=[r for r in rows if r["date"] < race and r["priority"] != "A"],
+        between=[r for r in rows if r["date"] < race],
         left=_left_out(current, key),
     )
     return asked if asked.weeks >= 1 else TOO_CLOSE
@@ -1319,8 +1319,10 @@ class _Maker:
         )
 
         self.gone: list[str] = []  # what there is and the athlete leaves out of the plan
-        if self._without(asked, RACE_BETWEEN, asked.between):
-            asked = replace(asked, between=[])
+        # An A race just before the season is behind the athlete: that one is no choice.
+        behind = [r for r in asked.between if r["priority"] == "A"]
+        if self._without(asked, RACE_BETWEEN, [r for r in asked.between if r not in behind]):
+            asked = replace(asked, between=behind)
         self.engine, self.today, self.kb, self.asked = engine, today, kb, asked
         self.data_dir = data_dir
         self.origin, self.plan_id = origin, plan_id
@@ -1600,6 +1602,7 @@ class _Maker:
                 weeks, notes = self._weeks(found, behind)
                 over = [w["start"] for w in weeks if w["hours"] > most]
                 running = self._running(found, behind)
+                notes += self._on_days_away(found, behind)
                 made = (found, size, athlete, weeks, notes, outlook, running)
                 if not over:
                     self._finish(*made)
@@ -1633,10 +1636,11 @@ class _Maker:
             without.append((FIXED_MOMENTS, {"events": replace(mine, moments=())}))
         if mine.off or mine.quiet or mine.hard:
             without.append((EVENTS, {"events": none}))
-        if self.races:
+        behind = tuple(r for r in self.races if r.priority == "A")  # no choice any more
+        if behind != self.races:
             without += [
-                (RACE_BETWEEN, {"races": ()}),
-                (RACE_BETWEEN, {"races": (), "events": none}),
+                (RACE_BETWEEN, {"races": behind}),
+                (RACE_BETWEEN, {"races": behind, "events": none}),
             ]
         for code, less in without:
             found = self._template(size, replace(athlete, **less), [])
@@ -1790,6 +1794,27 @@ class _Maker:
         notes += self.race_notes + plan_builder.completeness_notes(out, 0, {})
         return out, notes + light.notes() + limits.season_notes(self.limits, counts)
 
+    def _on_days_away(self, found: dict[str, Any], behind: int) -> list[dict[str, Any]]:
+        """The long and hard sessions of the running week on a day the athlete is away: that
+        week stays as it is stored, so it is said that they are still there."""
+        from vibesynergy.query import plan_builder
+
+        if self.partial or not behind:
+            return []
+        monday, week = self.first + timedelta(days=7 * (behind - 1)), found["weeks"][behind - 1]
+        away = template_events.week(found["start"], week["to_race"]).away
+        stay = [
+            {"kind": "away_stays", "sport": s["sport"], "role": ROLES.get(s["role"], s["role"])}
+            for s in week["sessions"]
+            if s["day"] in away
+            and s["role"] in template_races.NAMED
+            and "at" not in s  # not done yet
+            and monday + timedelta(days=pt.DAYS.index(s["day"])) >= self.today
+        ]
+        return plan_builder.completeness_notes(
+            [{"start": monday.isoformat(), "checks": stay}], 0, {}
+        )
+
     def _gave(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:
         """A session that made way for a race, an event or a fixed moment, as the week
         calculation names one."""
@@ -1800,6 +1825,8 @@ class _Maker:
         kind = "race_dropped" if why == "race" else "dropped"
         if s.get(template_races.AS_LONG):
             kind = "race_long" if why == "race" else "fixed_long"
+        elif s.get(template_races.AS_KEY):
+            kind = "fixed_key"
         return plan_builder._problem(done, kind, why)  # pyright: ignore[reportPrivateUsage]
 
     def _session(self, monday: date, s: dict[str, Any]) -> dict[str, Any]:

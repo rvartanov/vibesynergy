@@ -13,8 +13,19 @@ from typing import Any
 
 import pytest
 import template_replay as replay
-from test_template_life import LIGHT, NOW, _made
-from test_template_races import DAYS, PAIRS, RUNNERS, _at, _left_out, _minutes, _roles, _tools, _who
+from test_template_life import LIGHT, NOW, _made, switch_on
+from test_template_races import (
+    DAYS,
+    PAIRS,
+    RUNNERS,
+    _at,
+    _left_out,
+    _minutes,
+    _roles,
+    _tools,
+    _who,
+    unnamed,
+)
 from test_template_season import (
     HALF,
     MONDAY,
@@ -34,10 +45,13 @@ from test_template_season import (
 )
 
 from vibesynergy.query import (
-    kb_seeds,
+    fixed_events,
     plan_builder,
     plan_templates,
+    plan_texts,
     race_events,
+    template_life,
+    template_races,
     template_season,
     triathlon_templates,
 )
@@ -99,6 +113,79 @@ def test_the_long_run_gives_its_day_to_a_club_training_and_stays():
     long_one = Events(moments=_every_week(6, "run", 120, "moderate"))
     week = _at(_laid(*HALF_PLAN, long_one)[1], 6)
     assert not _roles(week, "long") and [s["role"] for s in week["gave"]] == ["long"]
+
+
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
+def test_a_hard_club_training_never_takes_the_work_at_race_pace(goal):
+    """It takes the general hard work, which is named; race pace goes on another day."""
+    who = ("pyramidal", goal, "experienced", 5, 16)
+    module, plain = _laid(*who, Events())
+    _, season = _laid(*who, Events(moments=_every_week(1, "run", 60, "hard")))
+    assert module.faults(*_tools(), season) == [] == unnamed(plain, season)
+
+    def paced(week: dict[str, Any]) -> list[str]:
+        named = ("run_race_blocks", "run_long_race")
+        return sorted(s["template"] for s in week["sessions"] if s["template"] in named)
+
+    for was, now in zip(plain["weeks"], season["weeks"], strict=True):
+        assert paced(now) == paced(was), now["to_race"]
+        assert now["to_race"] == 0 or ("tue", FIXED) in _held(now)
+    gone = [s for w in season["weeks"] for s in w["gave"] if s["role"] == "key"]
+    assert gone and all(s[template_races.AS_KEY] for s in gone)
+    assert module.outlook(*_tools(), season) == {"state": "on_course", "reasons": []}
+
+
+def test_race_pace_without_a_day_goes_in_the_long_run_or_counts_as_missed():
+    who = ("pyramidal", "half", "trains", 5, 20)
+    module, _ = _laid(*who, Events())
+    club = Events(moments=_every_week(5, "run", 120, "hard"))  # the long run, on a Saturday
+    found = module.outlook(*_tools(), _laid(*who, club)[1])
+    assert found["state"] == "not_enough"
+    lack = next(r for r in found["reasons"] if r["code"] == "race_pace")
+    assert lack["reached"] < lack["wanted"]
+    # One that had no room is tight and is said; the plan is still there.
+    template = {**_laid(*who, Events())[1]}
+    template["weeks"] = [
+        {**w, plan_templates.PACED: [1 if w["to_race"] else 0, 1]} if w["to_race"] < 3 else w
+        for w in template["weeks"]
+    ]
+    found = module.outlook(*_tools(), template)
+    assert found["state"] == "tight"
+    assert found["reasons"] == [{"code": "race_pace", "reached": 2, "wanted": 3}]
+
+
+def test_with_few_days_race_pace_goes_in_the_long_run():
+    who = ("pyramidal", "10k", "trains", 4, 20)
+    plain = _laid(*who, Events())[1]
+    season = _laid(*who, Events(moments=_every_week(2, "run", 60, "hard")))[1]
+    there = [
+        w["to_race"]
+        for w, was in zip(season["weeks"], plain["weeks"], strict=True)
+        if any(s["template"] == "run_long_race" for s in w["sessions"])
+        and not any(s["template"] == "run_long_race" for s in was["sessions"])
+    ]
+    assert there == [5, 3, 2, 1]
+
+
+def test_the_race_week_keeps_race_pace_off_the_day_of_a_club_run():
+    club = (Moment(1, "run", 45, "moderate"),)  # the Tuesday of the race week
+    plain, season = (_at(_laid(*HALF_PLAN, Events(moments=m))[1], 0) for m in ((), club))
+    assert _roles(plain, "key") == ["tue"]
+    assert ("tue", FIXED) in _held(season) and "tue" not in _roles(season, "key")
+
+
+@pytest.mark.parametrize("goal", ["sprint_tri", "olympic_tri", "half_tri", "full"])
+def test_an_easy_club_run_costs_a_triathlete_no_hard_run(goal):
+    for days, (load, minutes) in itertools.product((5, 6), (("easy", 45), ("moderate", 60))):
+        weeks = 30 if goal == "full" else 16
+        who = ("friel", goal, "trains", days, weeks)
+        module, plain = _laid(*who, Events())
+        club = Events(moments=_every_week(3, "run", minutes, load, weeks))
+        _, season = _laid(*who, club)
+        gone = [s for w in season["weeks"] for s in w["gave"]]
+        assert not [s for s in gone if s["role"] in ("key", "test", "brick")], (days, load)
+        assert module.faults(*_tools(), season) == [] == unnamed(plain, season)
+        assert module.outlook(*_tools(), season)["state"] == "on_course"
 
 
 def test_a_holiday_costs_what_it_costs_and_the_weeks_after_it_build_up_again():
@@ -201,6 +288,8 @@ def test_events_and_moments_in_any_season_leave_no_fault(method, goal):
         events = _some(dice, weeks, three)
         module, season = _laid(method, goal, runner, days, weeks, events)
         assert module.faults(*_tools(), season) == [], (runner, days, weeks, events)
+        _, plain = _laid(method, goal, runner, days, weeks, Events())
+        assert unnamed(plain, season) == [], (runner, days, weeks, events)
         states.add(module.outlook(*_tools(), season)["state"])
     assert {"on_course", "tight"} & states
 
@@ -244,8 +333,7 @@ def test_a_little_around_a_week_away_is_never_worse_than_nothing(goal):
 
 @pytest.fixture
 def on(monkeypatch, runtime):
-    monkeypatch.setenv(template_season.ENV, "1")
-    kb_seeds.sync(runtime.engine, create_only=True)
+    switch_on(monkeypatch, runtime)
 
 
 def _event(rt, kind: str, day: date, **more: Any) -> int:
@@ -313,6 +401,81 @@ def test_a_club_training_that_is_new_leaves_the_running_week_as_it_is(runtime, o
     assert [r for r in rows if r["date"] <= sunday] == before
     later = [r for r in rows if r["date"] == NOW + timedelta(days=8) and r["sport"] == "Run"]
     assert [r["duration_s"] / 60 for r in later] == [60]
+
+
+@pytest.mark.parametrize(("days", "moved"), [([1, 2, 4, 5, 6], False), ([0, 1, 3, 5, 6], True)])
+def test_a_weekend_away_new_in_the_running_week(runtime, on, days, moved):
+    """The long run goes to a day still to come, or stays where it is and is named."""
+    _trained(runtime)
+    _settings(runtime, **HALF, training_days=days)
+    _apply(runtime)
+    _run_as_planned(runtime, NOW)
+    saturday = NOW + timedelta(days=5 - NOW.weekday())
+    sunday = saturday + timedelta(days=1)
+
+    def weekend() -> list[dict[str, Any]]:
+        return [r for r in _rows(runtime) if saturday <= r["date"] <= sunday]
+
+    before = weekend()
+    assert before
+    _event(runtime, "unavailable", saturday, end_date=sunday.isoformat())
+    out = _apply(runtime, NOW, whole=True)
+    said = [n for n in _notes(out, "incomplete") if n["problem"] == "away_stays"]
+    if moved:
+        assert not weekend() and not said
+        return
+    assert weekend() == before
+    monday = (saturday - timedelta(days=5)).isoformat()
+    assert [(n["role"], n["weeks"]) for n in said] == [("long", [monday])]
+    assert "still on a day you are away" in plan_texts.build(said[0], "en")
+    assert "een dag dat je weg bent" in plan_texts.build(said[0], "nl")
+
+
+def test_a_hard_club_training_that_takes_race_pace_is_the_reason(runtime, on):
+    _trained(runtime)
+    _settings(runtime, **HALF)
+    _club(runtime, MONDAY + timedelta(days=5), minutes=120, load="hard")
+    assert _answer(runtime).reasons == (template_season.FIXED_MOMENTS,)
+    _left_out(runtime, template_season.FIXED_MOMENTS)
+
+
+def test_a_moment_holds_nothing_when_it_is_optional_or_its_sport_is_paused(
+    runtime, on, monkeypatch
+):
+    race = _settings(runtime, **HALF)
+    _club(runtime, MONDAY + timedelta(days=3))
+    kb, base = _tools()
+    current = plan_builder.settings(runtime.engine, runtime.settings.data_dir, TODAY)["settings"]
+    until = MONDAY + timedelta(weeks=3)
+
+    def clubs(paused: Any = lambda sport, day: False) -> list[date]:
+        asked = (current, base, kb, "half", race, MONDAY, TODAY, set(), paused)
+        events, found = template_life.events(runtime.engine, *asked)
+        assert len(events.moments) == len(found)
+        return [day for day, _, _ in found]
+
+    every = clubs()
+    assert len(every) > 6 and every[0] < until
+    assert clubs(lambda sport, day: sport == "run" and day < until) == [
+        d for d in every if d >= until
+    ]
+    assert clubs(lambda sport, day: sport == "ride") == every
+    read = fixed_events.moments
+    monkeypatch.setattr(
+        fixed_events, "moments", lambda *a: [{**r, "frequency": "optional"} for r in read(*a)]
+    )
+    assert clubs() == []
+
+
+def test_a_moment_that_does_not_count_adds_no_minutes():
+    weeks = {}
+    for counts in (True, False):
+        club = Events(moments=_every_week(3, "run", 75, "moderate", counts=counts))
+        module, season = _laid(*HALF_PLAN, club)
+        (row,) = [s for s in _at(season, 14)["sessions"] if s["role"] == FIXED]
+        assert row["did"]["minutes"] == (75 if counts else 0)
+        weeks[counts] = module.card(*_tools(), season)
+    assert weeks[True] != weeks[False]
 
 
 def test_events_that_take_the_room_for_the_goal_are_the_reason(runtime, on):
