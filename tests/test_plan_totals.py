@@ -323,3 +323,30 @@ def test_a_strength_workout_changed_by_hand_leaves_the_run_as_it_was(who, change
     for name, weeks in _shown(who).items():
         for start, total in meant.items():
             assert weeks[start] == pytest.approx(total, abs=1), name
+
+
+def test_a_moved_strength_workout_skipped_after_a_rebuild_leaves_the_runs_as_they_were(who):
+    """The goals written after the move have the workout in its new week, so that is the week
+    whose strength a skip changes; the week it came from stays too."""
+    hours = _raw(who)
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, WEEKS - 2)]
+    here = next(
+        d
+        for d in days
+        if all(hours[str(x)] > 200 and _strength(who, x) for x in (d, d + timedelta(weeks=1)))
+    )
+    there = here + timedelta(weeks=1)
+    (one, *_) = _strength(who, here)
+    to = str(one["date"] + timedelta(weeks=1))
+    who.ask("plan/session/move", {"session_id": one["id"], "date": to})
+    was = _stored(who)
+    _set(who, hours_min=2, hours_max=3)
+    weeks = _stored(who)
+    assert all(weeks[str(d)]["goals"] != was[str(d)]["goals"] for d in (here, there))
+    assert one["id"] in {s["id"] for s in _strength(who, there)}
+    before = {d: _own(who, str(d)) for d in (here, there)}
+    who.ask("plan/session/skip", {"session_id": one["id"]})
+    after = {d: _own(who, str(d)) for d in (here, there)}
+    assert after[here] == pytest.approx(before[here], abs=1)
+    less = before[there][1] - one["duration_s"] / 60
+    assert after[there] == pytest.approx((before[there][0], less), abs=1)

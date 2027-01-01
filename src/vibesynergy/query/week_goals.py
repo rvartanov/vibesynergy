@@ -108,32 +108,66 @@ def _built(row: dict[str, Any]) -> bool:
 HAND = ("session", "move", "skip", "put_back")  # a change of one session, in a version's summary
 
 
-def _touched(conn: Any, plan_id: str, since: int) -> dict[str, list[int]]:
-    """Per strength session changed by hand after version ``since`` those versions, in order."""
+Edit = tuple[int, str, Any]  # the version, which of ``HAND``, and for a move the new day
+
+
+def _touched(
+    conn: Any, plan_id: str, since: int
+) -> tuple[dict[str, list[Edit]], dict[str, dict[str, Any]]]:
+    """Per strength session changed by hand after version ``since`` all its changes by hand, in
+    order; and those sessions as they are stored now, whatever their status."""
     rows = conn.execute(
         select(plan_version.c.n, plan_version.c.summary)
-        .where(plan_version.c.plan_id == plan_id, plan_version.c.n > since)
+        .where(plan_version.c.plan_id == plan_id)
         .order_by(plan_version.c.n)
     ).all()
-    out: dict[str, list[int]] = defaultdict(list)
+    edits: dict[str, list[Edit]] = defaultdict(list)
     for r in rows:
         for key in HAND:
             found = (r.summary or {}).get(key)
             if found:
-                out[str(found[0] if isinstance(found, list) else found)].append(r.n)
-    if not out:
-        return {}
+                ident, day = found if isinstance(found, list) else (found, None)
+                edits[str(ident)].append((r.n, key, day))
+    edits = {ident: found for ident, found in edits.items() if found[-1][0] > since}
+    if not edits:
+        return {}, {}
     known = conn.execute(
-        select(plan_session.c.id, plan_session.c.sport, plan_session.c.slot).where(
-            plan_session.c.plan_id == plan_id, plan_session.c.id.in_(out)
-        )
+        select(
+            plan_session.c.id,
+            plan_session.c.sport,
+            plan_session.c.slot,
+            plan_session.c.date,
+            plan_session.c.duration_s,
+        ).where(plan_session.c.plan_id == plan_id, plan_session.c.id.in_(edits))
     ).mappings()
-    strength = {r["id"] for r in known if _sport(dict(r)) == STRENGTH}
-    return {ident: found for ident, found in out.items() if ident in strength}
+    now = {r["id"]: dict(r) for r in known if _sport(dict(r)) == STRENGTH}
+    return {ident: found for ident, found in edits.items() if ident in now}, now
+
+
+def _replayed(
+    state: dict[str, Any], edits: list[Edit], after: list[Edit], now: dict[str, Any]
+) -> dict[str, Any]:
+    """``state`` of a session with ``edits`` by hand over it; ``after``: the changes by hand that
+    followed. What a session was set to is not written down: it is as it is now, unless it
+    was changed again."""
+    out = dict(state)
+    for n, (_, key, day) in enumerate(edits):
+        if key == "move":
+            out["date"] = day
+        elif key == "session":
+            rest = {k for _, k, _ in (*edits[n + 1 :], *after)}
+            out["status"] = "planned"
+            if "session" not in rest:
+                out["duration_s"] = now["duration_s"]
+                if "move" not in rest:
+                    out["date"] = now["date"].isoformat()
+        else:
+            out["status"] = "skipped" if key == "skip" else "planned"
+    return out
 
 
 def _as_planned(
-    conn: Any, plan_id: str, touched: dict[str, list[int]]
+    conn: Any, plan_id: str, touched: dict[str, list[Edit]]
 ) -> dict[str, list[tuple[int, dict[str, Any] | None]]]:
     """Per session what the applied revisions made of it, the newest first, by version."""
     from vibesynergy.query.plan_revision import APPLIED
@@ -160,16 +194,19 @@ def _inside(
     when its goals were written (that version; None: they are new, so as it is now)."""
     now = [s for s in sessions if _sport(s) == STRENGTH and _built(s)]
     since = [n for n in written.values() if n is not None]
-    touched = _touched(conn, plan_id, min(since)) if plan_id and since else {}
+    touched, stored = _touched(conn, plan_id, min(since)) if plan_id and since else ({}, {})
     planned = _as_planned(conn, plan_id, touched) if plan_id else {}
     out: dict[date, float] = defaultdict(float)
     for monday, version in written.items():
         rows = {str(s.get("id") or n): s for n, s in enumerate(now)}
         for ident, edits in touched.items():
-            later = [n for n in edits if version is not None and n > version]
-            was = next((s for n, s in planned.get(ident, ()) if later and n < later[0]), None)
+            later = [e for e in edits if version is not None and e[0] > version]
+            until = later[0][0] if later else 0
+            n, was = next(((n, s) for n, s in planned.get(ident, ()) if n < until), (0, None))
             if was is not None and _built(was):
-                rows[ident] = {**was, "date": date.fromisoformat(was["date"])}
+                between = [e for e in edits if n < e[0] < until]
+                found = _replayed(was, between, later, stored[ident])
+                rows[ident] = {**found, "date": date.fromisoformat(found["date"])}
         for s in rows.values():
             if _monday(s["date"]) == monday and s.get("status", "planned") == "planned":
                 out[monday] += s["duration_s"] or 0
