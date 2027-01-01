@@ -3,15 +3,34 @@ templates on and off. All names, dates and data are synthetic."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
+import pytest
 from sqlalchemy import select
-from test_after_undo import _per_week, _season, planned  # noqa: F401
-from test_template_season import MONDAY, TODAY
+from test_after_undo import SECOND, _choose, _per_week, _season, planned  # noqa: F401
+from test_plan_form import _commit
+from test_template_season import (
+    FULL,
+    MONDAY,
+    TODAY,
+    _apply,
+    _settings,
+    _swims_rides_and_runs,
+)
 from tests_helpers import add_race
 
-from vibesynergy.query import limits, plan_model, plan_revision
+from vibesynergy.query import (
+    equipment_plan,
+    kb_seeds,
+    limits,
+    plan_model,
+    plan_revision,
+    template_season,
+    workout_method,
+)
+from vibesynergy.query.plan import family
 from vibesynergy.store.schema import plan_session, plan_target, plan_week
 
 TUESDAY, THURSDAY = MONDAY + timedelta(days=1), MONDAY + timedelta(days=3)
@@ -86,10 +105,30 @@ def test_a_week_the_pause_had_built_again_returns_too(planned):  # noqa: F811
     before, aims = _week(planned, NEXT, tuesday), _aims(planned, NEXT)
     ident = _add(planned, TUESDAY)
     assert "Run" not in _sports(planned, NEXT, tuesday) and _aims(planned, NEXT) != aims
-    _end(planned, ident, tuesday)
+    _ends_with(planned, ident, tuesday, "run", aims)
     now = _week(planned, NEXT, tuesday)
     assert {i: v for i, v in now.items() if i in before} == before
-    assert _aims(planned, NEXT) == aims
+
+
+def _stands(rt: Any, monday: date, sport: str) -> tuple[float, float, float]:
+    """Of a sport in a week: the seconds of its sessions, of its hours and of its target."""
+    there = [r for r in _season(rt) if 0 <= (r["date"] - monday).days < 7]
+    hours, times = _aims(rt, monday)
+    seconds = sum(r["duration_s"] for r in there if family(r["sport"]) == sport)
+    return seconds, (hours.get(sport) or 0) * 3600, times.get(sport) or 0
+
+
+def _ends_with(rt: Any, ident: str, day: date, sport: str, most: Any) -> None:
+    """The hours and the target of a sport go up by what returns, never above ``most``."""
+    monday = day - timedelta(days=day.weekday())
+    before = _stands(rt, monday, sport)
+    _end(rt, ident, day)
+    now = _stands(rt, monday, sport)
+    assert now[0] > before[0]
+    for had, has, top in zip(
+        before[1:], now[1:], (most[0][sport] * 3600, most[1][sport]), strict=True
+    ):
+        assert abs(has - min(top, had + now[0] - before[0])) < 60
 
 
 def test_what_the_athlete_skipped_or_moved_stays_so(planned):  # noqa: F811
@@ -154,3 +193,93 @@ def test_other_exercises_that_give_way_still_do(planned):  # noqa: F811
     _end(planned, ident, TUESDAY)
     assert "Run" in _sports(planned)
     assert not [r for r in _season(planned) if "SQUAT/" in plan_model.session_text(r)]
+
+
+# --- a week that was laid out anew since ------------------------------------------------------
+
+
+def _by_form(rt: Any) -> None:
+    assert _commit(rt, TUESDAY, training_days=SECOND)["revision"]
+
+
+def _by_form_undone(rt: Any) -> None:
+    revision = _commit(rt, TUESDAY, training_days=SECOND)["revision"]
+    plan_revision.revert(rt.engine, revision, author="portal", today=TUESDAY)
+    template_season.restore(rt.engine, rt.settings.data_dir, revision)
+
+
+def _by_saving(rt: Any) -> None:
+    _choose(rt, training_days=SECOND)
+
+
+@pytest.mark.parametrize("how", [_by_form, _by_form_undone, _by_saving])
+def test_nothing_returns_in_a_week_laid_out_on_other_days(planned, how):  # noqa: F811
+    ident = _add(planned, TUESDAY)
+    how(planned)
+    now = set(_week(planned))
+    saved = limits.end(planned.engine, ident, author="portal", today=TUESDAY)
+    limits.follow(planned, saved, author="portal", today=TUESDAY)
+    assert set(_week(planned)) == now
+
+
+@pytest.fixture(params=["off", "on"])
+def three(runtime, monkeypatch, request):
+    """A plan for three sports."""
+    kb_seeds.sync(runtime.engine, create_only=True)
+    if request.param == "on":
+        monkeypatch.setenv(template_season.ENV, "1")
+    else:
+        monkeypatch.delenv(template_season.ENV, raising=False)
+    _swims_rides_and_runs(runtime)
+    _settings(runtime, **{**FULL, "builder": "template" if request.param == "on" else ""})
+    assert _apply(runtime)["revision"]
+    return runtime
+
+
+def _gone(rt: Any, sport: str) -> str:
+    return _add(rt, TUESDAY, f"no {sport} until {UNTIL}")
+
+
+def _places(rt: Any) -> set[Any]:
+    with rt.engine.connect() as conn:
+        rows = conn.execute(select(plan_session).where(plan_session.c.status == "planned"))
+        return {(r.date, family(r.sport)) for r in rows}
+
+
+def test_the_build_of_the_limit_moved_the_week(three):
+    """No two sets of sessions: either its days are as they were, or nothing returns."""
+    tuesday = NEXT + timedelta(days=1)
+    was = _places(three)
+    ident = _gone(three, "running")
+    held = {p for p in _places(three) if 0 <= (p[0] - NEXT).days < 7}
+    _end(three, ident, tuesday)
+    now = {p for p in _places(three) if 0 <= (p[0] - NEXT).days < 7}
+    assert now == held if held - was else now <= was
+
+
+def test_hours_follow_what_returns_while_another_pause_holds(three):
+    tuesday = NEXT + timedelta(days=1)
+    most = _aims(three, NEXT)
+    swims, rides = _gone(three, "swimming"), _gone(three, "cycling")
+    held = _stands(three, NEXT, "ride")
+    _ends_with(three, swims, tuesday, "swim", most)
+    assert _stands(three, NEXT, "ride") == held
+    _ends_with(three, rides, tuesday, "ride", most)
+
+
+@pytest.mark.parametrize("group, sport", [("pool", "swimming"), ("strength", "strength training")])
+def test_what_cannot_be_used_does_not_return(three, group, sport):
+    method = workout_method.load(three.engine)
+    off = {**equipment_plan.groups(method), "pool": workout_method.pool_kit(method)}[group]
+    method = replace(method, equipment={"off": off})
+    asks = {
+        r["id"]
+        for r in _season(three)
+        if TUESDAY < r["date"] < NEXT and equipment_plan._by_hand(method, {r["id"]: r}, set())
+    }
+    ident = _gone(three, sport)
+    assert asks and not asks & {r["id"] for r in _season(three)}
+    _choose(three, equipment={"off": off})
+    saved = limits.end(three.engine, ident, author="portal", today=TUESDAY)
+    limits.follow(three, saved, author="portal", today=TUESDAY)
+    assert not asks & {r["id"] for r in _season(three)}

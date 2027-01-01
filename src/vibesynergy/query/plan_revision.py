@@ -1198,25 +1198,6 @@ def _kept_reason(
     return None
 
 
-def as_before(
-    engine: Engine, plan_id: str, kind: str, items: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """The weeks or targets (``kind``) of a revision's changes as they were before it, to
-    write again; not those that changed since."""
-    own = ("sport",) if kind == "targets" else ()
-    with engine.connect() as conn:
-        return [
-            {
-                **(item["before"] or {}),
-                **{k: item[k] for k in own},
-                "monday": date.fromisoformat(item["monday"]),
-            }
-            for item in items
-            if _current(conn, plan_id, kind, item) == item["after"]
-            and (item["before"] or kind == "targets")
-        ]
-
-
 Place = tuple[str, str, Any]  # a combined workout: day, group and time of day
 
 
