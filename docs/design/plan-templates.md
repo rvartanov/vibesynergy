@@ -601,7 +601,10 @@ plan template made; any other run keeps such a step without a target, as before.
     rhythm starts again there; what that costs in later weeks is named as the shifted rhythm, not
     as recovery. No easy run or ride gets longer for what a race takes out.
   - *A B race*: its week keeps `week_hours_share` of its minutes and at most one hard session per
-    sport. Nothing moves to another day: what cannot stay goes. The day before it is short.
+    sport. Nothing moves to another day: what cannot stay goes. The day before it is short. A
+    long session on one of its easy days goes too and is named; that day has an easy one at most. In a
+    triathlon plan the long swim, which is easy and one of the few without a stop, goes only for a
+    race with swimming in it.
   - *A C race* is a training: it takes the place of the key session of its sport, and that session
     comes back a week later. The long session keeps its length and moves to a free day. In a
     triathlon plan a race without a key session of its own sport takes the other one on land, and
@@ -660,7 +663,8 @@ plan template made; any other run keeps such a step without a target, as before.
   calculation: they rise from the training of the weeks before the season (kept in the record as
   `begin`) to `hours_max`. The easy training lends the minutes: no key or long session goes, but
   the long one can be shorter in a smaller week. Its sessions come last, not beside a key or long session while another day is
-  free, and the week keeps its day off. Its sport has hours and a
+  free, and the week keeps its day off. Its hard session is `hours_between` away from every hard day
+  of the template, also over the end of a week; without such a day it is an easy one. Its sport has hours and a
   weekly target of its own; a swim on a day without a pool is left out and comes back with the
   pool. A block that asks more than its share gets what fits, and
   the notes name the choices, as in the week calculation. When a new season reaches its goal

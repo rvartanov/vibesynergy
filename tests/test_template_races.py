@@ -20,6 +20,7 @@ from test_template_life import LIGHT, NOW, _made, switch_on
 from test_template_season import (
     HALF,
     MONDAY,
+    OLYMPIC,
     RUN_10K,
     TODAY,
     _answer,
@@ -29,6 +30,7 @@ from test_template_season import (
     _plan,
     _rows,
     _settings,
+    _swims_rides_and_runs,
     _trained,
 )
 from tests_helpers import add_race
@@ -36,6 +38,7 @@ from tests_helpers import add_race
 from vibesynergy.query import (
     kb_seeds,
     plan_builder,
+    plan_checks,
     plan_model,
     plan_templates,
     plan_texts,
@@ -259,6 +262,53 @@ def test_a_c_race_is_the_key_session_of_its_week():
     missed = next(s["params"] for s in _at(plain, 6)["sessions"] if s["role"] == "key")
     then = next(s["params"] for s in _at(season, 5)["sessions"] if s["role"] == "key")
     assert then["work_min"] == missed["work_min"]
+
+
+@pytest.mark.parametrize(("sport", "km"), [("run", 10), ("ride", 120)])
+def test_no_long_session_on_the_easy_days_before_a_b_race(sport, km):
+    """The athlete's long day is the day before the race: that day has a short easy one at
+    most, and the long session is named as gone."""
+    kb, base = _tools()
+    plain = replace(_who("5k", "runs weekly", 7), long_day="sat")
+    size = plan_templates.size_for(kb, "5k", plain)
+    was, now = (
+        _at(plan_templates.season(kb, base, "pyramidal", "5k", size, weeks=20, start=who), 6)
+        for who in (plain, replace(plain, races=_races((42, "B", sport, km))))
+    )
+    assert _roles(was, "long") == ["sat"] and not _roles(now, "long")
+    eve = [s for s in now["sessions"] if s["day"] == "sat"]
+    assert all(s["role"] == "easy" and s["params"]["minutes"] <= 20 for s in eve)
+    assert "long" in {s["role"] for s in now["gave"]}
+
+
+def test_no_long_swim_on_the_easy_days_before_a_b_race():
+    who = ("friel", "full", "trains", 7, 30)
+    plain, season = _laid(*who)[1], _laid(*who, (42, "B", "swim", 3.8))[1]
+    days = {"fri", "sat", "sun"}
+    assert days & {
+        s["day"] for s in _at(plain, 6)["sessions"] if (s["role"], s["sport"]) == ("long", "swim")
+    }
+    week = _at(season, 6)
+    assert not days & {s["day"] for s in week["sessions"] if s["role"] == "long"}
+    assert not unnamed(plain, season)
+
+
+@pytest.mark.parametrize(("sport", "km", "stays"), [("run", 21.1, True), ("swim", 1.9, False)])
+def test_the_long_swim_of_a_triathlon_goes_only_for_a_race_with_swimming(
+    runtime, on, sport, km, stays
+):
+    """It is easy, and one of the few without a stop: a run race does not ask it to go. The plan
+    check reads the plan the same way."""
+    _swims_rides_and_runs(runtime)
+    day = _settings(runtime, **OLYMPIC) - timedelta(weeks=5)
+    add_race(runtime.engine, "Made-up Race", day, "B", sport=sport, distance_m=1000 * km)
+    season = _answer(runtime).season
+    around = {(day - timedelta(days=n)).isoformat() for n in (1, 2)}
+    held = [s for w in season["weeks"] for s in w["sessions"] if s["date"] in around]
+    assert [s["sport"] for s in held if s["role"] == "long"] == (["swim"] if stays else [])
+    _apply(runtime)
+    found = plan_checks.check(runtime.engine, runtime.settings.data_dir)["findings"]
+    assert "race.easy_days" not in {x["id"] for x in found}
 
 
 def test_a_race_of_another_sport_takes_its_day_and_leaves_the_key_session():
