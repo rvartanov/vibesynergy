@@ -530,7 +530,7 @@ plan template made; any other run keeps such a step without a target, as before.
   those values of the template and nothing else, within what the season method has.
   - *Rhythm* 2:1 gives a recovery week every third week. After a change under way the weeks behind
     keep the rhythm they were stored with, so none of them reads as half done.
-  - *Taper*: its weeks count the race week. A shorter one leaves out the first weeks of the
+  - *Taper*: its weeks count the race week, and the setting's help text says so. A shorter one leaves out the first weeks of the
     template's taper. A longer one starts earlier: a running week more has the key session of the
     template's first taper week, a triathlon week more that of the peak, and a share of a full
     week as in `[races.A] taper_shares`.
