@@ -134,11 +134,6 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
         _load(page, base)
         was = page.locator(SAT).get_attribute("aria-pressed")
         open_plan_group(page, "time")
-        # A group that opens scrolls itself into view one frame later (accordion.js): let
-        # that frame pass, or it can move the page after the scroll below.
-        page.evaluate(
-            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
-        )
         page.locator(SAT).click()
         flipped = "false" if was == "true" else "true"
         assert page.locator(SAT).get_attribute("aria-pressed") == flipped
@@ -147,6 +142,11 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
         ticked = page.locator(TESTS).is_checked()
         page.locator(TEXT).fill("No pool on Fridays")
         open_plan_group(page, "time")
+        # A group that opens scrolls itself into view one frame later (accordion.js): let
+        # that frame pass, or it can move the page after the scroll below.
+        page.evaluate(
+            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
         # Everything the page loads is in (the release news above it and the rows below the
         # form come a moment later), so nothing moves the page after the scroll below.
         page.wait_for_load_state("networkidle")

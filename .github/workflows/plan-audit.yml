@@ -143,7 +143,7 @@ jobs:
           path: ~/.cache/vibesynergy-tests
           key: browser-tests-${{ hashFiles('tests/browser_helpers.py') }}
       - run: >-
-          uv run --with playwright pytest -n 4 -q --durations=10
+          uv run --with playwright --with radicale pytest -n 4 -q --durations=10
           $(grep -l sync_playwright tests/test_*.py)
         env:
           VIBESYNERGY_TEST_PART: ${{ matrix.part }}

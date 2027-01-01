@@ -13,7 +13,7 @@ import { summarySpan } from "../accordion.js";
 import { get, post, url } from "../api.js";
 import { addDays, esc, isoToday, mondayOf, userDate } from "../format.js";
 import { language, t } from "../i18n.js";
-import { returning } from "../view_memory.js";
+import { leftOpen, reopen, returning } from "../view_memory.js";
 
 // A running plan revision (#267): its progress under the tabs (the header's line announces).
 function revisionSlot(ctx) {
@@ -162,7 +162,9 @@ async function renderBuilder(view, ctx) {
   if (oneForm) {
     const { mountPlanForm } = await import("../plan_form.js");
     if (ctx.stale()) return;
-    const back = returning(); // asked now: the form below is drawn when its row opens
+    // Asked now: the form below is drawn when its row opens, after the page is put back.
+    const back = returning();
+    const open = leftOpen();
     await mountPlanForm(view.querySelector("[data-plan-form]"), { changed: () => more.then((changes) => changes?.redraw(), () => {}) });
     if (ctx.stale()) return;
     const all = view.querySelector("[data-all-settings]");
@@ -171,7 +173,10 @@ async function renderBuilder(view, ctx) {
       if (!all.open || asked) return;
       asked = true;
       const { mountRequest } = await import("../chat_function.js");
-      if (!ctx.stale()) await mountRequest(all.querySelector("[data-plan-request]"), "plan", back);
+      if (ctx.stale()) return;
+      const form = all.querySelector("[data-plan-request]");
+      await mountRequest(form, "plan", back);
+      reopen(form, open);
     };
     all.addEventListener("toggle", load);
     await load(); // open already: put back after a reload
