@@ -1,0 +1,2 @@
+- A plan made again after an undo is that plan, without the sessions of the old one beside it: an undo no longer counts as your agreement to what it puts back. What you agreed to, set, moved or skipped yourself before stays, one training at a time; a plan that already held two sets of trainings is put right by its next rebuild (#1230).
+- The preview of a plan change says how many trainings you agreed to or changed stay as they are, and its hours count what will really be there (#1230).

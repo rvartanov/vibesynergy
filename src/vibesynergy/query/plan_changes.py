@@ -823,6 +823,7 @@ def preview(
         "from_day": None,
         "counts": {"weeks": 0, "targets": 0, "sessions": 0},
         "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
+        "agreed": 0,  # sessions that stay as the athlete or the AI coach changed them
         "weeks": [],
         "races": [],
         "warnings": [],
@@ -921,6 +922,9 @@ def preview(
     if template is not None and out["glance"]:
         out["first_weeks"] = _first_weeks(engine, changes, first)
     _summarise(out, done)
+    whose = ("agreement", "hand_edit", "coach")
+    kept = [k for k in done.get("kept") or [] if k.get("session") and k["why"] in whose]
+    out["agreed"] = sum(1 for k in kept if k["date"] >= out["from_day"])
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(
         done["flags"], plan_language(data_dir)

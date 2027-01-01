@@ -941,7 +941,10 @@ Details: [SOURCES.md](SOURCES.md).
   (with what was done instead). One undo ("Herstellen") reverts the whole revision; the athlete
   can comment on it ("Commentaar geven") and the AI coach reads the comments. A rebuild keeps
   past days, agreements (a plan version with the athlete's yes, or his own change) and hand
-  edits (a session not from a template). A settings change that is only about mobility or
+  edits (a session not from a template), one session at a time; the rest of the week is built
+  again. An undo agrees to nothing: what it puts back is built again like the rest, unless it
+  was agreed or changed by the athlete before the undone change. The preview of a change says
+  how many agreed or changed sessions stay. A settings change that is only about mobility or
   core concerns only those sessions: the revision changes them and nothing else, so no week
   and no other day of the season moves. The plan model leaves out sessions a revision took
   out unless asked (`include_superseded`). Season sessions beyond the plan horizon are not

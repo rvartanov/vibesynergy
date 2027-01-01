@@ -933,28 +933,37 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
 
 
 def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    from vibesynergy.query import template_season
+
     if _alone(flag):  # nothing else makes a plan without a race
         return tr(
             "No plan was made: a plan template cannot hold {what}. Leave that out of this plan.",
             what=_template_unfit(flag["reasons"], tr, True),
         )
     if flag.get("lacks"):
-        works = [*_works_beside(flag, tr), tr("leaving it out of this plan")]
-        return (
-            tr(
-                "No plan was made: with {what} in it the season does not reach your goal: {lacks}.",
-                what=_template_unfit(flag["reasons"], tr),
-                lacks=_template_lacks(flag["lacks"], tr),
-            )
-            + " "
-            + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
+        works = _works_beside(flag, tr)
+        if "hours" not in flag["reasons"]:  # else leaving it out is not enough
+            works.append(tr("leaving it out of this plan"))
+        out = tr(
+            "No plan was made: with {what} in it the season does not reach your goal: {lacks}.",
+            what=_template_unfit(flag["reasons"], tr),
+            lacks=_template_lacks(flag["lacks"], tr),
         )
+        if works:
+            out += " " + tr("What does work: {what}.", what=f" {tr('or')} ".join(works))
+        return out
     if more := flag.get("more"):
         return tr(
             "No plan was made: in its fullest week this goal asks more than your most of {max} "
             "hours. What does work: {what}.",
             max=_number(flag["max"], tr),
             what=_more_time(more, tr),
+        )
+    if not set(flag["reasons"]) <= {*template_season.LEAVABLE}:  # leaving it out is not enough
+        return tr(
+            "No plan was made: a plan template cannot hold {what}. You can take the template "
+            "back: your weeks are then calculated without your answers about where you start.",
+            what=_template_unfit(flag["reasons"], tr),
         )
     return tr(
         "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
