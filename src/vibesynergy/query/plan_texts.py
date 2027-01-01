@@ -425,6 +425,7 @@ def _template_unfit(codes: list[str], tr: i18n.Translator) -> str:
         "taper_weeks": tr("another length of the taper"),
         "recent": tr("a plan that does not build on your recent training"),
         "calm_start": tr("a calm start"),
+        "hours": tr("fewer hours a week than the smallest plan of this method asks"),
         "faults": tr("these training days and limits together"),
         "not_enough": tr("a season this far from your goal"),
     }
@@ -438,9 +439,15 @@ def unfit(codes: list[str], language: str) -> str:
 
 def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """What a season lacks of its goal (``plan_templates.outlook``), in words."""
+    return "; ".join(_each_lack(reasons, tr))
+
+
+def _each_lack(reasons: list[dict[str, Any]], tr: i18n.Translator) -> list[str]:
     out = []
     for r in reasons:
         code = str(r["code"])
+        if code in ("long", "run", "ride", "minutes", "average"):  # in whole minutes, never up
+            r = {**r, **{k: int(float(r[k])) for k in ("reached", "wanted") if k in r}}
         values = {k: _number(float(r[k]), tr) for k in ("reached", "wanted") if k in r}
         if code in ("long", "run"):
             out.append(tr("longest run {reached} of {wanted} minutes", **values))
@@ -466,7 +473,7 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
         elif code == "race_day":
             out.append(tr("a limit on the day of the race"))
         elif code == "no_key":
-            out.append(tr("too few key sessions in the last weeks"))
+            out.append(tr("too few harder workouts in the last weeks"))
         elif code == "from_nothing" and r.get("sport"):
             out.append(tr("{sport} from nothing", sport=sport_word(r["sport"], tr)))
         elif code == "from_nothing":
@@ -474,7 +481,7 @@ def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
         elif code.endswith("_sessions"):
             sport = sport_word(code.removesuffix("_sessions"), tr)
             out.append(tr("{sport} {reached} of {wanted} times a week", sport=sport, **values))
-    return "; ".join(str(x) for x in out)
+    return [str(x) for x in out]
 
 
 def _template_stays(flag: dict[str, Any], tr: i18n.Translator) -> str:
@@ -567,26 +574,69 @@ def _template_replaced(flag: dict[str, Any], tr: i18n.Translator) -> str:
     )
 
 
+FIRST_STEPS = "run-start"  # the ready-made plan of walking and running
+
+
+def _first_minutes(reasons: list[dict[str, Any]]) -> int:
+    """The minutes of running without a stop the first week asks of who starts from nothing."""
+    found = (r["minutes"] for r in reasons if r["code"] == "from_nothing" and "minutes" in r)
+    return int(next(found, 0))
+
+
+def first_steps(reasons: list[dict[str, Any]], language: str) -> dict[str, Any] | None:
+    """For a page: the plan of walking and running, for who starts running from nothing."""
+    from vibesynergy.query import ready_plans
+
+    if not (minutes := _first_minutes(reasons)):
+        return None
+    name = ready_plans.load()[FIRST_STEPS]["name"][language]
+    return {"plan": FIRST_STEPS, "name": name, "minutes": minutes}
+
+
+def lacks(reasons: list[dict[str, Any]], language: str) -> list[str]:
+    """What a season lacks of its goal, each in words."""
+    return _each_lack(reasons, i18n.translator(language))
+
+
+def short(reasons: list[dict[str, Any]], language: str) -> str:
+    """The line with a plan that stays short of its goal."""
+    tr = i18n.translator(language)
+    return tr("This plan stays short of your goal: {lacks}.", lacks=_template_lacks(reasons, tr))
+
+
+def shorter(distance: str, three: bool, language: str) -> str:
+    return _shorter(distance, three, i18n.translator(language))
+
+
+def _shorter(distance: str, three: bool, tr: i18n.Translator) -> str:
+    """The name of a shorter race, inside a sentence."""
+    if three and distance in TRIATHLON:
+        return tr(TRIATHLON[distance])
+    return KM.get(distance) or _in_sentence(DISTANCE, distance, tr)
+
+
 def _first_steps(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
     """For who starts running from nothing: what the first week asks, and the ready-made plan
     of walking and running for who cannot do that yet."""
     from vibesynergy.query import ready_plans
 
-    minutes = next(
-        (r["minutes"] for r in reasons if r["code"] == "from_nothing" and "minutes" in r), 0
-    )
-    if not minutes:
+    if not (minutes := _first_minutes(reasons)):
         return ""
     return " " + tr(
         "This plan is for you if you can run {n} minutes without stopping. Not yet? Take the "
         'ready-made plan "{plan}" first.',
         n=minutes,
-        plan=ready_plans.load()["run-start"]["name"][tr.lang],
+        plan=ready_plans.load()[FIRST_STEPS]["name"][tr.lang],
     )
 
 
 # The distances that have no name of their own.
 KM = {"5k": "5 km", "10k": "10 km", "750m": "750 m", "1500m": "1500 m", "3800m": "3800 m"}
+TRIATHLON = {
+    "sprint": "sprint triathlon",
+    "olympic": "Olympic triathlon",
+    "middle": "half triathlon",
+}
 
 
 def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
@@ -604,7 +654,7 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
         works.append(
             tr(
                 "{distance} on this day",
-                distance=KM.get(helps["goal"]) or _in_sentence(DISTANCE, helps["goal"], tr),
+                distance=_shorter(helps["goal"], flag["short_of_goal"].startswith("tri"), tr),
             )
         )
     out = tr(
@@ -690,8 +740,21 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
     ) + _first_steps(flag["reasons"], tr)
 
 
+def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    return tr(
+        "No plan was made: a plan template cannot hold {what}. Leave that out of this plan, or "
+        "take the template back: your weeks are then calculated without your answers about "
+        "where you start.",
+        what=_template_unfit(flag["reasons"], tr),
+    )
+
+
 def _template_note(flag: dict[str, Any], tr: i18n.Translator) -> str:
     what = _template_unfit(flag["reasons"], tr)
+    if flag.get("chosen"):
+        return tr(
+            "You left this out of your plan: {what}. The weeks do not count on it.", what=what
+        )
     if flag.get("weeks"):
         return tr(
             "Your plan was made again because of your limit. The plan template could "
@@ -1224,6 +1287,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_lighter_own": _template_lighter_own,
     "template_replaced": _template_replaced,
     "template_no_time": _template_no_time,
+    "template_blocked": _template_blocked,
     "template_outlook": _template_outlook,
     "template_unfit": _template_note,
     "template_hours": _template_hours,

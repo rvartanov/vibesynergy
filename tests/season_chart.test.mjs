@@ -312,3 +312,15 @@ test("the component asks no server: nothing it imports reaches the api", () => {
   assert.ok(seen.has("symbols.js") && seen.has("calendar_icons.js"));
   assert.ok(!seen.has("api.js"), [...seen].join(", "));
 });
+
+test("for who starts out the chart begins with hours, and says what load is", () => {
+  memory.clear();
+  assert.match(seasonChartHtml(season()), /data-sc-metric="load"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-sc-metric="load"/);
+  const plain = seasonChartHtml(season(), { plain: true });
+  assert.match(plain, /data-sc-metric="hours"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-sc-metric="hours"/);
+  assert.ok(!plain.includes("how long and how hard"));
+  memory.set("vibesynergy-season-metric", "load");
+  assert.match(seasonChartHtml(season(), { plain: true }), /Load is how long and how hard together/);
+  assert.ok(!seasonChartHtml(season()).includes("how long and how hard"));
+  memory.clear();
+});
