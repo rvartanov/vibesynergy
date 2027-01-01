@@ -582,6 +582,9 @@ plan template made; any other run keeps such a step without a target, as before.
   on the weeks before it, together with the weeks after it. Per sport those days get the sessions
   the season has for them now: never more of them, longer ones or more hard work than was
   stored, with easy sessions where the hard work was done already or a hard day has just been.
+  A lighter week can have fewer sessions than the stored one. What was done, and the session of
+  today, then takes its own place in it first; a skipped one only what the days to come leave. A
+  session whose day is gone goes to a day still to come, as an easy one, so the weekend keeps a run.
   Today, what is behind, own edits, agreements, strength and a sport that still fits stay as
   they are stored, and the hours of the week follow its sessions. A replan of a part, or from a
   later week, leaves the running week alone. The lighter weeks are not offered through MCP.

@@ -1815,13 +1815,11 @@ class _Maker:
             for sport in self.asked.sports:
                 pool = self._pool(sport, fits)
                 work = sum(s["did"]["work"] for s in pool)
-                still = []
-                for s in (s for s in out[n] if s["sport"] == sport):
-                    if pt.DAYS.index(s["day"]) >= from_day:
-                        still.append(s)
-                        continue
-                    # What is behind takes the place of the session most like it.
-                    self._take(pool, s)
+                mine = [s for s in out[n] if s["sport"] == sport]
+                still = [s for s in mine if pt.DAYS.index(s["day"]) >= from_day]
+                behind = [s for s in mine if pt.DAYS.index(s["day"]) < from_day]
+                self._take_all(pool, behind, len(still))
+                for s in behind:
                     work -= min(s["did"]["work"], s["planned"]["work"])
                 lengths = sorted(s["did"]["minutes"] for s in pool)
                 for s in sorted(still, key=lambda s: -s["did"]["minutes"]):
@@ -1864,8 +1862,9 @@ class _Maker:
         """Per sport the sessions for the days after today, when those that are stored are more
         than follows on the weeks before (``fits``: this week as it follows on them); a sport
         that fits is left out and stays as it is stored. What was done already, and what
-        stays, takes the place of the session most like it. Never more sessions, longer ones
-        or more hard work than was stored."""
+        stays, takes the place of the session most like it; when that leaves one of a day that
+        is gone, it goes to a day still to come, easy. Never more sessions, longer ones or more
+        hard work than was stored."""
         found: dict[str, list[dict[str, Any]]] = {}
         heavy: set[str] = set()
         for sport in self.asked.sports:
@@ -1874,14 +1873,14 @@ class _Maker:
             pool = self._pool(sport, fits)
             work = sum(s["did"]["work"] for s in pool) - sum(s["did"]["work"] for s in held)
             work = max(min(work, sum(s["did"]["work"] for s in open_)), 0.0)
-            for s in held:
-                self._take(pool, s)
+            self._take_all(pool, held, len(open_))
+            pool = self._on_open_days(pool, open_)
             hard = [
                 pt.DAYS.index(s["day"])
                 for s in held
                 if pt._demanding(self.kb["rules"], s["did"])  # pyright: ignore[reportPrivateUsage]
             ]
-            pool = sorted((s for s in pool if self._open(s)), key=lambda s: s["rank"])
+            pool.sort(key=lambda s: s["rank"])
             new = self._no_longer(pool[: len(open_)], open_)
             new = self._calmer(new, work, hard)
             found[sport] = new
@@ -1899,7 +1898,9 @@ class _Maker:
         return {sport: found[sport] for sport in self.asked.sports if sport in heavy}
 
     def _as_planned(self, sport: str, s: dict[str, Any]) -> dict[str, Any]:
-        """A session of the template as one that is still to be done, with what it holds."""
+        """A session of the template as one that is still to be done, with what it holds: read
+        from its steps, also when it was another session before."""
+        s = {k: v for k, v in s.items() if k not in ("did", "planned")}
         held = pt._session(self.plain[sport], s, self.css)  # pyright: ignore[reportPrivateUsage]
         return {**s, "sport": sport, "did": held, "planned": held}
 
@@ -1907,6 +1908,29 @@ class _Maker:
         """The sessions of ``sport`` in a week of the template, with what each holds."""
         mine = [s for s in fits if s["role"] != pt.STRENGTH and s.get("sport", sport) == sport]
         return [self._as_planned(sport, s) for s in mine]
+
+    def _take_all(
+        self, pool: list[dict[str, Any]], gone: list[dict[str, Any]], to_come: int
+    ) -> None:
+        """Takes the places of ``gone`` out of ``pool``: first of what was done or stays, then
+        of what was skipped, as long as the ``to_come`` sessions after them keep a place each.
+        The stored week can have more sessions than this one, so a skipped one is not always a
+        session of this week."""
+        for s in sorted(gone, key=lambda s: not s["did"]["minutes"]):
+            if s["did"]["minutes"] or len(pool) > to_come:
+                self._take(pool, s)
+
+    def _on_open_days(
+        self, pool: list[dict[str, Any]], open_: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """``pool`` on the days still to come. A session of a day that is gone takes the day of a
+        stored session that has none, as an easy one: its hard work had its room elsewhere."""
+        out = [s for s in pool if self._open(s)]
+        days = [s["day"] for s in open_ if s["day"] not in {x["day"] for x in out}]
+        late = sorted((s for s in pool if not self._open(s)), key=lambda s: s["rank"])
+        for s, day in zip(late, days, strict=False):
+            out.append(self._calm({**s, "day": day}))
+        return out
 
     @staticmethod
     def _take(pool: list[dict[str, Any]], s: dict[str, Any]) -> None:
