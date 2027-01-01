@@ -1,0 +1,257 @@
+"""Every total of a week of a plan the week calculation made (not from a template): the month
+heading, the week bar, the chart and the list of a preview count strength once, whether it is
+within the running goal or named apart (#1239). All names, dates and data are synthetic."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from collections import defaultdict
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from season_life import Life
+from sqlalchemy import select
+from test_template_season import MONDAY
+
+from vibesynergy.query import plan_model, template_season
+from vibesynergy.store.schema import plan_target, plan_week
+
+ROOT = Path(__file__).resolve().parents[1]
+WEEKS = 15
+COACH_S = 5400
+
+
+@pytest.fixture(params=["0", "1"], ids=["switch-off", "switch-on"])
+def who(request, runtime, monkeypatch):
+    monkeypatch.setenv(template_season.ENV, request.param)
+    life = Life(runtime, monkeypatch)
+    life.trained(running=((1, 40), (3, 45), (6, 75)))
+    race = life.race(MONDAY + timedelta(weeks=WEEKS - 1, days=6), "run", 10)
+    _set(
+        life,
+        goal={"race": race},
+        sport="run",
+        distance="10k",
+        type="road",
+        method="pyramidal",
+        training_days=[1, 3, 5, 6],
+        hours_min=3,
+        hours_max=6,
+        strength=True,
+    )
+    made = template_season.stored(runtime.engine, life.plan_id())
+    assert (made or {}).get("kind") != template_season.TEMPLATE
+    return life
+
+
+def _set(who: Life, **settings: Any) -> dict[str, Any]:
+    """Change settings as the page does; what its preview showed."""
+    edits = [{"subject": "settings", "settings": settings}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    done = who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+    assert done["revision"], done
+    return seen
+
+
+def _stored(who: Life) -> dict[str, dict[str, dict[str, float]]]:
+    """Per Monday the stored hours and goals (minutes) and the planned sessions (minutes)."""
+    out: dict[str, Any] = defaultdict(lambda: {"hours": {}, "goals": {}, "took": {}, "n": 0})
+    with who.rt.engine.connect() as conn:
+        monday = {}
+        for r in conn.execute(select(plan_week).where(plan_week.c.plan_id == who.plan_id())):
+            monday[r.n] = str(r.monday)
+            out[str(r.monday)].update(n=r.n, hours={k: 60 * v for k, v in (r.hours or {}).items()})
+        for r in conn.execute(select(plan_target).where(plan_target.c.plan_id == who.plan_id())):
+            out[monday[r.week]]["goals"][r.sport] = (r.time_s or 0) / 60
+    for s in who.sessions(MONDAY, MONDAY + timedelta(weeks=WEEKS)):
+        start = str(s["date"] - timedelta(days=s["date"].weekday()))
+        sport = "strength" if s["sport"] == "WeightTraining" else s["sport"].lower()
+        took = out[start]["took"]
+        took[sport] = took.get(sport, 0) + (s["duration_s"] or 0) / 60
+    return dict(out)
+
+
+def _shown(who: Life, seen: dict[str, Any] | None = None) -> dict[str, dict[str, float]]:
+    """Per total the minutes of each week, as the athlete reads them."""
+    last = MONDAY + timedelta(weeks=WEEKS) - timedelta(days=1)
+    bar: dict[str, float] = {}
+    day = MONDAY
+    while day < last:  # the calendar answers a limited number of days
+        end = min(day + timedelta(days=55), last)
+        found = who.get("schedule", start=str(day), end=str(end))
+        bar |= {k: v / 60 for k, v in found["week_goal_s"].items() if k >= str(MONDAY)}
+        day = end + timedelta(days=1)
+    out = {
+        "calendar": bar,
+        "chart": {
+            w["start"]: sum(x["s"] or 0 for x in w["planned"].values()) / 60
+            for w in who.get("season-chart")["weeks"]
+            if w["planned"]
+        },
+        "progress": {
+            start: who.get("schedule/progress", week=start)["totals"]["goal_s"] / 60
+            for start in bar
+        },
+    }
+    if seen is not None:
+        out["preview chart"] = {
+            w["start"]: sum(x["s"] or 0 for x in w["planned"].values()) / 60
+            for w in seen["chart"]["weeks"]
+            if w["planned"]
+        }
+        out["preview list"] = {
+            w["monday"]: 60 * w["after"]["hours"] for w in seen["weeks"] if w["after"]
+        }
+    return out
+
+
+def _agree(shown: dict[str, dict[str, float]], meant: dict[str, float]) -> None:
+    for name, weeks in shown.items():
+        # The list names only the weeks whose own hours or phase change.
+        assert len(weeks) > 5 or name == "preview list", name
+        wrong = {k: (v, meant[k]) for k, v in weeks.items() if k in meant and abs(v - meant[k]) > 1}
+        assert not wrong, (name, wrong)
+
+
+def _raw(who: Life) -> dict[str, float]:
+    """The week's hours as the plan stores them: they have the strength in them."""
+    return {k: sum(w["hours"].values()) for k, w in _stored(who).items()}
+
+
+def test_strength_within_the_running_goal_counts_once(who):
+    weeks = _stored(who)
+    assert all("strength" not in w["hours"] for w in weeks.values())
+    assert sum("strength" in w["took"] for w in weeks.values()) > 8
+    _agree(_shown(who), _raw(who))
+    seen = _set(who, hours_max=5)
+    assert any(w["after"] for w in seen["weeks"])
+    _agree(_shown(who, seen), _raw(who))
+    # Per sport too: running has its own time, strength its own.
+    chart = who.get("season-chart")["weeks"]
+    first = next(w for w in chart if w["start"] == str(MONDAY))
+    week = _stored(who)[first["start"]]
+    assert first["planned"]["strength"]["s"] / 60 == pytest.approx(week["took"]["strength"], abs=1)
+    assert first["planned"]["run"]["s"] / 60 == pytest.approx(
+        week["hours"]["run"] - week["took"]["strength"], abs=1
+    )
+
+
+def test_strength_comes_on_top_of_hours_for_the_endurance_sports_only(who):
+    """The athlete chose what the hours cover: then the running goal is running alone."""
+    seen = _set(who, hours_covers="endurance")
+    weeks = _stored(who)
+    meant = {k: sum(w["hours"].values()) + w["took"].get("strength", 0) for k, w in weeks.items()}
+    assert meant != _raw(who)
+    _agree(_shown(who, seen), meant)
+
+
+def test_core_and_mobility_come_on_top_of_the_hours(who):
+    seen = _set(who, core={"on": True}, mobility={"on": True})
+    light: dict[str, float] = defaultdict(float)
+    for s in who.sessions(MONDAY, MONDAY + timedelta(weeks=WEEKS)):
+        if s["slot"] == "core" or s["sport"] == "Yoga":
+            light[str(s["date"] - timedelta(days=s["date"].weekday()))] += s["duration_s"] / 60
+    assert sum(light.values()) > 0
+    _agree(_shown(who, seen), {k: v + light[k] for k, v in _raw(who).items()})
+
+
+def test_a_strength_workout_added_by_hand_comes_on_top(who):
+    start = MONDAY + timedelta(weeks=2)
+    before = _shown(who)["calendar"][str(start)]
+    text = '[garmin]\nDEAD_BUG sets=2 reps=10 rest=45s "Dead bug"\n\n- 30m free'
+    plan_model.set_session(
+        who.rt.engine,
+        session_id="made-up-extra",
+        day=start + timedelta(days=4),
+        name="Made-up strength",
+        sport="WeightTraining",
+        description=text,
+        reason="an extra one",
+        author="portal",
+    )
+    (extra,) = [
+        s["duration_s"] / 60
+        for s in who.sessions(start, start + timedelta(days=6))
+        if s["id"] == "made-up-extra"
+    ]
+    assert extra > 0
+    for name, weeks in _shown(who).items():
+        assert weeks[str(start)] == pytest.approx(before + extra, abs=1), name
+
+
+def test_without_strength_every_total_is_the_running_goal(who):
+    seen = _set(who, strength=False)
+    weeks = _stored(who)
+    assert not any("strength" in {**w["took"], **w["goals"]} for w in weeks.values())
+    _agree(_shown(who, seen), _raw(who))
+
+
+def _coach_sets(who: Life, n: int) -> None:
+    plan_model.set_week(
+        who.rt.engine,
+        week=n,
+        reason="more strength this week",
+        author="client:agent-a",
+        hours={"run": 2, "strength": 1.5},
+        targets={"run": {"time_s": 7200}, "strength": {"time_s": COACH_S}},
+    )
+
+
+def test_a_goal_the_ai_coach_set_stays_and_counts_once(who):
+    start = str(MONDAY + timedelta(weeks=3))
+    _coach_sets(who, int(_stored(who)[start]["n"]))
+    meant = {**_raw(who), start: 210.0}
+    _agree(_shown(who), meant)
+    seen = _set(who, hours_max=5.5)
+    week = _stored(who)[start]
+    assert week["goals"]["strength"] == COACH_S / 60
+    own = week["hours"]["run"] - week["took"].get("strength", 0)
+    _agree(_shown(who, seen), {**_raw(who), start: own + COACH_S / 60})
+    seen = _set(who, strength=False)  # switched off: now it goes
+    assert "strength" not in _stored(who)[start]["goals"]
+    _agree(_shown(who, seen), _raw(who))
+
+
+def test_goals_an_earlier_version_left_behind_count_nowhere(who):
+    """It kept the strength goals when strength was switched off."""
+    _set(who, strength=False)
+    weeks = _stored(who)
+    with who.rt.engine.begin() as conn:
+        version = conn.execute(select(plan_target.c.version)).scalars().first()
+        for w in weeks.values():
+            conn.execute(
+                plan_target.insert().values(
+                    plan_id=who.plan_id(),
+                    week=w["n"],
+                    sport="strength",
+                    time_s=5400,
+                    version=version,
+                )
+            )
+    _agree(_shown(who), _raw(who))
+    seen = _set(who, training_days=[1, 3, 6])
+    _agree(_shown(who, seen), _raw(who))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_month_heading_says_the_weeks_planned_time(who):
+    start = str(MONDAY)
+    found = who.get("schedule", start=start, end=str(MONDAY + timedelta(days=6)))
+    page = ROOT / "src/vibesynergy/portal/static/js/pages/schedule.js"
+    script = (
+        f"const {{ weekSummaryHtml }} = await import({json.dumps(page.as_uri())});"
+        f"console.log(weekSummaryHtml({json.dumps(start)}, {json.dumps(found)}));"
+    )
+    said = subprocess.run(
+        ["node", "--input-type=module", "-e", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout
+    minutes = round(_raw(who)[start])
+    assert f"{minutes // 60}:{minutes % 60:02d}" in said or f"{minutes // 60} h" in said, said

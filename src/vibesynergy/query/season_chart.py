@@ -42,6 +42,7 @@ from vibesynergy.query import (
     races,
     template_season,
     training,
+    week_goals,
     week_progress,
 )
 from vibesynergy.query import plan as plan_q
@@ -154,7 +155,7 @@ def _put_planned(
         optional = [s["planned"] for s in mine if s["optional"]]
         seconds, metres = (
             week_progress.goal_s_of(
-                goal.get(target),
+                week_goals.own_s(goal) if target == "time_s" else goal.get(target),
                 sum(p[unit] or 0 for p in required),
                 sum(p[unit] or 0 for p in optional),
             )
@@ -517,8 +518,10 @@ _Plan = tuple[list, list, dict]  # the weeks, the sessions and the week targets
 
 
 def _before_and_after(engine: Engine, changes: dict[str, Any], this: date) -> tuple[_Plan, _Plan]:
-    """The plan as it is stored from ``this`` Monday on, and with the changes over it."""
-    weeks, sessions, targets = _stored(engine, plan_model.current_plan_id(engine), this)
+    """The plan as it is stored from ``this`` Monday on, and with the changes over it; the
+    goals as every total counts them (``week_goals``)."""
+    plan_id = plan_model.current_plan_id(engine)
+    weeks, sessions, targets = _stored(engine, plan_id, this)
     new_targets = dict(targets)
     for item in changes.get("targets") or []:
         key = (item["monday"], item["sport"])
@@ -527,7 +530,20 @@ def _before_and_after(engine: Engine, changes: dict[str, Any], this: date) -> tu
         else:
             new_targets[key] = item["after"]
     new_weeks, new_sessions = plan_revision.overlay(weeks, sessions, changes)
-    return (weeks, sessions, targets), (new_weeks, new_sessions, new_targets)
+    covers = {
+        item["monday"]: detail["covers"]
+        for kind in ("weeks", "hours")
+        for item in changes.get(kind) or []
+        if (detail := (item.get("hours_detail") or {}).get("after"))
+    }
+
+    def read(rows: _Plan, covers: dict[str, str] | None = None) -> _Plan:
+        goals = {(date.fromisoformat(day), sport): t for (day, sport), t in rows[2].items()}
+        ahead = [w for w in rows[0] if w["monday"] >= this]
+        found = week_goals.read(engine, plan_id, ahead, goals, sessions=rows[1], covers=covers)
+        return rows[0], rows[1], {(str(day), sport): t for (day, sport), t in found.items()}
+
+    return read((weeks, sessions, targets)), read((new_weeks, new_sessions, new_targets), covers)
 
 
 def week_states(

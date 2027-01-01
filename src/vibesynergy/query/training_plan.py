@@ -58,7 +58,7 @@ def parse_title(title: str | None) -> dict[str, Any]:
 def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> dict[str, Any]:
     """The plan page's plan; ``upcoming_days`` is the plan horizon (the one setting, #229)."""
     from vibesynergy.portal import prefs
-    from vibesynergy.query import plan_model
+    from vibesynergy.query import plan_model, week_goals
 
     monday = today - timedelta(days=today.weekday())
     # VibeSynergy's plan and races only (#111): never intervals.icu's notes, targets or races.
@@ -93,10 +93,11 @@ def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> d
                     "family": fam,
                     "title": row.get("name"),
                     "time_s": float(time_s) if isinstance(time_s, (int, float)) else None,
+                    **week_goals.within(row),
                     "done_s": round(done.get((start, fam), 0.0), 1) if start <= today else None,
                 }
             )
-        planned = [g["time_s"] for g in goals if g["time_s"]]
+        planned = week_goals.total_s(goals)
         weeks.append(
             {
                 "start": str(start),
@@ -106,7 +107,7 @@ def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> d
                 **parsed,
                 **({"away": True} if start in away else {}),
                 "targets": goals,
-                "time_s": round(sum(planned), 1) if planned else None,
+                "time_s": round(planned, 1) if planned else None,
                 "done_s": round(sum(g["done_s"] or 0 for g in goals), 1)
                 if start <= today and goals
                 else None,
