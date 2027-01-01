@@ -541,6 +541,9 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
 - **A recovery week is a share of the season.** Its long ride and run are a share of what the
   season reached by then, never of what an athlete who is further once did, and the check
   refuses a recovery week that asks more than every load week around it.
+  Long moments of the athlete's own can leave a load week less room for training than a
+  recovery week has. The recovery week then holds no more than the largest load week of its
+  block, and no longer ride or run: its easy session gets shorter before it goes.
 - **One swim grows until there is room for two.** For a slow swimmer two of the shortest swims
   can be more than the week may hold. Then the one that stays takes the room there is, before
   hard work, so the week grows to two swims.
@@ -657,7 +660,7 @@ plan template made; any other run keeps such a step without a target, as before.
     any day to train is a rest itself (`template_events.rhythm`, as `missed_is_recovery` in the week
     calculation), so the recovery weeks around it are laid again: never right beside a week off,
     never with more load weeks in a row than the method has, never as the last week before the
-    peak, and as near to the method's own places as that leaves. A test moves along, each to a
+    peak (unless a method with three load weeks in a row has its own there), and as near to the method's own places as that leaves. A test moves along, each to a
     recovery week of its own. The weeks behind keep the kind they were stored with, also when the
     event goes, and the recovery weeks to come are laid after them. What the week off costs counts
     as missed: the weeks after it build up again. After a hard day the day after it stays easy, and
@@ -671,7 +674,8 @@ plan template made; any other run keeps such a step without a target, as before.
     had no room in the end gets its minutes back when no other sport loses any. Beside a moment an easy run may be the
     shortest there is (20 minutes): without it the week stays a few minutes short of one more
     run, every week again. The long ride with a run after it takes a day without a moment, and
-    the long swim without a stop is the last swim to go.
+    the long swim without a stop is the last swim to go, also in the last weeks of a season with a
+    week off. A long swim that is just too long is swum 100 m shorter, not left out.
     The easy run with strides of the first weeks stays, as it opens the way to hard running.
     One as long as the long session takes the place of the long session, and the race pace of
     that one goes in the key session of the week; otherwise the long session moves off its day.
@@ -684,8 +688,9 @@ plan template made; any other run keeps such a step without a target, as before.
     moment takes the place of general hard work (the second key session when the week has two), and never of the
     work of the race itself: a session at race pace goes on another day, and without a day its
     blocks go in the long run (not in a long swim, which has no race pace). A strength moment stands for a strength session. An optional moment holds nothing.
-  - What makes way is found by comparison with the same season without events and moments, so
-    every key, long, test and brick session that is gone is named with why.
+  - What makes way is found by comparison with the same season without events and moments
+    (in a triathlon with the recovery weeks where a week off puts them, and as it was planned, not
+    as it was done), so every key, long, test and brick session that is gone is named with why.
   - In the last weeks (`enough_weeks`) the outlook counts the sessions at race pace that the
     moments leave. One that had no room makes the season tight (`missed_tight`); more than that,
     with less than `tight_share` left, and the season does not hold its goal.

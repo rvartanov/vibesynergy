@@ -156,6 +156,33 @@ def test_a_hard_club_training_never_takes_the_work_at_race_pace(goal):
     assert module.outlook(*_tools(), season) == {"state": "on_course", "reasons": []}
 
 
+@pytest.mark.parametrize(
+    ("who", "days", "sport"),
+    [
+        (("friel", "full", "runs weekly", 5, 30), (2, 6), "ride"),
+        (("css", "3800m", "never ran", 5, 30), (0,), "swim"),
+        (("css", "750m", "runs weekly", 3, 30), (0,), "swim"),
+    ],
+)
+def test_a_recovery_week_is_never_the_largest_of_its_block(who, days, sport):
+    """Long moments of the athlete's own leave a load week less room than a recovery week has."""
+    club = tuple(m for day in days for m in _every_week(day, sport, 150, "hard", 30))
+    module, season = _laid(*who, Events(moments=club))
+    rows = module.card(*_tools(), season)
+    assert not [f for f in module.faults(*_tools(), season) if "recovery week" in f]
+    block, seen = [], 0
+    for week, row in zip(season["weeks"], rows, strict=True):
+        if week["kind"] != "recovery":
+            block = [*block, row["minutes"]] if week["kind"] in ("load", "peak") else []
+            continue
+        if block:
+            seen += 1
+            assert row["minutes"] <= max(block) + 1e-6, week["to_race"]
+            assert len(week["sessions"]) > len(days)  # and it keeps training of its own
+        block = []
+    assert seen >= 4
+
+
 def test_race_pace_without_a_day_goes_in_the_long_run_or_counts_as_missed():
     who = ("pyramidal", "half", "trains", 5, 20)
     module, _ = _laid(*who, Events())
@@ -1066,3 +1093,28 @@ def test_a_race_new_in_the_running_week_names_the_long_run_it_takes(runtime, on)
     assert not [r for r in _rows(runtime) if r["date"] == sunday and r["sport"] == "Run"]
     here = [n for n in _notes(out, "incomplete") if monday.isoformat() in n["weeks"]]
     assert [(n["role"], n["why"]) for n in here] == [("long", "race")]
+
+
+@pytest.mark.parametrize(
+    ("goal", "run", "days", "weeks", "off", "club"),
+    [
+        ("olympic_tri", "trains", 5, 20, (9, 4), False),  # the long swim was a few seconds too long
+        ("olympic_tri", "experienced", 7, 18, (13,), True),  # the brick made way for the club run
+        ("full", "experienced", 7, 18, (15,), True),  # and the long swim
+        ("marathon", "experienced", 7, 18, (8,), False),  # the last recovery week came early
+    ],
+)
+def test_a_week_off_costs_no_long_swim_brick_or_long_run(goal, run, days, weeks, off, club):
+    """What the season has without the week off it keeps with it: in the same week, or in the
+    week beside it."""
+    kb, base = _tools()
+    moments = _every_week(1, "run", 75, "easy", weeks) if club else ()
+    away = frozenset(n for left in off for n in range(-7 * left, -7 * left + 7))
+    who = replace(_who(goal, run, days), events=Events(off=away, moments=moments))
+    module: Any = plan_templates if goal == "marathon" else triathlon_templates
+    size = module.size_for(kb, goal, who)
+    if goal == "marathon":
+        season = module.season(kb, base, "pyramidal", goal, size, weeks=weeks, start=who)
+    else:
+        season = module.season(kb, base, "friel", goal, size, weeks=weeks, athlete=who)
+    assert module.outlook(kb, base, season)["reasons"] == []
