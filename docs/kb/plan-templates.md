@@ -2242,7 +2242,7 @@ build = [["swim_race", 8, 50], ["swim_race", 6, 100], ["swim_race", 7, 100], ["s
 second = []
 [methods.css.keys.750m.middle]
 base = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 9, 100], ["swim_css", 10, 100]]
-second_base = [["swim_steady", 2, 300], ["swim_steady", 3, 300], ["swim_steady", 2, 400], ["swim_steady", 3, 400]]
+second_base = [["swim_steady", 2, 300], ["swim_steady", 2, 400], ["swim_steady", 3, 300], ["swim_steady", 3, 400]]
 build = [["swim_race", 7, 100], ["swim_race", 8, 100], ["swim_race", 9, 100], ["swim_race", 10, 100]]
 second = [["swim_css", 6, 100], ["swim_css", 8, 100], ["swim_css", 4, 200], ["swim_css", 4, 200]]
 [methods.css.keys.750m.large]
