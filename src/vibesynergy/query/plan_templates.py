@@ -994,7 +994,10 @@ def season(
             return {**_row(on, role, 1, ident, params), **more}
 
         if near.races or fixed or near.lent:
-            wanted, was = near.minutes(wanted), long
+            whole, was = wanted, long
+            wanted = near.minutes(whole)
+            if near.lent and not near.races:  # never so much that one run is left
+                wanted = max(wanted, min(whole, max(long, held) + easy_minutes[kind][0]))
             long = _round(near.long(g["sport"], long), to)
             if was and not long:
                 why = {template_races.AS_LONG: True, template_races.WHY: near.why}
