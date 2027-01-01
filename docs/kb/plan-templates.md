@@ -705,8 +705,10 @@ hard_step_minutes = 20
 # De lange rit mag een groter deel van de week zijn dan de lange loop: hij geeft geen klappen, en
 # schema's voor een rit van een dag hebben hem ook zo. Oordeel.
 long_week_share = 0.55
-# Een tweede sleutelsessie komt alleen als de week dan nog dit deel van zijn minuten haalt. Oordeel.
+# Een tweede sleutelsessie komt alleen als de week dan nog dit deel van zijn minuten haalt, of
+# genoeg blijft voor het doel en niet onder `second_kept_share` zakt van de week zonder. Oordeel.
 second_week_share = 0.9
+second_kept_share = 0.8
 # Een herstelweek is een deel van de zwaarste van de laatste drie belastingsweken zoals die uitkwamen:
 # een kleine week valt op de fiets vaak groter uit, omdat een sleutelsessie al een uur duurt. Eigen keuze.
 recovery_of_weeks = true

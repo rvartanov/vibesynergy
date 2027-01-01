@@ -1264,12 +1264,12 @@ def _goal_then(engine: Engine, asked: _Asked, plan_id: str | None) -> float | No
 
 def _long_day(current: dict[str, Any], key: str, own: str, days: tuple[str, ...]) -> str:
     """The day the athlete wishes for a long session: the method's own when it is one of
-    them, else the last of them in the week."""
+    them, else the last of them in the week. Empty without a wish: the method chooses."""
     from vibesynergy.query import plan_preferences
 
     wished = [pt.DAYS[d] for d in plan_preferences.stored(current).get(key) or []]
     wished = [d for d in wished if not days or d in days]
-    return own if own in wished or not wished else wished[-1]
+    return own if own in wished else wished[-1] if wished else ""
 
 
 class _Act(NamedTuple):

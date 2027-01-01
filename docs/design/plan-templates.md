@@ -127,7 +127,10 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
   the growth and first steps of the sport in `[rules.by_sport.ride]` (`method_of`, `rules_of`).
 - Coggan has two key sessions a week, in the base too (`second_base`: tempo next to sweet spot),
   and at least 80% easy riding from 8 hours a week (`easy_share_over`). A second key session is
-  left out when the week would lose too much riding by it (`second_week_share`).
+  left out when the week would lose too much riding by it (`second_week_share`) unless it
+  still holds what the goal asks and most of what it would hold without (`second_kept_share`). Without a long day of the athlete's own, the long ride goes to the
+  other day of the weekend when only that leaves 48 hours around two key sessions. When hard
+  work has to wait, both key sessions get shorter before the second one goes.
 - An FTP test comes every 8 weeks: a recovery week comes every 4, and two tests are at least 6
   weeks apart (`season-method`).
 - Every session works by power, by heart rate and by feel.
@@ -187,7 +190,7 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   Who hardly runs builds up from two short runs a week, and a season that stands still is a fault. It gets shorter
   before a load week holds fewer runs than a recovery week.
 - **A week that is too small** for its hard work gets less of it: first the second key session
-  goes, then repeats. The easy share is never what gives.
+  goes, then repeats; in a sport that promises two a week both get shorter first. The easy share is never what gives.
 - **Days**: the hard days keep 48 hours between them on the athlete's own days. Without room for
   a hard day there is none, and the outlook says so. A long day the athlete wishes counts only
   when it is one of those days.
