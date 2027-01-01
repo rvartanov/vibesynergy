@@ -713,6 +713,19 @@ def layout(
     }
 
 
+def _around(
+    m: dict[str, Any], rules: dict[str, Any], start: Start, count: int, two: bool
+) -> tuple[str, ...]:
+    """The training days of who can train on any day but wishes a day for the long session:
+    the usual ones (of the size, else of the method), moved along with it when it is none of
+    them. So the wish counts and the hard days keep the room they had."""
+    usual = layout(m, rules, replace(start, long_day=""), count, two)
+    if start.long_day in usual["days"]:
+        return start.days
+    by = DAYS.index(start.long_day) - DAYS.index(usual["long"])
+    return tuple(DAYS[(DAYS.index(d) + by) % len(DAYS)] for d in usual["days"])
+
+
 def _row(day: str, role: str, rank: int, ident: str, params: dict[str, Any]) -> dict[str, Any]:
     return {"day": day, "role": role, "rank": rank, "template": ident, "params": params}
 
@@ -1033,6 +1046,7 @@ def season(
     except KeyError as exc:
         raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
     template, start = start is None, start or Start(quality=z.get("quality", 1))
+    any_day = not start.days
     start = replace(start, days=start.days or tuple(z.get("days") or ()))
     rules = rules_of(kb, goal)
     # How the season began, also for a plan under way: that is what its length is judged by.
@@ -1044,7 +1058,10 @@ def season(
         start = replace(start, week=max(start.week or 0, least * rules["first_long_minutes"]))
     every, easy_minutes = (z.get(x) or m[x] for x in ("sessions", "easy_minutes"))
     pairs = "second_week_share" in rules  # the sports that promise two key sessions a week
-    day = layout(m, rules, start, every["load"], pairs and bool(keys["second"]))
+    two = pairs and bool(keys["second"])
+    if any_day and start.long_day:
+        start = replace(start, days=_around(m, rules, start, every["load"], two))
+    day = layout(m, rules, start, every["load"], two)
     long_race = _long_race(kb, method, goal, size)
     any_measure = measured(kb, base, g["sport"], FEEL, g["race"])
 

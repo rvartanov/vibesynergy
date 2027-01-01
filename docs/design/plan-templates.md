@@ -227,6 +227,9 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **Limits** that pause the sport take those days out of the week as it was planned; the next hard
   session waits. What is left gets no longer or harder for it, in that sport or another. Limits on
   exercises keep working in the workout library.
+- **Days**: a swim plan keeps to the swim days of the athlete, also when they train on more days.
+  Who can train on any day and wishes a day for the long session gets the usual days moved along
+  with it (`_around`), so the hard days keep their room.
 - **Wishes**: a workout the athlete never wants has a replacement with the same purpose, or is
   named as one the goal cannot do without. Variation swaps a session only for a form with about
   the same work and a similar longest block.

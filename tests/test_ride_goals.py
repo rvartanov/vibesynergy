@@ -343,6 +343,23 @@ def test_easy_riding_is_never_as_hard_as_race_pace(measure):
         assert table["race"]["target"]["low"] >= table["easy"]["target"]["high"] - 3
 
 
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize(("method", "goal"), [*PAIRS, ("pyramidal", "10k"), ("8020", "marathon")])
+def test_any_day_for_the_long_session_keeps_the_hard_work(method, goal, size):
+    """Who can train on every day: the wish counts, and the other days move along with it."""
+    kb, base = _tools()
+    keys = {}
+    for day in ("", *plan_templates.DAYS):
+        start = Start(longest=90, week=240, quality=15, long_day=day)
+        found = plan_templates.season(kb, base, method, goal, size, weeks=16, start=start)
+        assert not plan_templates.faults(kb, base, found), day
+        sessions = [s for w in found["weeks"] for s in w["sessions"]]
+        longs = {s["day"] for s in sessions if s["role"] == "long"}
+        assert longs == {day} if day else len(longs) == 1
+        keys[day] = sum(s["role"] == "key" for s in sessions)
+    assert min(keys.values()) >= keys[""] - 1, keys
+
+
 @EVERY
 def test_the_hard_work_builds_up(method, goal):
     """In the base every key session holds at least what the one before it held."""

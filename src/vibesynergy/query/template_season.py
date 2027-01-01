@@ -1480,8 +1480,6 @@ class _Maker:
             "long_day": self.long_days.get(sport, ""),
             "css": self.css if sport == "swim" else None,
         }
-        if sport == "swim" and self.swim_days:
-            chosen["days"] = self.swim_days
         if not self.asked.three:
             chosen |= {
                 "days": self.days,
@@ -1489,6 +1487,8 @@ class _Maker:
                 "strength": self.strength,
                 "race_day": self.race_day,
             }
+        if sport == "swim" and self.swim_days:  # the pool's days go before the training days
+            chosen["days"] = self.swim_days
         if was is not None:
             return pt.Start(
                 longest=was.get("longest"),

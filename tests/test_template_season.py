@@ -963,6 +963,35 @@ def test_who_swims_every_metre_keeps_the_plan_at_any_pace(runtime, on, distance,
     assert _plan(runtime) == before
 
 
+@pytest.mark.parametrize("training_days", [None, [0, 1, 3, 4, 6]])
+def test_a_swim_plan_keeps_to_the_pool_days(runtime, on, training_days):
+    """Also when the athlete can train on more days, or on all of them."""
+    said = {"day": TODAY.isoformat(), "swim": {"longest": 50, "week": 150, "quality": 10}}
+    more = {"training_days": training_days} if training_days else {}
+    swim = {"sport": "swim", "distance": "1500m", "method": "css", "starting_point": said}
+    _settings(runtime, **swim, **more, type="pool", preferences={"swim_days": [1, 3, 6]})
+    found = _answer(runtime).season
+    assert found is not None
+    swims = [s for w in found["weeks"] for s in w["sessions"] if s["sport"] == "swim"]
+    assert {date.fromisoformat(s["date"]).weekday() for s in swims} == {1, 3, 6}
+
+
+@pytest.mark.parametrize(
+    ("sport", "distance", "method"), [("run", "10k", "pyramidal"), ("ride", "time_trial", "coggan")]
+)
+def test_a_plan_of_one_sport_keeps_to_the_day_of_the_long_session(
+    runtime, on, sport, distance, method
+):
+    """Friday: none of the days the smallest plan of a runner comes with."""
+    wished = {f"long_{sport}_days": [4]}
+    _settings(runtime, sport=sport, distance=distance, method=method, preferences=wished)
+    _choose(runtime, hours_max=9)
+    found = _answer(runtime).season
+    assert found is not None
+    longs = [s for w in found["weeks"] for s in w["sessions"] if s["role"] == "long"]
+    assert longs and {date.fromisoformat(s["date"]).weekday() for s in longs} == {4}
+
+
 @pytest.mark.parametrize("distance", ["1500m", "3800m"])
 @pytest.mark.parametrize("which", ["every swim", "the long swims"])
 def test_half_the_metres_of_a_swim_is_half_of_it_in_any_time(runtime, on, which, distance):
