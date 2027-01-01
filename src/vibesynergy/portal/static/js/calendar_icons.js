@@ -30,6 +30,7 @@ const SHAPES = {
   missed: '<path d="M18 6 6 18M6 6l12 12"/>',
   optional: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/>',
   extra: '<path d="M12 5v14M5 12h14"/>',
+  twice: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
   info: ICONS.info,
 };
 
@@ -40,6 +41,8 @@ export const STATUS_LABELS = { done: N("Done"), waiting: N("Waiting for you"), n
 
 /** A key workout of the plan (#609): one quiet key, in every view that shows a planned session. */
 export const KEY_LABEL = N("Key workout");
+/** The second record of a session, such as one ride from two devices: it is in no total. */
+export const TWICE_LABEL = N("Recorded twice, counted once");
 
 function svg(shape, size) {
   return `<svg class="ds-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${shape}</svg>`;
@@ -57,6 +60,7 @@ export const kindIcon = (kind) => calIcon(SHAPES[kind] ? kind : "other", kindLab
 export const originIcon = (origin) => (ORIGIN_LABELS[origin] ? calIcon(origin, t(ORIGIN_LABELS[origin]), { cls: "cal-origin" }) : "");
 /** The key mark of a key session, else nothing; `size` for a tight line. */
 export const keyIcon = (isKey, size = 14) => (isKey ? calIcon("key", t(KEY_LABEL), { cls: "cal-key", size }) : "");
+export const twiceIcon = (twice) => (twice ? calIcon("twice", t(TWICE_LABEL), { cls: "cal-twice" }) : "");
 export const statusIcon = (status) => (STATUS_LABELS[status] ? calIcon(status, t(STATUS_LABELS[status]), { cls: `cal-status is-${status}` }) : "");
 
 /** The legend behind the ⓘ next to the week's head: every icon with its name. */
@@ -64,7 +68,7 @@ export function iconLegendHtml() {
   const row = (icon, name) => `<li>${icon} ${esc(name)}</li>`;
   const kinds = ["workout", "coaching_session", "group_training", "race", "unavailable", "camp", "other"].map((k) => row(kindIcon(k), kindLabel(k)));
   const origins = Object.keys(ORIGIN_LABELS).map((o) => row(originIcon(o), t(ORIGIN_LABELS[o])));
-  const marks = [row(calIcon("key", t(KEY_LABEL), { cls: "cal-key" }), t(KEY_LABEL))];
+  const marks = [row(calIcon("key", t(KEY_LABEL), { cls: "cal-key" }), t(KEY_LABEL)), row(twiceIcon(true), t(TWICE_LABEL))];
   const states = Object.keys(STATUS_LABELS).map((s) => row(statusIcon(s), t(STATUS_LABELS[s])));
   return `<details class="wv-legend" name="wv-attn"><summary>${calIcon("info", "", { hidden: true })} <span class="sub">${esc(t("What the icons mean"))}</span></summary>
     <ul class="plain wv-legend-list">${[...kinds, ...origins, ...marks, ...states].join("")}</ul></details>`;

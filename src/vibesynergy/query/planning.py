@@ -216,11 +216,16 @@ def load_per_hour(engine: Engine, fitness_rows: list[list[Any]], today: date) ->
     """The athlete's recent load per hour of training, from the last ``RATE_DAYS`` days."""
     since = today - timedelta(days=RATE_DAYS - 1)
     load = sum(row[1] or 0 for row in fitness_rows if row[0] >= str(since))
+    # A session recorded twice has its load once, so its hours too.
+    second = training.second_records(engine, since, today)
     with engine.connect() as conn:
         seconds = conn.execute(
             select(
                 func.sum(func.coalesce(activity_unified.c.moving_s, activity_unified.c.elapsed_s))
-            ).where(activity_unified.c.local_date.between(since, today))
+            ).where(
+                activity_unified.c.local_date.between(since, today),
+                activity_unified.c.group_id.not_in(second),
+            )
         ).scalar()
     hours = float(seconds or 0) / 3600
     if hours < 1 or load <= 0:
