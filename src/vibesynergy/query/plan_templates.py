@@ -742,10 +742,33 @@ def _test_day(
     return next(iter(fits or own), None)
 
 
-def _race_pace(method: Method, sessions: list[dict[str, Any]]) -> int:
-    """How many key and long sessions have race pace."""
-    mine = [s for s in sessions if s["role"] in ("key", "long")]
-    return sum(_session(method, s)["pace"] > 0 for s in mine)
+def count_race_pace(
+    plain: list[dict[str, Any]],
+    weeks: list[dict[str, Any]],
+    near_of: Callable[[int], template_races.Week],
+    paced: Callable[[dict[str, Any]], bool],
+) -> None:
+    """Notes in every week to come with a fixed moment (``PACED``) how many sessions at race
+    pace it has, and how many the same week without the moment (``plain``)."""
+    for was, now in zip(plain, weeks, strict=True):
+        near = near_of(now["to_race"])
+        if near.moments and not (now["past"] or near.races or near.away):
+            now[PACED] = [sum(map(paced, x["sessions"])) for x in (now, was)]
+
+
+def race_pace_left(
+    template: dict[str, Any], rules: dict[str, Any], share: float
+) -> tuple[list[dict[str, Any]], float]:
+    """The reason when the fixed moments leave too little race pace in the last weeks, and how
+    much is left of it. The work of the race itself is no other hard work; one session that had
+    no room is tight (``share``)."""
+    found = [w.get(PACED) for w in template["weeks"] if w["to_race"] <= rules["enough_weeks"]]
+    held, asked = (sum(x[n] for x in found if x) for n in (0, 1))
+    if held >= asked:
+        return [], 1.0
+    few = held and asked - held < rules["missed_tight"]
+    reason = {"code": "race_pace", "reached": held, "wanted": asked}
+    return [reason], share if few else held / asked
 
 
 def _at_race_pace(method: Method, entry: list[Any]) -> bool:
@@ -1301,10 +1324,12 @@ def _season(
     if plain:
         near_of = partial(template_events.week, start)
         template_races.name_missing(plain["weeks"], out, near_of, g["sport"])
-        for was, now in zip(plain["weeks"], out, strict=True):
-            near = near_of(now["to_race"])
-            if near.moments and not (now["past"] or near.races or near.away):
-                now[PACED] = [_race_pace(any_measure, x["sessions"]) for x in (now, was)]
+        count_race_pace(
+            plain["weeks"],
+            out,
+            near_of,
+            lambda s: s["role"] in ("key", "long") and _session(any_measure, s)["pace"] > 0,
+        )
     return {
         "method": method,
         "goal": goal,
@@ -1757,15 +1782,9 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
     if missed >= rules["missed_tight"]:
         reasons.append({"code": "missed", "weeks": missed})
         worst = min(worst, share if missed < rules["missed_most"] else 0.0)
-    # The work of the race itself is no other hard work: what the moments take of it counts.
-    paced = [
-        w[PACED] for w in template["weeks"] if w["to_race"] <= rules["enough_weeks"] and PACED in w
-    ]
-    held, asked = (sum(x[n] for x in paced) for n in (0, 1))
-    if held < asked:
-        reasons.append({"code": "race_pace", "reached": held, "wanted": asked})
-        few = held and asked - held < rules["missed_tight"]  # one that had no room is tight
-        worst = min(worst, share if few else held / asked)
+    lost, left = race_pace_left(template, rules, share)
+    reasons += lost
+    worst = min(worst, left)
     if start and (0, start.race_day) in start.off:
         reasons.append({"code": "race_day"})
         worst = 0.0

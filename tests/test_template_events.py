@@ -154,6 +154,36 @@ def test_race_pace_without_a_day_goes_in_the_long_run_or_counts_as_missed():
     assert found["reasons"] == [{"code": "race_pace", "reached": 2, "wanted": 3}]
 
 
+def test_race_pace_never_goes_in_a_long_run_beside_a_hard_club_training():
+    """The long run on the day after it stays easy."""
+    club = tuple(m for m in _every_week(5, "run", 45, "hard", 8) if m.day != -20)
+    events = Events(off=frozenset((-20, -19)), moments=club)  # a Tuesday and a Wednesday
+    module, season = _laid("polarised", "5k", "experienced", 5, 8, events)
+    week = _at(season, 3)
+    assert {("sat", FIXED), ("sun", "long")} <= set(_held(week))
+    assert "run_long_race" not in {s["template"] for s in week["sessions"]}
+    assert module.faults(*_tools(), season) == []
+
+
+def test_a_hard_club_ride_never_takes_race_pace_of_a_triathlete():
+    who = ("friel", "half_tri", "trains", 6, 16)
+    module, plain = _laid(*who, Events())
+    _, season = _laid(*who, Events(moments=_every_week(1, "ride", 60, "hard", 16)))
+    for week in plain["weeks"]:
+        was, now = (
+            [s["template"] for s in w["sessions"]].count("ride_race_blocks")
+            for w in (week, _at(season, week["to_race"]))
+        )
+        assert was == now, week["to_race"]
+    assert sum("ride_race_blocks" in str(w["sessions"]) for w in plain["weeks"]) >= 2
+    assert any(s.get(template_races.AS_KEY) for w in season["weeks"] for s in w["gave"])
+    # With five days one has no room: that is said, and the plan is tight.
+    five = ("friel", "olympic_tri", "trains", 5, 16)
+    _, season = _laid(*five, Events(moments=_every_week(5, "ride", 90, "hard", 16)))
+    found = module.outlook(*_tools(), season)
+    assert found["state"] == "tight" and "race_pace" in {r["code"] for r in found["reasons"]}
+
+
 def test_with_few_days_race_pace_goes_in_the_long_run():
     who = ("pyramidal", "10k", "trains", 4, 20)
     plain = _laid(*who, Events())[1]

@@ -1037,9 +1037,10 @@ class _Season:
             hard = [s for s in mine if s["role"] in roles and not self.size(s)["pace"]]
             one = (hard + easy if moment.load == "hard" else easy + hard)[:1]
             took += one
-            if moment.load != "hard" and not self.near.races:
-                # Longer than what it takes the place of: no key session pays for the rest, as
-                # long as the week follows safely on the last ones.
+            if (moment.load != "hard" or not one) and not self.near.races:
+                # Longer than what it takes the place of, or beside the work at race pace: no
+                # key session pays for the rest, as long as the week follows safely on the last
+                # ones.
                 held = sum(self.size(s)["minutes"] for s in one)
                 self.most += max(row["did"]["minutes"] - held, 0)
         return [*(s for s in sessions if s not in took), *fixed], took
@@ -1212,7 +1213,14 @@ def season(
     made = _Season(kb, base, names, weeks, athlete, done, plain)
     out = made.make()
     if athlete and plain:
-        template_races.name_missing(plain, out, partial(template_events.week, athlete))
+        near_of = partial(template_events.week, athlete)
+        template_races.name_missing(plain, out, near_of)
+        plan_templates.count_race_pace(  # the run of a brick is one with its ride
+            plain,
+            out,
+            near_of,
+            lambda s: s["role"] in ("key", "long") and made.size(s)["pace"] > 0,
+        )
     return {
         "method": method,
         "goal": goal,
@@ -1570,6 +1578,9 @@ def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[
         held = [r["sports"][sport]["sessions"] + r["raced"].held(sport) for r in full]
         times_a_week = held or [0]
         ask(f"{sport}_sessions", sum(times_a_week) / len(times_a_week), wanted)
+    lost, left = plan_templates.race_pace_left(template, rules, rules["tight_share"])
+    reasons += lost
+    worst = min(worst, left)
     for sport in SPORTS:
         found = [r["sports"][sport] for r in last]
         missed = sum(x["minutes"] < rules["missed_share"] * x["usual"] for x in found)
