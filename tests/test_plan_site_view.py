@@ -100,7 +100,7 @@ def test_a_swim_has_its_pace_and_explains_its_exercises() -> None:
     assert re.fullmatch(rf"\d:\d\d{view.TO}\d:\d\d per 100 m", work.targets["pace"].text)
     technique = next(x for x in found.workouts if x.template == "swim_technique")
     drills = [s for g in technique.groups for s in g.steps if s.how]
-    assert drills and all(len(s.how) > 40 for s in drills)
+    assert drills and all(len(s.how) > 40 and not s.targets for s in drills)
     assert {g.times for g in technique.groups if g.steps[0].how} == {2}  # twice in a row
 
 

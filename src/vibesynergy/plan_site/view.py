@@ -553,6 +553,7 @@ class _Writer:
         level = self.level(sport, row)
         rest = kind == "rest" or level is None
         effort = None if rest else self.effort(felt, level or 1)
+        how = self.drills.get(felt.get("cue") or "", "") if sport == "swim" else ""
         cadence = felt.get("cadence")
         turns = ""
         if cadence:
@@ -569,11 +570,11 @@ class _Writer:
             metres=None if metres is None else int(metres),
             rest=rest,
             level=None if rest else level,
-            targets={} if rest else targets,
+            targets={} if rest or how else targets,  # a drill is about how, not how fast
             effort=effort,
             feel="" if effort is None else self.feel_text(effort, level or 1),
             turns=turns,
-            how=self.drills.get(felt.get("cue") or "", "") if sport == "swim" else "",
+            how=how,
         )
 
     def level(self, sport: str, row: dict[str, dict[str, Any]]) -> int | None:
@@ -674,7 +675,7 @@ class _Writer:
 
     def km(self, sport: str, flat: list[tuple[int, Step]]) -> float | None:
         """A swim has its metres in its steps. A run is its time at the middle of the pace each
-        step has; where a step has none (a short fast one), at that of the nearest level."""
+        step has; where a step has none (a short fast one), at the threshold pace."""
         if sport == "swim":
             metres = sum(n * (x.metres or 0) for n, x in flat)
             return metres / 1000 if metres else None
