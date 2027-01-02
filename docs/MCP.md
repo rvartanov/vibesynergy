@@ -1729,7 +1729,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `moved_to`, `at`, `by`, `why`: the reason as the athlete or an AI coach wrote it, also for a
   session skipped or moved by hand), and a `note` on how to read it.
 - `goal_outlook` (#1237), only with a plan from a template that a holiday makes tight for its goal:
-  `state` (`tight`), `because` (`holiday`) and `text` (what the plan reaches of what the goal asks).
+  `state` (`tight`, or `not_enough` when it stays short of the goal since), `because` (`holiday`,
+  while that holiday is in the calendar) and `text` (what the plan reaches of what the goal asks).
   Never say that such a plan reaches its goal.
 - `planned_through` (#991) is the last day of the plan with a session, also after the window.
   A session whose exercises have a weight carries `weights` (#992): `filled_in` (exercises

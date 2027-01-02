@@ -206,6 +206,6 @@ def events(
         hard=numbers(hard),
         moments=tuple(m for _, m, _ in placed),
         room=-(-int(rules["hours_between"]) // 24),
-        holiday=any(own_races.is_holiday(e) and e["extra"]["end"] > str(first) for e in found),
+        holidays=tuple(h for h in own_races.holidays(found) if h[1] > str(first)),
     )
     return out, placed

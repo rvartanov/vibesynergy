@@ -219,6 +219,11 @@ def is_holiday(event: dict[str, Any]) -> bool:
     return (date.fromisoformat(event["extra"]["end"]) - event["date"]).days >= AWAY_DAYS
 
 
+def holidays(events: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """The first day of each holiday among these events, and the day after it."""
+    return [(e["date"].isoformat(), e["extra"]["end"]) for e in events if is_holiday(e)]
+
+
 def away_weeks(engine: Engine, first: date, last: date) -> set[date]:
     """The Mondays from ``first`` to ``last`` of the weeks the athlete is not available for the
     most part (a holiday). A repeating moment without time to train is part of every week."""

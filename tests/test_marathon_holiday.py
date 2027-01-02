@@ -16,6 +16,7 @@ from test_template_life import switch_on
 from test_template_season import (
     MONDAY,
     TODAY,
+    _activity,
     _answer,
     _apply,
     _choose,
@@ -25,6 +26,7 @@ from test_template_season import (
     _rows,
     _run_as_planned,
     _settings,
+    _synchronised,
 )
 
 from vibesynergy.coach_runner import context
@@ -43,6 +45,7 @@ from vibesynergy.query import plan_templates as pt
 WEEKS = 20
 RUNNER = {"longest": 105, "week": 320, "quality": 25}
 DAYS = [0, 1, 3, 5, 6]
+LONG = "longest run 125 of 150 minutes"
 
 
 @pytest.fixture(autouse=True)
@@ -173,11 +176,121 @@ def test_a_rebuild_never_freezes_a_tight_plan(runtime):
         assert _record(runtime)["tight"], weeks
 
 
-def test_a_tight_plan_keeps_its_word_when_the_start_is_read_a_little_lower(runtime, monkeypatch):
-    """A plan that has not begun asks the question of the holiday once, not at every rebuild."""
+@pytest.mark.parametrize("limit", [False, True])
+def test_a_plan_that_has_not_begun_is_asked_again_whether_it_is_the_holiday(runtime, limit):
+    """Tight at first. From a lower start it lacks as much without the holiday: refused, and
+    after a limit, which holds at once, stored without the holiday as the reason."""
+    race, change = _tight(runtime, weeks=16)
+    _apply(runtime)
+    assert _record(runtime)["tight"]
+    low = {"longest": 70, "week": 200, "quality": 10}
+    _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": low})
+    race_events.revert(runtime.engine, change, reason="made up", author="portal")
+    _refused(runtime)
+    _holiday(runtime, race, days=4)
+    if not limit:
+        _refused(runtime)
+        return
+    found = template_season.answer(runtime.engine, runtime.settings.data_dir, TODAY, limit=True)
+    assert found.season["outlook"]["state"] == "not_enough"
+    assert "tight" not in found.season[template_season.RECORD]
+
+
+def test_a_holiday_that_went_is_no_reason_any_more_before_the_plan_is_made_again(runtime):
+    _, change = _tight(runtime)
+    _apply(runtime)
+    race_events.revert(runtime.engine, change, reason="made up", author="portal")
+    _event(runtime, "unavailable", MONDAY, end_date=str(MONDAY + timedelta(days=4)))  # another
+    (said,) = set(_said(runtime))
+    assert said and "125" in said and "150" in said
+    assert "holiday" not in said and "vakantie" not in said
+    told = template_season.goal_outlook(runtime.engine, TODAY, "en")["goal_outlook"]
+    assert told == {"state": "tight", "text": "It is tight for your goal: " + LONG + "."}
+
+
+def _ran(rt, until: date, *missed: int) -> None:
+    """All runs as planned but those of the weeks ``missed``, and the watch was read."""
+    for row in _rows(rt):
+        asked = row["sport"] == "Run" and row["date"] < until
+        if asked and (row["date"] - MONDAY).days // 7 not in missed:
+            _activity(rt, row["date"], "running", row["duration_s"] / 60)
+    _synchronised(rt, MONDAY - timedelta(weeks=4), until)
+
+
+def test_a_tight_plan_under_way_that_gets_worse_keeps_the_word_with_the_numbers_of_now(runtime):
     _tight(runtime)
     _apply(runtime)
-    monkeypatch.setattr(template_season._Maker, "_works", lambda *a, **k: False)
+    before = _record(runtime)
+    now = MONDAY + timedelta(weeks=18)
+    _ran(runtime, now, 16, 17)
+    _choose(runtime, training_days=[0, 2, 4, 5, 6])  # so that there is something to store
+    _apply(runtime, now, whole=True)
+    record = _record(runtime)
+    assert {r["code"] for r in record["tight"]} == {"long", "average", "missed"}
+    assert record["tight"] != before["tight"] and record["holidays"] == before["holidays"]
+    told = template_season.goal_outlook(runtime.engine, now, "en")["goal_outlook"]
+    assert told["because"] == "holiday" and "2 weeks missed" in told["text"]
+
+
+def test_a_tight_plan_that_falls_short_for_now_keeps_its_holiday(runtime):
+    """Lighter weeks the athlete took: short of the goal, and that is what is said."""
+    _tight(runtime)
+    _apply(runtime)
+    now = MONDAY + timedelta(weeks=16)
+    _ran(runtime, now, 13, 14)
+    where = (runtime.engine, runtime.settings.data_dir, now)
+    record = template_season.answer(*where, lighter=True).season[template_season.RECORD]
+    assert record["short"] and record["holidays"]
+
+
+def test_a_later_race_is_no_promise(runtime):
+    _tight(runtime)
+    outlook = _answer(runtime).season["outlook"]
+    for language, said in (("en", "can give more room"), ("nl", "kan meer ruimte geven")):
+        text = plan_texts.build({"kind": "template_outlook", **outlook}, language)
+        assert said in text and said in plan_texts.tight_holiday(outlook["reasons"], language)
+
+
+def test_a_day_that_is_offered_was_tried_and_says_when_it_is_only_tight(runtime, monkeypatch):
+    race = _asks(runtime, weeks=18)
+    _holiday(runtime, race, days=21)
+    tried: dict[date, bool] = {}
+    works = template_season._Maker._works
+
+    def watched(self: Any, **other: Any) -> bool:
+        found = works(self, **other)
+        if "race" in other:
+            tried[other["race"]] = found
+        return found
+
+    monkeypatch.setattr(template_season._Maker, "_works", watched)
+    flag = _refused(runtime)
+    day = flag["helps"]["from"]
+    assert tried[date.fromisoformat(day)] and flag["helps"]["tight"] == ["from"]
+    assert "(tight because of your holiday)" in plan_texts.build(flag, "en")
+    assert "(krap door je vakantie)" in plan_texts.build(flag, "nl")
+    shown = template_season.blocked(flag, "nl")
+    assert shown and "(krap door je vakantie)" in shown["what"][0]
+    _choose(runtime, goal={"new": {"name": "Made-up Race", "date": day}})
+    assert _answer(runtime).season["outlook"]["because"] == "holiday"
+
+
+def test_a_page_hears_that_the_offered_day_is_only_tight(runtime):
+    low = {"longest": 60, "week": 170, "quality": 0}
+    said = {"day": TODAY.isoformat(), "run": low}
+    race = _asks(runtime, weeks=16, hours_max=7, starting_point=said)
+    _holiday(runtime, race, weeks=3)
+    flag = _refused(runtime)
+    shown = template_season.no_time(runtime.engine, flag, "en")
+    assert shown and shown["from"] and shown["from_tight"]
+
+
+def test_with_too_few_hours_the_hours_that_work_are_offered(runtime):
+    race = _asks(runtime, hours_max=6.5)
+    _holiday(runtime, race)
+    flag = _refused(runtime)
+    assert flag["more"]["tight"] and "hours a week (tight" in plan_texts.build(flag, "en")
+    _choose(runtime, hours_max=flag["more"]["hours"])
     assert _answer(runtime).season["outlook"]["because"] == "holiday"
 
 
@@ -257,7 +370,9 @@ def test_a_plan_under_way_that_was_not_tight_by_a_holiday_is_not_called_so(runti
     monkeypatch.setattr(
         template_season,
         "stored",
-        lambda *a: {k: v for k, v in (stored(*a) or {}).items() if k != "tight"} or None,
+        lambda *a: (
+            {k: v for k, v in (stored(*a) or {}).items() if k not in ("tight", "holidays")} or None
+        ),
     )
     now = MONDAY + timedelta(weeks=4)
     _run_as_planned(runtime, now)

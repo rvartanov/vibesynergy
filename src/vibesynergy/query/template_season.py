@@ -81,6 +81,7 @@ SHORT = "short"  # in the record: what the goal lacked when the plan was stored 
 TIGHT = "tight"  # in the record: what the goal lacked when only a holiday made the plan tight
 BECAUSE = "because"  # in an outlook: what makes the season tight
 HOLIDAY = "holiday"
+HOLIDAYS = "holidays"  # in the record: the holidays that made the plan tight, as first and end
 OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
 FOLLOWS_S = 1800.0  # a recording that begins this soon after the one before goes on with it
@@ -878,21 +879,41 @@ def short_text(engine: Engine, today: date, language: str) -> str | None:
         return None
     if lacks := last.get(SHORT):
         return plan_texts.short(lacks, language)
-    return plan_texts.tight_holiday(last[TIGHT], language) if last.get(TIGHT) else None
+    if lacks := last.get(TIGHT):
+        return plan_texts.tight_holiday(lacks, language, _still_there(engine, last))
+    return None
+
+
+def _overlap(one: Any, two: Any) -> bool:
+    return bool(one[0] < two[1] and two[0] < one[1])
+
+
+def _still_there(engine: Engine, record: dict[str, Any]) -> bool:
+    """Whether every holiday that made the stored plan tight is in the calendar still: one that
+    went is no reason any more, also when the plan could not be made again without it."""
+    from vibesynergy.query import races as own_races
+
+    first = date.fromisoformat(record["first"])
+    now = own_races.holidays(own_races.event_rows(engine, first, _race_of(record)))
+    return all(any(_overlap(was, one) for one in now) for was in record[HOLIDAYS])
 
 
 def goal_outlook(engine: Engine, today: date, language: str) -> dict[str, Any]:
-    """For an AI coach: ``{"goal_outlook": {"state": "tight", "because": "holiday", "text"}}``
-    of a plan that only a holiday makes tight; nothing for any other plan."""
-    from vibesynergy.query import plan_model, plan_texts
+    """For an AI coach: ``{"goal_outlook": {"state", "because", "text"}}`` of a plan that a
+    holiday made tight; nothing for any other plan. ``state``: ``tight``, or ``not_enough`` when
+    it stays short of the goal since. ``because``: only while that holiday is there."""
+    from vibesynergy.query import plan_model
 
     if not enabled():
         return {}
     last = stored(engine, plan_model.current_plan_id(engine)) or {}
     if not last.get(TIGHT) or _race_of(last) < today:
         return {}
-    text = plan_texts.tight_holiday(last[TIGHT], language)
-    return {"goal_outlook": {"state": "tight", BECAUSE: HOLIDAY, "text": text}}
+    text = short_text(engine, today, language)
+    if last.get(SHORT):
+        return {"goal_outlook": {"state": NOT_ENOUGH, "text": text}}
+    because = {BECAUSE: HOLIDAY} if _still_there(engine, last) else {}
+    return {"goal_outlook": {"state": "tight", **because, "text": text}}
 
 
 def offered_for(engine: Engine, arguments: dict[str, Any]) -> bool:
@@ -1017,6 +1038,8 @@ def no_time(engine: Engine, flag: dict[str, Any], language: str) -> dict[str, An
     }
     if helps.get("from"):
         out["from"] = helps["from"]
+        if "from" in helps.get(TIGHT, ()):
+            out["from_tight"] = True
     if helps.get("more"):
         out["more"] = helps["more"]
     if helps.get("too_far"):
@@ -1285,10 +1308,9 @@ def answer(
             running = _waiting(engine, plan_id, last, race, key, start, own, picked)
     # A plan that has not begun is made anew at a change of a setting: the athlete chose already
     # that this one stays short of its goal. Starting again asks again.
-    agreed = tight = None
+    agreed = None
     if made and last is not None and last["key"] == key:
-        anew = bool((current.get(START) or {}).get(AGAIN))
-        agreed, tight = (None, None) if anew else (last.get(SHORT), last.get(TIGHT))
+        agreed = None if (current.get(START) or {}).get(AGAIN) else last.get(SHORT)
     kept = {"kind": WEEKS, "key": key, "first": (running or {}).get("first") or start.isoformat()}
     if not chosen and not (partial and enabled()):  # the week calculation takes the plan over
         # The athlete did not ask for another builder when the switch went off: the plan says so.
@@ -1316,7 +1338,6 @@ def answer(
         made_now.release = release_agreed
         made_now.own = own and running is not None and _asked(engine, key)
         made_now.agreed = agreed
-        made_now.tight = running.get(TIGHT) if running is not None else tight
         reasons, outlook = _without_faults(made_now.make()), made_now.outlook
         unfit = list(dict.fromkeys([*unfit, *made_now.gone]))
         if reasons and all(code in LEAVABLE for code in reasons):
@@ -1593,8 +1614,10 @@ class _Maker:
         self.over_hours = False  # a block that cannot be smaller is made all the same
         self.only_whether = False  # a try: whether there is a season, not what is in its way
         self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
-        self.tight: list[dict[str, Any]] | None = None  # what the plan lacked by its holiday
         self.for_holiday = False  # whether the goal's lower line for a holiday counts
+        self.cause: bool | None = None  # whether a holiday is all that is in the way, once known
+        self.tight_needs: list[float] = []  # as ``needs``, of the sizes a holiday makes tight
+        self.eased = False  # whether a plan that was tried is only tight by a holiday
         self.outlook: dict[str, Any] | None = None  # of the season that does not reach the goal
         self.easy_keys: list[str] = []  # the sports whose key sessions all look easy
         self.rows: list[dict[str, Any]] = []  # the stored sessions of the weeks behind
@@ -1969,7 +1992,7 @@ class _Maker:
         and the line of every new plan: tight, with the holiday as the reason. None for any
         other season, and for a goal without such a line."""
         line = pt.holiday_share(self.kb, self.asked.goal)
-        if line is None or not self.events.holiday:
+        if line is None or not self.events.holidays:
             return None
         usual = pt.tight_share(self.kb, self.asked.goal)
         if pt.outlook(self.kb, self.base, found, usual)["state"] != NOT_ENOUGH:
@@ -1977,19 +2000,23 @@ class _Maker:
         eased = pt.outlook(self.kb, self.base, found, line)
         return {**eased, BECAUSE: HOLIDAY} if eased["state"] == "tight" else None
 
-    def _still_tight(self, outlook: dict[str, Any]) -> bool:
-        """Whether the plan there is was tight because of its holiday already, and lacks no more
-        than it clearly did then."""
-        then = self.tight
-        return then is not None and not _worse(self.kb["rules"], outlook["reasons"], then)
+    def _its_holidays(self) -> list[tuple[str, str]]:
+        """The holidays that made the plan under way tight and are still there; none for any
+        other plan."""
+        stored = (self.origin or {}).get(HOLIDAYS) or []
+        return [h for h in self.events.holidays if any(_overlap(h, was) for was in stored)]
 
-    def _tight_by_holiday(self, near: dict[str, Any]) -> bool:
+    def _only_holiday(self) -> bool:
+        """Whether a holiday is all that keeps a new plan from the usual line: without it there
+        is a plan. Asked of every plan that has not begun, also one that was tight before."""
+        if self.cause is None:
+            self.cause = self._works(no_holiday=True)
+        return self.cause
+
+    def _tight_by_holiday(self) -> bool:
         """Fills ``season`` with a new plan on the line for a holiday, when that holiday is all
-        that keeps it from the usual one: without it there is a plan. A plan that was tight by
-        it already is no new question. ``near``: the outlook of a size that is on that line."""
-        if self.origin is not None or self.for_holiday:
-            return False
-        if not (self._still_tight(near) or self._works(no_holiday=True)):
+        that keeps it from the usual one."""
+        if self.origin is not None or self.for_holiday or not self._only_holiday():
             return False
         self.for_holiday = True
         made = not self._make()
@@ -2030,7 +2057,7 @@ class _Maker:
         self.fullest = self.in_sport = 0.0
         own: tuple[Any, ...] | None = None  # a plan under way above the athlete's hours
         short = False  # whether a size lacks something for the goal
-        near: dict[str, Any] | None = None  # the outlook of a size that is only tight by a holiday
+        near = False  # whether a size is on the line for a holiday
         plain = athlete
         for size in self._sizes(athlete):
             try:
@@ -2040,10 +2067,13 @@ class _Maker:
             faults = module.faults(self.kb, self.base, found)
             outlook = module.outlook(self.kb, self.base, found)
             if eased := self._by_holiday(found):
-                near = near or eased
-                # A plan under way goes on as it was stored, and a limit holds at once.
-                on = self.origin is not None or self.limit
-                if self.for_holiday or (on and self._still_tight(eased)):
+                near = True
+                # A plan under way that its holiday made tight says so as long as it is, and a
+                # limit holds at once.
+                on = self._its_holidays() or (
+                    self.origin is None and self.limit and self._only_holiday()
+                )
+                if self.for_holiday or on:
                     outlook = eased
             lacking = outlook["state"] == "not_enough"
             if faults:
@@ -2053,6 +2083,9 @@ class _Maker:
                 short = True
                 self.outlook = self.outlook or outlook
                 why.append(NOT_ENOUGH)
+                if eased and self.origin is None:  # with more hours it can be tight, and made
+                    fullest = max(w["hours"] for w in self._weeks(found, behind)[0])
+                    self.tight_needs += [fullest] if fullest > most else []
             else:
                 weeks, notes = self._weeks(found, behind)
                 hours = {
@@ -2080,7 +2113,7 @@ class _Maker:
             if self.origin is not None and (own is None or self.partial):
                 break  # a smaller size is only for fewer hours
         if own is None:
-            if near and self._tight_by_holiday(near):
+            if near and self._tight_by_holiday():
                 return []
             new = self.origin is None and not self.only_whether and not self.for_holiday
             tried = (short or FAULTS in why) and new and HOURS not in why
@@ -2181,15 +2214,20 @@ class _Maker:
     def beside(self) -> dict[str, Any]:
         """What does work with the athlete's moments and events in it: one training day more
         (``days``, how many that makes) and a later race (``from``, which day). Both were really
-        made; what does not help is not in it."""
+        made; what does not help is not in it. ``tight``: which of them give a plan that is only
+        tight because of a holiday."""
         out: dict[str, Any] = {}
         days = self.asked.current.get("training_days") or list(range(7))
+        tight = []
+        self.eased = False
         if len(days) < 7 and self._on_any_days(len(days) + 1, self.asked.race, {}):
             out["days"] = len(days) + 1
+            tight += ["days"] if self.eased else []
         # Beside a fixed training more weeks can be worse: a day soon is looked at first.
         if first := self._from({}, SOON_WEEKS) or self._from({}):
             out["from"] = first
-        return out
+            tight += ["from"] if self._only_tight(race=date.fromisoformat(first)) else []
+        return {**out, TIGHT: tight} if tight else out
 
     def helps(self) -> dict[str, Any]:
         """What does work when there is not enough time: from which day a race of this distance
@@ -2201,6 +2239,8 @@ class _Maker:
         out: dict[str, Any] = {}
         if first := self._from({}):
             out["from"] = first
+            if self._only_tight(race=date.fromisoformat(first)):
+                out[TIGHT] = ["from"]
         if more := self.more(later="from" not in out):
             out["more"] = more
         if not out and self._start_too_low():
@@ -2255,7 +2295,15 @@ class _Maker:
             return waits
         one = self._other(**other)
         one.only_whether = True
-        return one.make()
+        lacks = one.make()
+        if not lacks and one.season["outlook"].get(BECAUSE) == HOLIDAY:
+            self.eased = True
+        return lacks
+
+    def _only_tight(self, **other: Any) -> bool:
+        """Whether the plan for that question is only tight because of a holiday."""
+        self.eased = False
+        return self._works(**other) and self.eased
 
     def _start_too_low(self) -> bool:
         """Whether it is where the athlete starts that keeps this distance out of reach, also
@@ -2291,7 +2339,8 @@ class _Maker:
         """What the athlete has to give more of a week for this goal: training ``days``, when
         there are fewer than the smallest plan has, and ``hours`` at most, when its fullest
         week has more. None when that does not help on the day of the race; ``later``: then
-        also whether it does for a later race, and ``from`` which day."""
+        also whether it does for a later race, and ``from`` which day. ``tight``: the plan is
+        then only tight because of a holiday."""
         days = self.asked.current.get("training_days") or list(range(7))
         sizes = self.kb["goals"][self.asked.goal]["sizes"].values()
         least = min(int(size["days_min"]) for size in sizes)
@@ -2313,7 +2362,11 @@ class _Maker:
                     if not (first := self._from(give)):
                         continue
                     out["from"], day = first, date.fromisoformat(first)
+                self.eased = False
                 if not count or self._on_any_days(count, day, give):
+                    asks = {"race": day, "current": {**self.asked.current, **give}}
+                    if self.eased or (give and not count and self._only_tight(**asks)):
+                        out[TIGHT] = True
                     return out if give else None
         return None
 
@@ -2335,7 +2388,7 @@ class _Maker:
         one = self._other(race=race, current={**self.asked.current, **give})
         if not one.make():
             return 0.0
-        for need in sorted(one.needs)[:1]:
+        for need in (*sorted(one.needs)[:1], *sorted(one.tight_needs)[:1]):
             first = math.ceil(need * 2) / 2
             for hours in (first, first + 0.5):  # other races take a share of the hours
                 current = {**self.asked.current, **give, "hours_max": hours}
@@ -2630,7 +2683,8 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        record = {k: v for k, v in record.items() if k not in (SHORT, TIGHT, RHYTHM, PACE)}
+        gone = (SHORT, TIGHT, HOLIDAYS, RHYTHM, PACE)
+        record = {k: v for k, v in record.items() if k not in gone}
         record |= {GOAL_TIME: self.goal_s, **plan_blocks.kept(self.kb, asked.goal)}
         if self.pace:
             record[PACE] = self.pace
@@ -2640,9 +2694,12 @@ class _Maker:
             record[BEGIN] = self.begin
         if outlook["state"] == NOT_ENOUGH:
             record[SHORT] = outlook["reasons"]
-        elif outlook.get(BECAUSE) == HOLIDAY:
+        by_holiday = outlook.get(BECAUSE) == HOLIDAY
+        mine = self._its_holidays()
+        if by_holiday or (SHORT in record and mine):  # short for now: it can be tight again
             record[TIGHT] = outlook["reasons"]
-        wanted = self._asks(found["under_way"], TIGHT in record)
+            record[HOLIDAYS] = [[*h] for h in mine or self.events.holidays]
+        wanted = self._asks(found["under_way"], by_holiday)
         pair = self._pair()
         race = asked.race.isoformat()
         if outlook["state"] != "on_course":

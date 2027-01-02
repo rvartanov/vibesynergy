@@ -1,4 +1,7 @@
 {
-  "It is tight for your goal because of your holiday: {lacks}. You can follow this plan; a later race gives more room.": "Het is krap voor je doel door je vakantie: {lacks}. Je kunt dit schema volgen; een latere wedstrijd geeft meer ruimte.",
-  "about a new plan from a template; the plan itself says when it is tight": "gaat over een nieuw schema uit een sjabloon; het schema zegt zelf wanneer het krap is"
+  "It is tight for your goal because of your holiday: {lacks}. You can follow this plan; a later race can give more room.": "Het is krap voor je doel door je vakantie: {lacks}. Je kunt dit schema volgen; een latere wedstrijd kan meer ruimte geven.",
+  "about a new plan from a template; the plan itself says when it is tight": "gaat over een nieuw schema uit een sjabloon; het schema zegt zelf wanneer het krap is",
+  "It is tight for your goal: {lacks}.": "Het is krap voor je doel: {lacks}.",
+  "{what} (tight because of your holiday)": "{what} (krap door je vakantie)",
+  "The plan is then tight because of your holiday.": "Het schema is dan krap door je vakantie."
 }
