@@ -675,6 +675,7 @@ def _template_aim(flag: dict[str, Any], tr: i18n.Translator) -> str:
         parts.append(tr("at most {have} of {aim} metres without a stop", have=have, aim=aim))
     line = {
         "hours": tr("Your hours a week leave no room for more swimming"),
+        "race": tr("The race before it leaves no room for more swimming"),
         "days": tr("Your training days leave no room for more swimming"),
         "time": tr("There is too little time before the race to build up your swimming further"),
     }[flag["why"]]

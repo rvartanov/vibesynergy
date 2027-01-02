@@ -704,3 +704,24 @@ def test_a_plan_under_way_keeps_the_aims_it_was_made_with(runtime, on, stored):
     assert maker.aims is stored
     assert (triathlon_templates.AIM in maker.kb["goals"]["full"]) is stored
     assert (triathlon_templates.TEST_WEEKS in maker.kb["methods"]["friel"]) is stored
+
+
+@pytest.mark.parametrize("hours", [11, 12])
+def test_more_swimming_stays_within_the_hours_and_says_what_is_less(runtime, on, hours):
+    """The aim never takes the weeks above the hours maximum: then the plan holds what is enough
+    and names the hours."""
+    _swims_rides_and_runs(runtime)
+    _settings(
+        runtime,
+        26,
+        sport="triathlon",
+        distance="full",
+        method="friel",
+        hours_min=6,
+        hours_max=hours,
+    )
+    season = _answer(runtime).season
+    assert season is not None and season["outlook"]["state"] == "on_course"
+    assert max(w["hours"] for w in season["weeks"]) <= hours
+    short = [n for n in season["notes"] if n["kind"] == "template_aim"]
+    assert [n["why"] for n in short] == (["hours"] if hours == 11 else [])

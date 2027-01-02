@@ -1123,9 +1123,10 @@ class _Season:
             return more
         looks = kind == "recovery" and TEST_WEEKS in self.m and not self.first_plan
         if looks and self.test(left):
-            for tests in self._due(left):
-                self.tests[left] = tests
-                more = self._lay(out, left, kind, phase)
+            for n, tests in enumerate(self._due(left)):
+                if n:  # the first is laid out already
+                    self.tests[left] = tests
+                    more = self._lay(out, left, kind, phase)
                 if {*tests} <= {s["sport"] for s in more[0] if s["role"] == "test"}:
                     break
         if not self._aims(left):

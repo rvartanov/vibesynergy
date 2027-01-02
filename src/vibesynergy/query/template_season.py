@@ -2070,6 +2070,8 @@ class _Maker:
             css=self.css,
             races=self.races,
             events=self.events,
+            # Whether there is a plan at all never depends on more than what is enough.
+            lean=frozenset(range(self.total) if self.only_whether else ()),
         )
 
     def _never_less(self, size: str, athlete: Any) -> Any:
@@ -2240,8 +2242,8 @@ class _Maker:
         for size in self._sizes(athlete):
             try:
                 athlete, found = self._lending(size, self._never_less(size, plain), done)
-                if self.aims and given:
-                    athlete, found = self._within(most, size, athlete, found, done)
+                if self.aims and given and not self.only_whether:
+                    athlete, found = self._within(float(given), size, athlete, found, done)
             except pt.Unknown:
                 return [METHOD]
             faults = module.faults(self.kb, self.base, found)
@@ -2280,14 +2282,9 @@ class _Maker:
                         said = [*outlook["reasons"], *beside]
                         outlook = {**outlook, "state": state, "reasons": said}
                     self.in_sport = max(r["minutes"] for r in pt.card(self.kb, self.base, found))
-                if (
-                    self.aims
-                    and outlook["state"] == "tight"
-                    and self._only_race(size, athlete, done)
-                ):
-                    outlook = {**outlook, BECAUSE: RACE}
-                if self.aims and (note := self._aim_note(found, size, athlete, done)):
-                    notes.append(plan_texts.with_text(note))
+                if self.aims and not self.only_whether:
+                    outlook, more = self._beside_race(found, outlook, size, athlete, done)
+                    notes += [plan_texts.with_text(n) for n in more]
                 running = self._running(found, behind)
                 notes += self._running_lost(found, behind)
                 made = (found, size, athlete, weeks, notes, outlook, running)
@@ -2361,29 +2358,30 @@ class _Maker:
             found = self._template(size, athlete, self._to_come(size, athlete, done))
         return athlete, found
 
-    def _only_race(self, size: str, athlete: Any, done: Any) -> bool:
-        """Whether the other races are all that makes a season tight."""
-        if not athlete.races:
-            return False
-        alone = replace(athlete, races=())
-        found = self._template(size, alone, self._to_come(size, alone, done))
-        return tt.outlook(self.kb, self.base, found)["state"] == "on_course"
+    def _beside_race(
+        self, found: dict[str, Any], outlook: dict[str, Any], size: str, athlete: Any, done: Any
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """The outlook, with the other races as the reason when those are all that makes it
+        tight, and a note when the season has less swimming than it aims for, with why: the
+        hours, those races, the training days, or the time there is."""
+        short, tight = tt.short_of_aim(self.kb, self.base, found), outlook["state"] == "tight"
 
-    def _aim_note(
-        self, found: dict[str, Any], size: str, athlete: Any, done: Any
-    ) -> dict[str, Any] | None:
-        """What the season has less of than the swimming it aims for, and why: the hours, the
-        training days, or the time there is."""
-        short = tt.short_of_aim(self.kb, self.base, found)
+        def without(**left_out: Any) -> dict[str, Any]:
+            other = replace(athlete, **left_out)
+            return self._template(size, other, self._to_come(size, other, done))
+
+        why = "hours" if athlete.lean else None
+        if athlete.races and (tight or (short and not why)):
+            alone = without(races=())
+            if tight and tt.outlook(self.kb, self.base, alone)["state"] == "on_course":
+                outlook = {**outlook, BECAUSE: RACE}
+            if not why and not tt.short_of_aim(self.kb, self.base, alone):
+                why = "race"
         if not short:
-            return None
-        why = "hours" if athlete.lean else "time"
-        if why == "time" and athlete.days:
-            free = replace(athlete, days=())
-            other = self._template(size, free, self._to_come(size, free, done))
-            if not tt.short_of_aim(self.kb, self.base, other):
-                why = "days"
-        return {"kind": "template_aim", "why": why, **short}
+            return outlook, []
+        if not why and athlete.days:
+            why = None if tt.short_of_aim(self.kb, self.base, without(days=())) else "days"
+        return outlook, [{"kind": "template_aim", "why": why or "time", **short}]
 
     def _in_the_way(self) -> list[str]:
         """What keeps a new season from its goal, when there is a plan without it: the fixed
