@@ -358,6 +358,11 @@ GOALS |= {
     f"{kind} {sport}": {"sport": sport, "block": kind, "weeks": 12, "hours": 9}
     for kind, sport in BLOCKS
 }
+# After the others, so their cases keep the measure they are steered by.
+GOALS |= {
+    "15k": {"sport": "run", "km": 15, "weeks": 15, "hours": 7},
+    "10mi": {"sport": "run", "km": 16.1, "weeks": 16, "hours": 7},
+}
 METHODS |= {f"{kind} {sport}": methods for (kind, sport), methods in BLOCKS.items()}
 
 

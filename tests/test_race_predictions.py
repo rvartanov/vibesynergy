@@ -30,7 +30,7 @@ def test_one_hour_at_threshold_and_the_fastest_prediction_counts() -> None:
     assert out["half"]["seconds"] == round(rp.riegel_split(3600, threshold["distance_m"], 21097.5))
     assert out["10k"]["certainty"] == "high"  # within twice the hour's distance, recent
     assert [r["key"] for r in rp.predict([threshold], TODAY)["predictions"]] == [
-        "5k", "10k", "10mi", "half", "marathon", "50k"
+        "5k", "10k", "15k", "10mi", "half", "marathon", "50k"
     ]  # fmt: skip
     # A race faster than the threshold suggests takes over.
     race = {"kind": "effort", "distance_m": 10000, "seconds": 2700.0, "date": "2026-11-08"}

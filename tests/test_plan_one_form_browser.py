@@ -226,6 +226,37 @@ def test_from_the_goal_to_the_calendar_and_back(runtime, portal, season, width):
     assert (prefs.load(runtime.settings.data_dir).get("plan_builder") or {}) == before
 
 
+@pytest.mark.parametrize(
+    ("width", "metres", "chip"), [(375, 15000, "15 km"), (1280, 16093.44, "16,1 km")]
+)
+def test_fifteen_kilometres_and_ten_miles_go_from_the_race_to_the_calendar(
+    runtime, portal, season, width, metres, chip
+):
+    day = today_in(runtime.settings.timezone) + timedelta(weeks=17)
+    race = add_race(runtime.engine, "Made-up Run", day, sport="run", distance_m=metres)
+    page = portal(width)
+    page.goto(page.url.split("#")[0] + "#/planning/events")
+    page.locator(".race-card", has_text="Made-up Run").click()
+    sheet = page.locator("dialog.item-sheet[open]")
+    assert sheet.get_by_role("radio", name=chip, exact=True).is_checked()
+    _clean(page, "form-15k-race")
+    page.keyboard.press("Escape")
+    page.goto(page.url.split("#")[0] + "#/planning/builder")
+    goal = _stage(page, "goal")
+    goal.locator(f"input[value='{race}']").check()
+    for method in ("pyramidal", "polarised", "8020"):
+        assert goal.locator(f"input[name='plan-method'][value='{method}']").is_enabled()
+    goal.locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    _stage(page, "make").locator("[data-make]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.locator(".plan-preview-template").wait_for()
+    _clean(page, "form-15k-preview")
+    preview.get_by_role("button", name="Zet in kalender").click()
+    _stage(page, "done")
+    assert _made_by(runtime) == "template"
+
+
 def test_the_form_works_without_the_season_chart(runtime, portal):
     """The chart does not load: the plan is made all the same, and its place says so."""
     page = portal(before=lambda p: p.route("**/season_chart.js*", lambda route: route.abort()))

@@ -27,7 +27,7 @@ def test_the_kb_article_gives_formats_standards_and_presets() -> None:
     kb = _seed()
     assert list(kb["formats"]) == list(item_sports.FORMATS)
     assert list(kb["formats"]["triathlon"]["standards"]) == ["sprint", "olympic", "middle", "full"]
-    assert kb["sports"]["run"]["presets_m"] == [5000, 10000, 21097.5, 42195]
+    assert kb["sports"]["run"]["presets_m"] == [5000, 10000, 15000, 16093.44, 21097.5, 42195]
     assert kb["sports"]["trail"]["elevation"] and not kb["sports"]["trail"]["elevation_optional"]
     assert kb["sports"]["ride"]["elevation_optional"]
     assert kb["sports"]["swim"]["water"] and kb["sports"]["swim"]["presets_m"] == [1500, 3800]

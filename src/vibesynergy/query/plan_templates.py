@@ -151,6 +151,13 @@ def method_of(kb: dict[str, Any], method: str, sport: str) -> dict[str, Any]:
     return {**m, **m.get("by_sport", {}).get(sport, {})}
 
 
+def keys_for(m: dict[str, Any], goal: str, g: dict[str, Any]) -> dict[str, Any] | None:
+    """The key sessions of a method for a goal: its own, else those of the goal it goes by
+    (``keys_of``), else those of the sport."""
+    keys = m.get("keys") or {}
+    return keys.get(goal) or keys.get(g.get("keys_of")) or keys.get(g["sport"])
+
+
 def rules_of(kb: dict[str, Any], goal: str) -> dict[str, Any]:
     """The rules of a season for one sport. Running has the general ones; another sport has
     its own growth and first steps, and a goal can have its own again."""
@@ -1318,7 +1325,7 @@ def _season(
         g = kb["goals"][goal]
         m, plain = method_of(kb, method, g["sport"]), PLAIN[g["sport"]]
         z = g["sizes"][size]
-        keys = (m["keys"].get(goal) or m["keys"][g["sport"]])[size]
+        keys = (keys_for(m, goal, g) or {})[size]
     except KeyError as exc:
         raise Unknown(f"no template for {method}, {goal}, {size}: {exc}") from exc
     template, start = start is None, start or Start(quality=z.get("quality", 1))

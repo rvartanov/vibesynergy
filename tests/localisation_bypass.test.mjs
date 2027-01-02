@@ -48,8 +48,8 @@ function allow(file, texts, reason) {
   for (const text of texts) allowed.set(`${file}:${text}`, reason);
 }
 allow("bests_block.js", ["1 km", "5 km", "10 km"], "Fixed benchmark names, not a measured distance.");
-allow("race_predictions.js", ["5 km", "10 km", "50 km"], "Fixed race categories, like Mile and Marathon.");
-allow("plan_builder.js", ["5 km", "10 km"], "Fixed event categories supplied to the plan builder.");
+allow("race_predictions.js", ["5 km", "10 km", "15 km", "50 km"], "Fixed race categories, like Mile and Marathon.");
+allow("plan_builder.js", ["5 km", "10 km", "15 km"], "Fixed event categories supplied to the plan builder.");
 allow("chat_intro.js", ["What is my predicted time for the 10 km?"], "A question about the fixed 10 km event category.");
 allow("purpose_mark.js", ["s/km"], "SI data unit used to select the pace formatter.");
 allow("settings_system.js", ["Kilograms (kg)", "Pounds (lb)", "km, min/km, km/h", "mi, min/mi, mph", "Celsius (°C)", "Fahrenheit (°F)", "km/h"], "Names of the selectable units themselves.");

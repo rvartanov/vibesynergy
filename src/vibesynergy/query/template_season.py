@@ -582,11 +582,14 @@ class _Asked:
 
 def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
     """The template's goal for the plan's sport and distance, or its block without a race."""
+    from vibesynergy.query import plan_builder
+
     if block := plan_blocks.asked(current):
         return block if block in kb["goals"] else None
+    asked = plan_builder.named_distance(current)
     for name, g in kb["goals"].items():
         distance = g.get("distance", g["race"])  # a distance can be in two sports
-        if g["sport"] == current.get("sport") and distance == current.get("distance"):
+        if g["sport"] == current.get("sport") and distance == asked:
             return str(name)
     return None
 
@@ -605,7 +608,7 @@ def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
     keys = pt.method_of(kb, method, g["sport"]).get("keys") or {}
     if g["sport"] == "triathlon":
         return set(g["sizes"]) <= set(keys)
-    return goal in keys or g["sport"] in keys
+    return pt.keys_for({"keys": keys}, goal, g) is not None
 
 
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
@@ -613,7 +616,8 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     from vibesynergy.query import plan_builder
 
     current, out = asked.current, []
-    if current.get("custom") and not asked.block:
+    named = plan_builder.named_distance(current) in plan_builder.NAMED_KM
+    if current.get("custom") and not (asked.block or named):
         out.append(GOAL)
     if current.get("sport_methods"):
         out.append(SPORT_METHODS)
@@ -726,7 +730,19 @@ def _same_goal(record: dict[str, Any], key: str) -> bool:
     a race is one of its own: the next one is a new plan."""
     if plan_blocks.is_key(key):
         return str(record["key"]) == key
-    return str(record["key"]).rpartition(":")[0] == key.rpartition(":")[0]
+    mine, asked = str(record["key"]).rpartition(":")[0], key.rpartition(":")[0]
+    if record.get("kind") != TEMPLATE:  # for the week calculation they are a custom distance
+        mine, asked = _as_custom(mine), _as_custom(asked)
+    return mine == asked
+
+
+def _as_custom(key: str) -> str:
+    from vibesynergy.query import plan_builder
+
+    parts = key.split(":")
+    if parts[0] == "run" and parts[1:2] and parts[1] in plan_builder.NAMED_KM:
+        parts[1] = "custom"
+    return ":".join(parts)
 
 
 def _under_way(
@@ -822,9 +838,11 @@ def made_week(record: dict[str, Any], monday: str) -> bool:
 
 def _key(current: dict[str, Any], race: date) -> str:
     """What a plan is for: the goal, the method and the day of the race."""
+    from vibesynergy.query import plan_builder
+
     if block := plan_blocks.key(current, race):
         return block
-    parts = [current.get(k) for k in ("sport", "distance", "type")]
+    parts = [current.get("sport"), plan_builder.named_distance(current), current.get("type")]
     return ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
 
 
@@ -1021,7 +1039,11 @@ def _race_as(engine: Engine, distance: str, three: bool) -> dict[str, Any] | Non
     formats = race_formats.load(engine)
     if not three:
         presets = ((formats.get("sports") or {}).get("run") or {}).get("presets_m") or []
-        fits = (m for m in presets if plan_builder.race_distance("run", m / 1000) == distance)
+        as_run = (
+            plan_builder.race_settings({"sport": "run", "distance_km": m / 1000}) for m in presets
+        )
+        names = zip(presets, map(plan_builder.named_distance, as_run), strict=True)
+        fits = (m for m, name in names if name == distance)
         return next(({"distance_m": m} for m in fits), None)
     table = (formats.get("formats") or {}).get("triathlon") or {}
     metres = (table.get("standards") or {}).get(distance)
@@ -1613,7 +1635,8 @@ class _Maker:
         if origin is None or self.goal_s != before or (other and self.goal_time):
             # A swim's race pace follows CSS, whatever the goal time.
             run = asked.sports == ("run",)
-            self.pace = goal_time.paced(self.goal_time, self.goal_s, race) if run else None
+            about = (self.goal_time, self.goal_s, race, self._metres())
+            self.pace = goal_time.paced(*about) if run else None
             if self.pace and known:
                 self.pace["threshold"] = known
         self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
@@ -1758,7 +1781,18 @@ class _Maker:
             asked.race,
             self.goal_s,
             known["run"].get("threshold_pace"),
+            self._metres(),
         )
+
+    def _metres(self) -> float | None:
+        """The metres of a race that has the name of a distance but can be a little shorter or
+        longer (``plan_builder.NAMED_KM``): its time is judged over its own."""
+        from vibesynergy.query import plan_builder
+
+        current = self.asked.current
+        if plan_builder.named_distance(current) not in plan_builder.NAMED_KM:
+            return None
+        return float(current["custom"]["run_km"]) * 1000
 
     def _css_old(self) -> bool:
         """Whether the athlete's CSS is too old to judge a time by: as an old run is."""
@@ -2128,6 +2162,8 @@ class _Maker:
         whether the start is too low for it (``too_far``), and the longest
         shorter distance that has one on this day (``goal``). Each was really made, with the
         rest of the athlete's days, hours and start."""
+        from vibesynergy.query import plan_builder
+
         works = self._works
         out: dict[str, Any] = {}
         if first := self._from({}):
@@ -2141,7 +2177,7 @@ class _Maker:
 
         def now(goal: str) -> dict[str, Any]:
             g = goals[goal]
-            return {**self.asked.current, "distance": g.get("distance", g["race"])}
+            return plan_builder.as_distance(self.asked.current, g.get("distance", g["race"]))
 
         def long(goal: dict[str, Any]) -> float:
             return float(goal["enough"]["ride"]) if self.asked.three else _farthest(goal)

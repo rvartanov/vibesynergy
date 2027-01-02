@@ -520,8 +520,8 @@ Details: [SOURCES.md](SOURCES.md).
   once".
 - **Fitness, fatigue and form** (Training → Form): 42- and 7-day weighted averages, form zones
   (transition, fresh, grey, optimal, high risk), ramp rate.
-- **Race predictions** (Training → Performance): 5 km, 10 km, 10 miles, half marathon, marathon and
-  50 km, from one hour at your threshold pace, your races (a run marked as a race, over
+- **Race predictions** (Training → Performance): 5 km, 10 km, 15 km, 10 miles, half marathon,
+  marathon and 50 km, from one hour at your threshold pace, your races (a run marked as a race, over
   its whole distance) and your fastest runs of the last 12 weeks (Riegel; stricter beyond
   the half marathon), with how certain each is, the change against six weeks ago and
   Garmin's prediction next to it. Each race at one of the distances is set against the
@@ -852,8 +852,9 @@ Details: [SOURCES.md](SOURCES.md).
   directly** (without AI) or **With the AI coach**, who gets the same answers. An install can
   switch this form and its plan templates off ([INSTALL.md](../INSTALL.md#problems)).
   - A goal or method without a plan template is grey with its reason. Ride base and walking and
-    running are goals without a race; the fixed 10 km and half marathon plans make way for the
-    templates. The former form is in the closed row **Another goal, or all plan settings**.
+    running are goals without a race. A run of 15 km or 10 miles (14.5 to 17 km) has plan templates
+    of its own, between 10 km and the half marathon. The fixed 10 km and half marathon plans make way
+    for the templates. The former form is in the closed row **Another goal, or all plan settings**.
   - What the app knows is filled in and says where it comes from; an estimate says it is one.
     With everything known you start at the summary. "I don't know" is always possible and means
     a careful start.

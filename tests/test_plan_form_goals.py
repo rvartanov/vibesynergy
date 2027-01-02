@@ -48,6 +48,8 @@ def _triathlon(swim: float, ride: float, run: float) -> dict[str, Any]:
 STORED: dict[str, dict[str, Any]] = {
     "5k": {"sport": "run", "distance_m": 5 * 1000},
     "10k": {"sport": "run", "distance_m": 10 * 1000},
+    "15k": {"sport": "run", "distance_m": 15 * 1000},
+    "10mi": {"sport": "run", "distance_m": 16093.44},
     "half": {"sport": "run", "distance_m": 21097.5},
     "marathon": {"sport": "run", "distance_m": 42195},
     "sprint_tri": _triathlon(0.75, 20, 5),

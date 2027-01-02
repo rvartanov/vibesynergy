@@ -52,7 +52,8 @@ def _pairs():
         (method, goal)
         for goal, g in kb["goals"].items()
         for method, m in kb["methods"].items()
-        if g["sport"] == "run" and goal in m.get("keys", {})
+        if g["sport"] == "run"
+        and (goal in m.get("keys", {}) or (plan_templates.keys_for(m, goal, g) and "keys_of" in g))
     ]
 
 
@@ -80,7 +81,7 @@ def _rows(*who):
 
 
 def test_the_running_goals_have_a_template():
-    goals = ("5k", "10k", "half", "marathon")
+    goals = ("5k", "10k", "15k", "10mi", "half", "marathon")
     wanted = {(m, g) for m in ("pyramidal", "polarised", "8020") for g in goals}
     assert set(PAIRS) == wanted - {("pyramidal", "half")}  # that one has the keys of any run
 
@@ -102,9 +103,13 @@ def _efforts(method, goal, size):
 
 
 # The lowest target of work that counts as hard for the method, in % of threshold pace, and how
-# much of the hard minutes may lie between easy and that: race pace of a long race.
+# much of the hard minutes may lie between easy and that: race pace of a long race. That of 15 km
+# lies on the threshold, where 80/20 is hard already.
 HARD_FROM = {"polarised": 101, "8020": 97}
 BETWEEN = {
+    ("polarised", "15k"): 0.2,
+    ("polarised", "10mi"): 0.2,
+    ("8020", "10mi"): 0.3,
     ("polarised", "half"): 0.2,
     ("polarised", "marathon"): 0.4,
     ("8020", "half"): 0.3,
@@ -112,7 +117,7 @@ BETWEEN = {
 }
 
 
-@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
+@pytest.mark.parametrize("goal", ["5k", "10k", "15k", "10mi", "half", "marathon"])
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("method", list(HARD_FROM))
 def test_each_method_trains_as_it_says(method, goal, size):
@@ -529,7 +534,16 @@ class _Case(plan_audit.Case):
 def test_the_plan_audit_finds_nothing(installed, monkeypatch, method, goal):
     monkeypatch.setenv(template_season.ENV, "1")
     context = plan_invariants.Context.load(installed.engine)
-    case = _Case(method=method, sport="run", distance=goal, weeks=24, hours=(3, 12), recent=True)
+    km = {"15k": 15.0, "10mi": 16.1}.get(goal)  # stored as a custom distance
+    case = _Case(
+        method=method,
+        sport="run",
+        distance="custom" if km else goal,
+        weeks=24,
+        hours=(3, 12),
+        recent=True,
+        run_km=km,
+    )
     season, refused, error = plan_audit.build(installed, case)
     assert season is not None, (refused, error)
     assert season[template_season.RECORD]["kind"] == "template"

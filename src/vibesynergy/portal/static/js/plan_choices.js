@@ -48,6 +48,29 @@ export function judgedDistance(s, bands) {
   return (km && table.bands.find((b) => km <= b.upto_km)?.distance) || s.distance;
 }
 
+// Running distances with a name that are stored as a custom distance, in km
+// (`plan_builder.NAMED_KM`).
+const NAMED_KM = { "15k": 15, "10mi": 16.09344 };
+
+/** The distances to choose from: the builder's, with the named ones between 10 km and half. */
+export function distancesOf(sport, distances) {
+  if (sport !== "run" || !distances.includes("custom")) return distances;
+  return distances.flatMap((d) => (d === "half" ? [...Object.keys(NAMED_KM), d] : [d]));
+}
+
+/** The distance as the athlete knows it: a custom one of 15 km or 10 miles has that name. */
+export function shownDistance(s) {
+  const km = s.sport === "run" && s.distance === "custom" ? Number(s.custom?.run_km) : 0;
+  return Object.keys(NAMED_KM).find((d) => Math.abs(NAMED_KM[d] - km) < 0.05) || s.distance;
+}
+
+/** What is stored for a chosen distance: for a named one its kilometres, and those that were
+ * stored when they have that name already. Null for any other distance. */
+export function namedCustom(distance, before) {
+  if (!NAMED_KM[distance]) return null;
+  return { run_km: before && shownDistance(before) === distance ? before.custom.run_km : NAMED_KM[distance] };
+}
+
 /** The settings after another main race was chosen: the kilometres of a custom distance were
  * the other race's, so their fields start empty. */
 export function forAnotherRace(before, after) {

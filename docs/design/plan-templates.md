@@ -1,7 +1,7 @@
 # Plan templates
 
 Status: steps 0 to 4 of the building order are approved. `query/plan_templates.py` makes the
-running templates (5 km, 10 km, half marathon and marathon; pyramidal, polarised and 80/20), the
+running templates (5 km, 10 km, 15 km, 10 miles, half marathon and marathon; pyramidal, polarised and 80/20), the
 ride templates (time trial, road race and gran fondo; Coggan, pyramidal and Friel) and
 `query/triathlon_templates.py` the sprint, Olympic, half and full triathlon (Friel), each in three
 sizes and fitted to an athlete; `query/goal_time.py` judges a goal time. Nothing here changes a plan
@@ -94,12 +94,20 @@ another method's triathlon season, – shown grey with the reason.
 
 ### Which pairs have a template
 
-| Method | 5 km | 10 km | Half | Marathon | Full tri |
-|---|---|---|---|---|---|
-| Pyramidal | yes | yes | yes | yes | |
-| Polarised | yes | yes | yes | yes | |
-| 80/20 | yes | yes | yes | yes | |
-| Friel | | | | | yes |
+| Method | 5 km | 10 km | 15 km | 10 miles | Half | Marathon | Full tri |
+|---|---|---|---|---|---|---|---|
+| Pyramidal | yes | yes | yes | yes | yes | yes | |
+| Polarised | yes | yes | yes | yes | yes | yes | |
+| 80/20 | yes | yes | yes | yes | yes | yes | |
+| Friel | | | | | | | yes |
+
+15 km and 10 miles (#1238) are on the half marathon's base: its key sessions (`keys_of`), with race
+pace, lengths and amounts of their own between those of 10 km and the half. They are no distances
+of the builder. Settings and races keep `distance = "custom"` with the kilometres, and
+`plan_builder.named_distance` gives 14.5 up to 15.55 km the name `15k` and from there up to 17 km
+`10mi`. So the week calculation, its checks and every plan under way read what they read before. A
+plan of the week calculation for one of these distances, recorded as `custom`, stays with it
+(`template_season._same_goal`). A goal time is judged over the race's own kilometres.
 
 | Method | Time trial | Road race | Gran fondo |
 |---|---|---|---|
@@ -181,7 +189,7 @@ pairs to the same rules: from somebody who never ran to an experienced runner, 3
 | Super sprint | the sprint profile, shorter | Same demands |
 | Trail | the running profile of its duration, with climbing | Terrain is an addition, not another goal |
 | Gravel, mountain bike | the ride profile of its duration | Same |
-| A distance of the athlete's own | the nearest profile by expected duration | No profile per kilometre |
+| A distance of the athlete's own | the nearest profile by expected duration; 14.5 to 17 km runs on the 15 km or 10 mile template | No profile per kilometre |
 
 A plan that runs now stays as it is. Until a pair has a template the current builder serves it,
 so nothing disappears before its replacement is there.

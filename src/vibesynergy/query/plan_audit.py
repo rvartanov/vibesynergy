@@ -104,6 +104,7 @@ CUSTOM_KM = {
 
 
 TEMPLATES = "VIBESYNERGY_AUDIT_TEMPLATES"  # "1": audit the plan templates too
+TEN_MILES_KM = 16.1  # beside the 15 km of ``CUSTOM_KM``: the other custom distance with a template
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,7 @@ class Case:
     revise: bool = False  # also run the revision checks on this case
     hours_covers: str = "all"  # what the hours cover: "all" training or "endurance" only (#731)
     limit: str | None = None  # a limit with an empty reading, in force all season (#736)
+    run_km: float | None = None  # a custom run of another length than ``CUSTOM_KM``
 
     @property
     def start(self) -> date:
@@ -180,7 +182,7 @@ class Case:
             out["hours_covers"] = self.hours_covers  # the default stays out: ids stay as they were
         if self.distance == "custom":
             # The kilometres of a custom distance pick its band (#802), each within one.
-            out["custom"] = CUSTOM_KM[self.sport]
+            out["custom"] = {"run_km": self.run_km} if self.run_km else CUSTOM_KM[self.sport]
         if self.rhythm is not None:
             out["rhythm"] = self.rhythm
         if self.taper is not None:
@@ -223,7 +225,7 @@ class Case:
         if "custom" in settings:
             # The kilometres of a custom distance are fixed per sport (#802); the id stays what
             # it was before them, so the known failures keep their ids.
-            settings["custom"] = {"run_km": 15.0} if self.sport == "run" else {}
+            settings["custom"] = {"run_km": self.run_km or 15.0} if self.sport == "run" else {}
         raw = json.dumps(
             {
                 "settings": settings,
@@ -441,6 +443,21 @@ def base_cases(defs: dict[str, Any]) -> list[Case]:
     return out
 
 
+def ten_mile_cases(defs: dict[str, Any]) -> list[Case]:
+    """Ten miles for every method with a template for it, when templates are audited."""
+    from vibesynergy.query import plan_templates, template_season
+
+    if os.environ.get(TEMPLATES) != "1":
+        return []
+    kb = plan_templates.load()
+    return [
+        replace(case, run_km=TEN_MILES_KM, revise=False)
+        for case in base_cases(defs)
+        if (case.sport, case.distance) == ("run", "custom")
+        and template_season.has_template(kb, "10mi", case.method)
+    ]
+
+
 def edge_cases(defs: dict[str, Any], kinds: tuple[str, ...] = EDGES) -> list[Case]:
     """Input just outside what each method declares (``EDGES``): a sport or distance it
     does not declare, hours below or above its range, a rhythm it does not offer, a taper
@@ -530,7 +547,8 @@ def fast(defs: dict[str, Any]) -> list[Case]:
     """The covering set: base cases, edge cases and the pairwise rows over all methods."""
     methods = season_methods(defs)
     rows = pairwise({"method": tuple(methods), **LEVELS}) if methods else []
-    return _unique(base_cases(defs) + edge_cases(defs) + _rows_to_cases(defs, rows))
+    found = base_cases(defs) + edge_cases(defs) + _rows_to_cases(defs, rows)
+    return _unique(found + ten_mile_cases(defs))
 
 
 def full(defs: dict[str, Any], sample: int = FULL_SAMPLE, seed: int = SEED) -> list[Case]:

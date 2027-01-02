@@ -369,7 +369,7 @@ def test_the_start_comes_from_what_was_done(runtime):
     assert (nothing.longest, nothing.week) == (0, 0)  # nothing done is known, not unknown
 
 
-@pytest.mark.parametrize("goal", ["5k", "half", "marathon"])
+@pytest.mark.parametrize("goal", ["5k", "15k", "10mi", "half", "marathon"])
 def test_a_start_from_nothing_is_not_the_first_week_of_a_template(kb, base, goal):
     """A zero is not "not given": who does not run at all begins with the first steps of the
     knowledge base, the plan grows from there without a fault, and the outlook says so."""
@@ -414,7 +414,7 @@ def test_every_start_gives_a_plan_without_a_fault(kb, base, weeks):
         assert plan_templates.faults(kb, base, found) == [], (longest, week)
 
 
-@pytest.mark.parametrize("goal", ["10k", "half"])
+@pytest.mark.parametrize("goal", ["10k", "15k", "10mi", "half"])
 def test_a_little_running_never_reads_worse_than_none(kb, base, goal):
     rank = ["not_enough", "tight", "on_course"]
 
@@ -601,7 +601,10 @@ def test_a_goal_far_from_race_pace_is_said(kb):
 
 def test_a_distance_without_race_pace_is_still_judged(kb):
     tenth = {"distance_m": 10000.0, "seconds": 3000.0, "date": "2030-01-01", "kind": "race"}
-    found = goal_time.assess(kb, [tenth], "10mi", TODAY, RACE, 4950, 300.0)
+    run = kb["measures"]["run"]
+    race = {k: v for k, v in run["race"].items() if k != "10mi"}
+    without = {**kb, "measures": {**kb["measures"], "run": {**run, "race": race}}}
+    found = goal_time.assess(without, [tenth], "10mi", TODAY, RACE, 4950, 300.0)
     assert found["state"] == "realistic"
     assert (found["shift"], found["pace_from"]) == (0.0, None)
 

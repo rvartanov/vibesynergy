@@ -1,0 +1,2 @@
+- Plans for 15 km and 10 miles: both distances have plan templates of their own now, for pyramidal, polarised and 80/20, by pace, heart rate, power or feel. What they ask lies between 10 km and the half marathon, and a goal time is judged. Until now there was no template for these distances. A race of 14.5 to 15.5 km counts as 15 km, one up to 17 km as 10 miles. A plan you already have does not change (#1238).
+- The sheet of a race offers 15 km and 10 miles (16.1 km) as distances, and the race predictions have 15 km too (#1238).

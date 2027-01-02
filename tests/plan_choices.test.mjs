@@ -112,3 +112,18 @@ test("the kilometres of a custom distance stay with the race they were given for
   assert.deepEqual(forAnotherRace(old, { ...old, hours_max: 8 }).custom, { run_km: 15 });
   assert.deepEqual(forAnotherRace(old, { ...old, goal: { none: true } }).custom, { run_km: 15 });
 });
+
+test("15 km and 10 miles are chosen by name and kept as a custom distance (#1238)", async () => {
+  const { distancesOf, namedCustom, shownDistance } = await import("../src/vibesynergy/portal/static/js/plan_choices.js");
+  const all = ["5k", "10k", "half", "marathon", "ultra", "custom"];
+  assert.deepEqual(distancesOf("run", all), ["5k", "10k", "15k", "10mi", "half", "marathon", "ultra", "custom"]);
+  assert.deepEqual(distancesOf("triathlon", ["sprint", "half", "custom"]), ["sprint", "half", "custom"]);
+  const at = (km, sport = "run") => ({ sport, distance: "custom", custom: { run_km: km } });
+  assert.deepEqual([15, 16.1, 16.09344, 16, 14.5, 17].map((km) => shownDistance(at(km))), ["15k", "10mi", "10mi", "custom", "custom", "custom"]);
+  assert.equal(shownDistance(at(15, "triathlon")), "custom");
+  assert.equal(shownDistance({ sport: "run", distance: "half" }), "half");
+  assert.deepEqual(namedCustom("15k", at(10)), { run_km: 15 });
+  assert.deepEqual(namedCustom("10mi", at(16.1)), { run_km: 16.1 });
+  assert.equal(namedCustom("half", at(16.1)), null);
+  assert.equal(namedCustom("custom", at(15)), null);
+});

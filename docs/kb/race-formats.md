@@ -48,7 +48,7 @@ wegafstanden; geen coachingswaarden.
 
 ```toml
 [sports.run]
-presets_m = [5000, 10000, 21097.5, 42195]
+presets_m = [5000, 10000, 15000, 16093.44, 21097.5, 42195]
 
 [sports.trail]
 presets_m = [10000, 25000, 50000, 100000]
