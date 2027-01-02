@@ -148,6 +148,29 @@ def test_a_week_without_room_holds_what_is_enough_to_swim(kb, base):
     assert triathlon_templates.outlook(kb, base, found)["state"] == "on_course"
 
 
+@pytest.mark.parametrize("goal", ["full", "half_tri", "olympic_tri", "sprint_tri"])
+@pytest.mark.parametrize("days", [4, 5, 7])
+def test_more_swimming_takes_nothing_from_the_other_sports(kb, base, goal, days):
+    """A week with the swimming the plan aims for holds no less riding, running or strength than
+    the same week with what is enough."""
+    on = {4: ("tue", "thu", "sat", "sun"), 5: ("tue", "wed", "fri", "sat", "sun"), 7: ()}[days]
+    size = triathlon_templates.size_for(kb, goal, Athlete(sports=FIT))
+    more, enough = (
+        triathlon_templates.card(
+            kb,
+            base,
+            triathlon_templates.season(
+                kb, base, "friel", goal, size, athlete=Athlete(sports=FIT, days=on, lean=lean)
+            ),
+        )
+        for lean in (frozenset(), frozenset(range(40)))
+    )
+    for sport in ("ride", "run"):
+        was, now = (sum(r["sports"][sport]["minutes"] for r in rows) for rows in (enough, more))
+        assert now >= 0.99 * was, sport
+    assert sum(r["strength"] for r in more) >= sum(r["strength"] for r in enough)
+
+
 def test_a_plan_stored_before_the_aims_keeps_one_test_a_week_in_turn(kb, base):
     old = triathlon_templates.before_aims(kb, "friel", "full")
     assert "aim" in kb["goals"]["full"] and "aim" not in old["goals"]["full"]
@@ -358,7 +381,7 @@ def test_a_slow_swimmer_grows_to_two_swims(kb, base, css, swim):
     found = _own(kb, base, 30, Athlete(sports=sports, css=css))
     assert triathlon_templates.faults(kb, base, found) == []
     rows = [r["sports"]["swim"] for r in triathlon_templates.card(kb, base, found)]
-    assert all(r["sessions"] == 2 for r in rows[14:25:2])
+    assert all(r["sessions"] >= 2 for r in rows[14:25:2])
     assert max(r["minutes"] for r in rows) > 2 * rows[0]["minutes"]
     lacks = {r["code"] for r in triathlon_templates.outlook(kb, base, found)["reasons"]}
     assert lacks <= {"from_nothing"}

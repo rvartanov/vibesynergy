@@ -674,14 +674,15 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   long ride and the long run wait with growing, and only then a session goes.
 - **Hard work grows in steps**, per sport. The ladder of key sessions waits for a missed one.
 - **The check reads steps, never names**: a key session without hard work is a fault.
-- **A test for the sport that waits longest**, next to its own rule (`test_weeks` of the
-  method): swimming every eight weeks, riding and running every twelve. When one test per recovery
-  week cannot keep those rules, a swim test stands beside that of another sport, never on the
-  same day or the next. None in the easy week after a long race, a race week or the taper.
+- **A test before the sport waits too long**, by its own rule (`test_weeks` of the method):
+  swimming every eight weeks, riding and running every twelve. The choice looks ahead to the next
+  recovery week. When two would wait too long, a swim test stands beside that of another sport,
+  never on the same day or the next. A test that finds no room in a small week goes to another
+  sport. None in the easy week after a long race, a race week or the taper.
 - **Two lines for swimming.** `enough` is what it takes to finish; `aim` is what the plan makes
   when the week has room: how many swims, and how far without a stop before the taper. A week
-  above the hours maximum holds what is enough (`lean`), so the aim never takes a size, a
-  session or a line from another sport. A plan that stays under the aim says so with the reason:
+  above the hours maximum holds what is enough (`lean`), and so does a week in which
+  riding, running or strength would hold less for it. A plan that stays under the aim says so with the reason:
   the hours, the days or the time. A plan stored before the aims is made again without them
   (`aims` in the record).
 - **Ride by power or heart rate, swim by the swim threshold**; both by feel without a threshold.

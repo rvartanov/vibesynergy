@@ -26,6 +26,7 @@ from test_template_season import (
     _answer,
     _apply,
     _choose,
+    _held,
     _notes,
     _plan,
     _rows,
@@ -663,7 +664,7 @@ def test_a_shorter_triathlon_on_the_way_keeps_the_goal_in_reach(goal, priority):
         assert module.faults(*_tools(), season) == [], left
 
 
-def test_a_half_five_weeks_before_a_full_gives_a_template(runtime):
+def test_a_half_five_weeks_before_a_full_gives_a_template(runtime, on):
     _swims_rides_and_runs(runtime)
     race = _settings(
         runtime, 26, sport="triathlon", distance="full", method="friel", hours_min=8, hours_max=15
@@ -685,29 +686,21 @@ def test_a_race_that_makes_the_plan_tight_is_named():
     assert said.startswith("Je uren per week") and "2 keer zwemmen" in said
 
 
-def test_a_stored_plan_without_the_aims_is_made_again_without_them(runtime, monkeypatch):
-    """Nothing moves in a plan of before until the athlete makes a new one."""
+@pytest.mark.parametrize("stored", [True, False])
+def test_a_plan_under_way_keeps_the_aims_it_was_made_with(runtime, on, stored):
+    """A plan of before the aims is made again without them, until the athlete makes a new one."""
     _swims_rides_and_runs(runtime)
     _settings(
         runtime, 28, sport="triathlon", distance="full", method="friel", hours_min=8, hours_max=15
     )
-    load = plan_templates.load
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            plan_templates,
-            "load",
-            lambda *a: triathlon_templates.before_aims(load(*a), "friel", "full"),
-        )
-        _apply(runtime)
-    with runtime.engine.begin() as conn:
-        for ident, cause in conn.execute(select(plan_revision.c.id, plan_revision.c.cause)).all():
-            record = {k: v for k, v in (cause or {}).get("builder", {}).items() if k != "aims"}
-            if record:
-                new = {**cause, "builder": record}
-                conn.execute(
-                    update(plan_revision).where(plan_revision.c.id == ident).values(cause=new)
-                )
-    before = _plan(runtime)
-    assert _apply(runtime, TODAY, whole=True)["revision"] is None and _plan(runtime) == before
-    found = template_season.stored(runtime.engine, "season")
-    assert found is not None and template_season.AIMS not in found
+    _apply(runtime)
+    if not stored:
+        with runtime.engine.begin() as conn:
+            for ident, cause in conn.execute(select(plan_revision.c.id, plan_revision.c.cause)):
+                record = {k: v for k, v in cause["builder"].items() if k != template_season.AIMS}
+                changed = update(plan_revision).where(plan_revision.c.id == ident)
+                conn.execute(changed.values(cause={**cause, "builder": record}))
+    maker, _, _ = _held(runtime, MONDAY + timedelta(weeks=3, days=1))
+    assert maker.aims is stored
+    assert (triathlon_templates.AIM in maker.kb["goals"]["full"]) is stored
+    assert (triathlon_templates.TEST_WEEKS in maker.kb["methods"]["friel"]) is stored
