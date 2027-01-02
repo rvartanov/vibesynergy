@@ -2496,7 +2496,9 @@ Open-Meteo at its start and hour).
   no distance or model. Gear the athlete added in VibeSynergy (#114; swim gear such as a pull
   buoy, a wetsuit) has `source: "vs"`, a `vs:` ref, a `kind` (`swim`, `bike`, `shoes`,
   `other`) and no km total; `activities_seen` counts the workouts it was linked to. A session
-  recorded twice adds its distance once, to one item (`query/gear_sessions.py`).
+  recorded twice adds its distance once, to one item (`query/gear_sessions.py`). In `services`
+  the `last_km` of an older service can be above `total_km`; the distance since it is then 0, so
+  use `share` (the part of the interval used since) and do not subtract the two.
 
 #### `vibesynergy_strength_loads`
 The weight to write per strength exercise, with where it comes from (#448). A weight is a

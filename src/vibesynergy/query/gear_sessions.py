@@ -3,9 +3,10 @@ bike or one pair of shoes, once.
 
 Which records are one session is the rule of every other total (``training.counting_records``).
 Its gear is your own choice on either record (the latest one when they differ), else the gear a
-service gave, else the sport's default. ``adjustments`` is what that adds to, or takes off,
-the totals a service reports itself; those stay as the service gives them, also when it
-counted both records."""
+service gave, else the sport's default. Its distance is the longest of its records, so wear
+loses no kilometres; the other totals take the record that counts. ``adjustments`` is what
+that adds to, or takes off, the totals a service reports itself; those stay as the service
+gives them, also when it counted both records."""
 
 from __future__ import annotations
 
@@ -94,6 +95,6 @@ def adjustments(rows: Iterable[Row]) -> Totals:
             if r["base"] != ref:
                 _add(out, r["base"], -1, r["m"], r["date"])
         if ref and all(r["base"] != ref for r in given):
-            metres = next((r["m"] for r in records if r["m"]), 0)
-            _add(out, ref, 1, metres, records[0]["date"])
+            # The longest: the record that counts can be the short one, and wear is real.
+            _add(out, ref, 1, max(r["m"] for r in records), records[0]["date"])
     return out

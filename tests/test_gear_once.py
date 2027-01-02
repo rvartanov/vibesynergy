@@ -184,6 +184,24 @@ def test_a_second_record_belongs_to_the_one_it_gave_way_to(rt) -> None:
     assert _km(rt) == {ROAD: 1030.0, TRAINER: 500.0}
 
 
+def test_a_short_record_that_counts_loses_no_kilometres(rt) -> None:
+    """80 km in 3 h without heart rate, and 30 km in 1 h with it: the short one counts."""
+    athlete = {"max_hr": 185, "resting_hr": 45, "lthr": 165}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(training.ai_view, "load_from", lambda _source: (athlete, None))
+        for name, hours, metres, hr in (("long", 3, 80_000.0, None), ("short", 1, 30_000.0, 140)):
+            start = RIDE + timedelta(minutes=12 * (name == "short"))
+            record = Activity(
+                name, start, start.date(), "cycling", moving_s=hours * 3600, distance_m=metres,
+                avg_hr=hr, name=name,
+            )  # fmt: skip
+            _put(rt, "garmin", record, start)
+        _defaults(rt)
+        day = RIDE.date()
+        assert training.counting_records(rt.engine, day, day) == {"garmin:long": "garmin:short"}
+        assert _km(rt) == {ROAD: 1080.0, TRAINER: 500.0}
+
+
 def test_two_real_rides_count_twice(rt) -> None:
     _defaults(rt)
     _ride(rt, late=60)
