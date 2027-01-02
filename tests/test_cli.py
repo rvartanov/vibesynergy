@@ -30,8 +30,10 @@ def test_commands_refuse_unmigrated_db(env) -> None:
 
 def test_queue_then_worker(env) -> None:
     run("init")
-    assert "job 1" in run("sync", "demo", "--days", "2", "--queue")
-    assert "already queued" in run("sync", "demo", "--days", "2", "--queue")
+    # A whole week: the demo data has days without a workout, and two of those in a row give
+    # no figures to work out.
+    assert "job 1" in run("sync", "demo", "--days", "7", "--queue")
+    assert "already queued" in run("sync", "demo", "--days", "7", "--queue")
     assert "ran 2 jobs" in run("worker", "--once")  # the sync, then the figures of its data
     assert "done" in run("jobs")
 
