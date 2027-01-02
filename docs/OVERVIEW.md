@@ -15,6 +15,7 @@ A short map of the code. Details: [MCP.md](MCP.md) (MCP contract), [EVENTS.md](E
 | `src/vibesynergy/mcp/` | MCP server (`server.py`, tools in `tools/`), permission scopes (`scopes.py`) |
 | `src/vibesynergy/portal/` | Web portal; plain ES modules in `static/`, no build step |
 | `src/vibesynergy/query/` | All reads and writes for the portal and MCP go through here |
+| `src/vibesynergy/plan_site/` | The engine of a public plan builder without an account or an AI ([how](design/plan-site.md)); no page or command uses it yet |
 | `src/vibesynergy/sources/` | One package per source: `garmin`, `intervals_icu`, `strava`, `withings`, `caldav`, `runsynergy`, `files`, `demo` |
 | `src/vibesynergy/sync/` | Job queue, worker and scheduler |
 | `src/vibesynergy/coach_runner/` | The AI coach: task registry, context, runner, schedule (off by default) |
