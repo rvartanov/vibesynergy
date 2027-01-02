@@ -133,11 +133,12 @@ def events(
     today: date,
     races: Collection[date],
     paused: Callable[[str, date], bool],
+    no_holiday: bool = False,
 ) -> tuple[template_events.Events, list[tuple[date, template_races.Moment, dict[str, Any]]]]:
     """The events and fixed moments from ``first`` to the race as a season takes them, with per
     moment its day and its row (``plan_builder.fixed_moments``). ``races``: the days of the
     other races, which are that day's training; ``paused``: whether a limit pauses a sport on
-    a day."""
+    a day; ``no_holiday``: as if the athlete had planned no holiday (``races.is_holiday``)."""
     from vibesynergy.query import fixed_events, plan_methods, season_method
     from vibesynergy.query import plan_builder as pb
     from vibesynergy.query import races as own_races
@@ -147,6 +148,8 @@ def events(
     rules = {**kb["rules"], **kb["goals"][goal].get("rules", {})}
     # One day before the season too: what it asks of the day after it.
     found = own_races.event_rows(engine, first - timedelta(days=1), last)
+    if no_holiday:
+        found = [event for event in found if not own_races.is_holiday(event)]
     seasons = season_method.load(engine) if found else {}
     off: set[date] = set()
     hard: set[date] = set()
@@ -203,5 +206,6 @@ def events(
         hard=numbers(hard),
         moments=tuple(m for _, m, _ in placed),
         room=-(-int(rules["hours_between"]) // 24),
+        holidays=tuple(h for h in own_races.holidays(found) if h[1] > str(first)),
     )
     return out, placed

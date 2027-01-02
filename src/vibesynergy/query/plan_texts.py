@@ -521,11 +521,23 @@ def _unsound(flag: dict[str, Any], tr: i18n.Translator) -> str:
 
 def _works_beside(flag: dict[str, Any], tr: i18n.Translator) -> list[str]:
     helps = flag.get("helps") or {}
-    works = [_more_time({"days": helps["days"]}, tr)] if helps.get("days") else []
+    tight = helps.get("tight") or ()
+    works = []
+    if helps.get("days"):
+        works.append(_more_time({"days": helps["days"], "tight": "days" in tight}, tr))
     if helps.get("from"):
-        day = format_user_date(date.fromisoformat(helps["from"]))
-        works.append(tr("this distance from {date}", date=day))
+        works.append(_later(helps["from"], "from" in tight, tr))
     return works
+
+
+def _later(day: str, tight: bool, tr: i18n.Translator) -> str:
+    what = tr("this distance from {date}", date=format_user_date(date.fromisoformat(day)))
+    return _but_tight(what, tight, tr)
+
+
+def _but_tight(what: str, tight: bool, tr: i18n.Translator) -> str:
+    """What works, with that the plan is then only tight because of a holiday, if so."""
+    return tr("{what} (tight because of your holiday)", what=what) if tight else what
 
 
 def _template_lacks(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
@@ -697,6 +709,23 @@ def short(reasons: list[dict[str, Any]], language: str) -> str:
     return tr("This plan stays short of your goal: {lacks}.", lacks=_template_lacks(reasons, tr))
 
 
+def tight_holiday(reasons: list[dict[str, Any]], language: str, there: bool = True) -> str:
+    """The line with a plan that only a holiday of the athlete makes tight; ``there``: whether
+    that holiday still is, else only what the plan reaches of what the goal asks."""
+    tr = i18n.translator(language)
+    if there:
+        return _tight_holiday(reasons, tr)
+    return tr("It is tight for your goal: {lacks}.", lacks=_template_lacks(reasons, tr))
+
+
+def _tight_holiday(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
+    return tr(
+        "It is tight for your goal because of your holiday: {lacks}. You can follow this plan; "
+        "a later race can give more room.",
+        lacks=_template_lacks(reasons, tr),
+    )
+
+
 def shorter(distance: str, three: bool, language: str) -> str:
     return _shorter(distance, three, i18n.translator(language))
 
@@ -748,8 +777,10 @@ def _more_time(more: dict[str, Any], tr: i18n.Translator) -> str:
     what = f" {tr('and')} ".join(given)
     if more.get("from"):
         day = format_user_date(date.fromisoformat(more["from"]))
-        return tr("this distance from {date} with {what}", date=day, what=what)
-    return tr("this distance with {what}", what=what)
+        said = tr("this distance from {date} with {what}", date=day, what=what)
+    else:
+        said = tr("this distance with {what}", what=what)
+    return _but_tight(said, bool(more.get("tight")), tr)
 
 
 def short_of(helps: dict[str, Any]) -> str:
@@ -769,12 +800,7 @@ def _template_no_time(flag: dict[str, Any], tr: i18n.Translator) -> str:
     helps = flag["helps"]
     works = []
     if helps.get("from"):
-        works.append(
-            tr(
-                "this distance from {date}",
-                date=format_user_date(date.fromisoformat(helps["from"])),
-            )
-        )
+        works.append(_later(helps["from"], "from" in (helps.get("tight") or ()), tr))
     if more := helps.get("more"):
         works.append(_more_time(more, tr))
     if helps.get("goal"):
@@ -1006,6 +1032,8 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
             minutes=flag["minutes"],
             km=flag["under"],
         )
+    if flag.get("because") == "holiday":
+        return _tight_holiday(flag["reasons"], tr) + _first_steps(flag["reasons"], tr)
     lacks = _template_lacks(flag["reasons"], tr)
     if flag["state"] == "tight":
         return tr(
@@ -1032,6 +1060,8 @@ def _template_blocked(flag: dict[str, Any], tr: i18n.Translator) -> str:
         )
     if flag.get("lacks"):
         works = _works_beside(flag, tr)
+        if flag.get("more"):
+            works.append(_more_time(flag["more"], tr))
         if "hours" not in flag["reasons"]:  # else leaving it out is not enough
             works.append(tr("leaving it out of this plan"))
         out = tr(

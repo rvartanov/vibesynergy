@@ -293,8 +293,10 @@ def register(kit: ToolKit) -> None:
         planned_through: the plan's real last day. weights (sessions with weights): the
         exercises VibeSynergy filled_in from earlier sessions, those written by the athlete or
         an AI coach, and who last_written the session, when and why. A written weight is a
-        choice, not an error of the calculation: ask before you change it."""
-        from vibesynergy.query import empty_days, plan_model
+        choice, not an error of the calculation: ask before you change it. goal_outlook:
+        only with a plan that is tight for its goal because of a holiday, with what it reaches
+        of what the goal asks; never say that such a plan reaches the goal."""
+        from vibesynergy.query import empty_days, plan_changes, plan_model, template_season
 
         first = _date(start) if start else today()
         last = _date(end) if end else first + timedelta(days=13)
@@ -307,7 +309,14 @@ def register(kit: ToolKit) -> None:
         )
         empty = empty_days.explain(engine, first, last, rt.settings.data_dir)
         return envelope(
-            {**({"empty_days": empty} if empty else {}), **found}, span=Window(first, last)
+            {
+                **({"empty_days": empty} if empty else {}),
+                **template_season.goal_outlook(
+                    engine, today(), plan_changes.plan_language(rt.settings.data_dir)
+                ),
+                **found,
+            },
+            span=Window(first, last),
         )
 
     def _revision_running() -> dict[str, Any] | None:

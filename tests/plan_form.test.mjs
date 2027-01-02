@@ -103,6 +103,17 @@ test("when a later race is not enough the form says what is, or that nothing is 
   for (const other of [{}, { from: "2027-08-01" }]) assert.ok(!/A later race is not enough either/.test(found(other)));
 });
 
+test("a way that gives a plan which a holiday makes tight says so", () => {
+  const found = (no_time) => shortHtml(DATA, PICKED, { ...NO_TIME, no_time: { lacks: ["x"], ...no_time } });
+  const tight = /The plan is then tight because of your holiday\./;
+  assert.match(found({ from: "2027-06-06", from_tight: true }), tight);
+  assert.doesNotMatch(found({ from: "2027-06-06" }), tight);
+  assert.match(found({ more: { hours: 7, tight: true } }), tight);
+  const stays = (more) => ({ blocked: { what: ["x"], leave_out: null, more, max: 6.5 } });
+  assert.match(blockedHtml(DATA, PICKED, stays({ hours: 7.5, tight: true })), tight);
+  assert.doesNotMatch(blockedHtml(DATA, PICKED, stays({ hours: 7.5 })), tight);
+});
+
 test("the heading and its sentence name what there is too little of", () => {
   const head = (short) => shortHtml(DATA, PICKED, { ...NO_TIME, no_time: { lacks: ["x"], short } });
   assert.match(head("time"), /There is not enough time for this goal<\/h2>.*In this time you do not/s);

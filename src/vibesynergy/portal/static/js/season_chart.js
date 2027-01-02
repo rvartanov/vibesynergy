@@ -287,7 +287,7 @@ function bodyHtml(s) {
   const any = s.data.weeks.some((w) => Object.keys(w.planned).length || Object.keys(w.done).length || w.was);
   if (!any) return `<p class="sc-say">${esc(say)}</p>`;
   const unknown = missingText(s.data, s.metric);
-  // A plan the athlete took short of its goal keeps saying so.
+  // A plan the athlete took short of its goal, or that a holiday makes tight, keeps saying so.
   return `<p class="sc-say">${esc(say)}</p>${s.data.short ? `<p class="sc-short">${esc(s.data.short)}</p>` : ""}
     ${s.opts.plain && s.metric === "load" ? `<p class="sub">${esc(t("Load is how long and how hard together: an easy hour counts for less than a hard one."))}</p>` : ""}
     ${s.opts.tools === false ? "" : toolsHtml(s)}

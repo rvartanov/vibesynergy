@@ -545,6 +545,31 @@ def test_a_whole_season_from_the_form(life, monkeypatch, goal, method, way, meas
     assert not kinds, "\n".join(kinds[:25])
 
 
+@pytest.mark.parametrize("way", WAYS if FULL else ["planned"])
+@pytest.mark.parametrize("method", METHODS["run"] if FULL else ["pyramidal"])
+def test_a_marathon_that_a_holiday_makes_tight_lives_through_its_season(
+    life, monkeypatch, method, way
+):
+    """Made under the usual line and called tight (#1237): the nights leave it, a new look is
+    never refused because it is under that line, and nothing says that it reaches the goal."""
+    _switch(monkeypatch, True)
+    who = life("me")
+    who.at(TODAY)
+    race = MONDAY + timedelta(weeks=GOALS["marathon"]["weeks"] - 1, days=6)
+    first = race - timedelta(weeks=13, days=6)
+    away = {"kind": "unavailable", "date": str(first), "end_date": str(first + timedelta(days=13))}
+    who.ask("races", {"name": "Made-up holiday", **away})
+    assert who.said[-1][2] == 200, who.said[-1]
+    found = _lives(who, "marathon", method, way, ("pace",))
+    _keep(f"marathon-holiday-{method}-{way}", found)
+    outlook = found["log"][0]["outlook"]
+    assert outlook["state"] == "tight" and "door je vakantie" in outlook["text"], outlook
+    assert not found["faults"], "\n".join(found["faults"][:25])
+    if way == "planned":
+        looks = [line["replan"] for line in found["log"] if line.get("replan")]
+        assert looks and not [look["no"] for look in looks if look.get("no")]
+
+
 # --- off again -------------------------------------------------------------------------------
 
 

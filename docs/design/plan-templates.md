@@ -258,6 +258,27 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   over some weeks before the race (`average`, `average_weeks`). The marathon's longest run has a
   limit in time, the same for every pace; when that is under half the distance at the athlete's
   own pace, a note with the plan says how far it is and what that means.
+- **A holiday gives a new marathon plan a lower line** (`tight_share_holiday`, our own judgement).
+  A goal with that line is tried a second time when no size reaches `tight_share`: with the lower
+  line, and only when the same season without the holiday does give a plan. So too few hours, a
+  limit or a low start never get it. A holiday is an event "not available" of at least four days
+  (`races.is_holiday`); a repeating one is part of every week. Nothing else in the season changes:
+  the growth, the longest run, the recovery and the taper are what they are with that holiday, and
+  three missed weeks in the last eight (`missed_most`) stay too many.
+  - The outlook is tight with `because = "holiday"`, and its text has what is reached and what the
+    goal asks. The record of the plan keeps those numbers (`tight`) and the holidays (`holidays`),
+    from which the season chart and the AI coach (`goal_outlook`) say it. When such a holiday is
+    no longer in the calendar and the plan was not made again, they give the numbers without that
+    reason. It is no notice.
+  - A plan that has not begun is asked the whole question at every rebuild: first the ordinary
+    line, then whether the holiday is all that is in the way. Nothing counts from before.
+  - Under way, a plan that was tight by a holiday keeps the word, with the numbers of now, as long
+    as that holiday is there and the plan is below the line of a new plan, also when it lacks more
+    than it did. Below the line of a plan under way the rules for a goal out of reach hold; the
+    record keeps the holiday, so the word is back when the plan is tight again. A plan that was
+    not stored as tight by a holiday is never called so under way.
+  - What is offered with a refusal says when the plan is then only tight by a holiday (`tight`). The
+    day that is offered was itself tried. Hours are looked for on the line for a holiday too.
 - **From nothing, running starts slowly.** The first weeks (`easy_weeks_from_nothing`) hold no
   strides or other fast work. The outlook says that the plan is for who can run 20 minutes
   without stopping, and names the ready-made plan of walking and running for who cannot.
