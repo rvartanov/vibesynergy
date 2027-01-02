@@ -146,6 +146,8 @@ class Maker:
     def open(cls) -> Maker:
         """A maker with the knowledge base of a fresh install. The migrations need a file, so
         the empty database is made in a temporary folder that is gone before the first visitor."""
+        if not ts.enabled():
+            raise RuntimeError(f"the plan site makes its plans from templates: {ts.ENV} is off")
         _keep_logs_plain()
         with tempfile.TemporaryDirectory(prefix="plan-site-") as folder:
             path = Path(folder) / "knowledge.sqlite"

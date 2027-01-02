@@ -14,6 +14,14 @@ from plan_site_cases import TODAY, known, made, maker, plan, refused, unknown
 
 from vibesynergy.plan_site import answers, make, view, words
 from vibesynergy.plan_site.answers import parse
+from vibesynergy.query import template_season
+
+
+@pytest.fixture(autouse=True)
+def templates_on(monkeypatch) -> None:
+    """The site has no plans without the templates; CI also runs these tests with them off."""
+    monkeypatch.setenv(template_season.ENV, "1")
+
 
 GOALS = [
     (sport, goal)
@@ -31,6 +39,12 @@ def test_what_is_offered_and_what_is_coming() -> None:
     assert found["triathlon", "full"].methods == ("friel",)
     assert found["run", "half"].measures == ("heart_rate", "pace", "power", "feel")
     assert found["swim", "1500m"].measures == ("pace", "feel")
+
+
+def test_it_does_not_open_with_the_templates_off(monkeypatch) -> None:
+    monkeypatch.setenv(template_season.ENV, "0")
+    with pytest.raises(RuntimeError, match=template_season.ENV):
+        make.Maker.open()
 
 
 def whole(found: make.Plan) -> None:

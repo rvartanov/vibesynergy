@@ -13,6 +13,14 @@ from plan_site_cases import known, maker, plan, unknown
 from vibesynergy.i18n import dutch_catalogue
 from vibesynergy.plan_site import make, view, words
 from vibesynergy.query import plan_templates as pt
+from vibesynergy.query import template_season
+
+
+@pytest.fixture(autouse=True)
+def templates_on(monkeypatch) -> None:
+    """The site has no plans without the templates; CI also runs these tests with them off."""
+    monkeypatch.setenv(template_season.ENV, "1")
+
 
 CASES = {
     "run": known("run", "half"),
