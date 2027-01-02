@@ -243,7 +243,7 @@ def _seed_gear(runtime) -> None:
 
 def _uncached(runtime, monkeypatch, today: date) -> dict:
     with monkeypatch.context() as m:
-        m.setattr(gear_cache, "cached", lambda _engine, _name, compute: compute())
+        m.setattr(gear_cache, "cached", lambda _engine, _name, compute, **_: compute())
         return workouts.gear(runtime.engine, runtime.raw, today)
 
 

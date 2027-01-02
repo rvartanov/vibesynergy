@@ -1159,7 +1159,7 @@ def register(kit: PortalKit) -> None:
 
     @router.post("/gear/service/{service_id}/done")
     def gear_service_done(service_id: str, request: GearServiceDone) -> dict[str, Any]:
-        workouts.service_done(engine, service_id, km_now=request.km_now, today=today())
+        workouts.service_done(engine, service_id, raw=rt.raw, today=today())
         return envelope({"done": service_id})
 
     @router.post("/gear/service/{service_id}/remove")
@@ -1175,7 +1175,7 @@ def register(kit: PortalKit) -> None:
             request.what,
             every_km=request.every_km,
             every_days=request.every_days,
-            km_now=request.km_now,
+            raw=rt.raw,
             today=today(),
         )
         return envelope({"id": service_id})

@@ -1856,7 +1856,14 @@ Details: [SOURCES.md](SOURCES.md).
   the sport, else the bike or shoes you used last; retired gear never). A small picker
   takes other gear, no gear, or several extra items such as swim gear. Every change is kept
   in the workout's gear history (VibeSynergy, Strava or Garmin). The main item counts in the
-  km totals at once.
+  km totals at once. A session that was recorded twice counts once, on one item: your own
+  choice on either record (the latest when they differ), else the gear a service gave, else
+  the sport's default. It adds the longest distance of its records, so wear loses no
+  kilometres; other totals take the record that counts. The page of either record names that item, and *Automatic* there
+  clears your choice on both. Totals a service reports itself stay as it gives them. A
+  maintenance item counts from the gear's total at the moment you save it. A total can be lower
+  than the one an older service was saved at; the distance since that service is then 0 until
+  the total passes it, and the reminder comes later. *Done today* starts it anew.
 
 ## Health
 

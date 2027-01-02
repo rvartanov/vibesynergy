@@ -1,1 +1,0 @@
-- Plan templates: in the week of a B race the day before the race has no long session any more, hard training for a race in another sport keeps two days from the key sessions of the plan, and a triathlon without tests in a method that has no template gets a plan again instead of an error (#1182).

@@ -11,6 +11,7 @@ from vibesynergy.derive import unify
 from vibesynergy.model import Activity, ActivityLap
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import workouts
+from vibesynergy.store.schema import gear_service
 
 DAY = date(2026, 9, 25)
 T = datetime(2026, 9, 25, 12, tzinfo=UTC)
@@ -478,7 +479,7 @@ def test_gear_maintenance_is_due_by_km_or_days(runtime) -> None:
         "Ketting",
         every_km=2000,
         every_days=None,
-        km_now=1900.0,
+        raw=runtime.raw,
         today=DAY,
     )
     workouts.add_service(
@@ -487,18 +488,26 @@ def test_gear_maintenance_is_due_by_km_or_days(runtime) -> None:
         "Service",
         every_km=None,
         every_days=365,
-        km_now=None,
+        raw=runtime.raw,
         today=DAY - timedelta(days=340),
     )
+    with runtime.engine.begin() as conn:
+        conn.execute(gear_service.update().where(gear_service.c.id == chain).values(last_km=1900))
     (bike,) = workouts.gear(runtime.engine, runtime.raw, DAY)["gear"]
     states = {s["what"]: s["state"] for s in bike["services"]}
     assert states == {"Ketting": "due", "Service": "soon"}  # 2100 of 2000 km; 340 of 365 days
-    workouts.service_done(runtime.engine, chain, km_now=4000.0, today=DAY)
+    workouts.service_done(runtime.engine, chain, raw=runtime.raw, today=DAY)
     (bike,) = workouts.gear(runtime.engine, runtime.raw, DAY)["gear"]
     assert {s["what"]: s["state"] for s in bike["services"]}["Ketting"] == "ok"
     with pytest.raises(ValueError):
         workouts.add_service(
-            runtime.engine, "strava:b1", "x", every_km=None, every_days=None, km_now=None, today=DAY
+            runtime.engine,
+            "strava:b1",
+            "x",
+            every_km=None,
+            every_days=None,
+            raw=runtime.raw,
+            today=DAY,
         )
 
 
