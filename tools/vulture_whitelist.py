@@ -15,6 +15,8 @@ ignored by their decorators there.
 
 # Pydantic reads model_config on every model.
 _.model_config
+# An open page still sends its distance with a gear service; it is accepted, not used (#1227).
+_.km_now
 # SQLAlchemy TypeDecorator (store/types.py): its hooks, class attributes and signature.
 _.impl
 _.cache_ok

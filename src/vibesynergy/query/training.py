@@ -444,6 +444,43 @@ def _loads_with_kind(
     return [(dict(item), coaching) for item, coaching in kept[key]]
 
 
+def _load_fields() -> tuple[Any, ...]:
+    t = activity_unified
+    return (
+        t.c.group_id, t.c.local_date, t.c.sport, t.c.moving_s, t.c.elapsed_s, t.c.norm_power,
+        t.c.avg_power, t.c.avg_hr, t.c.avg_speed, t.c.stream_key, t.c.start_utc, t.c.kind,
+    )  # fmt: skip
+
+
+def _load_family(row: Any) -> str:
+    from vibesynergy.query import plan as plan_q
+
+    return plan_q.family(row["sport"]) or "other"
+
+
+def _method_of(
+    row: Any, fam: str, inputs: own_load.Inputs, parquet: ParquetStore | None
+) -> str | None:
+    """``own_load.method_for`` this activity; looks whether a stream is there, not in it."""
+    from vibesynergy.query import own_load
+
+    has_stream = bool(
+        parquet is not None
+        and row["stream_key"]
+        and fam != "swim"  # in the water the average beats the stream (measured 11-11)
+        and parquet.stream_path(row["stream_key"]).exists()
+    )
+    return own_load.method_for(
+        fam,
+        np_watts=row["norm_power"],
+        avg_power=row["avg_power"],
+        avg_hr=row["avg_hr"],
+        speed=row["avg_speed"],
+        has_stream=has_stream,
+        inputs=inputs,
+    )
+
+
 def _read_loads(
     engine: Engine,
     window: Window,
@@ -456,7 +493,6 @@ def _read_loads(
 
     from vibesynergy.core.timeutil import utc_now
     from vibesynergy.query import own_load
-    from vibesynergy.query import plan as plan_q
     from vibesynergy.store.schema import activity_load
 
     timeline = threshold_timeline(engine, athlete)
@@ -466,12 +502,9 @@ def _read_loads(
         where.append(t.c.sport.ilike(f"%{sport}%"))
     if not include_coaching:
         where.append(t.c.kind.is_distinct_from("coaching"))
-    fields = (
-        t.c.group_id, t.c.local_date, t.c.sport, t.c.moving_s, t.c.elapsed_s, t.c.norm_power,
-        t.c.avg_power, t.c.avg_hr, t.c.avg_speed, t.c.stream_key, t.c.start_utc, t.c.kind,
-    )  # fmt: skip
     with engine.connect() as conn:
-        rows = [dict(r._mapping) for r in conn.execute(select(*fields).where(and_(*where)))]
+        found = conn.execute(select(*_load_fields()).where(and_(*where)))
+        rows = [dict(r._mapping) for r in found]
         stored = {
             r.group_id: r
             for r in conn.execute(
@@ -485,23 +518,9 @@ def _read_loads(
         seconds = row["moving_s"] or row["elapsed_s"] or 0
         if seconds <= 0 or str(row["sport"] or "").lower() in own_load.PARENT_SPORTS:
             continue
-        fam = plan_q.family(row["sport"]) or "other"
+        fam = _load_family(row)
         inputs = timeline.on(row["local_date"])
-        has_stream = bool(
-            parquet is not None
-            and row["stream_key"]
-            and fam != "swim"  # in the water the average beats the stream (measured 11-11)
-            and parquet.stream_path(row["stream_key"]).exists()
-        )
-        method = own_load.method_for(
-            fam,
-            np_watts=row["norm_power"],
-            avg_power=row["avg_power"],
-            avg_hr=row["avg_hr"],
-            speed=row["avg_speed"],
-            has_stream=has_stream,
-            inputs=inputs,
-        )
+        method = _method_of(row, fam, inputs, parquet)
         key = own_load.fingerprint(method, fam, row, inputs)
         hit = stored.get(row["group_id"])
         if hit is not None and hit.inputs == key:
@@ -590,8 +609,17 @@ def second_records(
     load does (``own_load.without_duplicates``, the one rule). ``where``: what else the total
     asks of an activity; a record only gives way to one that is in the same total. A day on
     either side is read along, for two records on either side of midnight."""
+    return frozenset(counting_records(engine, start, end, *where))
+
+
+def counting_records(
+    engine: Any, start: date, end: date, *where: ColumnElement[bool], read_streams: bool = True
+) -> dict[str, str]:
+    """``second_records``, each with the record it gives way to. Without ``read_streams`` a
+    heart-rate stream that is there counts as a good one, so a total over every year opens
+    none (``_methods``)."""
     kept = snapshot.read_cache(engine) if not where else None
-    key = ("second_records", start, end)
+    key = ("second_records", start, end, read_streams)
     if kept is not None and key in kept:
         return kept[key]
     t = activity_unified
@@ -615,33 +643,60 @@ def second_records(
         if until is not None and row[2] < until:
             near += [row] if near and near[-1] is last else [last, row]
         last, until = row, ends if until is None else max(until, ends)
-    found = _second_of(engine, near) if near else frozenset()
+    found = _second_of(engine, near, read_streams) if near else {}
     if kept is not None:
         kept[key] = found
     return found
 
 
-def _second_of(engine: Engine, rows: list[Any]) -> frozenset[str]:
-    """``second_records`` among the rows it read that overlap another one."""
+def _methods(engine: Engine, ids: list[str]) -> dict[str, str | None]:
+    """How the load of these activities is counted: as stored, else as it would be by what
+    there is of it, without working out a load."""
+    from vibesynergy.store.schema import activity_load
+
+    athlete, parquet = ai_view.load_from(engine)
+    t = activity_unified
+    with engine.connect() as conn:
+        stored = select(activity_load.c.group_id, activity_load.c.method)
+        kept = conn.execute(stored.where(activity_load.c.group_id.in_(ids)))
+        found = {r.group_id: r.method for r in kept}
+        missing = [i for i in ids if i not in found]
+        rows = conn.execute(select(*_load_fields()).where(t.c.group_id.in_(missing))).mappings()
+        rows = rows.all() if missing else []
+    timeline = threshold_timeline(engine, athlete) if rows else None
+    for row in rows:
+        if timeline is not None:
+            inputs = timeline.on(row["local_date"])
+            found[row["group_id"]] = _method_of(row, _load_family(row), inputs, parquet)
+    return found
+
+
+def _second_of(engine: Engine, rows: list[Any], read_streams: bool) -> dict[str, str]:
+    """``counting_records`` among the rows it read that overlap another one."""
     from vibesynergy.query import own_load
     from vibesynergy.query import plan as plan_q
 
-    window = Window(min(r.local_date for r in rows), max(r.local_date for r in rows))
-    methods = _own_methods(engine, window, [r.group_id for r in rows])
+    ids = [r.group_id for r in rows]
+    if read_streams:
+        window = Window(min(r.local_date for r in rows), max(r.local_date for r in rows))
+        methods = {i: method for i, (_, method) in _own_methods(engine, window, ids).items()}
+    else:
+        methods = _methods(engine, ids)
     items = [
         {
             "id": gid,
             "family": plan_q.family(sport) or "other",
             "start": start,
             "seconds": float(seconds),
-            "method": methods.get(gid, (0.0, None))[1],
+            "method": methods.get(gid),
             "given": kind == "coaching",
         }
         for gid, sport, start, seconds, _day, kind in rows
         if str(sport or "").lower() not in own_load.PARENT_SPORTS
     ]
-    once = {i["id"] for i in own_load.without_duplicates(items)}
-    return frozenset(i["id"] for i in items) - once
+    gave_way: dict[str, str] = {}
+    own_load.without_duplicates(items, gave_way)
+    return gave_way
 
 
 def load_of_activity(rt, group_id: str) -> dict[str, Any] | None:

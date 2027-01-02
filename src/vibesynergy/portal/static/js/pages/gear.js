@@ -103,7 +103,7 @@ function itemHtml(item, { open = false, owner = true } = {}) {
   const model = [item.brand, item.model].filter(Boolean).join(" ");
   const id = itemId(item);
   const attention = item.warning_level || (item.services || []).some((svc) => svc.state === "due");
-  return `<li class="gear-item" data-ref="${esc(item.ref)}" data-km="${isNum(item.total_km) ? item.total_km : ""}">
+  return `<li class="gear-item" data-ref="${esc(item.ref)}">
     <details class="collapsible gear-row" name="gear-items" data-gear-row${open ? " open" : ""}>
       <summary><span class="gear-what"><span class="gear-name">${esc(item.name || model || item.ref)}</span>
         <span class="sub" data-gear-summary>${attention ? `<span class="visually-hidden">${esc(t("Needs attention"))}: </span>` : ""}${esc(gearSummary(item))}</span></span></summary>
@@ -280,7 +280,6 @@ function bindItem(li, view, ctx) {
       status.textContent = t("Not saved: {error}", { error: error.message });
     }
   });
-  const km = Number(li.dataset.km) || null;
   const say = (text) => {
     const status = li.querySelector("[data-service-status]");
     if (status) status.textContent = text;
@@ -303,7 +302,7 @@ function bindItem(li, view, ctx) {
     const everyKm = metres === null ? null : metres / 1000;
     const everyDays = Number(li.querySelector("[name=svc_days]").value) || null;
     try {
-      await post(`gear/${encodeURIComponent(li.dataset.ref)}/service`, { what, every_km: everyKm, every_days: everyDays, km_now: km });
+      await post(`gear/${encodeURIComponent(li.dataset.ref)}/service`, { what, every_km: everyKm, every_days: everyDays });
       dropForm(kept, formKey(li.querySelector(".gear-service-add")));
       await redrawItem(li, view, ctx, "[name=svc_what]");
     } catch (error) {
@@ -313,7 +312,7 @@ function bindItem(li, view, ctx) {
   for (const button of li.querySelectorAll("[data-service-done]")) {
     button.addEventListener("click", async () => {
       try {
-        await post(`gear/service/${encodeURIComponent(button.dataset.serviceDone)}/done`, { km_now: km });
+        await post(`gear/service/${encodeURIComponent(button.dataset.serviceDone)}/done`, {});
         await redrawItem(li, view, ctx, `[data-service-done="${CSS.escape(button.dataset.serviceDone)}"]`);
       } catch (error) {
         say(error.message);

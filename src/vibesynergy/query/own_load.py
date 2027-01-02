@@ -206,11 +206,14 @@ def _worth(item: dict[str, Any]) -> tuple[bool, int]:
     return not item.get("given"), _QUALITY.get(item["method"], 0)
 
 
-def without_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def without_duplicates(
+    items: list[dict[str, Any]], gave_way: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
     """One session stored twice (e.g. a Zwift ride from Garmin and from Strava that were not
     merged) counts once: two activities of the same family that overlap for more than half of
     the shorter one keep the better-measured record. With ``given`` on the items a record of
-    your own wins from one marked as a training you give."""
+    your own wins from one marked as a training you give. ``gave_way`` gets per record that is
+    left out the one it gave way to."""
     # Same result as comparing every pair, without the quadratic cost: each kept record
     # carries its start and end in seconds once, and a new one is compared only with the kept
     # records of its own family, in the order they were kept.
@@ -237,6 +240,12 @@ def without_duplicates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             family.append((b0, b1, seconds, len(keep)))
             keep.append(item)
         elif _worth(item) > _worth(keep[twin[1]]):
+            if gave_way is not None:
+                lost = keep[twin[1]]["id"]
+                gave_way.update({i: item["id"] for i, to in gave_way.items() if to == lost})
+                gave_way[lost] = item["id"]
             keep[twin[1]] = item
             family[twin[0]] = (b0, b1, seconds, twin[1])
+        elif gave_way is not None:
+            gave_way[item["id"]] = keep[twin[1]]["id"]
     return keep

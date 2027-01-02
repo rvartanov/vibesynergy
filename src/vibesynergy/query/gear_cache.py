@@ -23,25 +23,29 @@ from typing import Any
 from sqlalchemy import Engine, event
 
 MAX_AGE_S = 300.0
-# The tables the kept lists are computed from; any write that names one drops them.
-_WRITES = re.compile(
-    r"^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b.*?\b(?:activity|activity_unified|activity_gear"
-    r"|gear_default)\b",
-    re.IGNORECASE | re.DOTALL,
-)
+# The tables the kept lists are computed from; any write that names one drops them. A write of
+# a gear choice alone keeps what comes from the activities only.
+_WRITE = r"^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b.*?\b(?:"
+_FLAGS = re.IGNORECASE | re.DOTALL
+_ACTIVITIES = re.compile(_WRITE + r"activity|activity_unified)\b", _FLAGS)
+_CHOICES = re.compile(_WRITE + r"activity_gear|gear_default)\b", _FLAGS)
 _DIRTY = "vibesynergy_gear_cache_dirty"
 
 
 class _State:
     def __init__(self) -> None:
-        self.generation = 0
+        self.generation = 0  # of everything
+        self.activities = 0  # of the activities
         self.entries: dict[str, tuple[int, float, Any]] = {}
         self.lock = threading.Lock()
 
-    def bump(self) -> None:
+    def bump(self, activities: bool) -> None:
         with self.lock:
             self.generation += 1
-            self.entries.clear()
+            self.activities += activities
+
+    def now(self, activities_only: bool) -> int:
+        return self.activities if activities_only else self.generation
 
 
 _STATES: weakref.WeakKeyDictionary[Engine, _State] = weakref.WeakKeyDictionary()
@@ -55,23 +59,24 @@ def _state(engine: Engine) -> _State:
             return state
         state = _STATES[engine] = _State()
 
-    def bump() -> None:
+    def bump(activities: bool) -> None:
         # The AI coach writes over an engine of its own (``ai_view``) to the same tables.
         with _STATES_LOCK:
             states = list(_STATES.values())
         for each in states:
-            each.bump()
+            each.bump(activities)
 
     def written(conn, _cursor, statement, _parameters, _context, _executemany) -> None:
-        if _WRITES.match(statement):
-            conn.info[_DIRTY] = True
-            bump()  # a read that started before this write is not kept
+        activities = bool(_ACTIVITIES.match(statement))
+        if activities or _CHOICES.match(statement):
+            conn.info[_DIRTY] = activities or conn.info.get(_DIRTY, False)
+            bump(activities)  # a read that started before this write is not kept
 
     def returned(_dbapi_conn, record) -> None:
         # Back in the pool means committed or rolled back: a read that ran between the
         # write and its commit saw the old rows, so drop once more.
-        if record.info.pop(_DIRTY, False):
-            bump()
+        if (activities := record.info.pop(_DIRTY, None)) is not None:
+            bump(activities)
 
     event.listen(engine, "after_cursor_execute", written)
     event.listen(engine.pool, "checkin", returned)
@@ -83,20 +88,23 @@ def watch(engine: Engine) -> None:
     _state(engine)
 
 
-def cached(engine: Any, name: str, compute: Callable[[], Any]) -> Any:
-    """``compute()``, kept per engine until a write to the activity or gear-choice tables.
+def cached(
+    engine: Any, name: str, compute: Callable[[], Any], *, activities_only: bool = False
+) -> Any:
+    """``compute()``, kept per engine until a write to the activity or gear-choice tables;
+    ``activities_only``: what no gear choice can change stays over a write of one.
     Anything that is not an ``Engine`` (a read-only snapshot) computes every time."""
     if not isinstance(engine, Engine):
         return compute()
     state = _state(engine)
     now = time.monotonic()
     with state.lock:
-        generation = state.generation
+        generation = state.now(activities_only)
         hit = state.entries.get(name)
     if hit is not None and hit[0] == generation and now - hit[1] < MAX_AGE_S:
         return hit[2]
     value = compute()
     with state.lock:
-        if state.generation == generation:
+        if state.now(activities_only) == generation:
             state.entries[name] = (generation, now, value)
     return value
