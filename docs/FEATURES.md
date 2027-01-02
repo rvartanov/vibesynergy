@@ -859,6 +859,9 @@ Details: [SOURCES.md](SOURCES.md).
     a careful start.
   - The preview shows where you start, what your goal asks, whether you get there and the first
     weeks. **Put in calendar** is one change; **Undo** brings back the plan and the settings.
+  - A marathon plan that only your own holiday (four days or more) keeps from what the goal asks
+    is made from 80% of it. The preview, the plan and your AI coach then say that it is tight
+    because of your holiday, with the numbers. Below that it is not made, and you read what works.
   - When your earlier plan was for a later race that is gone, its workouts after the new plan
     go too. The preview says how many and from which day. When that race is still there, the
     training goes on to it, and the preview names the sports that go out.

@@ -74,6 +74,9 @@ INVARIANTS: dict[str, Invariant] = dict(
         _inv("season.deterministic", ERROR, "season", "The same input gives the same season."),
         _inv("input.named", ERROR, "season",
              "Input outside what the method declares is refused or named in the notes."),
+        _inv("goal.tight_named", ERROR, "season",
+             "A new plan from a template under its goal's own line has a planned holiday, is at "
+             "least on the line for one, and says that it is tight because of it."),
         _inv("season.phase_order", ERROR, "season",
              "Phases follow the method's order; taper weeks come right before race week."),
         _inv("season.phase_weeks", WARNING, "season",
@@ -497,6 +500,30 @@ def check_refusal(ctx: Context, case: Any, refused: str) -> list[Failure]:
     if case.expect or not refused:
         return []
     return [_fail("season.builds", case, "", f"valid input refused: {refused}")]
+
+
+def _tight_named(ctx, case, season, plan, kb) -> list[Failure]:
+    """What the outlook of a template's season says, against the lines of its goal (#1237)."""
+    from vibesynergy.query import plan_templates, template_season
+
+    if not _template_season(season):
+        return []
+    kb, goal = plan_templates.load(ctx.engine), season[template_season.RECORD]["goal"]
+    line = plan_templates.holiday_share(kb, goal)
+    if line is None:
+        return []
+    outlook = season["outlook"]
+    lacks = [r["reached"] / r["wanted"] for r in outlook["reasons"] if r.get("wanted")]
+    least = min(lacks, default=1.0)
+    by_holiday = outlook.get(template_season.BECAUSE) == template_season.HOLIDAY
+    if not by_holiday:
+        under = least < plan_templates.tight_share(kb, goal) and outlook["state"] != "not_enough"
+        return [_fail("goal.tight_named", case, "", f"{least:.2f}, not named")] if under else []
+    told = any(n.get(template_season.BECAUSE) for n in season.get("notes") or [])
+    right = outlook["state"] == "tight" and told and least >= line
+    if right and getattr(case, "holiday", None):
+        return []
+    return [_fail("goal.tight_named", case, "", f"{outlook['state']} at {least:.2f}")]
 
 
 def _input_named(ctx, case, season, plan, kb) -> list[Failure]:
@@ -3082,6 +3109,7 @@ SEASON_CHECKS = (
 )
 # What holds whichever builder made the season (``plan_checks.ANY_BUILDER``).
 ANY_BUILDER = (
+    _tight_named,
     _endurance_once,
     _one_hard,
     _rest_days,

@@ -2349,16 +2349,28 @@ def tight_share(kb: dict[str, Any], goal: str, under_way: bool = False) -> float
     return float(g.get("tight_share_under_way", line)) if under_way else line
 
 
-def outlook(kb: dict[str, Any], base: Method, template: dict[str, Any]) -> dict[str, Any]:
+def holiday_share(kb: dict[str, Any], goal: str) -> float | None:
+    """The lower line of a goal for a new season that only a holiday keeps from its own line
+    (``tight_share``); None for a goal without one."""
+    line = kb["goals"][goal].get("tight_share_holiday")
+    return None if line is None else float(line)
+
+
+def outlook(
+    kb: dict[str, Any], base: Method, template: dict[str, Any], share: float | None = None
+) -> dict[str, Any]:
     """Whether the season brings the athlete to what the goal asks: ``on_course``, ``tight``
     or ``not_enough``, with the reasons as codes and numbers. The goal asks what is
     enough for its distance; a larger size is a choice, not a condition. Weeks that were
-    missed just before the race count against it, whatever was reached before them."""
+    missed just before the race count against it, whatever was reached before them.
+    ``share``: another line between tight and not enough than the goal's own."""
     kb = for_swimmer(kb, template["start"].css if template["start"] else None)
     rows, rules = card(kb, base, template), rules_of(kb, template["goal"])
     g = kb["goals"][template["goal"]]
     reasons, worst = [], 1.0
-    taper, share = g["taper_weeks"] - 1, tight_share(kb, template["goal"], template["under_way"])
+    taper = g["taper_weeks"] - 1
+    if share is None:
+        share = tight_share(kb, template["goal"], template["under_way"])
     start, given = template["start"], len(template["weeks"])
     least = (g.get("least_weeks") or {}).get(
         "nothing" if template.get("from_nothing") else "running"

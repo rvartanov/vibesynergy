@@ -109,6 +109,7 @@ Bronnen:
 - De 5 km is ook voor wie nu niet loopt, als 20 minuten achter elkaar lukt; anders eerst het schema voor wandelen en lopen, en het oordeel zegt dat. Korter dan negen weken is er dan te weinig tijd: zo lang doet de NHS over een eerste 5 km, en die begint met wandelen.
 - De marathon vraagt minstens vier loopdagen en dat je al loopt. Drie dagen is alleen genoeg voor wie nu al veel loopt.
 - Wie voor de marathon bij nul begint, heeft er ongeveer 36 weken voor nodig, en ook dan is het krap. Met minder zegt de app dat er te weinig tijd is, en wat wel kan: vanaf welke dag, of welke kortere afstand. Er komt geen schema, tenzij je zelf kiest voor een schema dat het doel niet haalt. Eerst een halve marathon is verstandiger. Wie klachten, een hartziekte of een andere aandoening heeft, overlegt eerst met een arts.
+- Een geplande vakantie en een nieuw marathonschema: haalt het schema alleen door die vakantie minder dan 90 % van wat de marathon vraagt, dan komt er vanaf 80 % toch een schema (`tight_share_holiday`). Het schema zegt dan dat het krap is, waardoor, en wat het haalt. Er komt geen training bij om het gat te vullen. Onder 80 % komt er geen schema. Die 80 % is ons eigen oordeel en komt niet uit onderzoek. Voor ziekte, een beperking, gemiste weken, te weinig uren en andere afstanden geldt dit niet.
 - De langste loop van de marathon stopt op tijd en niet op afstand. Wie over de marathon vijf uur doet, loopt in 150 minuten ongeveer de helft; langer lopen kost dan vooral herstel. Dat laatste is oordeel, geen onderzoek.
 - De leeftijd verandert een sjabloon niet. De grenzen volgen op wat iemand nu echt doet, en dat telt op elke leeftijd. Wie meer herstel nodig heeft (`evidence-masters-athletes`), kiest minder dagen.
 - Gepolariseerd past het best bij wie minstens vijf dagen loopt. Met drie of vier dagen blijft er één harde sessie per week over. Voor een eerste marathon is piramidaal de veiligste keuze.
@@ -1010,6 +1011,10 @@ taper_weeks = 3
 # Zo dicht bij genoeg moet het minstens zijn: 135 van de 150 minuten, zoals `reach` in
 # `season-method`. Daaronder is het te weinig, niet krap. Eigen keuze. Dat is de lat voor wie begint.
 tight_share = 0.9
+# Houdt alleen een vakantie die de sporter zelf plande een nieuw schema onder die lat, dan is het
+# krap vanaf dit deel: 120 van de 150 minuten en 192 van de 240 minuten per week. Eigen oordeel,
+# geen onderzoek.
+tight_share_holiday = 0.8
 # Is het schema onderweg, dan is het krap vanaf 120 minuten: een langste loop onder 25 km en minder
 # dan 40 km per week maakten de marathon trager (6 tot 13 minuten, Fokkema 2020), niet onhaalbaar.
 tight_share_under_way = 0.8

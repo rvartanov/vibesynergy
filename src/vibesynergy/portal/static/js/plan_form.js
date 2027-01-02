@@ -206,6 +206,8 @@ function moreText({ days, hours, from }) {
   if (days) return from ? t("With {days} training days a week there is enough time from {date}.", vars) : t("With {days} training days a week you do get there.", vars);
   return from ? t("With at most {hours} hours a week there is enough time from {date}.", vars) : t("With at most {hours} hours a week you do get there.", vars);
 }
+// A way that gives a plan, which a holiday of the athlete still makes tight.
+const tightText = (tight) => (tight ? ` ${t("The plan is then tight because of your holiday.")}` : "");
 const hoursText = (hours) => number(hours, hours % 1 ? 1 : 0);
 
 /** This goal has a fuller week than the athlete's most hours (`stays` of the preview): how many
@@ -218,7 +220,7 @@ function hoursHtml(data, picked, { more, max }, goOn) {
     <h2 tabindex="-1">${esc(t("This goal asks more hours a week"))}</h2>
     <p>${esc(goalText(goal))}. ${esc(t("In the fullest week you need up to {need} hours, with everything you chose. You gave at most {max}.", { need, max: hoursText(max) }))}</p>
     <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
-    ${way(t("More hours"), t("Only the fullest weeks take that long. You see the plan before it is in your calendar."), "hours", t("Show my plan with at most {n} hours a week", { n: need }))}
+    ${way(t("More hours"), t("Only the fullest weeks take that long. You see the plan before it is in your calendar.") + tightText(more.tight), "hours", t("Show my plan with at most {n} hours a week", { n: need }))}
     ${goOn || goal.block ? "" : way(t("Keep my hours"), t("Your plan is then worked out the way it was before. It does not follow your answers about where you start, so check whether the first weeks suit you."), "former", t("Work my plan out the former way"))}
     <p class="error" role="alert" data-error></p>
     <p class="sub" role="status" data-status></p>
@@ -237,7 +239,7 @@ const SHORT_OF = {
  * does work and, as the athlete's own choice, a plan that stays short of the goal. */
 export function shortHtml(data, picked, stays) {
   const goal = raceOf(data, picked);
-  const { lacks, from, more, shorter, too_far: tooFar, first_steps: steps } = stays.no_time;
+  const { lacks, from, from_tight: fromTight, more, shorter, too_far: tooFar, first_steps: steps } = stays.no_time;
   const [heading, intro] = SHORT_OF[stays.no_time.short] || SHORT_OF.mix;
   const way = (title, text, button) => `<section class="wizard-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p>${button}</section>`;
   const act = (name, text, primary = false) => `<p><button class="btn${primary ? " primary" : ""}" type="button" data-${name}>${esc(text)}</button></p>`;
@@ -248,8 +250,8 @@ export function shortHtml(data, picked, stays) {
     <ul>${lacks.map((one) => `<li>${esc(one)}</li>`).join("")}</ul>
     <p>${esc(methodOf(data, picked).under_way ? t("So nothing is made: your plan stays as it is. You choose what happens.") : t("So nothing is made yet. You choose what happens."))}</p>
     ${steps ? way(t("First learn to run"), t("Can you not run {n} minutes without stopping yet? Then begin with walking and running. Your answers are kept for later.", { n: steps.minutes }), data.ready.some((p) => p.id === steps.plan) ? act("first-steps", t("Go to \"{plan}\"", { plan: steps.name })) : "") : ""}
-    ${from ? way(t("A later race"), t("From {date} there is enough time for this distance.", { date: longDate(from) }), act("later", t("Change the date of my race"))) : ""}
-    ${more ? way(more.hours && !more.days ? t("More hours a week") : t("More training days a week"), [from || !more.from ? "" : t("A later race alone is not enough."), moreText(more)].filter(Boolean).join(" "), act("more-time", more.hours && !more.days ? t("Change my hours") : t("Change my training days"))) : ""}
+    ${from ? way(t("A later race"), t("From {date} there is enough time for this distance.", { date: longDate(from) }) + tightText(fromTight), act("later", t("Change the date of my race"))) : ""}
+    ${more ? way(more.hours && !more.days ? t("More hours a week") : t("More training days a week"), [from || !more.from ? "" : t("A later race alone is not enough."), moreText(more)].filter(Boolean).join(" ") + tightText(more.tight), act("more-time", more.hours && !more.days ? t("Change my hours") : t("Change my training days"))) : ""}
     ${tooFar ? `<p>${esc(t("A later race is not enough either: from where you start now this distance is still too far a year later. Train for a shorter race first."))}</p>` : ""}
     ${shorter && KINDS[shorter.kind] ? way(t("Another kind of race"), t("On {date} you can do this: {distance}. Choose it only when your race is of that kind.", { date, distance: t(KINDS[shorter.kind][0]) }), act("other-kind", t("Show my plan for this kind of race"))) : shorter ? way(t("A shorter distance"), `${t("On {date} you can do this: {distance}.", { date, distance: shorter.name })}`, shorter.race ? act("shorter", t("Change the distance of my race")) : "") : ""}
     ${way(t("The same race, with a plan that falls short"), t("You get as far as is safe, and that is less than your goal asks. The race will be harder for you. This counts for this plan only, and the plan keeps saying it."), act("anyway", t("Make a plan anyway, short of the goal")))}

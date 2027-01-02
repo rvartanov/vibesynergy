@@ -1673,6 +1673,7 @@ Planned vs completed training.
   (#120). The soonest A race sets the phase; with no A race, the soonest race leads. The
   calendar is fetched `[calendar] lookahead_months` ahead (12 months when unset); Garmin
   drops past plan days from its replies, so every version is kept.
+- `goal_outlook`: as in `vibesynergy_plan_model`, only with a plan that a holiday makes tight.
 - The plan is VibeSynergy's own, and only that (#111): intervals.icu holds a one-way copy
   that it passes on to other services, and nothing in that copy (workouts, week notes,
   targets, races) is read as the plan. A change made in intervals.icu changes nothing in
@@ -1727,6 +1728,10 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `chosen_rest_day` and `taken_out[]` (what the last change took off that day: `name`, `sport`,
   `moved_to`, `at`, `by`, `why`: the reason as the athlete or an AI coach wrote it, also for a
   session skipped or moved by hand), and a `note` on how to read it.
+- `goal_outlook` (#1237), only with a plan from a template that a holiday makes tight for its goal:
+  `state` (`tight`, or `not_enough` when it stays short of the goal since), `because` (`holiday`,
+  while that holiday is in the calendar) and `text` (what the plan reaches of what the goal asks).
+  Never say that such a plan reaches its goal.
 - `planned_through` (#991) is the last day of the plan with a session, also after the window.
   A session whose exercises have a weight carries `weights` (#992): `filled_in` (exercises
   VibeSynergy filled in from earlier sessions), `written` (by the athlete or an AI coach) and
@@ -2073,7 +2078,8 @@ athlete: no finding blocks, refuses or changes anything.
   written by hand, a week without a stored kind is not checked as a load or recovery week,
   and checks about the builder's own run (`season.builds`, `season.deterministic`,
   `input.named`, `revise.*`, `kb.*`) never run on a stored plan; `block.sized`,
-  `limit.reaches_sessions` and `sport.recent_floor` need what a stored plan does not keep.
+  `limit.reaches_sessions` and `sport.recent_floor` need what a stored plan does not keep, and
+  `goal.tight_named` is about a new plan from a template.
   The hours fields, the strength dose, stop and placement, the CSS set and the race-pace
   long run do run on a stored plan, but not over a week (or the build and peak weeks) that
   holds a done or skipped session, because the stored plan keeps only the planned ones. Every item

@@ -132,6 +132,9 @@ class Case:
     revise: bool = False  # also run the revision checks on this case
     hours_covers: str = "all"  # what the hours cover: "all" training or "endurance" only (#731)
     limit: str | None = None  # a limit with an empty reading, in force all season (#736)
+    # A holiday: how many weeks before the race its last week is, and its days (#1237).
+    holiday: tuple[int, int] | None = None
+    runs: tuple[int, int, int] | None = None  # minutes now: longest run, week, hard work
 
     @property
     def start(self) -> date:
@@ -187,6 +190,9 @@ class Case:
             out["taper_weeks"] = self.taper
         if self.preferences:
             out["preferences"] = dict(self.preferences)
+        if self.runs:
+            said = dict(zip(("longest", "week", "quality"), self.runs, strict=True))
+            out["starting_point"] = {"day": TODAY.isoformat(), "run": said}
         return out
 
     def described(self) -> dict[str, Any]:
@@ -205,6 +211,10 @@ class Case:
             out["options"] = options
         if self.hours_covers != "all":
             out["hours_covers"] = self.hours_covers
+        if self.holiday:
+            out["holiday"] = {"weeks_before": self.holiday[0], "days": self.holiday[1]}
+        if self.runs:
+            out["runs_now"] = list(self.runs)
         if self.expect:
             out["outside_method"] = list(self.expect)
         return out
@@ -229,6 +239,7 @@ class Case:
                 "settings": settings,
                 "races": [r.__dict__ for r in self.races],
                 **({"limit": self.limit} if self.limit else {}),
+                **({"holiday": self.holiday} if self.holiday else {}),
             },
             sort_keys=True,
             default=str,
@@ -549,7 +560,19 @@ def full(defs: dict[str, Any], sample: int = FULL_SAMPLE, seed: int = SEED) -> l
             {"method": method, **{n: rng.choice(v) for n, v in LEVELS.items()}}
             for _ in range(per_method)
         ]
-    return _unique(fast(defs) + _rows_to_cases(defs, rows))
+    # Only a template has the outcome these are for.
+    away = holiday_cases() if os.environ.get(TEMPLATES) == "1" else []
+    return _unique(fast(defs) + _rows_to_cases(defs, rows) + away)
+
+
+def holiday_cases() -> list[Case]:
+    """Marathon plans with a planned holiday (#1237): as on course, tight by it and refused."""
+    return [
+        Case(method, "run", "marathon", 20, (2, 8), rest_days=(2, 4), holiday=(at, days), runs=runs)
+        for method in ("8020", "polarised", "pyramidal")
+        for runs in ((80, 230, 15), (105, 320, 25))
+        for at, days in ((5, 7), (9, 7), (5, 14), (9, 14), (12, 21), (5, 21))
+    ]
 
 
 def _unique(cases: list[Case]) -> list[Case]:
@@ -839,6 +862,24 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
                 )
             )
             ids.append(ident)
+        if case.holiday:
+            weeks, days = case.holiday
+            first = case.race_date - timedelta(weeks=weeks + -(-days // 7) - 1, days=6)
+            conn.execute(
+                calendar_item.insert().values(
+                    id="audit-holiday",
+                    subject_id=1,
+                    name="Holiday",
+                    kind="unavailable",
+                    date=first,
+                    end_date=first + timedelta(days=days - 1),
+                    links={},
+                    origin="own",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            ids.append("audit-holiday")
     try:
         yield
     finally:

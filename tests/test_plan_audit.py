@@ -1162,6 +1162,32 @@ def test_a_template_plan_may_only_wait_for_a_key_session_it_lost() -> None:
     assert not waited(lost, (state(9, "easy", "Easy"), None))  # one less
 
 
+def test_a_marathon_template_with_a_holiday_says_when_it_is_tight(audit, monkeypatch) -> None:
+    """#1237: the audit has each outcome, and sees a plan under its line that does not say so."""
+    from vibesynergy.query import template_season
+
+    monkeypatch.setenv(template_season.ENV, "1")
+    monkeypatch.setenv(plan_audit.TEMPLATES, "1")
+    cases = [c for c in plan_audit.holiday_cases() if c.method == "pyramidal"]
+    assert {c.id for c in cases} <= {c.id for c in plan_audit.full(DEFS, sample=0)}
+    found = {c.id: plan_audit.build(audit, c) for c in cases}
+    assert not [error for _, _, error in found.values() if error]
+    seasons = [season for season, _, _ in found.values()]
+    tight = [s for s in seasons if s and s["outlook"].get("because") == "holiday"]
+    assert tight and None in seasons and len(tight) < len([s for s in seasons if s])
+    outcomes = plan_audit.run(audit, cases, revisions=False)
+    assert not [f for o in outcomes for f in o.failures if f.invariant == "goal.tight_named"]
+    context = plan_invariants.Context.load(audit.engine)
+    case = next(c for c in cases if found[c.id][0] is tight[0])
+    for wrong in (
+        {k: v for k, v in tight[0]["outlook"].items() if k != "because"},
+        {**tight[0]["outlook"], "state": "on_course"},
+    ):
+        season = {**tight[0], "outlook": wrong}
+        failures = plan_invariants.check(context, case, season, None)
+        assert "goal.tight_named" in {f.invariant for f in failures}
+
+
 def test_the_matrix_is_reproducible_and_covers_every_declared_option() -> None:
     """The fast set is the same on every run; every method has each sport and distance it
     declares, its edge cases, and every pair of option levels appears in some case."""
