@@ -695,6 +695,19 @@ def short(reasons: list[dict[str, Any]], language: str) -> str:
     return tr("This plan stays short of your goal: {lacks}.", lacks=_template_lacks(reasons, tr))
 
 
+def tight_holiday(reasons: list[dict[str, Any]], language: str) -> str:
+    """The line with a plan that only a holiday of the athlete makes tight."""
+    return _tight_holiday(reasons, i18n.translator(language))
+
+
+def _tight_holiday(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
+    return tr(
+        "It is tight for your goal because of your holiday: {lacks}. You can follow this plan; "
+        "a later race gives more room.",
+        lacks=_template_lacks(reasons, tr),
+    )
+
+
 def shorter(distance: str, three: bool, language: str) -> str:
     return _shorter(distance, three, i18n.translator(language))
 
@@ -998,6 +1011,8 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
             minutes=flag["minutes"],
             km=flag["under"],
         )
+    if flag.get("because") == "holiday":
+        return _tight_holiday(flag["reasons"], tr) + _first_steps(flag["reasons"], tr)
     lacks = _template_lacks(flag["reasons"], tr)
     if flag["state"] == "tight":
         return tr(

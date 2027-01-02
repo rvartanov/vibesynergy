@@ -59,6 +59,7 @@ NOT_FOR_STORED: dict[str, str] = {
     "limit.reaches_sessions": "a limit is not part of a stored plan; the builder's draft shows it",
     "block.sized": "a stored session does not keep that it belongs to a race block",
     "sport.recent_floor": "a stored plan does not keep the recent average it was built from",
+    "goal.tight_named": "about a new plan from a template; the plan itself says when it is tight",
 }
 
 # What a check needs of the plan as a whole; without it the check does not run.

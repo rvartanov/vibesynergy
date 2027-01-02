@@ -249,6 +249,21 @@ A template counts back from the race, so a later start means fewer weeks, not a 
   over some weeks before the race (`average`, `average_weeks`). The marathon's longest run has a
   limit in time, the same for every pace; when that is under half the distance at the athlete's
   own pace, a note with the plan says how far it is and what that means.
+- **A holiday gives a new marathon plan a lower line** (`tight_share_holiday`, our own judgement).
+  A goal with that line is tried a second time when no size reaches `tight_share`: with the lower
+  line, and only when the same season without the holiday does give a plan. So too few hours, a
+  limit or a low start never get it. A holiday is an event "not available" of at least four days
+  (`races.is_holiday`); a repeating one is part of every week. Nothing else in the season changes:
+  the growth, the longest run, the recovery and the taper are what they are with that holiday, and
+  three missed weeks in the last eight (`missed_most`) stay too many.
+  - The outlook is tight with `because = "holiday"`, and its text has what is reached and what the
+    goal asks. The record of the plan keeps those numbers (`tight`), from which the season chart
+    and the AI coach (`goal_outlook`) say it. It is no notice.
+  - A rebuild tries the ordinary line first, so a holiday that went or became shorter takes the
+    word away. While the holiday is there, a plan that was tight by it stays so, unless the goal
+    clearly lacks more than it did (`_worse`): then a plan that has not begun gets the question
+    again, and one under way is judged as any other. A plan that was not stored as tight by a
+    holiday is never called so under way.
 - **From nothing, running starts slowly.** The first weeks (`easy_weeks_from_nothing`) hold no
   strides or other fast work. The outlook says that the plan is for who can run 20 minutes
   without stopping, and names the ready-made plan of walking and running for who cannot.

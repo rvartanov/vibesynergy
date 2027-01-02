@@ -37,6 +37,7 @@ class Events:
     room: int = 2  # the days between two hard days
     lent: tuple[tuple[int, float], ...] = ()  # per week to the race, minutes for a race block
     behind: tuple[tuple[int, bool], ...] = ()  # per week behind, whether it was a recovery week
+    holiday: bool = False  # whether a holiday the athlete planned is among the days off
 
     @property
     def heavy(self) -> frozenset[int]:

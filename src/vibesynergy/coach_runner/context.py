@@ -403,7 +403,8 @@ def _plan_review(rt, day, cache) -> dict[str, Any]:
 
 
 def _plan_horizon(rt, day, cache):
-    from vibesynergy.query import plan_model
+    from vibesynergy.coach_runner import report
+    from vibesynergy.query import plan_model, template_season
 
     last = day + timedelta(days=_horizon_days(rt) - 1)
     found = plan_model.view(rt.engine, day, last)
@@ -412,6 +413,8 @@ def _plan_horizon(rt, day, cache):
         "days": _horizon_days(rt),
         "through": last.isoformat(),
         "version": found.get("version"),
+        # Only with a plan that a holiday makes tight for its goal: that, and by how much.
+        **template_season.goal_outlook(rt.engine, day, report.language(rt.settings, rt.engine)),
         "sessions": [
             {
                 **{k: s.get(k) for k in ("date", "sport", "name", "status")},
@@ -1427,8 +1430,9 @@ BLOCKS: dict[str, Block] = {
         # Version 2 (#153): Garmin workouts and events that are not VibeSynergy's own
         # (Garmin Coach, added by hand) are gone from the guard and the week. Version 3
         # (#229): the window is the plan horizon setting, with ``days`` and ``through``.
-        # Version 4 (#61): with what the plan review found.
-        Block("plan_horizon", "Plan: de horizon", 13000, _plan_horizon, version=4),
+        # Version 4 (#61): with what the plan review found. Version 5 (#1237): that a holiday
+        # makes the plan tight for its goal.
+        Block("plan_horizon", "Plan: de horizon", 13000, _plan_horizon, version=5),
         Block("plan_next_week", "Plan volgende week", 2500, _plan_next_week),
         Block("week", "Deze week", 6000, _week, version=2),
         Block(
