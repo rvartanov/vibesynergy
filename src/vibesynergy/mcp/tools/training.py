@@ -512,7 +512,7 @@ def register(kit: ToolKit) -> None:
 
     @tool(READ, "read")
     def vibesynergy_race_predictions() -> dict[str, Any]:
-        """Predicted race times for 5 km, 10 km, 10 miles, half marathon, marathon and 50 km
+        """Predicted race times for 5/10/15 km, 10 miles, half marathon, marathon and 50 km
         (seconds, pace in s/km), each with ``certainty`` (high/medium/low: how far it
         extrapolates and how old its evidence is), ``from`` (the evidence: one hour at the
         confirmed threshold pace, or a recent effort from the run streams), ``change_s``

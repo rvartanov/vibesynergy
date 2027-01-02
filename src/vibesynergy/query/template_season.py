@@ -70,6 +70,7 @@ LEAVE_OUT = "leave_out"
 SETTINGS = (SETTING, START, SHORT_OF_GOAL, LEAVE_OUT)
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
+RUN_KM = "run_km"  # in the record of a custom run: the kilometres it was made for
 BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
 NO_OUTLOOK = "template_outlook"  # in a season of the week calculation: why no template's
@@ -381,7 +382,37 @@ def method_for(stamp: Any, base: Any, engine: Engine | None = None) -> Any:
 
 def stored(engine: Engine, plan_id: str | None) -> dict[str, Any] | None:
     """What the newest revision that says so holds about the plan's builder."""
-    return next(iter(_records(engine, plan_id)), None)
+    found = next(iter(_records(engine, plan_id)), None)
+    if found is None or found.get("kind") == TEMPLATE:
+        return found
+    return _with_km(engine, plan_id, found)
+
+
+def _with_km(engine: Engine, plan_id: str | None, record: dict[str, Any]) -> dict[str, Any]:
+    """The record of a run the week calculation made for a custom distance, with the kilometres
+    its goal note says it was made for (``RUN_KM``), and in its key the name of these. Not one
+    the AI coach made: that has no such note."""
+    from vibesynergy.query import plan_builder, plan_revision
+    from vibesynergy.store.schema import plan_revision as table
+
+    parts = str(record.get("key") or "").split(":")
+    if parts[:2] != ["run", "custom"]:
+        return record
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(table.c.cause, table.c.flags)
+            .where(table.c.plan_id == plan_id, table.c.status == plan_revision.APPLIED)
+            .order_by(table.c.id.desc())
+        )
+        for cause, flags in rows:
+            notes = [f for f in flags or [] if f.get("kind") == "goal_build"]
+            if km := ((notes[0] if notes else {}).get("custom_km") or {}).get("run"):
+                custom = {"sport": "run", "distance": "custom", "custom": {"run_km": km}}
+                parts[1] = str(plan_builder.named_distance(custom))
+                return {**record, "key": ":".join(parts), RUN_KM: km}
+            if isinstance((cause or {}).get(RECORD), dict):
+                break  # what is older is of a plan before this one
+    return record
 
 
 def taper_of(
@@ -587,11 +618,14 @@ class _Asked:
 
 def _goal(kb: dict[str, Any], current: dict[str, Any]) -> str | None:
     """The template's goal for the plan's sport and distance, or its block without a race."""
+    from vibesynergy.query import plan_builder
+
     if block := plan_blocks.asked(current):
         return block if block in kb["goals"] else None
+    asked = plan_builder.named_distance(current)
     for name, g in kb["goals"].items():
         distance = g.get("distance", g["race"])  # a distance can be in two sports
-        if g["sport"] == current.get("sport") and distance == current.get("distance"):
+        if g["sport"] == current.get("sport") and distance == asked:
             return str(name)
     return None
 
@@ -610,7 +644,7 @@ def has_template(kb: dict[str, Any], goal: str, method: str) -> bool:
     keys = pt.method_of(kb, method, g["sport"]).get("keys") or {}
     if g["sport"] == "triathlon":
         return set(g["sizes"]) <= set(keys)
-    return goal in keys or g["sport"] in keys
+    return pt.keys_for({"keys": keys}, goal, g) is not None
 
 
 def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
@@ -618,7 +652,8 @@ def _unfit(engine: Engine, kb: dict[str, Any], asked: _Asked) -> list[str]:
     from vibesynergy.query import plan_builder
 
     current, out = asked.current, []
-    if current.get("custom") and not asked.block:
+    named = plan_builder.named_distance(current) in plan_builder.NAMED_KM
+    if current.get("custom") and not (asked.block or named):
         out.append(GOAL)
     if current.get("sport_methods"):
         out.append(SPORT_METHODS)
@@ -731,7 +766,20 @@ def _same_goal(record: dict[str, Any], key: str) -> bool:
     a race is one of its own: the next one is a new plan."""
     if plan_blocks.is_key(key):
         return str(record["key"]) == key
-    return str(record["key"]).rpartition(":")[0] == key.rpartition(":")[0]
+    mine, asked = str(record["key"]).rpartition(":")[0], key.rpartition(":")[0]
+    if record.get("kind") != TEMPLATE and RUN_KM not in record:
+        # A custom distance of which the kilometres are not known: it can be this one.
+        return mine in (asked, _as_custom(asked))
+    return mine == asked
+
+
+def _as_custom(key: str) -> str:
+    from vibesynergy.query import plan_builder
+
+    parts = key.split(":")
+    if parts[0] == "run" and parts[1:2] and parts[1] in plan_builder.NAMED_KM:
+        parts[1] = "custom"
+    return ":".join(parts)
 
 
 def _under_way(
@@ -827,9 +875,11 @@ def made_week(record: dict[str, Any], monday: str) -> bool:
 
 def _key(current: dict[str, Any], race: date) -> str:
     """What a plan is for: the goal, the method and the day of the race."""
+    from vibesynergy.query import plan_builder
+
     if block := plan_blocks.key(current, race):
         return block
-    parts = [current.get(k) for k in ("sport", "distance", "type")]
+    parts = [current.get("sport"), plan_builder.named_distance(current), current.get("type")]
     return ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
 
 
@@ -1064,7 +1114,11 @@ def _race_as(engine: Engine, distance: str, three: bool) -> dict[str, Any] | Non
     formats = race_formats.load(engine)
     if not three:
         presets = ((formats.get("sports") or {}).get("run") or {}).get("presets_m") or []
-        fits = (m for m in presets if plan_builder.race_distance("run", m / 1000) == distance)
+        as_run = (
+            plan_builder.race_settings({"sport": "run", "distance_km": m / 1000}) for m in presets
+        )
+        names = zip(presets, map(plan_builder.named_distance, as_run), strict=True)
+        fits = (m for m, name in names if name == distance)
         return next(({"distance_m": m} for m in fits), None)
     table = (formats.get("formats") or {}).get("triathlon") or {}
     metres = (table.get("standards") or {}).get(distance)
@@ -1647,7 +1701,11 @@ class _Maker:
         before = (origin or {}).get(GOAL_TIME)
         if origin and GOAL_TIME not in origin:
             before = _goal_then(engine, asked, plan_id)
-        if self.goal_s != before:  # new, or changed by the athlete
+        # Race pace is a time over a distance: another length of a named one is another pace. A
+        # record without kilometres is as now.
+        km = self._run_km()
+        anew = self.goal_s != before or (origin or {}).get(RUN_KM, km) != km
+        if anew:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
         race = kb["goals"][asked.goal]["race"]
         self.pace: dict[str, Any] | None = (origin or {}).get(PACE)
@@ -1657,10 +1715,11 @@ class _Maker:
         other = self.measures.get("run") == "pace" and known and held and known != held
         if other and self.goal_time:
             self.shift = float(self.goal_time.get("shift") or 0.0)
-        if origin is None or self.goal_s != before or (other and self.goal_time):
+        if origin is None or anew or (other and self.goal_time):
             # A swim's race pace follows CSS, whatever the goal time.
             run = asked.sports == ("run",)
-            self.pace = goal_time.paced(self.goal_time, self.goal_s, race) if run else None
+            about = (self.goal_time, self.goal_s, race, self._metres())
+            self.pace = goal_time.paced(*about) if run else None
             if self.pace and known:
                 self.pace["threshold"] = known
         self.css = known_now["swim"].get("css") if "swim" in asked.sports else None
@@ -1806,7 +1865,23 @@ class _Maker:
             asked.race,
             self.goal_s,
             known["run"].get("threshold_pace"),
+            self._metres(),
         )
+
+    def _metres(self) -> float | None:
+        km = self._run_km()
+        return None if km is None else km * 1000
+
+    def _run_km(self) -> float | None:
+        """The kilometres of a race that has the name of a distance but can be a little shorter or
+        longer (``plan_builder.NAMED_KM``): its time is judged over its own."""
+        from vibesynergy.query import plan_builder
+
+        current = self.asked.current
+        named = plan_builder.named_distance(current) in plan_builder.NAMED_KM
+        if self.asked.block or not named:
+            return None
+        return float(current["custom"]["run_km"])
 
     def _css_old(self) -> bool:
         """Whether the athlete's CSS is too old to judge a time by: as an old run is."""
@@ -2235,6 +2310,8 @@ class _Maker:
         whether the start is too low for it (``too_far``), and the longest
         shorter distance that has one on this day (``goal``). Each was really made, with the
         rest of the athlete's days, hours and start."""
+        from vibesynergy.query import plan_builder
+
         works = self._works
         out: dict[str, Any] = {}
         if first := self._from({}):
@@ -2250,7 +2327,7 @@ class _Maker:
 
         def now(goal: str) -> dict[str, Any]:
             g = goals[goal]
-            return {**self.asked.current, "distance": g.get("distance", g["race"])}
+            return plan_builder.as_distance(self.asked.current, g.get("distance", g["race"]))
 
         def long(goal: dict[str, Any]) -> float:
             return float(goal["enough"]["ride"]) if self.asked.three else _farthest(goal)
@@ -2683,11 +2760,13 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        gone = (SHORT, TIGHT, HOLIDAYS, RHYTHM, PACE)
+        gone = (SHORT, TIGHT, HOLIDAYS, RHYTHM, PACE, RUN_KM)
         record = {k: v for k, v in record.items() if k not in gone}
         record |= {GOAL_TIME: self.goal_s, **plan_blocks.kept(self.kb, asked.goal)}
         if self.pace:
             record[PACE] = self.pace
+        if km := self._run_km():
+            record[RUN_KM] = km
         if self.rhythm:
             record[RHYTHM] = self.rhythm
         if self.blocks.on:

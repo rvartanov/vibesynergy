@@ -35,7 +35,7 @@ import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, isoToday, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, forAnotherRace, judgedDistance, methodsMayChange, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, distancesOf, fitChoices, fits, forAnotherRace, judgedDistance, customOf, methodsMayChange, offeredMethods as methodsOnOffer, shownDistance, sportFromName, storedAsCustom, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -57,6 +57,8 @@ const LABELS = {
   open_water: N("Open water"),
   pool: N("Pool"),
   "10k": "10 km",
+  "15k": "15 km",
+  "10mi": N("10 miles"),
   half: N("Half marathon"),
   marathon: N("Marathon"),
   ultra: N("Ultra"),
@@ -438,7 +440,7 @@ function sectionSummaries(s, data) {
   const ticks = [s.tests && t("Test weeks"), s.strength && t("Strength training"), s.mobility?.on && t("Mobility"), s.core?.on && t("Core & stability")].filter(Boolean).map(lower);
   const races = (data.season_races || []).length;
   return {
-    goal: `${goal} · ${label(s.sport)}, ${lower(label(s.distance))}`,
+    goal: `${goal} · ${label(s.sport)}, ${lower(label(shownDistance(s)))}`,
     method: [s.method ? methodName(c, s.method) : t("No method"), ...ticks].join(" · "),
     hours: [t("{min}–{max} h a week", { min: numberText(s.hours_min), max: numberText(s.hours_max) }),
       ...(s.hours_covers === "endurance" ? [t("endurance only")] : []), rhythm,
@@ -591,7 +593,7 @@ function formHtml(data) {
         <label>${esc(t("Date"))} <input class="btn" type="date" name="new_date" value="${esc(s.goal.new.date || "")}"></label>
         <label>${esc(t("Priority"))} <select class="btn" name="new_priority">${c.priorities.map((p) => `<option${p === s.goal.new.priority ? " selected" : ""}>${p}</option>`).join("")}</select></label>` : ""}
       <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(sportIds, s.sport)}</select></label>
-      <label>${esc(t("Distance"))} <select class="btn" name="distance">${options(sport.distances, s.distance)}</select></label>
+      <label>${esc(t("Distance"))} <select class="btn" name="distance">${options(distancesOf(s.sport, sport.distances), shownDistance(s))}</select></label>
       <label>${esc(t("Type"))} <select class="btn" name="type">${options(typeIds, s.type)}</select></label>
       ${customFields}
     </div>
@@ -660,10 +662,12 @@ function collect(form, sports, current) {
   const sport = f("sport").value;
   const distances = sports[sport].distances;
   const types = sports[sport].types;
+  // 15 km and 10 miles are kept as a custom distance with their kilometres.
+  const picked = f("distance").value;
   const out = {
     goal,
     sport,
-    distance: distances.includes(f("distance").value) ? f("distance").value : sports[sport].default || distances[0],
+    distance: storedAsCustom(sport, picked) ? "custom" : distances.includes(picked) ? picked : sports[sport].default || distances[0],
     type: types.includes(f("type").value) ? f("type").value : types[0],
     method: f("method").disabled ? "" : f("method").value,
     hours_min: Number(f("hours_min").value),
@@ -685,10 +689,11 @@ function collect(form, sports, current) {
   const preferences = collectPreferences(form, current?.settings?.preferences);
   if (preferences) out.preferences = preferences;
   Object.assign(out, blocksOf(form, current));
-  const custom = {};
+  let custom = {};
   for (const key of ["swim_km", "bike_km", "run_km"]) {
     if (f(key)?.value) custom[key] = fromInput("distance", f(key).value, current?.settings?.custom?.[key] * 1000, { min: 0, max: 999000 }) / 1000;
   }
+  if (sport === "run") custom = customOf(picked, current?.settings, custom);
   // Also when its fields are empty: else what was stored would stay.
   if (Object.keys(custom).length || out.distance === "custom") out.custom = custom;
   return out;

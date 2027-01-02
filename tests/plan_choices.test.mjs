@@ -112,3 +112,27 @@ test("the kilometres of a custom distance stay with the race they were given for
   assert.deepEqual(forAnotherRace(old, { ...old, hours_max: 8 }).custom, { run_km: 15 });
   assert.deepEqual(forAnotherRace(old, { ...old, goal: { none: true } }).custom, { run_km: 15 });
 });
+
+test("15 km and 10 miles are chosen by name and kept as a custom distance (#1238)", async () => {
+  const { customOf, distancesOf, methodsMayChange, shownDistance, storedAsCustom } = await import("../src/vibesynergy/portal/static/js/plan_choices.js");
+  const all = ["5k", "10k", "half", "marathon", "ultra", "custom"];
+  assert.deepEqual(distancesOf("run", all), ["5k", "10k", "15k", "10mi", "half", "marathon", "ultra", "custom"]);
+  assert.deepEqual(distancesOf("triathlon", ["sprint", "half", "custom"]), ["sprint", "half", "custom"]);
+  const at = (km, sport = "run") => ({ sport, distance: "custom", custom: { run_km: km } });
+  assert.deepEqual([15, 16.1, 16.09344, 16, 14.5, 17].map((km) => shownDistance(at(km))), ["15k", "10mi", "10mi", "custom", "custom", "custom"]);
+  assert.equal(shownDistance(at(15, "triathlon")), "custom");
+  assert.equal(shownDistance({ sport: "run", distance: "half" }), "half");
+  // The one just picked brings its own kilometres, whatever the field still holds.
+  assert.deepEqual(customOf("15k", at(12), { run_km: 12 }), { run_km: 15 });
+  assert.deepEqual(customOf("10mi", at(16), { run_km: 16 }), { run_km: 16.09344 });
+  assert.deepEqual(customOf("10mi", at(15), { run_km: 15 }), { run_km: 16.09344 });
+  assert.deepEqual(customOf("15k", at(15), { run_km: 12 }), { run_km: 12 }); // typed after it
+  assert.deepEqual(customOf("10mi", at(16.1), { run_km: 16.1 }), { run_km: 16.1 });
+  assert.deepEqual(customOf("custom", at(15), { run_km: 15 }), {});
+  assert.deepEqual(customOf("custom", at(12), { run_km: 13 }), { run_km: 13 });
+  // 12 and 15 km are in one band: the form is drawn again, so its field shows the 15.
+  const bands = { run: { by: "run", bands: [{ distance: "10k", upto_km: 15.5 }] } };
+  assert.ok(methodsMayChange(at(12), at(15), bands));
+  assert.ok(!methodsMayChange(at(12), at(13), bands));
+  assert.deepEqual(["15k", "10mi", "half", "custom"].map((d) => storedAsCustom("run", d)), [true, true, false, false]);
+});

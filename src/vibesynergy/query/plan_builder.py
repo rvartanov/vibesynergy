@@ -158,6 +158,28 @@ _STANDARD_KM = {
     "swim": {"750m": 0.75, "1500m": 1.5, "3800m": 3.8, "5k": 5.0},
 }
 
+# Running distances that are stored as a custom distance and do have a name (#1238): from and
+# up to and including how many km a run has it, and its own km. Vocabulary, as above. The week
+# calculation reads the kilometres, as of any custom one.
+NAMED_KM = {"15k": (14.5, 15.5, 15.0), "10mi": (15.5, 17.0, 16.09344)}
+
+
+def named_distance(current: dict[str, Any]) -> str | None:
+    """The distance of builder settings, with the name a custom one of these kilometres has."""
+    distance = current.get("distance")
+    km = (current.get("custom") or {}).get("run_km")
+    if distance != "custom" or current.get("sport") != "run" or not km:
+        return distance
+    return next((n for n, (low, high, _) in NAMED_KM.items() if low <= km <= high), distance)
+
+
+def as_distance(current: dict[str, Any], distance: str) -> dict[str, Any]:
+    """``current`` for another distance, which can be one of ``NAMED_KM``."""
+    plain = {k: v for k, v in current.items() if k != "custom"}
+    if current.get("sport") != "run" or distance not in NAMED_KM:
+        return {**plain, "distance": distance}
+    return {**plain, "distance": "custom", **race_custom("run", NAMED_KM[distance][2])}
+
 
 def race_distance(sport: str | None, km: float | None, title: str = "") -> str | None:
     """The builder distance of a race of this builder sport, from its distance in km and, only
@@ -7576,14 +7598,15 @@ def _season_once(
 
 
 def goal_note(current: dict[str, Any], custom: Any, plan: Any) -> dict[str, Any]:
-    """The goal properties that steer the build (#802): sport, distance (a custom distance as
-    the standard distance its kilometres map to), type and method. Several distances can share
-    one build-up; this line says which properties the plan was made from."""
+    """The goal properties that steer the build (#802): sport, distance, type and method. A custom
+    distance is the standard one its kilometres map to, or for a template the name it has
+    (``NAMED_KM``). Several distances can share one build-up; this line says which properties
+    the plan was made from."""
     return plan_texts.with_text(
         {
             "kind": "goal_build",
             "sport": current.get("sport"),
-            "distance": current.get("distance"),
+            "distance": named_distance(current),
             "type": current.get("type"),
             "method": plan.id if plan is not None else None,
             "method_name": plan.name() if plan is not None else None,

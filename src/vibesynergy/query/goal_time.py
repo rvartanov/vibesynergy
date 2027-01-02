@@ -91,6 +91,7 @@ def assess(
     race_day: date,
     goal_s: float | None = None,
     threshold_pace: float | None = None,
+    own_metres: float | None = None,
 ) -> dict[str, Any]:
     """The judgement on ``goal_s`` for the race distance ``race`` (a key of the race
     predictions), with ``now`` (fast, likely, slow), ``feasible`` (per scenario, on the race
@@ -99,9 +100,11 @@ def assess(
     ``goal``; what is ``feasible``, when the goal or the template asks more; or the ``method``,
     when the goal is too far above its race pace (then the sessions are not at goal pace) or
     there is none. Without race pace for this distance,
-    or without a threshold, it is None."""
+    or without a threshold, it is None. ``own_metres``: those of a race a little shorter or
+    longer than its distance, over which its time is judged."""
     rules = kb["goal_time"]
-    metres = next(m for key, m, _ in race_predictions.TARGETS if key == race)
+    target = next(m for key, m, _ in race_predictions.TARGETS if key == race)
+    metres = own_metres or target
     usable = [e for e in efforts if _usable(e, metres, today, rules["band"])]
     found = race_predictions.predict(usable, today)["predictions"]
     row = next(r for r in found if r["key"] == race)
@@ -109,6 +112,8 @@ def assess(
     if row["seconds"] is None or band is None:
         return {"state": UNKNOWN, "now": None, "feasible": None, **_NO_PACE}
     now = float(row["seconds"])
+    if metres != target:
+        now = race_predictions.riegel_split(now, target, metres)
     feasible = _feasible(rules, now, today, race_day)
     state = None if goal_s is None else _state(goal_s, now, feasible, band)
     own = kb["measures"]["run"]["race"].get(race, {}).get("pace")
@@ -133,13 +138,18 @@ def assess(
     }
 
 
-def paced(found: dict[str, Any] | None, goal_s: float | None, race: str) -> dict[str, Any] | None:
+def paced(
+    found: dict[str, Any] | None,
+    goal_s: float | None,
+    race: str,
+    own_metres: float | None = None,
+) -> dict[str, Any] | None:
     """What race pace in the sessions is, next to the goal time: that of the ``goal``, what is
     ``feasible``, or that of the ``method``; with the seconds per km of the first two. None
     without a goal time."""
     if found is None or not goal_s:
         return None
-    metres = next(m for key, m, _ in race_predictions.TARGETS if key == race)
+    metres = own_metres or next(m for key, m, _ in race_predictions.TARGETS if key == race)
     source = found["pace_from"]
     if source is None:
         # Without a threshold pace the sessions go by heart rate or feel as the method has them:

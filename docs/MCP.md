@@ -2318,7 +2318,7 @@ Training → Form → Plan against done page shows (`query/planning.py`, built o
   `basis` target/planned), `phases` (the same totals per phase) and `totals`.
 
 #### `vibesynergy_race_predictions`
-Predicted race times for 5 km, 10 km, 10 miles, half marathon, marathon and 50 km.
+Predicted race times for 5 km, 10 km, 15 km, 10 miles, half marathon, marathon and 50 km.
 - Returns `predictions`: per distance `key`, `distance_m`, `seconds`, `pace_s_per_km`,
   `certainty` (`high` | `medium` | `low`: how far it extrapolates, how old its evidence is),
   `from` (`kind` `threshold`, one hour at the confirmed run threshold pace, or `effort`, the

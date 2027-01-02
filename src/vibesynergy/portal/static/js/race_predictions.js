@@ -8,6 +8,7 @@ import { N, t } from "./i18n.js";
 const NAMES = {
   "5k": N("5 km"),
   "10k": N("10 km"),
+  "15k": N("15 km"),
   "10mi": N("10 miles"),
   half: N("Half marathon"),
   marathon: N("Marathon"),

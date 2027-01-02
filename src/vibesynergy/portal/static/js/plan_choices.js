@@ -48,6 +48,33 @@ export function judgedDistance(s, bands) {
   return (km && table.bands.find((b) => km <= b.upto_km)?.distance) || s.distance;
 }
 
+// Running distances with a name that are stored as a custom distance, in km
+// (`plan_builder.NAMED_KM`).
+const NAMED_KM = { "15k": 15, "10mi": 16.09344 };
+
+/** The distances to choose from: the builder's, with the named ones between 10 km and half. */
+export function distancesOf(sport, distances) {
+  if (sport !== "run" || !distances.includes("custom")) return distances;
+  return distances.flatMap((d) => (d === "half" ? [...Object.keys(NAMED_KM), d] : [d]));
+}
+
+/** The distance as the athlete knows it: a custom one of 15 km or 10 miles has that name. */
+export function shownDistance(s) {
+  const km = s.sport === "run" && s.distance === "custom" ? Number(s.custom?.run_km) : 0;
+  return Object.keys(NAMED_KM).find((d) => Math.abs(NAMED_KM[d] - km) < 0.05) || s.distance;
+}
+
+/** The kilometres that go with the distance picked in the form: a named one just picked brings
+ * its own, "Custom" picked after a named one starts empty, else what the fields hold (`typed`). */
+export function customOf(picked, before, typed) {
+  const was = before && shownDistance(before);
+  if (NAMED_KM[picked] && picked !== was) return { run_km: NAMED_KM[picked] };
+  return picked === "custom" && NAMED_KM[was] ? {} : typed;
+}
+
+/** Whether a distance of the form is stored as a custom one. */
+export const storedAsCustom = (sport, picked) => sport === "run" && Boolean(NAMED_KM[picked]);
+
 /** The settings after another main race was chosen: the kilometres of a custom distance were
  * the other race's, so their fields start empty. */
 export function forAnotherRace(before, after) {
@@ -55,10 +82,10 @@ export function forAnotherRace(before, after) {
   return same || after.distance !== "custom" ? after : { ...after, custom: {} };
 }
 
-/** Whether a change of the settings changes the methods on offer: another distance, or a
- * custom one whose kilometres now fall in another band. */
+/** Whether a change of the settings changes the methods on offer or the name of the distance:
+ * another distance, or a custom one whose kilometres now fall in another band. */
 export function methodsMayChange(before, after, bands) {
-  return after.distance !== before.distance || judgedDistance(after, bands) !== judgedDistance(before, bands);
+  return shownDistance(after) !== shownDistance(before) || judgedDistance(after, bands) !== judgedDistance(before, bands);
 }
 
 /** The ids of the methods on offer for these settings: complete season methods that fit,

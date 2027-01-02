@@ -42,6 +42,8 @@ ROLE = {
 SPORT = {"run": "Running", "ride": "Cycling", "swim": "Swimming", "strength": "Strength"}
 # The builder's distances and types, with the words of the form (``plan_builder.js``).
 DISTANCE = {
+    "15k": "15 km",
+    "10mi": "10 miles",
     "half": "Half marathon",
     "marathon": "Marathon",
     "ultra": "Ultra",
@@ -751,7 +753,13 @@ def _first_steps(reasons: list[dict[str, Any]], tr: i18n.Translator) -> str:
 
 
 # The distances that have no name of their own.
-KM = {"5k": "5 km", "10k": "10 km", "750m": "750 m", "1500m": "1500 m", "3800m": "3800 m"}
+KM = {
+    "5k": "5 km",
+    "10k": "10 km",
+    "750m": "750 m",
+    "1500m": "1500 m",
+    "3800m": "3800 m",
+}
 TRIATHLON = {
     "sprint": "sprint triathlon",
     "olympic": "Olympic triathlon",

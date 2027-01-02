@@ -18,6 +18,10 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 
 ## Herkomst
 - Tempo voor de 10 km (99 tot 102 %): dezelfde berekening, voor lopers van ongeveer 40 tot 75 minuten.
+- 15 km en 10 mijl, tempo: dezelfde berekening geeft 97 tot 100 % voor de 15 km (lopers van ongeveer 1:04 tot 1:38 uur) en 96 tot 99 % voor de 10 mijl (ongeveer 1:08 tot 1:46). Hartslag, vermogen en hoe zwaar racetempo telt (97 en 95, met de halve marathon op 92 en de 10 km op 100) liggen tussen die van de 10 km en de halve marathon: eigen oordeel.
+- 15 km en 10 mijl, wat genoeg is: we vonden geen onderzoek naar hoeveel training deze afstanden vragen, alleen schema's uit de praktijk. Hal Higdon heeft één schema voor beide (Novice 15K & 10 Mile, 10 weken, drie keer per week): de langste loop is 8 mijl, 80 % van de 10 mijl in zijn eerste schema voor de halve marathon. Dat geeft 80 minuten naast onze 100 voor de halve. De 80 minuten voor de 15 km komen daarvandaan; de 85 voor de 10 mijl zijn eigen oordeel, iets meer voor de langere race. Zijn drukste week is 16 mijl, ongeveer 26 km en 2,5 tot 3 uur. De 150 en 160 minuten per week zijn eigen oordeel en liggen aan de onderkant daarvan. Een schema van 12 weken van een sportarts (Vroemen, Sportzorg.nl) voor wie vier of vijf keer per week loopt, heeft een langste loop van 90 minuten en weken van 175 tot 260 minuten.
+- 15 km en 10 mijl, de rest is eigen oordeel, tussen de 10 km en de halve marathon: de maten, de blokken op racetempo in de lange loop (in de middelste maat hoogstens 24 minuten voor de 15 km en 27 voor de 10 mijl, met 30 voor de halve), 15 en 16 weken voor een heel sjabloon, en de aandelen van de taper. De taper duurt twee weken, net als bij de halve, met kortere blokken. De sleutelsessies zijn die van de halve marathon (`keys_of`).
+- 15 km en 10 mijl hebben geen eigen minimum aantal weken: net als bij de 10 km en de halve marathon volgt dat uit wat je nu loopt en hoe snel dat mag groeien. Vanaf nul komt dat op 15 en 16 weken, met 9 voor de 10 km en 19 voor de halve marathon; wie 45 minuten achter elkaar loopt en 150 per week, heeft er 8 en 9 nodig, met 12 voor de halve.
 - Tempo voor de 5 km (103 tot 106 %): dezelfde berekening, voor lopers van ongeveer 18 tot 35 minuten. De herhalingen zijn te kort voor hartslag en gaan dan op gevoel.
 - Tempo voor de marathon (89 tot 94 %): dezelfde berekening geeft 92,5 tot 94 % voor lopers van 3:00 tot 5:30 uur. De ondergrens is lager, omdat zulke formules voor de helft van de recreatieve lopers minstens 10 minuten te snel uitkomen op de marathon (Vickers en Vertosick 2016, doi:10.1186/s13102-016-0052-y).
 - 5 km, vanaf nul: dit schema begint verder dan een beginnersschema. De eerste loop is 20 minuten aan één stuk; het schema van de NHS begint met 1 minuut lopen en anderhalve minuut wandelen en komt pas in week 5 bij 20 minuten, en in week 9 bij 30 (`evidence-walk-run`). Wie nog geen 20 minuten achter elkaar loopt, begint dus met het kant-en-klare schema voor wandelen en lopen. De eerste vier weken (`easy_weeks_from_nothing`) zijn alleen rustig lopen, zonder versnellingen: zo lang doet de NHS van 20 naar 30 minuten. De rest van de weken, de langste loop en de verdeling van drempel en racetempo zijn oordeel: goed onderzoek naar hoeveel je voor een 5 km moet lopen, vonden we niet.
@@ -32,9 +36,9 @@ Een sjabloon legt de **inspanning** vast: herstel, rustig, tempo, racetempo, dre
 - Marathon, minste weken: 12 voor wie al loopt, het kortste onder die 92 schema's; 30 voor wie bij nul begint, de lengte van een schema voor wie nog weinig of niet loopt (Higdon, Novice Supreme). Praktijk, geen onderzoek.
 - Gepolariseerd (Seiler): rustig of echt hard, met één harde sessie per week in de basis en twee in de opbouw. Bij recreatieve lopers was het verschil met drempeltraining op de 10 km klein en niet zeker: 5,0 tegen 3,6 % (Muñoz 2014, doi:10.1123/ijspp.2012-0350). In een andere proef gaf het evenveel winst, voor 17 % meer tijd (Festa 2019, doi:10.3389/fspor.2019.00070). Na 16 weken won bij goed getrainde lopers piramidaal en daarna gepolariseerd het meest op de 5 km (Filipas 2022, doi:10.1111/sms.14101).
 - Gepolariseerd voor de marathon: bij 120 recreatieve lopers leverde het 11,3 minuten op tegen 8,7 voor piramidaal; beginners hadden meer aan piramidaal (Qin 2025, doi:10.1038/s41598-025-25369-7). Dat is één studie. Topmarathonlopers trainen vooral piramidaal (Casado 2022, doi:10.1123/ijspp.2021-0435). Racetempo staat daarom alleen in de laatste lange lopen en de taper.
-- Gepolariseerd en racetempo: racetempo van de 10 km (99 tot 102 % van de drempel) ligt tussen rustig en hard, en staat daarom alleen in de raceweek. De lange intervallen, net erboven, zijn dan het racespecifieke werk. Racetempo van de 5 km ligt ruim boven de drempel en is dus gewoon hard. Voor de halve marathon en de marathon is een klein deel van het harde werk racetempo, alleen in de laatste lange lopen en de taper: dat is de uitzondering op de methode, want wie nooit op racetempo liep, kent het op de racedag niet.
+- Gepolariseerd en racetempo: racetempo van de 10 km (99 tot 102 % van de drempel) ligt tussen rustig en hard, en staat daarom alleen in de raceweek. De lange intervallen, net erboven, zijn dan het racespecifieke werk. Racetempo van de 5 km ligt ruim boven de drempel en is dus gewoon hard. Voor de 15 km, de 10 mijl, de halve marathon en de marathon is een klein deel van het harde werk racetempo, alleen in de laatste lange lopen en de taper: dat is de uitzondering op de methode, want wie nooit op racetempo liep, kent het op de racedag niet.
 - Lange intervallen (101 tot 104 % van de drempel): 4 keer 8 minuten rond 90 % van de maximale hartslag gaf meer winst dan 4 keer 4 of 4 keer 16 minuten (Seiler 2013, doi:10.1111/j.1600-0838.2011.01351.x). Dat waren 35 fietsers; de omrekening naar looptempo is van ons.
-- 80/20 (Fitzgerald, *80/20 Running*, 2014): 80 % van de tijd rustig, de rest op of boven de drempel, zonder tempo ertussen. De regel komt uit het boek en het onderzoek hierboven; de sessies en hun volgorde zijn van ons en komen niet uit een verkocht schema. Racetempo van de 10 km ligt net op de drempel, een gebied dat de methode mijdt, en staat daarom alleen in de raceweek. Racetempo van de halve marathon en de marathon staat in de laatste lange lopen: zonder dat is de voorbereiding niet compleet.
+- 80/20 (Fitzgerald, *80/20 Running*, 2014): 80 % van de tijd rustig, de rest op of boven de drempel, zonder tempo ertussen. De regel komt uit het boek en het onderzoek hierboven; de sessies en hun volgorde zijn van ons en komen niet uit een verkocht schema. Racetempo van de 10 km ligt net op de drempel, een gebied dat de methode mijdt, en staat daarom alleen in de raceweek. Racetempo van de 15 km tot de marathon staat in de laatste lange lopen: zonder dat is de voorbereiding niet compleet.
 - 80/20 naast piramidaal voor de marathon: herstelweken, taper en racetempo in de laatste lange lopen zijn gelijk, want die vraagt de afstand. Het harde werk verschilt. Piramidaal begint de basis met tempo en blijft in de opbouw op de drempel. 80/20 heeft geen tempo, begint op de drempel en gaat in de opbouw naar korte snelle herhalingen. Zo is hooguit een derde van de belastingsweken hetzelfde. Dat dit verschil je sneller maakt, is niet onderzocht.
 - Hooguit 10 % langer per keer: een loop die meer dan 10 % langer was dan de langste van de laatste 30 dagen ging samen met meer blessures (Schuster Brandt Frandsen 2025, doi:10.1136/bjsports-2024-109380).
 - Hele triatlon: lange combinaties volgens `evidence-brick-training` (BRICK-2), eten oefenen volgens `evidence-long-course-fuelling-pacing`. Racetempo op de fiets (65 tot 75 % van FTP) komt uit `workout-method`. De uren, de lengtes, het om en om van lange rit en lange loop en wat genoeg is, zijn praktijk en oordeel.
@@ -91,6 +95,7 @@ Bronnen:
 - Pugliese L 2015. doi:10.1123/ijspp.2014-0171. Sixsmith H 2023. doi:10.1123/ijspp.2023-0009
 - Newsome P, Young A. Swim Smooth (Wiley, 2012).
 - Friel over racevermogen, uit de tweede hand: Tri247; The Power Meter Handbook (2012), overdruk.
+- 15 km en 10 mijl: Higdon H. Novice 15K & 10 Mile, Intermediate 15K & 10 Mile en Novice 1 Half Marathon, halhigdon.com. Vroemen G. Trainingsschema 15 km, 4-5x per week, Sportzorg.nl. Praktijk, geen onderzoek.
 
 ## Vorm
 - `[efforts]`: wat elke inspanning meetelt. `[measures.<sport>.<inspanning>]`: het doel per maat.
@@ -108,6 +113,7 @@ Bronnen:
 - De maat 'klein' van de hele triatlon is om hem uit te doen, voor wie al regelmatig zwemt, fietst en loopt. Wie bij nul begint, heeft er minstens acht maanden voor nodig; het oordeel zegt dat. Een klein jaar geeft meer ruimte voor een gemiste week.
 - De 5 km is ook voor wie nu niet loopt, als 20 minuten achter elkaar lukt; anders eerst het schema voor wandelen en lopen, en het oordeel zegt dat. Korter dan negen weken is er dan te weinig tijd: zo lang doet de NHS over een eerste 5 km, en die begint met wandelen.
 - De marathon vraagt minstens vier loopdagen en dat je al loopt. Drie dagen is alleen genoeg voor wie nu al veel loopt.
+- Een loop van 14,5 tot en met 15,5 km krijgt het sjabloon van de 15 km, een loop daarboven tot en met 17 km dat van de 10 mijl. Bij een doeltijd volgt racetempo de eigen kilometers van de race.
 - Wie voor de marathon bij nul begint, heeft er ongeveer 36 weken voor nodig, en ook dan is het krap. Met minder zegt de app dat er te weinig tijd is, en wat wel kan: vanaf welke dag, of welke kortere afstand. Er komt geen schema, tenzij je zelf kiest voor een schema dat het doel niet haalt. Eerst een halve marathon is verstandiger. Wie klachten, een hartziekte of een andere aandoening heeft, overlegt eerst met een arts.
 - Een geplande vakantie en een nieuw marathonschema: haalt het schema alleen door die vakantie minder dan 90 % van wat de marathon vraagt, dan komt er vanaf 80 % toch een schema (`tight_share_holiday`). Het schema zegt dan dat het krap is, waardoor, en wat het haalt. Er komt geen training bij om het gat te vullen. Onder 80 % komt er geen schema. Die 80 % is ons eigen oordeel en komt niet uit onderzoek. Voor ziekte, een beperking, gemiste weken, te weinig uren en andere afstanden geldt dit niet.
 - De langste loop van de marathon stopt op tijd en niet op afstand. Wie over de marathon vijf uur doet, loopt in 150 minuten ongeveer de helft; langer lopen kost dan vooral herstel. Dat laatste is oordeel, geen onderzoek.
@@ -168,6 +174,12 @@ counts = "race"
 [efforts.race.at.10k]
 load = 100
 counts = "threshold"
+# 15 km en 10 mijl liggen tussen de 10 km en de halve marathon, net onder de drempel. Oordeel.
+[efforts.race.at.15k]
+load = 97
+counts = "threshold"
+[efforts.race.at.10mi]
+load = 95
 # Een race van 5 km loop je boven je drempel.
 [efforts.race.at.5k]
 load = 108
@@ -268,6 +280,17 @@ rpe = [9, 10]
 pace = [95, 98]
 heart_rate = [92, 97]
 power = [92, 97]
+rpe = [6, 7]
+# 15 km en 10 mijl: dezelfde berekening als de andere afstanden; hartslag en vermogen ertussenin.
+[measures.run.race.15k]
+pace = [97, 100]
+heart_rate = [94, 99]
+power = [95, 100]
+rpe = [6, 7]
+[measures.run.race.10mi]
+pace = [96, 99]
+heart_rate = [93, 98]
+power = [94, 99]
 rpe = [6, 7]
 [measures.run.race.10k]
 pace = [99, 102]
@@ -913,6 +936,87 @@ week_minutes = [380, 480]
 long_race = [[2, 15], [2, 20], [3, 15]]
 sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
 easy_minutes = { load = [50, 75], recovery = [40, 60], peak = [45, 65], taper = [30, 50], race = [20, 30] }
+
+# De 15 km en de 10 mijl (16,1 km): de basis van de halve marathon, met minder duur en een eigen
+# racetempo. `keys_of`: de sleutelsessies van dat doel, voor elke methode zonder eigen sessies voor
+# dit doel. Wat hier geen bron noemt, is ons eigen oordeel: tussen de 10 km en de halve marathon.
+[goals.15k]
+sport = "run"
+first_choice = "pyramidal"
+race = "15k"
+keys_of = "half"
+weeks = 15
+taper_weeks = 2
+long_race = [[2, 8], [2, 10], [2, 12]]
+taper_keys = [["run_race_blocks", 3, 5], ["run_race_blocks", 3, 3]]
+week_shares = { taper = 0.59, race = 0.33 }
+[goals.15k.long]
+peak_share = 0.82
+taper_share = 0.55
+# 80 minuten is 13 km bij 6:10 per km: de langste loop in het beginnersschema van Higdon (8 mijl).
+[goals.15k.enough]
+long = 80
+minutes = 150
+[goals.15k.sizes.small]
+days_min = 3
+days = ["tue", "thu", "sat", "sun"]
+long_from = 40
+long_to = 80
+week_minutes = [130, 200]
+long_race = [[2, 5], [2, 7], [2, 8]]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 3 }
+easy_minutes = { load = [25, 45], recovery = [20, 35], peak = [25, 40], taper = [20, 30], race = [20, 25] }
+[goals.15k.sizes.middle]
+days_min = 5
+long_from = 55
+long_to = 95
+week_minutes = [230, 310]
+[goals.15k.sizes.large]
+days_min = 6
+long_from = 75
+long_to = 105
+week_minutes = [350, 450]
+long_race = [[2, 10], [2, 14], [3, 12]]
+sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
+easy_minutes = { load = [45, 70], recovery = [35, 55], peak = [40, 60], taper = [30, 45], race = [20, 30] }
+[goals.10mi]
+sport = "run"
+first_choice = "pyramidal"
+race = "10mi"
+keys_of = "half"
+weeks = 16
+taper_weeks = 2
+long_race = [[2, 8], [2, 12], [3, 9]]
+taper_keys = [["run_race_blocks", 2, 7], ["run_race_blocks", 3, 3]]
+week_shares = { taper = 0.57, race = 0.3 }
+[goals.10mi.long]
+peak_share = 0.82
+taper_share = 0.54
+[goals.10mi.enough]
+long = 85
+minutes = 160
+[goals.10mi.sizes.small]
+days_min = 3
+days = ["tue", "thu", "sat", "sun"]
+long_from = 45
+long_to = 85
+week_minutes = [140, 210]
+long_race = [[2, 6], [2, 8], [2, 10]]
+sessions = { load = 4, recovery = 3, peak = 4, taper = 3, race = 3 }
+easy_minutes = { load = [25, 45], recovery = [20, 35], peak = [25, 40], taper = [20, 35], race = [20, 25] }
+[goals.10mi.sizes.middle]
+days_min = 5
+long_from = 55
+long_to = 100
+week_minutes = [240, 315]
+[goals.10mi.sizes.large]
+days_min = 6
+long_from = 75
+long_to = 110
+week_minutes = [360, 460]
+long_race = [[2, 12], [2, 16], [3, 13]]
+sessions = { load = 6, recovery = 5, peak = 6, taper = 5, race = 4 }
+easy_minutes = { load = [45, 70], recovery = [40, 55], peak = [40, 60], taper = [30, 50], race = [20, 30] }
 
 # De 10 km. `small` is de maat voor beginners: drie dagen, vanaf een half uur lopen, en eerst
 # drie weken zonder hard werk (`quality = 0`). De taper is de raceweek zelf (7 tot 10 dagen).
@@ -1862,6 +1966,8 @@ easy = ["wed", "sat", "fri", "thu", "mon"]
 # hebben er iets van.
 [methods.polarised.long_race]
 half = [[2, 10]]
+15k = [[2, 6]]
+10mi = [[2, 8]]
 marathon = [[2, 10], [2, 18]]
 # In een lang seizoen staat er ook een test 20 weken voor de race, 12 weken voor de volgende.
 [methods.polarised.goal_tests]

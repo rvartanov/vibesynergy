@@ -1,4 +1,4 @@
-"""Race predictions for 5 km, 10 km, 10 miles, half marathon, marathon and 50 km (#9).
+"""Race predictions for 5, 10 and 15 km, 10 miles, half marathon, marathon and 50 km (#9).
 
 Two kinds of evidence, each a time over a distance:
 
@@ -35,6 +35,7 @@ from vibesynergy.store.schema import daily_unified
 TARGETS = (
     ("5k", 5000.0, "fitness.race_pred.5k"),
     ("10k", 10000.0, "fitness.race_pred.10k"),
+    ("15k", 15000.0, None),
     ("10mi", 16093.44, None),
     ("half", 21097.5, "fitness.race_pred.half"),
     ("marathon", 42195.0, "fitness.race_pred.marathon"),
