@@ -728,9 +728,7 @@ def fresh_install(
     base = [] if seeds is not None else repo_articles()
     with scratch(base, where) as rt:
         if seeds is not None:
-            failed = seeds.problems(seeds.sync(rt.engine, create_only=True))
-            if failed:
-                raise RuntimeError("the knowledge base is not complete: " + "; ".join(failed))
+            seeds.install(rt.engine)
         have = {a["slug"] for a in current_articles(rt.engine)}
         _add(rt.engine, [a for a in missing if a["slug"] not in have])
         yield rt

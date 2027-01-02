@@ -132,3 +132,15 @@ _.ConnectionCls  # core/openid_client.py: urllib3 reads it
 _.pool_classes_by_scheme  # core/openid_client.py: urllib3 reads it
 _._new_conn  # core/openid_client.py: urllib3 calls it
 _.trust_env  # core/openid_client.py: requests reads it
+
+# The plan site (docs/design/plan-site.md): what its pages and files read, from the next step of
+# #1190 on. Take a name out when a page or a file uses it.
+_.each_side
+_.rest_s
+_.kind_name
+_.minutes_by
+_.load_by
+_.ranges
+_.longest_week
+_.legend
+_.glossary
