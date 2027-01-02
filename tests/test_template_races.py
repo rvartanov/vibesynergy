@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 import template_replay as replay
-from sqlalchemy import delete
+from sqlalchemy import delete, select, update
 from test_template_life import LIGHT, NOW, _made, switch_on
 from test_template_season import (
     HALF,
@@ -50,7 +50,7 @@ from vibesynergy.query import (
 )
 from vibesynergy.query.plan_templates import Start
 from vibesynergy.query.triathlon_templates import Athlete
-from vibesynergy.store.schema import calendar_item
+from vibesynergy.store.schema import calendar_item, plan_revision
 
 GOAL = date(2027, 6, 20)  # a Sunday
 RUNNERS = {
@@ -644,3 +644,70 @@ def test_a_race_after_the_goal_goes_on_as_the_week_calculation_does(runtime, on)
     assert max(r["date"] for r in _rows(runtime)) > race
     before = _plan(runtime)
     assert _apply(runtime, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+# --- a shorter triathlon on the way to a longer one ---
+
+TRIATHLONS = {"full": 113, "half_tri": 51.5, "olympic_tri": 25.7}
+
+
+@pytest.mark.parametrize("priority", ["B", "C"])
+@pytest.mark.parametrize("goal", TRIATHLONS)
+def test_a_shorter_triathlon_on_the_way_keeps_the_goal_in_reach(goal, priority):
+    """The long swim its week has no room for is in another week, and the race itself is a long
+    ride with a run right after it: from twelve to three weeks before the goal."""
+    for left in range(3, 13):
+        race = (7 * left, priority, "triathlon", TRIATHLONS[goal])
+        module, season = _laid("friel", goal, "experienced", 7, 26, race)
+        assert module.outlook(*_tools(), season)["state"] != "not_enough", left
+        assert module.faults(*_tools(), season) == [], left
+
+
+def test_a_half_five_weeks_before_a_full_gives_a_template(runtime):
+    _swims_rides_and_runs(runtime)
+    race = _settings(
+        runtime, 26, sport="triathlon", distance="full", method="friel", hours_min=8, hours_max=15
+    )
+    day = race - timedelta(weeks=5)
+    add_race(runtime.engine, "Made-up Half", day, "B", sport="triathlon", distance_m=113_000.0)
+    _apply(runtime)
+    season = _answer(runtime).season
+    assert season is not None and season["builder"]["kind"] == "template"
+    assert season["outlook"]["state"] != "not_enough"
+
+
+def test_a_race_that_makes_the_plan_tight_is_named():
+    flag = {"kind": "template_outlook", "state": "tight", "because": "race"}
+    reasons = [{"code": "ride", "reached": 240, "wanted": 270}]
+    assert "door een wedstrijd ervoor" in plan_texts.build({**flag, "reasons": reasons}, "nl")
+    aim = {"kind": "template_aim", "why": "hours", "swims": [2.0, 3], "metres": [2500, 3800]}
+    said = plan_texts.build(aim, "nl")
+    assert said.startswith("Je uren per week") and "2 keer zwemmen" in said
+
+
+def test_a_stored_plan_without_the_aims_is_made_again_without_them(runtime, monkeypatch):
+    """Nothing moves in a plan of before until the athlete makes a new one."""
+    _swims_rides_and_runs(runtime)
+    _settings(
+        runtime, 28, sport="triathlon", distance="full", method="friel", hours_min=8, hours_max=15
+    )
+    load = plan_templates.load
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            plan_templates,
+            "load",
+            lambda *a: triathlon_templates.before_aims(load(*a), "friel", "full"),
+        )
+        _apply(runtime)
+    with runtime.engine.begin() as conn:
+        for ident, cause in conn.execute(select(plan_revision.c.id, plan_revision.c.cause)).all():
+            record = {k: v for k, v in (cause or {}).get("builder", {}).items() if k != "aims"}
+            if record:
+                new = {**cause, "builder": record}
+                conn.execute(
+                    update(plan_revision).where(plan_revision.c.id == ident).values(cause=new)
+                )
+    before = _plan(runtime)
+    assert _apply(runtime, TODAY, whole=True)["revision"] is None and _plan(runtime) == before
+    found = template_season.stored(runtime.engine, "season")
+    assert found is not None and template_season.AIMS not in found

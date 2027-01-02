@@ -7,7 +7,7 @@
 - Swim intensity contributes relatively little systemic fatigue; volume is mostly limited by time and shoulder tolerance.
 ## Grade: C
 ## Coaching rules
-- **SWIM-1** 3 swims/week minimum through build; at least one technique-focus session (drills + short reps), one CSS/threshold, one endurance building to 3.8–4.2 km continuous before race.
+- **SWIM-1** Aim for 3 swims/week through build (what is enough to finish is lower, see `plan-templates`); at least one technique-focus session (drills + short reps), one CSS/threshold, one endurance building to 3.8–4.2 km continuous before race.
 - **SWIM-2** Weekly swim volume ramp ≤ 15–20 %; shoulder pain → reduce volume, check stroke.
 - **SWIM-3** Open-water sessions with wetsuit and sighting from May; at least 2 continuous ≥3 km OW swims before A race.
 - **SWIM-4** CSS test every 6–8 weeks.
