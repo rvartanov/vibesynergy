@@ -516,6 +516,13 @@ def problems(report: Mapping[str, Any]) -> list[str]:
     return out + [f"{r['slug']}: {r['reason']}" for r in failed]
 
 
+def install(engine: Engine) -> None:
+    """The knowledge base of a fresh install, whole or not at all: for a database that is made
+    to be read (the plan audit, the plan site)."""
+    if failed := problems(sync(engine, create_only=True)):
+        raise RuntimeError("the knowledge base is not complete: " + "; ".join(failed))
+
+
 def _sync_one(
     conn: Connection,
     seed: Seed,
