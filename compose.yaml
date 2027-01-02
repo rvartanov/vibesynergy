@@ -9,6 +9,7 @@ services:
     environment:
       VIBESYNERGY_EMAIL: you@example.com   # your login; the first link goes here (and to the log)
       # VIBESYNERGY_DEMO: "1"              # first start only: synthetic data to look around
+      # VIBESYNERGY_PLAN_TEMPLATES: "0"    # plans by the week calculation only, without templates
       # TZ: Europe/Amsterdam               # your time zone: days, weeks and "last night" follow it
     ports:
       - "127.0.0.1:8447:8447"   # the portal, only on this computer

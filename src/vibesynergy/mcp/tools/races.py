@@ -213,7 +213,10 @@ def register(kit: ToolKit) -> None:
                 }
             )
         try:
-            found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits)
+            # The settings tool carries a change out without the athlete confirming this.
+            found = plan_changes.preview(
+                engine, rt.settings.data_dir, today(), edits, previewed=False
+            )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         found.update(_shown(plan_builder.chosen_settings(rt.settings.data_dir)))

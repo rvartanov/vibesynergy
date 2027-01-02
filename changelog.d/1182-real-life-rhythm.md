@@ -1,1 +1,1 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a plan from a template follows your own rhythm of recovery weeks and your taper length, and a trail race gets a plan too (#1182).
+- Plan templates: a plan from a template follows your own rhythm of recovery weeks and your taper length, and a trail race gets a plan too (#1182).

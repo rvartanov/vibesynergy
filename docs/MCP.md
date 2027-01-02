@@ -1891,8 +1891,8 @@ when they come near.
 {"strength"|"core"|"mobility": bool}}`. All planned sessions follow as one revision, and every
 later plan does too.
 
-`starting_point` (#1189, only while plan templates are switched on with
-`VIBESYNERGY_PLAN_TEMPLATES`; else it is refused as an unknown setting) holds the athlete's own
+`starting_point` (#1189; refused as an unknown setting on an install with
+`VIBESYNERGY_PLAN_TEMPLATES=0`) holds the athlete's own
 answers about where they are, for a plan from a template: `{"run"|"ride"|"swim": {"week":
 minutes in a usual week, "longest": minutes of the longest session of the last month, "faster":
 "never"|"sometimes"|"weekly", "sessions": how many a usual week has}}`. A field left out is read from the recordings; `null` is "I don't

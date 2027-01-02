@@ -3,8 +3,9 @@
 
 :func:`answer` reads the builder's settings and gives the season as ``plan_builder._season``
 does, made from a template, or the reasons (codes) why no template fits; then the week
-calculation of before builds it. It is only asked behind a switch that is off: the environment
-variable ``VIBESYNERGY_PLAN_TEMPLATES=1`` and the builder setting ``builder = "template"``.
+calculation of before builds it. It is only asked with the builder setting
+``builder = "template"``, which the plan form sets, and not at all with the environment variable
+``VIBESYNERGY_PLAN_TEMPLATES=0``: a plan that is under way keeps the builder that made it.
 When in doubt a template does not fit: a plan is whole or it is not made.
 
 A workout of a template plan is made with :func:`plan_templates.measured`: an effort per step,
@@ -159,8 +160,8 @@ RECORDED = {
 
 
 def enabled() -> bool:
-    """The switch: off unless the environment says otherwise."""
-    return os.environ.get(ENV, "").strip() == "1"
+    """The switch: on unless the environment says 0."""
+    return os.environ.get(ENV, "").strip() != "0"
 
 
 def setting(value: Any) -> str:
@@ -825,6 +826,12 @@ def _key(current: dict[str, Any], race: date) -> str:
         return block
     parts = [current.get(k) for k in ("sport", "distance", "type")]
     return ":".join(str(p) for p in (*parts, str(current.get("method") or ""), race))
+
+
+def is_block(season: dict[str, Any]) -> bool:
+    """Whether a season is a block without a race (``plan_blocks``)."""
+    record = season.get(RECORD) or {}
+    return record.get("kind") == TEMPLATE and plan_blocks.is_key(str(record.get("key")))
 
 
 def answers_only(engine: Engine, today: date, before: dict[str, Any], now: dict[str, Any]) -> bool:

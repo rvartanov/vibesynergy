@@ -95,6 +95,29 @@ jobs:
           VIBESYNERGY_TEST_PART: ${{ matrix.part }}
           VIBESYNERGY_FULL_MATRIX: ${{ github.event_name == 'push' && '1' || '' }}
 
+  # Plan templates are on by default; an install can switch them off. The tests of the plan run
+  # here with them off; the plan audit workflow runs the whole suite that way by hand.
+  test-templates-off:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: |
+          words='plan_builder|plan_changes|plan_start|plan_replan|ready_plans|template_season|clean_details'
+          grep -lE "$words" tests/test_*.py | grep -vE '_(a11y|browser)\.py$' > "$RUNNER_TEMP/files"
+          test -s "$RUNNER_TEMP/files"
+          xargs uv run pytest -n 4 -q --durations=10 < "$RUNNER_TEMP/files"
+        env:
+          VIBESYNERGY_PLAN_TEMPLATES: "0"
+
   # Delivery uses the tested dependency versions (#677 S01): install the built wheel the way
   # `vibesynergy update` does (a free install, then again with the wheel's tested set as
   # constraints) and compare every installed version with uv.lock's export.

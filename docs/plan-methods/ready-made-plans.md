@@ -2,7 +2,11 @@
 
 A ready-made plan is authored content: one TOML file per plan in
 `src/vibesynergy/ready_plans/<id>.toml`. It goes into the calendar without the AI coach
-(Plan → Build a plan → Choose a ready-made plan).
+(Plan → Build a plan).
+
+Ride base and walking and running are goals in the plan form. The 10 km and half marathon plans are
+offered only on an install with plan templates off (`VIBESYNERGY_PLAN_TEMPLATES=0`): with them on,
+the form makes a plan for the race itself. One that is in the calendar stays and can be undone.
 
 Sessions point to templates of the `workout-method` knowledge-base article, with their
 parameters (minutes, repetitions). The templates hold the relative targets, cues and

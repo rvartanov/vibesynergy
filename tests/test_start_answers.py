@@ -444,7 +444,7 @@ def test_a_test_ride_and_two_swims_give_what_a_recorded_test_gives(runtime, clie
 )
 def test_switched_off_the_address_does_not_exist(client, monkeypatch, path):
     assert client.get(path).status_code == 200
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     reply, never = client.get(path), client.get("/api/plan/never-made")
     assert (reply.status_code, reply.json()) == (never.status_code, never.json())
     assert reply.status_code == 404

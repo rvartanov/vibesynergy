@@ -229,7 +229,7 @@ def three(runtime, monkeypatch, request):
     if request.param == "on":
         monkeypatch.setenv(template_season.ENV, "1")
     else:
-        monkeypatch.delenv(template_season.ENV, raising=False)
+        monkeypatch.setenv(template_season.ENV, "0")
     _swims_rides_and_runs(runtime)
     _settings(runtime, **{**FULL, "builder": "template" if request.param == "on" else ""})
     assert _apply(runtime)["revision"]

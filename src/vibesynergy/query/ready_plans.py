@@ -39,6 +39,7 @@ DIR = Path(__file__).resolve().parents[1] / "ready_plans"
 #: ``workout.origin`` of a session a ready-made plan wrote: ``ready:<id>@<version>``.
 ORIGIN = "ready:"
 ROLES = ("long", "key", "easy", "strength")
+TOWARD_A_RACE = ("10k", "half")  # the goals of the fixed plans a plan template stands in for
 
 
 class Unfit(ValueError):
@@ -72,6 +73,15 @@ def load() -> dict[str, dict[str, Any]]:
         )
     )
     return {f["plan"]["id"]: {**f["plan"], "week": f["week"]} for f in found}
+
+
+def offered() -> dict[str, dict[str, Any]]:
+    """The plans to choose from. With plan templates on these make the plans toward a race, so
+    the fixed ones for it are not offered; one that is in the calendar stays there."""
+    from vibesynergy.query import template_season
+
+    fixed = TOWARD_A_RACE if template_season.enabled() else ()
+    return {ident: plan for ident, plan in load().items() if plan["goal"] not in fixed}
 
 
 def _monday(day: date) -> date:
@@ -108,9 +118,9 @@ def lead_weeks(plan: dict[str, Any], count: int) -> list[dict[str, Any]]:
 
 
 def main_race(engine: Engine, today: date) -> dict[str, Any] | None:
-    """The race to plan around: the first A race ahead of a sport the shipped plans have, else
-    the first race of one."""
-    sports = {p["sport"] for p in load().values()}
+    """The race to plan around: the first A race ahead of a sport the offered plans have, else
+    the first race of one. A plan with steps has no race."""
+    sports = {p["sport"] for p in offered().values() if not p.get("steps")}
     ahead = [
         r
         for r in races.rows(engine, today, since=today + timedelta(days=1))
@@ -251,9 +261,9 @@ def _source_title(source: str, lang: str) -> str:
 def catalogue(
     engine: Engine, data_dir: Any, today: date, choice: Choice, lang: str
 ) -> list[dict[str, Any]]:
-    """Every shipped plan with its hours a week and, when it does not fit, the reason."""
+    """Every plan on offer with its hours a week and, when it does not fit, the reason."""
     out = []
-    for plan in load().values():
+    for plan in offered().values():
         # Hours as the plan is written: every session, on any days.
         full = Choice(days=tuple(range(7)), long_day=choice.long_day)
         weeks = _weeks(engine, data_dir, plan, full, today, lang)

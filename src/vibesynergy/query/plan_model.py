@@ -759,7 +759,11 @@ def set_session(
     )
     sport = row["sport"]
     with engine.begin() as conn:
-        n = _bump(conn, plan_id, author=author, reason=reason, summary={"session": ident})
+        # What it was set to: a later change leaves no other trace of it (``week_goals``).
+        stamp = (row["workout"] or {}).get("template")
+        made = {"date": day.isoformat(), "duration_s": row["duration_s"], "template": stamp}
+        summary = {"session": ident, "as": made}
+        n = _bump(conn, plan_id, author=author, reason=reason, summary=summary)
         before = conn.execute(
             select(plan_session.c.date).where(plan_session.c.id == ident)
         ).scalar()

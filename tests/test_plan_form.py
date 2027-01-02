@@ -611,7 +611,7 @@ def test_the_form_is_the_owners_and_only_when_switched_on(runtime, monkeypatch):
     reply = client.get("/api/plan/form", params={"lang": "en"})
     assert reply.status_code == 200 and reply.json()["data"]["coach"] == "off"
     assert client.get("/api/meta").json()["data"]["plan_form"] is True
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     assert client.get("/api/plan/form").status_code == 404
     assert "plan_form" not in client.get("/api/meta").json()["data"]
 
@@ -637,7 +637,7 @@ def _details(**settings: Any) -> dict[str, Any]:
 def test_the_form_sends_the_answers_only_while_switched_on(monkeypatch):
     given = _details(starting_point=_said(TODAY, MONDAY, longest=60), builder="template")
     assert functions.clean_details(given)["settings"]["builder"] == "template"
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     with pytest.raises(functions.FormError):
         functions.clean_details(given)
     with pytest.raises(functions.FormError):
@@ -681,7 +681,7 @@ def test_what_the_athlete_clears_is_gone(runtime):
 
 
 def test_taking_back_a_setting_exists_only_while_switched_on(monkeypatch):
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     with pytest.raises(functions.FormError):
         functions.clean_details({"cleared": ["hours_max"]})
     with pytest.raises(ValueError):

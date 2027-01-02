@@ -201,7 +201,7 @@ def test_the_taper_setting_says_that_the_race_week_counts(runtime, on, monkeypat
         return found["help"]["options"]["taper_weeks"]
 
     with_templates = said()
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     assert (
         with_templates == f"{said()} When a plan template builds the plan, the race week is "
         "one of these weeks."
