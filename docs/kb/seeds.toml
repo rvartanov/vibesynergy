@@ -969,7 +969,7 @@ grade = "C"
 [[article.rules]]
 id = "SWIM-1"
 grade = "C"
-text = "Bij een triatlon met een lange zwemafstand: na de eerste opbouwweken van Base tot de taper minstens 3 zwembeurten per week: één techniek (drills + korte herhalingen), één CSS/drempel, één duur. De duursessie bouwt op naar de wedstrijdafstand aan één stuk (hele afstand: 3,8–4,2 km), uiterlijk 6 weken voor de A-wedstrijd. Extra beschikbare tijd → bij voorkeur een 4e korte techniekbeurt: vaak en kort werkt beter voor techniek dan zelden en lang."
+text = "Bij een triatlon met een lange zwemafstand: na de eerste opbouwweken van Base tot de taper 3 zwembeurten per week als streven: één techniek (drills + korte herhalingen), één CSS/drempel, één duur. De duursessie bouwt op naar de wedstrijdafstand aan één stuk (hele afstand: 3,8–4,2 km), uiterlijk voor de taper. Dit is het streven; om de race uit te zwemmen is minder genoeg (`plan-templates`: voor de hele afstand 2 keer per week en 2 keer 2,5 km zonder stop). Wie te weinig uren, dagen of tijd heeft, blijft tussen die twee lijnen. Extra beschikbare tijd → bij voorkeur een 4e korte techniekbeurt: vaak en kort werkt beter voor techniek dan zelden en lang."
 
 [[article.rules]]
 id = "SWIM-2"
@@ -984,7 +984,7 @@ text = "Openwater met wetsuit en oriënteren 1×/week zodra het openwaterseizoen
 [[article.rules]]
 id = "SWIM-4"
 grade = "B"
-text = "CSS-test (400 + 200 m) op de testmomenten van het schema (elke 6–9 weken). CSS ligt iets boven het echte drempeltempo: lange drempelsets op CSS + 2–5 s/100 m. Nieuwe CSS pas overnemen na controle van de lap-data (SWIMDQ-1)."
+text = "CSS-test (400 + 200 m) op de testmomenten van het schema (elke 6–8 weken). CSS ligt iets boven het echte drempeltempo: lange drempelsets op CSS + 2–5 s/100 m. Nieuwe CSS pas overnemen na controle van de lap-data (SWIMDQ-1)."
 
 [[article.sources]]
 id = "kbsrc_01M5W4A446R8WPYKAGRCP8R3AS"

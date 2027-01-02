@@ -82,6 +82,8 @@ SHORT = "short"  # in the record: what the goal lacked when the plan was stored 
 TIGHT = "tight"  # in the record: what the goal lacked when only a holiday made the plan tight
 BECAUSE = "because"  # in an outlook: what makes the season tight
 HOLIDAY = "holiday"
+RACE = "race"
+AIMS = "aims"  # in the record: the plan was made with the aims for swimming (``tt.AIM``)
 HOLIDAYS = "holidays"  # in the record: the holidays that made the plan tight, as first and end
 OFFERED_BY = "builder"  # the author of a proposal the app makes by itself
 ACTIVITIES = "activities"  # the dataset of a source that holds what was done
@@ -110,6 +112,7 @@ BEGINS_CALM = (
     "begins_calm"  # of a sport in the record: from what it begins as easily as from nothing
 )
 LITTLE = 120  # minutes a week: who does more than this never got less than who does nothing
+AIM_TRIES = 3  # how often the weeks above the hours get less swimming than the aim
 ROUNDED = 0.01  # of the load of a season: so much is the rounding of whole workouts
 BEGIN = "begin"  # of the record: the hours a week that the season's race blocks start from
 TAPER = "taper_weeks"
@@ -1723,6 +1726,9 @@ class _Maker:
         own = standing_agreements.athlete(engine, workout_method.load(engine), data_dir)
         self.base: Method = replace(own, lang=self.lang)
         self.own_kb, kb = kb, self._as_chosen(kb)  # the template's own rhythm and taper
+        self.aims = asked.three and (origin is None or AIMS in origin)
+        if asked.three and not self.aims:
+            kb = tt.before_aims(kb, asked.method, asked.goal)
         self.kb = kb
         self.limits = limits.active_rows(engine)
         self.season: dict[str, Any] = {}
@@ -2064,6 +2070,8 @@ class _Maker:
             css=self.css,
             races=self.races,
             events=self.events,
+            # Whether there is a plan at all never depends on more than what is enough.
+            lean=frozenset(range(self.total) if self.only_whether else ()),
         )
 
     def _never_less(self, size: str, athlete: Any) -> Any:
@@ -2234,6 +2242,8 @@ class _Maker:
         for size in self._sizes(athlete):
             try:
                 athlete, found = self._lending(size, self._never_less(size, plain), done)
+                if self.aims and given and not self.only_whether:
+                    athlete, found = self._within(float(given), size, athlete, found, done)
             except pt.Unknown:
                 return [METHOD]
             faults = module.faults(self.kb, self.base, found)
@@ -2272,6 +2282,9 @@ class _Maker:
                         said = [*outlook["reasons"], *beside]
                         outlook = {**outlook, "state": state, "reasons": said}
                     self.in_sport = max(r["minutes"] for r in pt.card(self.kb, self.base, found))
+                if self.aims and not self.only_whether:
+                    outlook, more = self._beside_race(found, outlook, size, athlete, done)
+                    notes += [plan_texts.with_text(n) for n in more]
                 running = self._running(found, behind)
                 notes += self._running_lost(found, behind)
                 made = (found, size, athlete, weeks, notes, outlook, running)
@@ -2329,6 +2342,46 @@ class _Maker:
             return athlete, found
         athlete = replace(athlete, events=replace(athlete.events, lent=lent))
         return athlete, self._template(size, athlete, self._to_come(size, athlete, done))
+
+    def _within(
+        self, most: float, size: str, athlete: Any, found: dict[str, Any], done: Any
+    ) -> tuple[Any, dict[str, Any]]:
+        """The season with what is enough to swim, and no more, in the weeks that would be above
+        the athlete's most hours with the swimming the plan aims for."""
+        for _ in range(AIM_TRIES):
+            weeks = self._weeks(found, len(done))[0]
+            to_race = [w["to_race"] for w in found["weeks"][-len(weeks) :]]
+            full = {n for n, w in zip(to_race, weeks, strict=True) if w["hours"] > most}
+            if full <= athlete.lean:
+                break
+            athlete = replace(athlete, lean=athlete.lean | full)
+            found = self._template(size, athlete, self._to_come(size, athlete, done))
+        return athlete, found
+
+    def _beside_race(
+        self, found: dict[str, Any], outlook: dict[str, Any], size: str, athlete: Any, done: Any
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """The outlook, with the other races as the reason when those are all that makes it
+        tight, and a note when the season has less swimming than it aims for, with why: the
+        hours, those races, the training days, or the time there is."""
+        short, tight = tt.short_of_aim(self.kb, self.base, found), outlook["state"] == "tight"
+
+        def without(**left_out: Any) -> dict[str, Any]:
+            other = replace(athlete, **left_out)
+            return self._template(size, other, self._to_come(size, other, done))
+
+        why = "hours" if athlete.lean else None
+        if athlete.races and (tight or (short and not why)):
+            alone = without(races=())
+            if tight and tt.outlook(self.kb, self.base, alone)["state"] == "on_course":
+                outlook = {**outlook, BECAUSE: RACE}
+            if not why and not tt.short_of_aim(self.kb, self.base, alone):
+                why = "race"
+        if not short:
+            return outlook, []
+        if not why and athlete.days:
+            why = None if tt.short_of_aim(self.kb, self.base, without(days=())) else "days"
+        return outlook, [{"kind": "template_aim", "why": why or "time", **short}]
 
     def _in_the_way(self) -> list[str]:
         """What keeps a new season from its goal, when there is a plan without it: the fixed
@@ -2864,6 +2917,8 @@ class _Maker:
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
         gone = (SHORT, TIGHT, HOLIDAYS, RHYTHM, PACE, RUN_KM)
         record = {k: v for k, v in record.items() if k not in gone}
+        if self.aims:
+            record[AIMS] = True
         record |= {GOAL_TIME: self.goal_s, **plan_blocks.kept(self.kb, asked.goal)}
         if self.pace:
             record[PACE] = self.pace
@@ -2901,6 +2956,8 @@ class _Maker:
             notes.append(plan_texts.with_text({"kind": "template_lighter_own"}))
         made = None
         if pair is not None:
+            raced = tt.raced_bricks(self.kb, self.base, found)  # those are no sessions
+            pair["count_min"] = max(pair["count_min"] - raced, 0)
             n, _why = brick_pairs.count({"race_date": race, "weeks": weeks}, pair)
             made = {"made": n, "asked": int(pair["count_min"])}
             if any(r["code"] == "bricks" for r in outlook["reasons"]):

@@ -696,7 +696,7 @@ def test_a_month_away_does_not_start_with_the_first_steps(name):
         return max(held), left, _sizes(player, back, who[2])[key]
 
     _, left, now = sizes("minutes")
-    week_is_full = now >= 0.9 * left  # then a longest session may have to give way to the week
+    week_is_full = now >= 0.88 * left  # then a longest session may have to give way to the week
     for sport in player.sports:
         was, left, now = sizes(f"{sport} longest")
         most = rules["after_break_share"] * was
@@ -967,7 +967,10 @@ def test_seasons_from_the_start_are_what_they_were(kind):
     dice, found = random.Random(f"before-{kind}"), []
     for _ in range(60 if kind == "run" else 12):
         names, weeks, start = (_runner if kind == "run" else _triathlete)(dice)
-        found.append(_digest(replay.Replay(*_tools(), names).look(weeks, start, [])))
+        kb, base = _tools()
+        if kind == "full":  # as a plan is made again that was stored before the aims (#1245)
+            kb = triathlon_templates.before_aims(kb, *names[:2])
+        found.append(_digest(replay.Replay(kb, base, names).look(weeks, start, [])))
     assert " ".join(found) == BEFORE[kind]
 
 

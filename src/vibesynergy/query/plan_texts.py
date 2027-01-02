@@ -434,6 +434,7 @@ TEMPLATE_NOTES = (
     "template_lighter_own",
     "template_threshold",
     "template_off",
+    "template_aim",
 )
 # What a new plan does with an earlier one, whatever builds it (``plan_builder.merge``).
 EARLIER_NOTES = ("after_plan", "goes_on", "coach_strength")
@@ -660,6 +661,28 @@ def _template_threshold(flag: dict[str, Any], tr: i18n.Translator) -> str:
         "ones stay smaller. If they felt hard, it is probably set too high; change it under "
         "Zones & thresholds.",
         sports=", ".join(sport_word(s, tr) for s in flag["sports"]),
+    )
+
+
+def _template_aim(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """What a plan has less of than the swimming it aims for: enough to finish all the same."""
+    parts = []
+    if "swims" in flag:
+        have, aim = (_number(float(x), tr) for x in flag["swims"])
+        parts.append(tr("about {have} swims a week instead of {aim}", have=have, aim=aim))
+    if "metres" in flag:
+        have, aim = (_number(float(x), tr) for x in flag["metres"])
+        parts.append(tr("at most {have} of {aim} metres without a stop", have=have, aim=aim))
+    line = {
+        "hours": tr("Your hours a week leave no room for more swimming"),
+        "race": tr("The race before it leaves no room for more swimming"),
+        "days": tr("Your training days leave no room for more swimming"),
+        "time": tr("There is too little time before the race to build up your swimming further"),
+    }[flag["why"]]
+    return tr(
+        "{why}: {parts}. That is less than ideal for a comfortable swim.",
+        why=line,
+        parts=", ".join(str(p) for p in parts),
     )
 
 
@@ -1035,6 +1058,12 @@ def _template_outlook(flag: dict[str, Any], tr: i18n.Translator) -> str:
     if flag.get("because") == "holiday":
         return _tight_holiday(flag["reasons"], tr) + _first_steps(flag["reasons"], tr)
     lacks = _template_lacks(flag["reasons"], tr)
+    if flag.get("because") == "race":
+        return tr(
+            "It is tight for your goal because of a race before it: {lacks}. You can follow this "
+            "plan; without a race before it there is more room.",
+            lacks=lacks,
+        ) + _first_steps(flag["reasons"], tr)
     if flag["state"] == "tight":
         return tr(
             "It is tight for your goal: {lacks}. You can follow this plan; a later race gives "
@@ -1716,6 +1745,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_unfit": _template_note,
     "template_hours": _template_hours,
     "template_off": _template_off,
+    "template_aim": _template_aim,
     "after_plan": _after_plan,
     "goes_on": _goes_on,
     "template_threshold": _template_threshold,

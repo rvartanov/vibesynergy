@@ -76,6 +76,9 @@ De opbouw is die van de hele triatlon. Wat per afstand anders is, en hoe zeker d
 - **Uren, sprint**: we vonden geen onderzoek naar wat recreatieve sporters nodig hebben. Oordeel, afgeleid van de olympische afstand: de minst zekere getallen hier.
 - **Wat genoeg is**, is oordeel: de rit en de loop dicht bij of boven de tijd die ze in de race duren, de raceafstand gezwommen zonder stop, en twee lange combinaties. Voor de sprint en de olympische afstand zijn de rit en de loop langer dan in de race, omdat het uithoudingsvermogen daar ook uit de hele week komt.
 - **Onderweg**: een combinatie of een lange zwemsessie die wat korter uitviel (vanaf 80 %) telt niet als genoeg, maar maakt het doel krap en niet te ver weg. Hetzelfde geldt als één van de twee lange zwemsessies wegvalt. Oordeel.
+- **Zwemmen heeft twee lijnen.** *Genoeg* is wat nodig is om de race uit te zwemmen: voor de hele afstand twee keer per week en twee keer 2500 m zonder stop. *Het streven* (`aim`) is SWIM-1: drie keer per week en de raceafstand zonder stop voor de taper (3800 m; half 1900 m). Het schema maakt het streven als de week er ruimte voor heeft, en zegt het als dat niet lukt. De lijnen verschillen omdat wie op de race iets minder ver zwom die nog uitzwemt, in een rustig tempo en vaak met wetsuit, maar ontspannener uit het water komt als de afstand vertrouwd is; dat is oordeel. Andere sporten geven er niets voor op. Voor olympisch (1500 m) en sprint (750 m) is het streven twee keer per week: die afstand is dan al vertrouwd. SWIM-1 gaat over een lange zwemafstand; de waarden voor olympisch en sprint zijn eigen keuze. Verder dan genoeg groeit de zwem zonder stop hooguit 20 % per stap (naar SWIM-2).
+- **Een kortere triatlon onderweg** is een lange rit met een loop er direct achter op racetempo, dus hij telt als een van de lange combinaties als hij lang genoeg duurt: vanaf 270 minuten voor de hele, 150 voor de halve, 75 voor de olympische en 60 voor de sprint. Dat is ongeveer de rit met de korte loop die zo'n combinatie minstens vraagt. Eigen keuze.
+- **Testen**: zwemmen om de 8 weken (SWIM-4), fietsen en lopen om de 12 (`retest_weeks` van `season-method`). Zijn er te weinig herstelweken, dan staat de zwemtest naast die van een andere sport, met minstens een dag ertussen.
 - **Dagen**: de kleinste maten vragen vier dagen, ook de sprint. Op drie dagen passen twee keer zwemmen, fietsen en lopen alleen door de lange loop of de rustige rit weg te laten, en is er geen dag over voor kracht. Wie drie dagen kiest, krijgt daarom te lezen wat er mist. De middelste halve past ook op vijf dagen: de derde zwemles maakt dan plaats voor kracht, meestal één keer per week. Oordeel.
 - **Lange dag, half**: vanaf 150 minuten fietsen of 90 minuten lopen; bij de hele is dat 210 en 120. In een weekend is er hooguit één, zodat na een lange rit met racetempo geen lange loop volgt: de loop is dan hooguit 75 minuten, of 72 % van zijn eigen lengte. Eigen keuze.
 - **Combinaties**: direct na de rit een loop, met racetempo in allebei. Eigen keuze, uit `evidence-brick-training`; onderzoek naar langere programma's is er weinig en met kleine groepen. Moet een week lichter, dan wordt eerst de sleutelsessie korter en blijft de combinatie met racetempo. Zolang een lange rit of loop korter is dan de afstand vraagt, gaat die ook voor de sleutelsessie: eigen oordeel.
@@ -1193,6 +1196,8 @@ technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 [goals.full.brick]
 last_weeks = 10
 before_key = true
+# Een andere triatlon van minstens zoveel minuten telt als zo'n combinatie. Eigen keuze.
+race_minutes = 270
 count = [2, 3]
 ride_minutes = 240
 run_minutes = [30, 45]
@@ -1215,6 +1220,12 @@ continuous = [2, 2500]
 sessions = { swim = 2, ride = 2, run = 2 }
 # In zoveel van de laatste belastings- en piekweken een sleutelsessie op de fiets of lopend.
 keys = 3
+# Waar het schema naar streeft als de week er ruimte voor heeft (SWIM-1): zo vaak zwemmen in de opbouw,
+# en zo ver zonder stop voor de taper. `extra`: de zwemles die een week daarvoor erbij krijgt.
+[goals.full.aim]
+swims = 3
+continuous = 3800
+extra = ["thu", "swim", "technique", 8]
 [goals.full.sizes.small]
 week_from = 0
 days_min = 5
@@ -1265,6 +1276,7 @@ long_day_run_minutes = 90
 [goals.half_tri.brick]
 last_weeks = 8
 before_key = true
+race_minutes = 150
 count = [2, 2]
 ride_minutes = 135
 run_minutes = [20, 40]
@@ -1281,6 +1293,10 @@ bricks = 2
 continuous = [2, 1500]
 sessions = { swim = 2, ride = 2, run = 2 }
 keys = 3
+[goals.half_tri.aim]
+swims = 3
+continuous = 1900
+extra = ["thu", "swim", "technique", 8]
 [goals.half_tri.sizes.small]
 week_from = 0
 days_min = 4
@@ -1321,6 +1337,7 @@ technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 [goals.olympic_tri.brick]
 last_weeks = 8
 before_key = true
+race_minutes = 75
 count = [2, 2]
 ride_minutes = 75
 run_minutes = [15, 30]
@@ -1337,6 +1354,9 @@ bricks = 2
 continuous = [2, 1200]
 sessions = { swim = 2, ride = 2, run = 2 }
 keys = 3
+[goals.olympic_tri.aim]
+swims = 2
+continuous = 1500
 [goals.olympic_tri.sizes.small]
 week_from = 0
 days_min = 4
@@ -1377,6 +1397,7 @@ technique_steps = [[2, 1], [2, 2], [4, 3], [6, 4]]
 [goals.sprint_tri.brick]
 last_weeks = 7
 before_key = true
+race_minutes = 60
 count = [2, 2]
 ride_minutes = 45
 run_minutes = [10, 25]
@@ -1393,6 +1414,9 @@ bricks = 2
 continuous = [2, 700]
 sessions = { swim = 2, ride = 2, run = 2 }
 keys = 3
+[goals.sprint_tri.aim]
+swims = 2
+continuous = 750
 [goals.sprint_tri.sizes.small]
 week_from = 0
 days_min = 4
@@ -2159,6 +2183,8 @@ intro_weeks = 3
 # Een test per herstelweek, in deze volgorde terug vanaf de race.
 tests = { swim = ["swim_css_test"], run = ["run_test"], ride = ["ride_ftp_test"] }
 test_order = ["swim", "run", "ride"]
+# Zo lang wacht een sport hooguit op een test, in weken (SWIM-4; fietsen en lopen `retest_weeks`).
+test_weeks = { swim = 8, run = 12, ride = 12 }
 week_shares = { recovery = 0.5, peak = 0.9, taper = 0.45, race = 0.2 }
 test_share_max = 0.2
 strength = { load_base = 2, load_build = 1, recovery = 1, peak = 1, taper = 0, race = 0 }
@@ -2214,16 +2240,19 @@ run = { base = [["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 2, 10], ["run_t
 ride = { base = [["ride_tempo", 2, 12], ["ride_tempo", 3, 10], ["ride_sweetspot", 3, 10]], build = [["ride_sweetspot", 3, 12], ["ride_sweetspot", 3, 15]] }
 css = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 4, 300], ["swim_long", 5, 300], ["swim_long", 4, 400], ["swim_long", 5, 400], ["swim_continuous", 20], ["swim_long", 6, 400], ["swim_continuous", 25], ["swim_long", 7, 400], ["swim_continuous", 28]]
+swim_on = [["swim_long", 8, 400], ["swim_continuous", 32], ["swim_long", 9, 400], ["swim_continuous", 35], ["swim_continuous", 38]]
 [methods.friel.keys.middle]
 run = { base = [["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 3, 8], ["run_tempo_blocks", 3, 10]], build = [["run_threshold", 3, 7], ["run_threshold", 3, 8], ["run_threshold", 3, 7]] }
 ride = { base = [["ride_tempo", 3, 10], ["ride_sweetspot", 3, 10], ["ride_sweetspot", 4, 10]], build = [["ride_sweetspot", 4, 12], ["ride_sweetspot", 3, 20]] }
 css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 4, 400], ["swim_long", 5, 400], ["swim_long", 6, 400], ["swim_continuous", 22], ["swim_long", 7, 400], ["swim_continuous", 28], ["swim_long", 8, 400], ["swim_continuous", 32]]
+swim_on = [["swim_long", 9, 400], ["swim_continuous", 35], ["swim_continuous", 38]]
 [methods.friel.keys.large]
 run = { base = [["run_tempo_blocks", 2, 12], ["run_tempo_blocks", 3, 10], ["run_threshold", 3, 8]], build = [["run_threshold", 3, 9], ["run_threshold", 4, 8], ["run_threshold", 3, 8]] }
 ride = { base = [["ride_tempo", 3, 15], ["ride_sweetspot", 4, 10], ["ride_sweetspot", 4, 12]], build = [["ride_sweetspot", 3, 20], ["ride_sweetspot", 3, 20]] }
 css = [["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 5, 400], ["swim_long", 6, 400], ["swim_continuous", 25], ["swim_long", 7, 400], ["swim_long", 8, 400], ["swim_continuous", 32], ["swim_long", 9, 400], ["swim_continuous", 36]]
+swim_on = [["swim_continuous", 38]]
 
 # Per afstand: hoe lang het seizoen en de opbouw zijn, en de sleutelsessies. De week is die van de
 # hele triatlon. In de opbouw volgt de lengte van de herhalingen Friels intervallen per afstand:
@@ -2245,6 +2274,7 @@ run = { base = [["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 2, 10], ["run_t
 ride = { base = [["ride_tempo", 2, 12], ["ride_tempo", 2, 15], ["ride_sweetspot", 3, 10]], build = [["ride_tempo", 2, 20], ["ride_sweetspot", 2, 20]] }
 css = [["swim_css", 6, 100], ["swim_css", 7, 100], ["swim_css", 8, 100]]
 swim = [["swim_long", 4, 200], ["swim_long", 5, 200], ["swim_long", 4, 300], ["swim_continuous", 12], ["swim_long", 5, 300], ["swim_continuous", 15], ["swim_long", 4, 400], ["swim_continuous", 17]]
+swim_on = [["swim_continuous", 19]]
 [methods.friel.by_goal.half_tri.keys.middle]
 run = { base = [["run_tempo_blocks", 2, 10], ["run_tempo_blocks", 3, 8], ["run_tempo_blocks", 3, 10]], build = [["run_tempo_blocks", 2, 12], ["run_tempo_blocks", 3, 12]] }
 ride = { base = [["ride_tempo", 2, 15], ["ride_sweetspot", 3, 10], ["ride_sweetspot", 3, 12]], build = [["ride_sweetspot", 2, 20], ["ride_tempo", 3, 20]] }
@@ -2270,6 +2300,7 @@ run = { base = [["run_tempo_blocks", 2, 6], ["run_tempo_blocks", 2, 8], ["run_te
 ride = { base = [["ride_tempo", 2, 10], ["ride_tempo", 2, 12], ["ride_sweetspot", 3, 8]], build = [["ride_sweetspot", 3, 8], ["ride_threshold", 3, 8]] }
 css = [["swim_css", 5, 100], ["swim_css", 6, 100], ["swim_css", 7, 100]]
 swim = [["swim_long", 3, 200], ["swim_long", 4, 200], ["swim_continuous", 8], ["swim_long", 5, 200], ["swim_continuous", 10], ["swim_long", 4, 300], ["swim_continuous", 12], ["swim_continuous", 14]]
+swim_on = [["swim_continuous", 15]]
 [methods.friel.by_goal.olympic_tri.keys.middle]
 run = { base = [["run_tempo_blocks", 2, 8], ["run_tempo_blocks", 3, 8], ["run_threshold", 3, 6]], build = [["run_threshold", 3, 6], ["run_threshold", 4, 6]] }
 ride = { base = [["ride_tempo", 2, 12], ["ride_sweetspot", 3, 8], ["ride_sweetspot", 3, 10]], build = [["ride_threshold", 3, 8], ["ride_threshold", 4, 8]] }

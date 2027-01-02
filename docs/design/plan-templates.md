@@ -674,7 +674,17 @@ session, skipped long sessions and gaps. Whether a changed season is offered, an
   long ride and the long run wait with growing, and only then a session goes.
 - **Hard work grows in steps**, per sport. The ladder of key sessions waits for a missed one.
 - **The check reads steps, never names**: a key session without hard work is a fault.
-- **One test per recovery week**, a different sport each time.
+- **A test before the sport waits too long**, by its own rule (`test_weeks` of the method):
+  swimming every eight weeks, riding and running every twelve. The choice looks ahead to the next
+  recovery week. When two would wait too long, a swim test stands beside that of another sport,
+  never on the same day or the next. A test that finds no room in a small week goes to another
+  sport. None in the easy week after a long race, a race week or the taper.
+- **Two lines for swimming.** `enough` is what it takes to finish; `aim` is what the plan makes
+  when the week has room: how many swims, and how far without a stop before the taper. A week
+  above the hours maximum holds what is enough (`lean`), and so does a week in which
+  riding, running or strength would hold less for it. A plan that stays under the aim says so with the reason:
+  the hours, the days or the time. A plan stored before the aims is made again without them
+  (`aims` in the record).
 - **Ride by power or heart rate, swim by the swim threshold**; both by feel without a threshold.
 - **Enough** asks more than one long session: hours, long ride, long run, two long bricks, two
   long swims without a rest, and how often each sport comes. Weeks missed in one sport count.
@@ -772,6 +782,10 @@ plan template made; any other run keeps such a step without a target, as before.
     triathlon plan a race without a key session of its own sport takes the other one on land, and
     a race with running so soon after the brick takes the run of that brick.
   - *An A race just before the season* gives its recovery weeks (`[races.A] recovery_weeks`) first.
+  - *A shorter triathlon on the way to a longer one* is a long ride with a run right after it at
+    race pace: from `race_minutes` it counts as one of the long bricks. Its week holds no long swim,
+    which is known from the start, so another week takes that over. A plan that is tight and would
+    be on course without the races says that they are the reason.
   - The outlook counts what the races take, and an `average` of weeks counts the minutes of the
     races in the plan's own sport. When a new season reaches its goal without them and not
     with them, the reason is `race_between`, and the week calculation builds the plan.

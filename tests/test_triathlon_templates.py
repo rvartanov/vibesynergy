@@ -4,6 +4,7 @@ of its own per sport."""
 from __future__ import annotations
 
 import copy
+import itertools
 
 import pytest
 
@@ -103,13 +104,77 @@ def test_the_last_long_rides_hold_race_pace_and_a_run(kb, base, size):
         assert ride["reps"] >= 2 and rows[left]["pace"] == paced
 
 
-def test_one_test_per_recovery_week_in_turn(kb, base):
-    found = _season(kb, base)
-    tests = {
+def _tests(found):
+    return {
         w["to_race"]: [s["sport"] for s in w["sessions"] if s["role"] == "test"]
         for w in found["weeks"]
-        if w["kind"] == "recovery"
+        if any(s["role"] == "test" for s in w["sessions"])
     }
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_no_sport_waits_longer_for_a_test_than_its_own_rule(kb, base, size):
+    """The swim test comes every eight weeks, a run and a ride test every twelve; two in one
+    recovery week are never on the same day or the next."""
+    found, limits = _season(kb, base, size), kb["methods"]["friel"]["test_weeks"]
+    tests, first = _tests(found), found["weeks"][0]["to_race"]
+    for sport, most in limits.items():
+        weeks = [first, *(left for left, held in tests.items() if sport in held), 0]
+        assert max(a - b for a, b in itertools.pairwise(weeks)) <= most, sport
+    for left in tests:
+        week = _week(found, left)
+        days = [DAYS.index(s["day"]) for s in week["sessions"] if s["role"] == "test"]
+        assert week["kind"] == "recovery" and len(days) <= 2
+        assert all(b - a > 1 for a, b in itertools.pairwise(sorted(days)))
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_swimming_grows_to_the_distance_of_the_race(kb, base, size):
+    """Three swims a week in the build, and 3800 m without a stop before the taper, in steps of
+    at most a fifth once it is further than what is enough."""
+    found, goal = _season(kb, base, size), kb["goals"]["full"]
+    assert triathlon_templates.short_of_aim(kb, base, found) == {}
+    rows = triathlon_templates.card(kb, base, found)
+    swims = [(r["to_race"], r["continuous"]) for r in rows if r["continuous"]]
+    assert next(left for left, far in swims if far >= 3800) >= goal["taper_weeks"]
+    far = [x for _, x in swims if x >= goal["enough"]["continuous"][1]]
+    assert all(b <= 1.2 * a for a, b in itertools.pairwise(far))
+
+
+def test_a_week_without_room_holds_what_is_enough_to_swim(kb, base):
+    lean = Athlete(sports=FIT, lean=frozenset(range(40)))
+    found = _own(kb, base, 28, lean)
+    assert triathlon_templates.short_of_aim(kb, base, found)
+    assert triathlon_templates.outlook(kb, base, found)["state"] == "on_course"
+
+
+@pytest.mark.parametrize("goal", ["full", "half_tri", "olympic_tri", "sprint_tri"])
+@pytest.mark.parametrize("days", [4, 5, 7])
+def test_more_swimming_takes_nothing_from_the_other_sports(kb, base, goal, days):
+    """A week with the swimming the plan aims for holds no less riding, running or strength than
+    the same week with what is enough."""
+    on = {4: ("tue", "thu", "sat", "sun"), 5: ("tue", "wed", "fri", "sat", "sun"), 7: ()}[days]
+    size = triathlon_templates.size_for(kb, goal, Athlete(sports=FIT))
+    more, enough = (
+        triathlon_templates.card(
+            kb,
+            base,
+            triathlon_templates.season(
+                kb, base, "friel", goal, size, athlete=Athlete(sports=FIT, days=on, lean=lean)
+            ),
+        )
+        for lean in (frozenset(), frozenset(range(40)))
+    )
+    for sport in ("ride", "run"):
+        was, now = (sum(r["sports"][sport]["minutes"] for r in rows) for rows in (enough, more))
+        assert now >= 0.99 * was, sport
+    assert sum(r["strength"] for r in more) >= sum(r["strength"] for r in enough)
+
+
+def test_a_plan_stored_before_the_aims_keeps_one_test_a_week_in_turn(kb, base):
+    old = triathlon_templates.before_aims(kb, "friel", "full")
+    assert "aim" in kb["goals"]["full"] and "aim" not in old["goals"]["full"]
+    tests = _tests(_season(old, base))
     assert tests == {24: ["ride"], 20: ["run"], 16: ["swim"], 12: ["ride"], 8: ["run"], 4: ["swim"]}
 
 
@@ -316,7 +381,7 @@ def test_a_slow_swimmer_grows_to_two_swims(kb, base, css, swim):
     found = _own(kb, base, 30, Athlete(sports=sports, css=css))
     assert triathlon_templates.faults(kb, base, found) == []
     rows = [r["sports"]["swim"] for r in triathlon_templates.card(kb, base, found)]
-    assert all(r["sessions"] == 2 for r in rows[14:25:2])
+    assert all(r["sessions"] >= 2 for r in rows[14:25:2])
     assert max(r["minutes"] for r in rows) > 2 * rows[0]["minutes"]
     lacks = {r["code"] for r in triathlon_templates.outlook(kb, base, found)["reasons"]}
     assert lacks <= {"from_nothing"}
