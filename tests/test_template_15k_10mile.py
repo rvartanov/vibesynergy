@@ -31,6 +31,7 @@ from vibesynergy.query import (
     plan_custom_distance,
     plan_start,
     plan_templates,
+    plan_texts,
     race_formats,
     race_predictions,
     template_season,
@@ -235,6 +236,48 @@ def test_a_plan_of_the_week_calculation_stays(runtime, on, seeded, monkeypatch, 
         assert _plan(runtime) == made
     _apply(runtime, TODAY + timedelta(weeks=weeks))
     assert _made_by_template(runtime) == {False}
+
+
+@pytest.mark.parametrize("weeks", [0, 3])
+@pytest.mark.parametrize(("was", "now"), [(12, 15), (18, 16.1), (15, 16.1)])
+def test_a_race_that_becomes_another_distance_is_another_goal(
+    runtime, on, seeded, monkeypatch, was, now, weeks
+):
+    """As from 10 km to 15 km: the template makes the plan, begun or not."""
+    _trained(runtime)
+    _thresholds(runtime)
+    _settings(runtime, 18, **_custom(was, builder="template"))
+    with monkeypatch.context() as before:
+        before.setattr(plan_builder, "NAMED_KM", {})
+        _apply(runtime)
+    assert _record(runtime)["kind"] == "weeks" and _made_by_template(runtime) == {False}
+    _choose(runtime, custom={"run_km": now})
+    _apply(runtime, TODAY + timedelta(weeks=weeks))
+    assert _record(runtime)["kind"] == template_season.TEMPLATE
+
+
+def test_a_plan_of_the_ai_coach_for_a_custom_distance_stays():
+    """Its record does not say how many kilometres: it can be this race."""
+    made = {"kind": "weeks", "by": "coach", "key": "run:custom:road:pyramidal:2027-05-02"}
+    assert template_season._same_goal(made, "run:15k:road:pyramidal:2027-05-02")
+    assert not template_season._same_goal(made, "run:half:road:pyramidal:2027-05-02")
+
+
+@pytest.mark.parametrize(
+    ("km", "en", "nl"), [(15, "15 km", "15 km"), (16.1, "10 miles", "10 Engelse mijl")]
+)
+def test_the_goal_note_names_the_distance(runtime, on, seeded, km, en, nl):
+    _trained(runtime)
+    _settings(runtime, 18, **_custom(km))
+    (note,) = [f for f in _apply(runtime)["flags"] if f["kind"] == "goal_build"]
+    assert f"running, {en}, road" in str(plan_texts.build(note, "en"))
+    assert f"hardlopen, {nl}, weg" in str(plan_texts.build(note, "nl"))
+
+
+def test_a_result_over_these_distances_gives_a_threshold():
+    for metres, seconds in ((15000, 4500), (16093.44, 4860)):
+        hour = race_predictions.hour_metres(seconds, metres)
+        assert hour is not None and 3600 / hour * 1000 == pytest.approx(297, abs=3)
 
 
 def test_the_audit_has_both(monkeypatch):

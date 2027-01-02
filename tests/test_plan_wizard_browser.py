@@ -360,9 +360,16 @@ def test_a_threshold_is_saved_at_its_own_button_and_an_estimate_says_so(portal):
     box.locator("input").press("Enter")
     page.wait_for_function("() => window.thresholds.length === 1")
     page.locator("[data-result] summary").click()
+    over = page.locator("[data-result] select")
+    assert over.locator("option").all_inner_texts() == [
+        *("5 km", "10 km", "15 km", "10 Engelse mijl", "Halve marathon", "Marathon")
+    ]
+    over.select_option("16093.44")
     page.locator("[data-result] [data-part=m]").fill("42")
     _clean(page, "wizard-result")
     page.locator("[data-work]").click()
+    page.wait_for_function("() => window.results.length === 1")
+    assert page.evaluate("results[0].metres") == 16093.44
     pace = page.locator("[data-threshold='threshold.run.threshold_pace']")
     page.wait_for_function("() => document.activeElement.value === '4:12'")
     pace.locator("[data-keep]").click()

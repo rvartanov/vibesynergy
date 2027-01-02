@@ -104,10 +104,11 @@ another method's triathlon season, – shown grey with the reason.
 15 km and 10 miles (#1238) are on the half marathon's base: its key sessions (`keys_of`), with race
 pace, lengths and amounts of their own between those of 10 km and the half. They are no distances
 of the builder. Settings and races keep `distance = "custom"` with the kilometres, and
-`plan_builder.named_distance` gives 14.5 up to 15.55 km the name `15k` and from there up to 17 km
+`plan_builder.named_distance` gives 14.5 up to 15.5 km the name `15k` and from there up to 17 km
 `10mi`. So the week calculation, its checks and every plan under way read what they read before. A
-plan of the week calculation for one of these distances, recorded as `custom`, stays with it
-(`template_season._same_goal`). A goal time is judged over the race's own kilometres.
+plan of the week calculation for one of these distances, recorded as `custom`, stays with it: the
+kilometres come from its goal note (`template_season._with_km`). One for 12 km whose race becomes
+15 km is another goal. A goal time is judged over the race's own kilometres.
 
 | Method | Time trial | Road race | Gran fondo |
 |---|---|---|---|

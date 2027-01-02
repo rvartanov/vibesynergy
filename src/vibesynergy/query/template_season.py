@@ -70,6 +70,7 @@ LEAVE_OUT = "leave_out"
 SETTINGS = (SETTING, START, SHORT_OF_GOAL, LEAVE_OUT)
 TEMPLATE = "template"
 WEEKS = "weeks"  # the week calculation of before
+RUN_KM = "run_km"  # in the record of a custom run: the kilometres it was made for
 BUILDERS = (TEMPLATE,)
 LIGHTER = "lighter"  # in a replan: the weeks follow on what was done, also short of the goal
 NO_OUTLOOK = "template_outlook"  # in a season of the week calculation: why no template's
@@ -377,7 +378,37 @@ def method_for(stamp: Any, base: Any, engine: Engine | None = None) -> Any:
 
 def stored(engine: Engine, plan_id: str | None) -> dict[str, Any] | None:
     """What the newest revision that says so holds about the plan's builder."""
-    return next(iter(_records(engine, plan_id)), None)
+    found = next(iter(_records(engine, plan_id)), None)
+    if found is None or found.get("kind") == TEMPLATE:
+        return found
+    return _with_km(engine, plan_id, found)
+
+
+def _with_km(engine: Engine, plan_id: str | None, record: dict[str, Any]) -> dict[str, Any]:
+    """The record of a run the week calculation made for a custom distance, with the kilometres
+    its goal note says it was made for (``RUN_KM``), and in its key the name of these. Not one
+    the AI coach made: that has no such note."""
+    from vibesynergy.query import plan_builder, plan_revision
+    from vibesynergy.store.schema import plan_revision as table
+
+    parts = str(record.get("key") or "").split(":")
+    if parts[:2] != ["run", "custom"]:
+        return record
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(table.c.cause, table.c.flags)
+            .where(table.c.plan_id == plan_id, table.c.status == plan_revision.APPLIED)
+            .order_by(table.c.id.desc())
+        )
+        for cause, flags in rows:
+            notes = [f for f in flags or [] if f.get("kind") == "goal_build"]
+            if km := ((notes[0] if notes else {}).get("custom_km") or {}).get("run"):
+                custom = {"sport": "run", "distance": "custom", "custom": {"run_km": km}}
+                parts[1] = str(plan_builder.named_distance(custom))
+                return {**record, "key": ":".join(parts), RUN_KM: km}
+            if isinstance((cause or {}).get(RECORD), dict):
+                break  # what is older is of a plan before this one
+    return record
 
 
 def taper_of(
@@ -731,8 +762,9 @@ def _same_goal(record: dict[str, Any], key: str) -> bool:
     if plan_blocks.is_key(key):
         return str(record["key"]) == key
     mine, asked = str(record["key"]).rpartition(":")[0], key.rpartition(":")[0]
-    if record.get("kind") != TEMPLATE:  # for the week calculation they are a custom distance
-        mine, asked = _as_custom(mine), _as_custom(asked)
+    if record.get("kind") != TEMPLATE and RUN_KM not in record:
+        # A custom distance of which the kilometres are not known: it can be this one.
+        return mine in (asked, _as_custom(asked))
     return mine == asked
 
 

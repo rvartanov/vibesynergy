@@ -159,9 +159,9 @@ _STANDARD_KM = {
 }
 
 # Running distances that are stored as a custom distance and do have a name (#1238): from and
-# up to how many km a run has it, and its own km. Vocabulary, as above: half-way between the
-# two a run is the nearest. The week calculation reads the kilometres, as of any custom one.
-NAMED_KM = {"15k": (14.5, 15.55, 15.0), "10mi": (15.55, 17.0, 16.09344)}
+# up to and including how many km a run has it, and its own km. Vocabulary, as above. The week
+# calculation reads the kilometres, as of any custom one.
+NAMED_KM = {"15k": (14.5, 15.5, 15.0), "10mi": (15.5, 17.0, 16.09344)}
 
 
 def named_distance(current: dict[str, Any]) -> str | None:
@@ -7598,14 +7598,15 @@ def _season_once(
 
 
 def goal_note(current: dict[str, Any], custom: Any, plan: Any) -> dict[str, Any]:
-    """The goal properties that steer the build (#802): sport, distance (a custom distance as
-    the standard distance its kilometres map to), type and method. Several distances can share
-    one build-up; this line says which properties the plan was made from."""
+    """The goal properties that steer the build (#802): sport, distance, type and method. A custom
+    distance is the standard one its kilometres map to, or for a template the name it has
+    (``NAMED_KM``). Several distances can share one build-up; this line says which properties
+    the plan was made from."""
     return plan_texts.with_text(
         {
             "kind": "goal_build",
             "sport": current.get("sport"),
-            "distance": current.get("distance"),
+            "distance": named_distance(current),
             "type": current.get("type"),
             "method": plan.id if plan is not None else None,
             "method_name": plan.name() if plan is not None else None,

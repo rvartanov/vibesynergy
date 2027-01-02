@@ -24,7 +24,7 @@ const WORKED_OUT = "estimated"; // in the given answers: the thresholds that wer
 // Per sport the threshold a result gives.
 const FROM_RESULT = { run: "threshold_pace", ride: "ftp", swim: "css" };
 const OFTEN = [["never", N("Never")], ["sometimes", N("Now and then")], ["weekly", N("Every week")]];
-const RESULTS = [[5000], [10000], [21097.5, N("Half marathon")], [42195, N("Marathon")]];
+const RESULTS = [[5000], [10000], [15000], [16093.44, N("10 miles")], [21097.5, N("Half marathon")], [42195, N("Marathon")]];
 
 const TITLES = {
   week: N("How much do you train now?"),

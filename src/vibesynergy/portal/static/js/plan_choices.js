@@ -64,12 +64,16 @@ export function shownDistance(s) {
   return Object.keys(NAMED_KM).find((d) => Math.abs(NAMED_KM[d] - km) < 0.05) || s.distance;
 }
 
-/** What is stored for a chosen distance: for a named one its kilometres, and those that were
- * stored when they have that name already. Null for any other distance. */
-export function namedCustom(distance, before) {
-  if (!NAMED_KM[distance]) return null;
-  return { run_km: before && shownDistance(before) === distance ? before.custom.run_km : NAMED_KM[distance] };
+/** The kilometres that go with the distance picked in the form: a named one just picked brings
+ * its own, "Custom" picked after a named one starts empty, else what the fields hold (`typed`). */
+export function customOf(picked, before, typed) {
+  const was = before && shownDistance(before);
+  if (NAMED_KM[picked] && picked !== was) return { run_km: NAMED_KM[picked] };
+  return picked === "custom" && NAMED_KM[was] ? {} : typed;
 }
+
+/** Whether a distance of the form is stored as a custom one. */
+export const storedAsCustom = (sport, picked) => sport === "run" && Boolean(NAMED_KM[picked]);
 
 /** The settings after another main race was chosen: the kilometres of a custom distance were
  * the other race's, so their fields start empty. */
@@ -78,10 +82,10 @@ export function forAnotherRace(before, after) {
   return same || after.distance !== "custom" ? after : { ...after, custom: {} };
 }
 
-/** Whether a change of the settings changes the methods on offer: another distance, or a
- * custom one whose kilometres now fall in another band. */
+/** Whether a change of the settings changes the methods on offer or the name of the distance:
+ * another distance, or a custom one whose kilometres now fall in another band. */
 export function methodsMayChange(before, after, bands) {
-  return after.distance !== before.distance || judgedDistance(after, bands) !== judgedDistance(before, bands);
+  return shownDistance(after) !== shownDistance(before) || judgedDistance(after, bands) !== judgedDistance(before, bands);
 }
 
 /** The ids of the methods on offer for these settings: complete season methods that fit,

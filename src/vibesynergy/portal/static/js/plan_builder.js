@@ -35,7 +35,7 @@ import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { distance, esc, fromInput, hoursMinutes, inputText, inputUnit, isoToday, longDate, shortDate, weekday, weightUnit } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, distancesOf, fitChoices, fits, forAnotherRace, judgedDistance, methodsMayChange, namedCustom, offeredMethods as methodsOnOffer, shownDistance, sportFromName, triathlonByName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, distancesOf, fitChoices, fits, forAnotherRace, judgedDistance, customOf, methodsMayChange, offeredMethods as methodsOnOffer, shownDistance, sportFromName, storedAsCustom, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -580,7 +580,7 @@ function formHtml(data) {
   const custom = s.custom || {};
   const unit = inputUnit("distance");
   const ownKm = { run: "run_km", ride: "bike_km", swim: "swim_km" };
-  const customFields = shownDistance(s) === "custom"
+  const customFields = s.distance === "custom"
     ? (s.sport === "triathlon"
       ? [["swim_km", t("Swim ({unit})", { unit })], ["bike_km", t("Bike ({unit})", { unit })], ["run_km", t("Run ({unit})", { unit })]]
       : [[ownKm[s.sport] || "run_km", t("Distance ({unit})", { unit })]])
@@ -663,11 +663,11 @@ function collect(form, sports, current) {
   const distances = sports[sport].distances;
   const types = sports[sport].types;
   // 15 km and 10 miles are kept as a custom distance with their kilometres.
-  const named = sport === "run" && namedCustom(f("distance").value, current?.settings);
+  const picked = f("distance").value;
   const out = {
     goal,
     sport,
-    distance: named ? "custom" : distances.includes(f("distance").value) ? f("distance").value : sports[sport].default || distances[0],
+    distance: storedAsCustom(sport, picked) ? "custom" : distances.includes(picked) ? picked : sports[sport].default || distances[0],
     type: types.includes(f("type").value) ? f("type").value : types[0],
     method: f("method").disabled ? "" : f("method").value,
     hours_min: Number(f("hours_min").value),
@@ -689,10 +689,11 @@ function collect(form, sports, current) {
   const preferences = collectPreferences(form, current?.settings?.preferences);
   if (preferences) out.preferences = preferences;
   Object.assign(out, blocksOf(form, current));
-  const custom = { ...named };
+  let custom = {};
   for (const key of ["swim_km", "bike_km", "run_km"]) {
     if (f(key)?.value) custom[key] = fromInput("distance", f(key).value, current?.settings?.custom?.[key] * 1000, { min: 0, max: 999000 }) / 1000;
   }
+  if (sport === "run") custom = customOf(picked, current?.settings, custom);
   // Also when its fields are empty: else what was stored would stay.
   if (Object.keys(custom).length || out.distance === "custom") out.custom = custom;
   return out;
