@@ -17,7 +17,7 @@ from season_life import Life
 from sqlalchemy import select
 from test_template_season import MONDAY
 
-from vibesynergy.query import plan_model, template_season
+from vibesynergy.query import plan_model, plan_revision, template_season
 from vibesynergy.store.schema import plan_target, plan_week
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -376,3 +376,32 @@ def test_a_strength_workout_shortened_before_and_after_a_rebuild_leaves_the_run(
     second = _shorten(who, one, 2, stamp)
     assert second < first < one["duration_s"] / 60
     assert _own(who, str(here)) == pytest.approx((run, total - first + second), abs=1)
+
+
+def test_a_strength_workout_the_coach_tuned_after_a_change_by_hand_leaves_the_run(who):
+    """Shortened by hand, then set again by the AI coach's fine-tuning with new goals: a skip
+    takes away the strength the coach left, not that of the older change."""
+    hours = _raw(who)
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, WEEKS - 2)]
+    here = next(d for d in days if hours[str(d)] > 200 and _strength(who, d))
+    (one, *_) = _strength(who, here)
+    first = _shorten(who, one, 9, one["workout"]["template"])
+    item = {k: one[k] for k in ("id", "date", "name", "sport", "slot")}
+    item |= {"description": '[garmin]\nDEAD_BUG sets=2 reps=10 rest=45s "Dead bug"'}
+    goal = {"monday": here, "sport": "run", "time_s": 3 * 3600}
+    plan_revision.amend(
+        who.rt.engine,
+        who.get("plan/revisions")["revisions"][0]["id"],
+        today=who.day,
+        horizon_end=who.day + timedelta(days=14),
+        sessions=[item | {"template": one["workout"]["template"]}],
+        targets=[goal],
+        reason="an easier week",
+        author="client:agent-a",
+    )
+    (mine,) = [s for s in _strength(who, here) if s["id"] == one["id"]]
+    second = mine["duration_s"] / 60
+    assert second < first
+    run, total = _own(who, str(here))
+    who.ask("plan/session/skip", {"session_id": one["id"]})
+    assert _own(who, str(here)) == pytest.approx((run, total - second), abs=1)

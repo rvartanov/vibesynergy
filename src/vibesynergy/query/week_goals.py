@@ -170,24 +170,34 @@ def _replayed(
     return out
 
 
+# The revision's version, the version that last changed the session in it, and the session.
+Planned = tuple[int, int, dict[str, Any] | None]
+
+
 def _as_planned(
     conn: Any, plan_id: str, touched: dict[str, list[Edit]]
-) -> dict[str, list[tuple[int, dict[str, Any] | None]]]:
-    """Per session what the applied revisions made of it, the newest first, by version."""
+) -> dict[str, list[Planned]]:
+    """Per session what the applied revisions made of it, the newest first. The AI coach's
+    fine-tuning goes into the revision itself, in a version of its own."""
     from vibesynergy.query.plan_revision import APPLIED
 
-    out: dict[str, list[tuple[int, dict[str, Any] | None]]] = defaultdict(list)
+    out: dict[str, list[Planned]] = defaultdict(list)
     if not touched:
         return out
     rows = conn.execute(
-        select(plan_revision.c.version, plan_revision.c.changes)
+        select(plan_revision.c.version, plan_revision.c.changes, plan_revision.c.tuning)
         .where(plan_revision.c.plan_id == plan_id, plan_revision.c.status == APPLIED)
         .order_by(plan_revision.c.version.desc())
     ).all()
     for r in rows:
+        tuned: dict[str, int] = {}
+        for entry in r.tuning or []:
+            for item in (entry.get("own") or entry.get("wrote") or {}).get("sessions") or []:
+                tuned[item["id"]] = max(tuned.get(item["id"], 0), entry["version"])
         for item in (r.changes or {}).get("sessions") or []:
             if item["id"] in touched and r.version is not None:
-                out[item["id"]].append((r.version, item["after"]))
+                last = max(r.version, tuned.get(item["id"], 0))
+                out[item["id"]].append((r.version, last, item["after"]))
     return out
 
 
@@ -206,13 +216,14 @@ def _inside(
         for ident, edits in touched.items():
             later = [e for e in edits if version is not None and e[0] > version]
             until = later[0][0] if later else 0
-            n, was = next(((n, s) for n, s in planned.get(ident, ()) if n < until), (0, None))
+            found = (p[1:] for p in planned.get(ident, ()) if p[0] < until)
+            last, was = next(found, (0, None))
             if was is not None and _built(was):
-                between = [e for e in edits if n < e[0] < until]
-                found = _replayed(was, between, later, stored[ident])
+                between = [e for e in edits if last < e[0] < until]
+                made = _replayed(was, between, later, stored[ident])
                 rows.pop(ident, None)
-                if _built(found):
-                    rows[ident] = {**found, "date": date.fromisoformat(found["date"])}
+                if _built(made):
+                    rows[ident] = {**made, "date": date.fromisoformat(made["date"])}
         for s in rows.values():
             if _monday(s["date"]) == monday and s.get("status", "planned") == "planned":
                 out[monday] += s["duration_s"] or 0
