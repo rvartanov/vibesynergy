@@ -8125,8 +8125,9 @@ def _of_earlier_plan(
     """What becomes of the weeks an earlier plan still has after ``last``, the season's last
     day. ``goes``: nothing follows on a block without a race, and a plan whose own race is gone
     from the calendar, or is a main race no longer, has nothing to lead to. ``stays``: its race
-    is still a main race. ``on``: so it is, and the season goes on to it after an earlier race
-    that is new. None: nothing to say, or it cannot be told what they were for. With that race."""
+    is still a main race. ``on``: it is still there, and the season goes on to it after an earlier
+    race that is new. None: nothing to say, or it cannot be told what they were for. With that
+    race."""
     from vibesynergy.query import plan_blocks, races, template_season
 
     if template_season.is_block(season):
@@ -8141,11 +8142,36 @@ def _of_earlier_plan(
         return None, {}
     ahead = races.rows(engine, today, since=its_race, until=its_race + timedelta(days=6))
     race = next((r for r in ahead if r.get("priority") == "A"), None)
-    if its_race > last:
+    if its_race <= last:
+        race = race or next(iter(ahead), None)
+    else:
         return ("goes", {}) if race is None else ("stays", race)
     before = weeks.get(date.fromisoformat(first_race))
     new = before is None or before["kind"] != "race"
     return ("on", race) if race is not None and new else (None, {})
+
+
+def _dropped(
+    current: list[dict[str, Any]], wanted: list[dict[str, Any]], stay: set[str]
+) -> dict[str, int]:
+    """The sports of the earlier plan that the season has no more after its first race, each with
+    how many of its workouts go. ``stay``: the sessions that stay as they are."""
+    from vibesynergy.query import sport_family
+
+    first = min(w["start"] for w in wanted if w["kind"] == "race")
+    after = date.fromisoformat(first) + timedelta(days=6)
+    has = {
+        sport_family.classify(s["sport"])
+        for w in wanted
+        if w["start"] > first
+        for s in w["sessions"]
+    }
+    went = Counter(
+        sport_family.classify(r["sport"])
+        for r in current
+        if r["status"] == "planned" and r["date"] > after and r["id"] not in stay
+    )
+    return {s: went[s] for s in ("swim", "ride", "run") if went[s] and s not in has}
 
 
 def merge(
@@ -8536,7 +8562,7 @@ def merge(
     if not release_agreed:
         # What the AI coach changed with a reason stays while its place in the season does.
         out, stays, gone = coach_changes.keep(
-            engine, plan_id, out, current, weeks, held=protected_ids
+            engine, plan_id, out, current, weeks, held=protected_ids, lost=set(lost)
         )
         kept.extend(stays)
         note = coach_changes.gone_note(gone)
@@ -8559,6 +8585,7 @@ def merge(
         season["notes"].append(plan_texts.with_text({**said, **days}))
     elif rest == "on":
         said = {"race": its_race["title"], "date": its_race["date"].isoformat()}
+        said["drops"] = _dropped(current, wanted, protected_ids)
         season["notes"].append(plan_texts.with_text({"kind": "goes_on", **said}))
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:
@@ -8846,7 +8873,7 @@ def apply(
     judge: bool = True,
     create: bool = False,
     lighter: bool = False,
-    previewed: bool = True,
+    previewed: bool = False,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
@@ -8872,8 +8899,8 @@ def apply(
     for by a setting stores those weeks while the proposal waits and after a no to it.
     ``judge``: False only for the plan audit, which reads plans that fall short too.
     ``create``: without a plan yet, make it in the same transaction (the athlete chose the
-    settings to build from); else that is an error. ``previewed``: False for a rebuild the app does
-    by itself, without a preview: it takes nothing of an earlier plan out after the season."""
+    settings to build from); else that is an error. ``previewed``: the athlete saw, or sees now,
+    what this does; any other rebuild takes nothing of an earlier plan out after the season."""
     from vibesynergy.query import horizon, plan_goal, plan_guard, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)

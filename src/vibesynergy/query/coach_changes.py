@@ -144,13 +144,16 @@ def keep(
     weeks: dict[date, dict[str, Any]],
     *,
     held: set[str],
+    lost: set[date] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]]]:
     """``out`` (the revision's weeks, targets and sessions of a rebuild) without what would
     undo the coach's changes that still apply; those, for the revision's ``kept``; and the
     ones that go because the season changed there. ``current`` and ``weeks``: the stored
-    sessions and weeks; ``held``: the sessions that stay for another reason."""
+    sessions and weeks; ``held``: the sessions that stay for another reason; ``lost``: the
+    weeks whose strength goal no longer fits, so that goal does not stay."""
     from vibesynergy.store.schema import plan_target
 
+    lost = lost or set()
     mine = _latest(engine, plan_id)
     if not mine:
         return out, [], []
@@ -165,10 +168,13 @@ def keep(
         if found is None or old is None or {k: old[k] for k in SEASON_FIELDS} != found["now"]:
             continue
         was = found["was"]
+        # The coach's hours of this week have the strength in them that no longer fits.
+        unfit = monday in lost and "strength" in (found["now"]["hours"] or {})
         entry = {"week": old["n"], "monday": monday.isoformat(), "why": "coach"}
         entry["reason"] = found["reason"]
         if (
-            was["phase"] == week["phase"]
+            not unfit
+            and was["phase"] == week["phase"]
             and was["kind"] == week["kind"]
             and abs(_hours(was["hours"]) - _hours(week["hours"])) <= HOURS_ROOM
         ):
@@ -222,6 +228,9 @@ def keep(
     targets = []
     for goal in out["targets"]:
         monday = goal["monday"]
+        if goal["sport"] == "strength" and monday in lost:
+            targets.append(goal)
+            continue
         found = mine.get(("targets", monday.isoformat(), goal["sport"]))
         if monday in still:
             continue  # the coach's week keeps its goals

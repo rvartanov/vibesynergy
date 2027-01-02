@@ -859,8 +859,9 @@ Details: [SOURCES.md](SOURCES.md).
     a careful start.
   - The preview shows where you start, what your goal asks, whether you get there and the first
     weeks. **Put in calendar** is one change; **Undo** brings back the plan and the settings.
-  - When your earlier plan was for a later race that is gone or is no longer a main race, its
-    workouts after the new plan go too. The preview says how many and from which day.
+  - When your earlier plan was for a later race that is gone, its workouts after the new plan
+    go too. The preview says how many and from which day. When that race is still there, the
+    training goes on to it, and the preview names the sports that go out.
   - On a plan that is under way new answers about the start change nothing. The form says so
     and offers to start again from the next week, or to go on with the plan.
 - **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,

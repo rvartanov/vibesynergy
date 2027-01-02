@@ -454,11 +454,12 @@ sizes and key sessions they have.
   day goes, as below.
 - **What an earlier plan has left** after the last day of a new one (`plan_builder.merge`, for every
   builder) is taken out with its weeks and goals after a block, and after a plan for a race when the
-  race it led to is gone from the calendar or is no longer a main race. The preview says how many
+  race it led to is gone from the calendar. The preview says how many
   workouts that are and from which day, and an undo brings them back. Races stay, and so does what
-  the athlete or the AI coach agreed on. Is that later race still a main race, then nothing is taken
-  out: the season goes on to it, and the preview says so. A rebuild the app does by itself, without
-  a preview, takes nothing out.
+  the athlete or the AI coach agreed on. Is that later race still there, then the season
+  goes on to it: its workouts are planned again, and the preview says so and names each sport the
+  new season has no more, with how many workouts go. A rebuild without a preview that the athlete
+  confirmed (the app's own, a replan, a change by the AI coach) takes nothing out.
 - **A strength goal the AI coach set** for a week stays at a rebuild, with a template or without. It
   goes when strength is off or the week would be longer than the athlete's hours; the preview names
   it (`coach_strength`).

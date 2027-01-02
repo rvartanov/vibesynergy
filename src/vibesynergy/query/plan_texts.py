@@ -1595,12 +1595,16 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
 
 def _goes_on(flag: dict[str, Any], tr: i18n.Translator) -> str:
     """The season goes on to the race that the earlier plan was for."""
-    return tr(
-        "After this race the training goes on to {race} on {date}, still a main race of yours. "
-        "The workouts up to it are planned again.",
+    out = tr(
+        "After this race the training goes on to {race} on {date}. The workouts up to it are "
+        "planned again.",
         race=flag["race"],
         date=format_user_date(date.fromisoformat(flag["date"])),
     )
+    if drops := flag.get("drops"):
+        sports = ", ".join(f"{sport_word(s, tr)} ({n})" for s, n in drops.items())
+        out += " " + tr("Workouts of these sports go out after this race: {sports}.", sports=sports)
+    return out
 
 
 def _after_plan(flag: dict[str, Any], tr: i18n.Translator) -> str:

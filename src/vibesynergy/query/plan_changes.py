@@ -883,6 +883,7 @@ def preview(
                 horizon_end=horizon_end,
                 dry_run=True,
                 create=out["new_plan"],
+                previewed=True,
             )
         except ValueError as exc:
             out["error"] = str(exc)
@@ -1351,6 +1352,7 @@ def follow(
     agreements_after: dict[str, Any] | None = None,
     choice: dict[str, Any] | None = None,
     queue: bool = True,
+    previewed: bool = False,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
     affected week (one revision with its notice), then the replan is queued without the
@@ -1369,6 +1371,7 @@ def follow(
     ``choice``: the settings before and after the change (``template_season.choice``), so the
     undo of the plan it makes puts them back.
     ``queue``: False when another change that queues the replan follows right after.
+    ``previewed``: the athlete confirmed a preview of this change (``plan_builder.apply``).
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
     nothing is queued (that run is the replan). While another revision runs, the change
@@ -1568,6 +1571,7 @@ def follow(
                 horizon_end=horizon_end,
                 into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
                 create=first_plan,
+                previewed=previewed,
             )
 
         try:
@@ -1641,6 +1645,7 @@ def commit(
     when: str | None = None,
     interrupted: dict[str, Any] | None = None,
     seen: str | None = None,
+    previewed: bool = False,
 ) -> dict[str, Any]:
     """Doorvoeren: save the edits, then ``follow`` (the engine at once, the replan queued
     without the quiet wait). ``author`` writes the races (``portal``); ``builder_author``
@@ -1656,7 +1661,8 @@ def commit(
     ``seen``: the token of the preview the athlete looked at. It is compared with a fresh
     one right here, before anything is written; on a difference nothing is saved and the
     answer is ``changed`` with the new preview and its token, for the athlete to confirm
-    again. Without it the change is carried out as before."""
+    again. Without it the change is carried out as before. ``previewed``: the athlete confirmed
+    the preview earlier, and the change waited since (``replan.release``)."""
     from vibesynergy.coach_runner import replan
     from vibesynergy.query import (
         equipment_plan,
@@ -1689,6 +1695,7 @@ def commit(
             "author": author,
             "builder_author": builder_author,
             "reason": reason,
+            "previewed": seen is not None or previewed,
         }
         out: dict[str, Any] = {
             "saved": [],
@@ -1731,6 +1738,7 @@ def commit(
         today=today,
         interrupted=interrupted,
         choice=template_season.choice(chosen_before or {}, wrote) if build else None,
+        previewed=seen is not None or previewed,
     )
     if only:
         followed["answers_only"] = True
