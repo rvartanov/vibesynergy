@@ -1,5 +1,5 @@
-"""A session that was recorded twice is on one bike or one pair of shoes, once (#1227), and the
-distance kept from a last service is corrected with it. Synthetic data only."""
+"""A session that was recorded twice is on one bike or one pair of shoes, once (#1227). Synthetic
+data only."""
 
 from __future__ import annotations
 
@@ -7,26 +7,17 @@ import json
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
-from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, select, text
-from typer.testing import CliRunner
+from sqlalchemy import select
 
-from vibesynergy.cli import main as cli
-from vibesynergy.cli.main import app
-from vibesynergy.core.config import load_settings
 from vibesynergy.derive import unify
 from vibesynergy.model import Activity
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import gear_map, gear_sessions, training, workout_gear, workouts
-from vibesynergy.runtime import Runtime
-from vibesynergy.store import db
+from vibesynergy.query import gear_map, training, workout_gear, workouts
 from vibesynergy.store.schema import (
     activity,
-    activity_gear,
     activity_unified,
-    gear_change,
     gear_default,
     gear_service,
 )
@@ -74,12 +65,9 @@ def _put(rt, source: str, record: Activity, at: datetime) -> None:
     unify.rebuild(rt.engine)
 
 
-def _ride(
-    rt, n: int = 0, *, first=None, second=None, late: int = 12, came: tuple = (None, None)
-) -> tuple[str, str]:
+def _ride(rt, n: int = 0, *, first=None, second=None, late: int = 12) -> tuple[str, str]:
     """One ride of 30 km and its second record of 29 km, ``late`` minutes later. ``first`` and
-    ``second``: the bike Strava gave it. ``came``: when each was first read, else two hours
-    after it began. The ids of the two."""
+    ``second``: the bike Strava gave it. The ids of the two."""
     begun = RIDE + timedelta(days=n)
     ids = []
     for name, start, sport, seconds, metres, bike in (
@@ -98,7 +86,7 @@ def _ride(
             name=name,
             extra={"gear_id": bike} if bike else {},
         )
-        _put(rt, source, record, came[name[0] == "b"] or begun + timedelta(hours=2))
+        _put(rt, source, record, begun + timedelta(hours=2))
         ids.append(f"{source}:{name}")
     return ids[0], ids[1]
 
@@ -254,280 +242,57 @@ def test_joined_or_apart_the_distance_is_the_same(rt, choice) -> None:
         assert _km(rt) == apart
 
 
-# --- the distance at the last service -------------------------------------------------------------
+# --- maintenance ----------------------------------------------------------------------------------
 
 
-def _service(rt, what: str, km: float | None, at: datetime, ref: str = ROAD) -> str:
-    """A service done at ``at``, as the version before this one kept it."""
+def _service(rt, what: str, km: float, ref: str = ROAD) -> None:
+    """Every 600 km; done at ``km``."""
     with rt.engine.begin() as conn:
         conn.execute(
             gear_service.insert().values(
-                id=f"svc_{what}", ref=ref, what=what, every_km=600, last_done=at.date(),
-                last_km=km, updated_at=at,
+                id=f"svc_{what}", ref=ref, what=what, every_km=600, last_done=RIDE.date(),
+                last_km=km, updated_at=RIDE,
             )
         )  # fmt: skip
-    return f"svc_{what}"
 
 
-def _done_by_the_old_version(rt, ident: str, km: float, at: datetime) -> None:
-    """It knows nothing of the newer columns."""
-    with rt.engine.begin() as conn:
-        conn.execute(
-            gear_service.update()
-            .where(gear_service.c.id == ident)
-            .values(last_km=km, last_done=at.date(), updated_at=at)
-        )
-
-
-def _choose(rt, record: str, main: str | None, at: datetime) -> None:
-    """Your choice on the page of the activity, made at ``at``."""
-    done = workout_gear.set_gear(rt.engine, rt.raw, record, main=main, extras=[], today=TODAY)
-    last = select(gear_change.c.id).order_by(gear_change.c.id.desc()).limit(1).scalar_subquery()
-    with rt.engine.begin() as conn:
-        conn.execute(
-            activity_gear.update().where(activity_gear.c.source_ref == record).values(updated_at=at)
-        )
-        if done["changed"]:
-            conn.execute(gear_change.update().where(gear_change.c.id == last).values(at=at))
-
-
-def _correct(rt) -> tuple[dict[str, float | None], list[str]]:
-    """The distance at each last service after the correction, and the lines on services. The
-    dry run says the same."""
-    dry: list[str] = []
-    gear_sessions.correct(rt.engine, rt.raw, dry_run=True, say=dry.append)
-    said: list[str] = []
-    gear_sessions.correct(rt.engine, rt.raw, say=said.append)
-    assert dry == said
-    return {k: v[0] for k, v in _stored(rt).items()}, [s for s in said if "last service" in s]
-
-
-def _stored(rt) -> dict[str, tuple]:
-    t = gear_service
+def _stored(rt) -> dict[str, float | None]:
     with rt.engine.connect() as conn:
-        rows = conn.execute(
-            select(t.c.what, t.c.last_km, t.c.last_km_before, t.c.counted_at == t.c.updated_at)
-        )
-        return {r[0]: tuple(r[1:]) for r in rows}
+        rows = conn.execute(select(gear_service.c.what, gear_service.c.last_km))
+        return {what: km for what, km in rows}
 
 
-def _serviced(rt) -> None:
-    """Ten rides; the chain before them, the tyres after four, the brakes after all."""
+def _services(rt) -> dict[str, tuple]:
+    bike = next(g for g in workouts.gear(rt.engine, rt.raw, TODAY)["gear"] if g["ref"] == ROAD)
+    return {s["what"]: (s["share"], s["state"]) for s in bike["services"]}
+
+
+def test_a_service_from_when_a_session_counted_twice_is_never_below_zero(rt) -> None:
+    """Ten rides of 30 and 29 km: 1590 km when each record counted, 1300 km now."""
     _defaults(rt)
     for n in range(10):
         _ride(rt, n)
-    _service(rt, "Chain", 1000.0, RIDE - timedelta(days=1))
-    _service(rt, "Tyres", 1236.0, RIDE + timedelta(days=3, hours=6))
-    _service(rt, "Brakes", 1590.0, RIDE + timedelta(days=12))
-    _service(rt, "Bell", None, RIDE + timedelta(days=12))
-
-
-def test_the_distance_since_a_service_stays_true(rt) -> None:
-    _serviced(rt)
-    said: list[str] = []
-    seen = gear_sessions.correct(rt.engine, rt.raw, dry_run=True, say=said.append)
-    assert seen == {"totals": 1, "services": 4, "changed": 2, "left": {}}
-    assert said[0] == "Road bike (strava:b1): total 1590.0 -> 1300.0 km" and len(said) == 3
-    assert "Road bike (strava:b1), Tyres: last service at 1236.0 -> 1120.0 km" in said
-    assert "Road bike (strava:b1), Brakes: last service at 1590.0 -> 1300.0 km" in said
-    assert _stored(rt)["Tyres"] == (1236.0, None, None)  # a dry run writes nothing
-
-    told: list[str] = []
-    assert gear_sessions.correct(rt.engine, rt.raw, say=told.append) == seen and told == said
-    after = {
-        "Chain": (1000.0, None, True),
-        "Tyres": (1120.0, 1236.0, True),
-        "Brakes": (1300.0, 1590.0, True),
-        "Bell": (None, None, True),
+    kept = {"Brakes": 1590.0, "Tyres": 1236.0, "Chain": 750.0, "Cassette": 690.0}
+    for what, km in kept.items():
+        _service(rt, what, km)
+    assert _services(rt) == {
+        "Brakes": (0.0, "ok"),  # 290 km above the total of now: nothing since
+        "Tyres": (0.11, "ok"),
+        "Chain": (0.92, "soon"),
+        "Cassette": (1.02, "due"),
     }
-    assert _stored(rt) == after
-    bike = next(g for g in workouts.gear(rt.engine, rt.raw, TODAY)["gear"] if g["ref"] == ROAD)
-    # Ten, six and no rides of 30 km since, of every 600 km.
-    shares = {s["what"]: s["share"] for s in bike["services"]}
-    assert shares == {"Chain": 0.5, "Tyres": 0.3, "Brakes": 0.0, "Bell": None}
-
-    again = gear_sessions.correct(rt.engine, rt.raw, say=told.append)
-    assert (again["services"], again["changed"]) == (0, 0) and _stored(rt) == after
-
-
-def test_a_correction_can_be_undone_and_done_again(rt) -> None:
-    _serviced(rt)
-    before = {what: km for what, (km, _, _) in _stored(rt).items()}
-    gear_sessions.correct(rt.engine, rt.raw)
-    once = _stored(rt)
-    assert gear_sessions.undo(rt.engine) == 2
-    assert {what: km for what, (km, _, _) in _stored(rt).items()} == before
-    assert gear_sessions.undo(rt.engine) == 0
-    gear_sessions.correct(rt.engine, rt.raw, by_hand=True)
-    assert _stored(rt) == once
-
-
-def test_a_service_from_now_on_is_right_already(rt) -> None:
-    _serviced(rt)
-    gear_sessions.correct(rt.engine, rt.raw)
-    with rt.engine.connect() as conn:
-        tyres = conn.scalar(select(gear_service.c.id).where(gear_service.c.what == "Tyres"))
-    workouts.service_done(rt.engine, tyres, raw=rt.raw, today=TODAY)
-    workouts.add_service(
-        rt.engine, ROAD, "Cables", every_km=600, every_days=None, raw=rt.raw, today=TODAY
-    )
-    gear_sessions.correct(rt.engine, rt.raw)
-    assert gear_sessions.undo(rt.engine) == 1  # the brakes only
-    stored = _stored(rt)
-    assert stored["Tyres"] == stored["Cables"] == (1300.0, None, True)
-
-
-def test_a_choice_made_after_the_service_was_not_in_its_distance(rt) -> None:
-    done = RIDE + timedelta(days=2)
-    for record in _ride(rt):
-        _choose(rt, record, ROAD, done + timedelta(days=1))
-    _service(rt, "Early", 1000.0, done)
-    _service(rt, "Late", 1059.0, RIDE + timedelta(days=9))
-    stored, said = _correct(rt)
-    assert stored == {"Early": 1000.0, "Late": 1030.0} and len(said) == 1
-
-
-def test_a_record_deleted_after_the_correction_changes_no_service(rt) -> None:
-    _defaults(rt)
-    _, second = _ride(rt)
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    gear_sessions.correct(rt.engine, rt.raw)
-    _delete(rt, second)
-    gear_sessions.correct(rt.engine, rt.raw)
-    assert _stored(rt)["Tyres"][0] == _km(rt)[ROAD] == 1030.0
-
-
-def test_a_second_record_that_came_after_the_service_was_not_in_its_distance(rt) -> None:
-    """Only Strava at the service; Garmin was connected later, with its history."""
-    _defaults(rt)
-    later = RIDE + timedelta(days=40)
-    for n in range(10):
-        _ride(rt, n, first="b1", came=(None, later))
-    _service(rt, "Chain", 1000.0, RIDE + timedelta(days=20))
-    _service(rt, "Cassette", 100.0, RIDE + timedelta(days=20))
-    stored, said = _correct(rt)
-    assert stored == {"Chain": 1000.0, "Cassette": 100.0}
-    assert said == [
-        "Road bike (strava:b1), Cassette: last service at 100.0 km left alone: "
-        "it was not the gear's total of that moment "
-        "(1000.0 km, or 1000.0 km with each session once)"
-    ]
-
-
-def test_a_record_that_was_read_again_since_was_there_at_the_service(rt) -> None:
-    """Renamed after the service: read again, but it came in before it."""
-    _defaults(rt)
-    first, _ = _ride(rt)
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    again = Activity(
-        "a0", RIDE, RIDE.date(), "cycling", moving_s=3600, distance_m=30_000.0, avg_hr=140, name="x"
-    )
-    _put(rt, first.split(":")[0], again, RIDE + timedelta(days=5))
-    assert _correct(rt)[0] == {"Tyres": 1030.0}
-
-
-def test_the_total_follows_the_gear_list_of_that_moment(rt) -> None:
-    _defaults(rt)
-    _ride(rt)
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    _list(rt, RIDE + timedelta(days=3), road=1_400_000)
-    assert _correct(rt)[0] == {"Tyres": 1030.0}
-
-
-def test_without_the_gear_list_of_that_moment_a_distance_is_left_alone(runtime) -> None:
-    _defaults(runtime)
-    _ride(runtime)
-    _service(runtime, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    _list(runtime, RIDE + timedelta(days=3))
-    stored, said = _correct(runtime)
-    assert stored == {"Tyres": 1059.0}
-    assert said[0].endswith("left alone: the gear list of that moment is not kept")
-
-
-def test_a_choice_saved_again_after_the_service_was_in_its_distance(rt) -> None:
-    records = _ride(rt)
-    for record in records:
-        _choose(rt, record, ROAD, RIDE + timedelta(hours=3))
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    _choose(rt, records[0], ROAD, RIDE + timedelta(days=2))
-    assert _correct(rt)[0] == {"Tyres": 1030.0}
-
-
-@pytest.mark.parametrize("since", [TRAINER, None, workouts.NO_GEAR])
-def test_a_choice_changed_after_the_service_is_taken_from_the_history(rt, since) -> None:
-    records = _ride(rt)
-    for record in records:
-        _choose(rt, record, ROAD, RIDE + timedelta(hours=3))
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    for record in records:
-        _choose(rt, record, since, RIDE + timedelta(days=2))
-    assert _correct(rt)[0] == {"Tyres": 1030.0}
-
-
-def test_two_choices_of_which_the_first_is_not_known_are_left_alone(rt) -> None:
-    """One on each bike; both saved again since, so the history no longer says which is later."""
-    first, second = _ride(rt)
-    _choose(rt, first, ROAD, RIDE + timedelta(hours=3))
-    _choose(rt, second, TRAINER, RIDE + timedelta(hours=4))
-    _service(rt, "Tyres", 1030.0, RIDE + timedelta(days=1))
-    for record, main in ((second, TRAINER), (first, ROAD)):
-        _choose(rt, record, main, RIDE + timedelta(days=2))
-    stored, said = _correct(rt)
-    assert stored == {"Tyres": 1030.0}
-    assert said[0].endswith("left alone: it is not certain which gear a session was on then")
-
-
-def test_a_distance_that_was_not_the_total_is_left_alone(rt) -> None:
-    """From a page that was open since before the ride, for example."""
-    _defaults(rt)
-    _ride(rt)
-    _service(rt, "Tyres", 20.0, RIDE + timedelta(days=1))
-    _service(rt, "Chain", 1030.0, RIDE + timedelta(days=1))  # right already
-    stored, said = _correct(rt)
-    assert stored == {"Tyres": 20.0, "Chain": 1030.0} and len(said) == 1
-    assert "1059.0 km, or 1030.0 km with each session once" in said[0]
-
-
-def test_records_joined_since_the_service_are_named(rt) -> None:
-    """One activity now: whether it was two at the service is not kept."""
-    _defaults(rt)
-    _ride(rt, late=0)
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    with rt.engine.begin() as conn:
-        conn.execute(activity.update().values(sport="cycling"))
-    unify.rebuild(rt.engine)
-    assert len(workouts._group_gear(rt.engine)) == 1  # pyright: ignore[reportPrivateUsage]
-    stored, said = _correct(rt)
-    assert stored == {"Tyres": 1059.0} and "left alone" in said[0]
-
-
-def test_a_default_that_was_replaced_after_the_service_leaves_it_alone(rt) -> None:
-    """Which default there was before is not kept."""
-    _defaults(rt)
-    _ride(rt)
-    _service(rt, "Tyres", 1059.0, RIDE + timedelta(days=1))
-    _choose(rt, "garmin:a0", ROAD, RIDE + timedelta(days=2))
-    _defaults(rt, TRAINER, TRAINER, since=(RIDE + timedelta(days=3)).date())
-    stored, said = _correct(rt)
-    assert stored == {"Tyres": 1059.0} and "it was not the gear's total" in said[0]
-
-
-def test_a_service_the_old_version_stores_during_the_upgrade(rt) -> None:
-    _serviced(rt)
-    gear_sessions.correct(rt.engine, rt.raw)
-    _done_by_the_old_version(rt, "svc_Tyres", 1590.0, RIDE + timedelta(days=13))
-    assert gear_sessions.undo(rt.engine) == 1  # the brakes; the tyres have another service now
-    assert _stored(rt)["Tyres"][0] == 1590.0
-    gear_sessions.correct(rt.engine, rt.raw)
-    assert _stored(rt)["Tyres"] == (1300.0, 1590.0, True)
-    assert _stored(rt)["Brakes"][0] == 1590.0  # put back, and left so
-    assert gear_sessions.undo(rt.engine) == 1 and _stored(rt)["Tyres"][0] == 1590.0
+    _list(rt, RIDE + timedelta(days=20), road=1_350_000)
+    assert _services(rt)["Brakes"] == (0.1, "ok")  # counts again from above the stored distance
+    assert _stored(rt) == kept
 
 
 def test_a_service_is_stored_at_the_total_of_now(rt) -> None:
     """Whatever distance an open page has."""
-    _serviced(rt)
-    gear_sessions.correct(rt.engine, rt.raw)
+    _defaults(rt)
+    for n in range(10):
+        _ride(rt, n)
+    _service(rt, "Tyres", 1236.0)
+    _service(rt, "Brakes", 1590.0)
     client = TestClient(create_portal_app(rt), base_url="http://localhost")
     headers = {"x-vibesynergy": "portal"}
     item = {"what": "Cables", "every_km": 600, "km_now": 1590.0}
@@ -538,7 +303,12 @@ def test_a_service_is_stored_at_the_total_of_now(rt) -> None:
     ):
         assert client.post(f"/api/gear/{path}", json=body, headers=headers).status_code == 200
     stored = _stored(rt)
-    assert {stored[k] for k in ("Cables", "Tyres", "Brakes")} == {(1300.0, None, True)}
+    assert {stored[k] for k in ("Cables", "Tyres", "Brakes")} == {1300.0}
+
+
+def _choose(rt, record: str, main: str | None) -> None:
+    """Your choice on the page of the activity."""
+    workout_gear.set_gear(rt.engine, rt.raw, record, main=main, extras=[], today=TODAY)
 
 
 # --- what the activity page names -----------------------------------------------------------------
@@ -556,11 +326,11 @@ def test_the_page_of_either_record_names_the_gear_that_counts(rt) -> None:
         }
 
     assert named() == {(ROAD, "default")}
-    _choose(rt, records[1], TRAINER, RIDE + timedelta(hours=3))
+    _choose(rt, records[1], TRAINER)
     assert named() == {(TRAINER, "own")}
     # The sync with Strava and Garmin goes by each record's own gear.
     assert workout_gear.current(rt.engine, records[0])["main"] == ROAD
-    _choose(rt, records[0], None, RIDE + timedelta(hours=4))  # automatic again, on the other page
+    _choose(rt, records[0], None)  # automatic again, on the other page
     assert named() == {(ROAD, "default")}
 
 
@@ -604,102 +374,3 @@ def test_for_an_ai_the_streams_are_not_read_for_it(rt, monkeypatch) -> None:
     assert _km(rt)[ROAD] == 1030.0
     with pytest.raises(Exception, match="Parquet"):  # the totals of training do read it
         training.second_records(rt.engine, RIDE.date(), RIDE.date())
-
-
-# --- the upgrade and the command ------------------------------------------------------------------
-
-
-def _downgrade(engine) -> None:
-    cfg = db._alembic_config()  # pyright: ignore[reportPrivateUsage]
-    with engine.begin() as conn:
-        cfg.attributes["connection"] = conn
-        command.downgrade(cfg, "0119")
-
-
-def test_the_upgrade_corrects_and_the_downgrade_puts_back(env) -> None:
-    runner = CliRunner()
-
-    def run(*args: str) -> str:
-        result = runner.invoke(app, list(args))
-        assert result.exit_code == 0, result.output
-        return result.output
-
-    run("init")
-    runtime = Runtime.open(load_settings())
-    try:
-        _list(runtime, RIDE - timedelta(days=30))
-        _serviced(runtime)
-        _downgrade(runtime.engine)
-        line = "Gear: Road bike (strava:b1), Tyres: last service at 1236.0 -> 1120.0 km"
-        # A look before the upgrade.
-        shown = run("gear", "correct", "--dry-run")
-        assert line in shown and "nothing written" in shown
-        assert line in run("db", "upgrade")
-        assert _stored(runtime)["Tyres"] == (1120.0, 1236.0, True)
-        assert "Gear:" not in run("db", "upgrade")
-        assert run("gear", "correct").strip() == "Gear: nothing left to correct."
-        undone = run("gear", "correct", "--undo")
-        assert "2 put back" in undone and "too low or negative" in undone
-        # It holds: no upgrade and no start of the service corrects again, only you do.
-        for _ in range(2):
-            assert "Gear:" not in run("db", "upgrade")
-            cli._count_gear_once(runtime, upgraded=False)  # pyright: ignore[reportPrivateUsage]
-            assert _stored(runtime)["Tyres"][0] == 1236.0
-        assert "2 with a new distance" in run("gear", "correct", "--dry-run")
-        assert "2 with a new distance" in run("gear", "correct")
-        assert _stored(runtime)["Tyres"] == (1120.0, 1236.0, True)
-        _downgrade(runtime.engine)
-        with runtime.engine.connect() as conn:
-            kept = conn.execute(text("SELECT last_km FROM gear_service WHERE what = 'Tyres'"))
-            assert kept.scalar() == 1236.0
-        columns = {c["name"] for c in inspect(runtime.engine).get_columns("gear_service")}
-        assert not columns & {"last_km_before", "counted_at"}
-    finally:
-        runtime.close()
-
-
-def test_the_end_says_how_many_are_left_alone_and_why(env) -> None:
-    CliRunner().invoke(app, ["init"])
-    runtime = Runtime.open(load_settings())
-    try:
-        _list(runtime, RIDE - timedelta(days=30))
-        _serviced(runtime)
-        _service(runtime, "Cables", 1500.0, RIDE + timedelta(days=12))
-        _service(runtime, "Pedals", 1400.0, RIDE + timedelta(days=12))
-        _service(runtime, "Headset", 1059.0, RIDE + timedelta(days=12), "strava:gone")
-        _choose(runtime, "strava:b0", ROAD, RIDE + timedelta(days=20))
-        with runtime.engine.begin() as conn:
-            conn.execute(activity_gear.update().values(ref="strava:gone"))
-        _downgrade(runtime.engine)
-        for command_line in (["gear", "correct", "--dry-run"], ["db", "upgrade"]):
-            lines = CliRunner().invoke(app, command_line).output.splitlines()
-            end = [line.removeprefix("Gear: ") for line in lines if line.startswith("Gear: ")][-3:]
-            assert end[0].startswith("7 maintenance item(s) checked, ")
-            assert ", 3 left alone" in end[0]
-            assert end[1:] == [
-                "left alone, 2: it was not the gear's total of that moment",
-                "left alone, 1: the gear list of that moment is not kept",
-            ]
-    finally:
-        runtime.close()
-
-
-def test_down_and_up_again_keeps_a_service_that_was_right(rt) -> None:
-    _serviced(rt)
-    gear_sessions.correct(rt.engine, rt.raw)
-    at = RIDE + timedelta(days=13)
-    with rt.engine.begin() as conn:  # done with this version: each session once already
-        conn.execute(
-            gear_service.update()
-            .where(gear_service.c.what == "Chain")
-            .values(last_km=1300.0, updated_at=at, counted_at=at)
-        )
-    _done_by_the_old_version(rt, "svc_Brakes", 1590.0, at)
-    _downgrade(rt.engine)
-    with rt.engine.connect() as conn:
-        rows = {r.what: r.last_km for r in conn.execute(text("SELECT * FROM gear_service"))}
-    assert rows == {"Chain": 1300.0, "Tyres": 1236.0, "Brakes": 1590.0, "Bell": None}
-    rt.migrate()
-    stored, said = _correct(rt)
-    assert stored == {"Chain": 1300.0, "Tyres": 1120.0, "Brakes": 1300.0, "Bell": None}
-    assert len(said) == 2
