@@ -289,8 +289,8 @@ cannot run ten minutes in one go, a judgement on the goal time of a triathlon, a
 ### The wizard's answers
 
 `GET /api/plan/start-answers?sport=` (`query/start_answers.py`) gives every question of the
-wizard a value beforehand, for the owner only (never behind a share link) and only while plan
-templates are switched on. Without `sport` it is that of the builder's settings. It holds codes
+wizard a value beforehand, for the owner only (never behind a share link) and not with plan
+templates switched off. Without `sport` it is that of the builder's settings. It holds codes
 and numbers; the page makes the sentences. Nothing is written.
 
 - Per sport: `longest`, `week` and `quality` in minutes, `sessions` (how many a usual week has),
@@ -356,7 +356,7 @@ the answers it starts with and the functions that keep the outcome or a threshol
 
 ### The form
 
-`js/plan_form.js` (Plan → Build a plan, only with the switch on) puts the wizard between the goal
+`js/plan_form.js` (Plan → Build a plan, not with the switch off) puts the wizard between the goal
 and the way the plan is made. `GET /api/plan/form` has the goals and methods, each with a code
 when there is no template for it (`query/plan_start.py`).
 
@@ -450,7 +450,19 @@ sizes and key sessions they have.
 - **The test** is left out when tests are off in the settings, or when the last week is too small
   for it. The plan then says so.
 - **Its end is shown**: a note on the last day in the calendar, a mark in the season chart, and a
-  sentence in the preview. Nothing is planned after it.
+  sentence in the preview. Nothing is planned after it: what an earlier plan still has after that
+  day goes, as below.
+- **What an earlier plan has left** after the last day of a new one (`plan_builder.merge`, for every
+  builder) is taken out with its weeks and goals after a block, and after a plan for a race when the
+  race it led to is gone from the calendar. The preview says how many
+  workouts that are and from which day, and an undo brings them back. Races stay, and so does what
+  the athlete or the AI coach agreed on. Is that later race still there, then the season
+  goes on to it: its workouts are planned again, and the preview says so and names each sport the
+  new season has no more, with how many workouts go. A rebuild without a preview that the athlete
+  confirmed (the app's own, a replan, a change by the AI coach) takes nothing out.
+- **A strength goal the AI coach set** for a week stays at a rebuild, with a template or without. It
+  goes when strength is off or the week would be longer than the athlete's hours; the preview names
+  it (`coach_strength`).
 - **A race inside the block**: an A race, or one on its last day, is refused with the reason; the
   form offers to go toward that race. A smaller race is planned around as in any season.
 
@@ -637,9 +649,12 @@ athlete does by hand is stored, with its cost named once.
 
 ## A plan from a template
 
-`query/template_season.py` connects the templates to the plan builder. It is behind a switch that
-is off: the environment variable `VIBESYNERGY_PLAN_TEMPLATES=1` and the builder setting
-`builder = "template"`. With the switch off the setting does not exist and the builder does what
+`query/template_season.py` connects the templates to the plan builder. Templates are on, unless the
+environment variable `VIBESYNERGY_PLAN_TEMPLATES` is `0`; a plan comes from one when the builder
+setting is `builder = "template"`, which the plan form sets. A plan the week calculation made stays
+with it, also in a rebuild, until the athlete makes a new plan in the form. The ready-made plans
+for 10 km and the half marathon are not offered beside the form (`ready_plans.offered`); one that
+is in the calendar stays and can be undone. With the switch off the setting does not exist and the builder does what
 it did: `builder` in a change of settings is an unknown setting like any other, and a choice
 that was stored while the switch was on is not read and not stored again. A plan made from a
 template stays as it is when the switch goes off, and can be moved and skipped; the next whole

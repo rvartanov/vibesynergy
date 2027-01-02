@@ -12,7 +12,13 @@ from season_life import Life
 from test_template_season import MONDAY
 
 from vibesynergy.core.config import load_settings
-from vibesynergy.query import athlete_threshold, plan_blocks, plan_next_block, template_season
+from vibesynergy.query import (
+    athlete_threshold,
+    plan_blocks,
+    plan_next_block,
+    plan_revision,
+    template_season,
+)
 from vibesynergy.runtime import Runtime
 
 END = MONDAY + timedelta(weeks=12, days=-1)
@@ -339,7 +345,7 @@ def test_an_ai_coach_cannot_propose_the_next_block(who):
 
 def test_with_the_switch_off_there_is_no_offer(who, monkeypatch):
     _to_test(who)
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     who.night()
     assert _waiting(who) == []
     assert plan_next_block.offer(who.rt.engine, who.rt.settings.data_dir, who.day, "en") is None
@@ -447,7 +453,7 @@ def test_the_end_of_a_block_of_the_ai_coach_gets_the_ordinary_notice(who):
 
 
 def test_with_the_switch_off_the_ordinary_notice_comes_and_a_setting_says_why(who, monkeypatch):
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     who.at(END - timedelta(weeks=3))
     said = str(who.settings(hours_max=5))
     assert "no main race" not in said and "geen hoofdwedstrijd" not in said, said
@@ -908,3 +914,280 @@ def test_switching_core_on_shows_in_the_hours_of_every_week_of_the_list(who):
         for side, drawn in (("before", week["was"]), ("after", week)):
             total = sum(x["s"] or 0 for x in drawn["planned"].values())
             assert row[side] and round(60 * row[side]["hours"]) == round(total / 60), row
+
+
+def test_a_block_is_no_smaller_than_its_hours_ask(who):
+    """Running 147 minutes a week now: at three hours the running of week 1 is what two hours
+    have, with the strength beside it, and not less because the steps down were large."""
+    run = {"week": 147, "longest": 60, "quality": 15}
+    start = {"day": str(who.day), "run": run}
+    weeks = {}
+    for hours in (2, 3):
+        chosen = {"hours_min": None, "hours_max": hours, "strength": True}
+        season = _seasons(who, training_days=[1, 3, 6], starting_point=start, **chosen)
+        weeks[hours] = [w["sessions"] for w in season["weeks"]]
+        assert max(sum(s["minutes"] for s in w) for w in weeks[hours]) <= 60 * hours
+
+    def running(hours: int) -> int:
+        return sum(s["minutes"] for s in weeks[hours][0] if s["sport"] == "run")
+
+    assert running(3) >= running(2) > 90
+    assert any(s["sport"] == "strength" for s in weeks[3][0])
+
+
+def _everything(who: Life) -> dict[str, list[tuple[Any, ...]]]:
+    """The weeks, the goals per week and the sessions of the plan as they are stored."""
+    from sqlalchemy import select
+
+    from vibesynergy.store import schema
+
+    out = {}
+    with who.rt.engine.connect() as conn:
+        for name in ("plan_week", "plan_target", "plan_session"):
+            table = getattr(schema, name)
+            kept = [c for c in table.c if c.name not in ("version", "created_at", "updated_at")]
+            rows = conn.execute(select(*kept).where(table.c.plan_id == who.plan_id())).all()
+            out[name] = sorted(tuple(map(str, r)) for r in rows)
+        end = select(schema.plan.c.end).where(schema.plan.c.id == who.plan_id())
+        out["end"] = [(str(conn.execute(end).scalar()),)]
+    return out
+
+
+def test_nothing_of_an_earlier_plan_stays_after_the_block_and_the_preview_says_so(who):
+    """A plan for a later race is there; the block ends before it. What is left of that plan
+    goes, the race and what the athlete agreed on stay, and an undo brings it all back."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_week as w
+
+    race = _race(who, 20)
+    _make(who, race, "pyramidal")
+    later = who.sessions(AFTER, AFTER + timedelta(weeks=12))
+    assert len(later) > 20
+    mine = next(s for s in later if s["date"] >= AFTER + timedelta(weeks=2))
+    to = mine["date"] + timedelta(days=1)
+    who.ask("plan/session/move", {"session_id": mine["id"], "date": str(to)})
+    before = _everything(who)
+    _make(who, "block:fit:run", "stayfit")
+    left = who.sessions(AFTER, AFTER + timedelta(weeks=12))
+    assert [(s["name"], s["date"]) for s in left] == [(mine["name"], to)]
+    with who.rt.engine.connect() as conn:
+        last = conn.execute(select(w.c.monday).where(w.c.plan_id == who.plan_id())).scalars()
+        assert max(last) == LAST
+    (seen,) = [said[3]["data"] for said in who.said if said[1] == "plan/preview"][-1:]
+    (note,) = [x["text"] for x in seen["warnings"] if x["kind"] == "after_plan"]
+    assert f"{len(later) - 1} trainingen" in note and "gaan eruit" in note
+    drawn = {c["start"] for c in seen["chart"]["weeks"] if c["planned"]}
+    assert max(drawn) == str(to - timedelta(days=to.weekday()))
+    assert race in {r["id"] for r in who.races()}
+    revision = who.get("plan/revisions")["revisions"][0]
+    who.ask(f"plan/revisions/{revision['id']}/revert", {})
+    assert _everything(who) == before
+
+
+def _weeks(who: Life, race: str) -> dict[str, Any]:
+    """A plan from the week calculation, through the preview to the calendar."""
+    chosen = {"goal": {"race": race}, "sport": "run", "distance": "10k", "type": "road"}
+    chosen |= {"method": "pyramidal", "training_days": [1, 3, 5, 6], "hours_max": 7}
+    edits = [{"subject": "settings", "settings": chosen}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    return who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+
+
+def _told(who: Life, kind: str) -> list[str]:
+    (seen,) = [said[3]["data"] for said in who.said if said[1] == "plan/preview"][-1:]
+    return [x["text"] for x in seen["warnings"] if x["kind"] == kind]
+
+
+@pytest.mark.parametrize("switch", ["0", "1"])
+@pytest.mark.parametrize("race", ["gone", "main", "smaller"])
+def test_a_plan_for_an_earlier_race_leaves_nothing_of_a_plan_whose_race_is_gone(
+    who, monkeypatch, switch, race
+):
+    """The plan was for a race in week 20, and the next one is for a race in week 11. With the
+    later race gone, what is left of its plan goes, and the preview says how much and from which
+    day; else the training goes on to it, and the preview says that."""
+    monkeypatch.setenv(template_season.ENV, switch)
+
+    def make(ident: str) -> None:
+        _weeks(who, ident) if switch == "0" else _make(who, ident, "pyramidal")
+
+    after = MONDAY + timedelta(weeks=12)
+    old = _race(who, 20)
+    make(old)
+    later = who.sessions(after, after + timedelta(weeks=12))
+    assert len(later) > 20
+    mine = next(s for s in later if s["date"] >= after + timedelta(weeks=2))
+    to = mine["date"] + timedelta(days=1)
+    who.ask("plan/session/move", {"session_id": mine["id"], "date": str(to)})
+    if race == "gone":
+        who.ask(f"races/{old}/delete", {})
+    elif race == "smaller":
+        body = {"name": "Made-up Race", "date": str(MONDAY + timedelta(weeks=20, days=6))}
+        who.ask(f"races/{old}", body | {"sport": "run", "priority": "B", "distance_km": 10})
+    before = _everything(who)
+    make(_race(who, 11))
+    left = who.sessions(after, after + timedelta(weeks=12))
+    if race == "gone":
+        assert [(s["name"], s["date"]) for s in left] == [(mine["name"], to)]
+        (note,) = _told(who, "after_plan")
+        first = min(s["date"] for s in later)
+        assert f"{len(later) - 1} trainingen" in note and f"{first:%d-%m-%Y}" in note
+        assert not _told(who, "goes_on")
+    else:
+        assert len(left) > 20 and mine["name"] in {s["name"] for s in left if s["date"] == to}
+        (note,) = _told(who, "goes_on")
+        assert "Made-up Race" in note and not _told(who, "after_plan")
+    revision = who.get("plan/revisions")["revisions"][0]
+    who.ask(f"plan/revisions/{revision['id']}/revert", {})
+    assert _everything(who) == before
+
+
+@pytest.mark.parametrize("added", [False, True])
+def test_a_running_plan_before_a_triathlon_names_the_sports_that_go_out(who, added):
+    """The triathlon is still there, so the training goes on to it, with running only, and with
+    the swims the AI coach added where the week is as it was (``added``)."""
+    day = MONDAY + timedelta(weeks=20, days=6)
+    who.settings(
+        goal={"race": who.race(day, "triathlon", 51.5)},
+        sport="triathlon",
+        distance="olympic",
+        type="road",
+        method="friel",
+        hours_min=5,
+        hours_max=9,
+    )
+    after = MONDAY + timedelta(weeks=12)
+
+    def sports() -> dict[str, int]:
+        rows = [s["sport"] for s in who.sessions(after, day)]
+        return {x: sum(x in name for name in rows) for x in ("Swim", "Ride", "Run")}
+
+    if added:
+        busy = {s["date"] for s in who.sessions(after, day)}
+        free = [
+            after + timedelta(days=n) for n in range(49) if after + timedelta(days=n) not in busy
+        ]
+        plan_revision.amend(
+            who.rt.engine,
+            who.get("plan/revisions")["revisions"][0]["id"],
+            today=who.day,
+            horizon_end=who.day + timedelta(days=14),
+            sessions=[
+                {
+                    "id": f"{who.plan_id()}-{d}",
+                    "date": d,
+                    "sport": "Swim",
+                    "name": "Made-up swim",
+                    "description": "- 30m Z2 HR",
+                    "duration_s": 1800,
+                }
+                for d in free
+            ],
+            own=True,
+            reason="more swimming",
+            author="client:agent-a",
+        )
+    had, before = sports(), _everything(who)
+    assert had["Swim"] > 5 and had["Ride"] > 5
+    _weeks(who, _race(who, 11))
+    now = sports()
+    assert now["Ride"] == 0 < now["Run"] and (now["Swim"] > 0) == added
+    (note,) = _told(who, "goes_on")
+    assert f"zwemmen ({had['Swim'] - now['Swim']})" in note and f"fietsen ({had['Ride']})" in note
+    assert "hardlopen" not in note
+    revision = who.get("plan/revisions")["revisions"][0]
+    who.ask(f"plan/revisions/{revision['id']}/revert", {})
+    assert _everything(who) == before
+
+
+@pytest.mark.parametrize("how", ["replan", "setting", "confirmed"])
+def test_a_rebuild_without_a_preview_takes_nothing_of_an_earlier_plan_out(who, how):
+    """Without a preview nobody is told, so what is left stays until the athlete looks."""
+    from vibesynergy.query import plan_changes, plan_replan
+
+    old = _race(who, 20)
+    _make(who, old, "pyramidal")
+    after = MONDAY + timedelta(weeks=12)
+    later = [(s["id"], s["date"]) for s in who.sessions(after, after + timedelta(weeks=12))]
+    who.ask(f"races/{old}/delete", {})
+    new = _race(who, 11)
+    here = (who.rt.engine, who.rt.settings.data_dir, who.day)
+
+    def left() -> list[tuple[str, date]]:
+        return [(s["id"], s["date"]) for s in who.sessions(after, after + timedelta(weeks=12))]
+
+    if how == "replan":
+        plan_changes.save_settings(here[1], {"goal": {"race": new}}, engine=here[0], today=who.day)
+        assert plan_replan.apply(*here, reason="made up", author="client:agent-a")["revision"]
+    elif how == "setting":  # the AI coach's settings tool
+        plan_changes.save_settings(
+            here[1], {"goal": {"race": new}, "hours_max": 6}, engine=here[0], today=who.day
+        )
+        done = plan_changes.follow(
+            who.rt, settings=["goal", "hours_max"], author="client:agent-a", today=who.day
+        )
+        assert done["revision"], done
+    else:  # confirmed without a preview
+        who.settings(goal={"race": new})
+    assert left() == later
+    if how == "setting":  # the next change with a preview names it and takes it out
+        edits = [{"subject": "settings", "settings": {"hours_max": 7}}]
+        # What an AI coach reads before it changes a setting: that takes nothing out.
+        read = plan_changes.preview(here[0], here[1], who.day, edits, previewed=False)
+        assert read["error"] is None and "after_plan" not in {x["kind"] for x in read["warnings"]}
+        seen = who.ask("plan/preview", {"edits": edits})
+        assert len(_told(who, "after_plan")) == 1
+        who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+        assert left() == []
+
+
+@pytest.mark.parametrize("tuned", [False, True])
+@pytest.mark.parametrize("how", ["fits", "off", "hours"])
+def test_the_strength_the_ai_coach_set_stays_in_a_template_plan_while_it_fits(who, how, tuned):
+    """Another number of hours builds the plan again. The goal goes when strength is off or the
+    week would be longer than the hours, and the preview says so."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_target as t
+    from vibesynergy.store.schema import plan_week as w
+
+    def goal(n: int) -> float | None:
+        with who.rt.engine.connect() as conn:
+            mine = (t.c.plan_id == who.plan_id(), t.c.week == n, t.c.sport == "strength")
+            return conn.execute(select(t.c.time_s).where(*mine)).scalar()
+
+    start = {"day": str(who.day), "run": {"week": 200, "longest": 75, "quality": 15}}
+    _make(who, _race(who, 16), "pyramidal", hours_max=7, strength=True, starting_point=start)
+    n = next(n for n in range(3, 12) if goal(n))
+    seconds = 18000 if how == "hours" else 5400
+    assert goal(n) != seconds
+    why = {"reason": "more strength", "author": "client:agent-a"}
+    if tuned:  # as its own change in the revision that made the plan
+        with who.rt.engine.connect() as conn:
+            here = (w.c.plan_id == who.plan_id(), w.c.n == n)
+            monday = conn.execute(select(w.c.monday).where(*here)).scalar()
+        plan_revision.amend(
+            who.rt.engine,
+            who.get("plan/revisions")["revisions"][0]["id"],
+            today=who.day,
+            horizon_end=who.day + timedelta(days=14),
+            targets=[{"monday": monday, "sport": "strength", "time_s": seconds}],
+            own=True,
+            **why,
+        )
+    else:
+        plan_model.set_target(who.rt.engine, week=n, sport="strength", time_s=seconds, **why)
+    assert goal(n) == seconds
+    change = {"strength": False} if how == "off" else {"hours_max": 5}
+    edits = [{"subject": "settings", "settings": change}]
+    seen = who.ask("plan/preview", {"edits": edits})
+    done = who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
+    assert done["revision"], done
+    told = _told(who, "coach_strength")
+    if how == "fits":
+        assert goal(n) == seconds and told == []
+    else:
+        assert goal(n) != seconds and len(told) == 1
+        assert ("uit staat" if how == "off" else "past niet meer") in told[0]

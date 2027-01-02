@@ -91,7 +91,7 @@ def seeded(runtime):
 
 @pytest.fixture
 def off(monkeypatch):
-    monkeypatch.delenv(template_season.ENV, raising=False)
+    monkeypatch.setenv(template_season.ENV, "0")
 
 
 def _settings(rt, weeks: int = 12, *, plan: bool = True, **chosen: Any) -> date:
@@ -314,7 +314,7 @@ def test_switched_off_a_stored_choice_is_left_out_and_not_refused(runtime, on, m
     _settings(runtime, **RUN_10K)
     data_dir = runtime.settings.data_dir
     assert prefs.load(data_dir)["plan_builder"]["builder"] == "template"
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     assert "builder" not in plan_builder.chosen_settings(data_dir)
     prefs.save(data_dir, {"plan_builder": prefs.load(data_dir)["plan_builder"]})
     assert "builder" not in prefs.load(data_dir)["plan_builder"]
@@ -496,7 +496,7 @@ def test_the_answers_are_stored_in_minutes_and_can_be_taken_back(on):
 def test_switched_off_the_answers_do_not_exist(runtime, on, monkeypatch):
     _settings(runtime, **RUN_10K)
     _choose(runtime, starting_point={"day": TODAY.isoformat(), "run": {"longest": 60}})
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     assert "starting_point" not in plan_builder.chosen_settings(runtime.settings.data_dir)
     with pytest.raises(ValueError, match="unknown setting 'starting_point'"):
         plan_builder.validate({"starting_point": {"day": "2026-10-01"}})
@@ -1217,7 +1217,7 @@ def test_a_plan_that_has_not_begun_moves_to_a_template_only_by_choice(runtime, o
 
 
 def test_a_plan_from_before_the_templates_stays_before_it_begins(runtime, on, seeded, monkeypatch):
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     _settings(runtime, **RUN_10K)
     _apply(runtime)
     monkeypatch.setenv(template_season.ENV, "1")
@@ -1407,7 +1407,7 @@ def test_too_little_time_left_is_not_stored_in_silence(runtime, on):
 
 
 def test_a_part_of_a_plan_keeps_the_builder_that_made_the_plan(runtime, on, seeded, monkeypatch):
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     _settings(runtime, **RUN_10K)
     _apply(runtime)
     monkeypatch.setenv(template_season.ENV, "1")
@@ -1453,7 +1453,7 @@ def test_a_template_plan_the_week_calculation_takes_over(runtime, on, seeded):
 def test_the_switch_itself_turned_off_leaves_no_stale_record(runtime, on, seeded, monkeypatch):
     _settings(runtime, **RUN_10K)
     _apply(runtime)
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     assert _apply(runtime, LATER)["revision"]
     assert _record(runtime)["kind"] == "weeks"
 
@@ -2091,7 +2091,7 @@ def test_lighter_weeks_of_another_plan_are_refused_in_the_readers_language(
                 .values(arguments=other)
             )
     else:
-        monkeypatch.delenv(template_season.ENV, raising=False)
+        monkeypatch.setenv(template_season.ENV, "0")
     before = _plan(runtime)
     _clock(monkeypatch, back)
     with pytest.raises(Refusal) as refused:
@@ -2929,7 +2929,7 @@ def test_the_choice_for_a_template_can_be_taken_back(runtime, on, seeded, monkey
     assert "builder" not in plan_builder.chosen_settings(data_dir)
     assert _made_by_template(runtime, third) == {False}
     # Switched off there is no such setting to take back.
-    monkeypatch.delenv(template_season.ENV)
+    monkeypatch.setenv(template_season.ENV, "0")
     with pytest.raises(ValueError, match="unknown setting 'builder'"):
         plan_builder.validate({"builder": None, "tests": False}, removals=True)
 
@@ -3100,8 +3100,8 @@ def test_every_note_of_a_template_is_shown_with_its_sentence():
     assert made - no_notes == set(plan_texts.TEMPLATE_NOTES)
     page = (src.parent / "portal/static/js/plan_flags.js").read_text()
     said = set(re.findall(r'"(\w+)"', page[page.index("const SAID") : page.index("]);")]))
-    assert set(plan_texts.TEMPLATE_NOTES) <= said
-    for kind in plan_texts.TEMPLATE_NOTES:
+    assert {*plan_texts.TEMPLATE_NOTES, *plan_texts.EARLIER_NOTES} <= said
+    for kind in (*plan_texts.TEMPLATE_NOTES, *plan_texts.EARLIER_NOTES):
         assert kind in plan_texts._BUILD, kind
 
 

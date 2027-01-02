@@ -433,6 +433,8 @@ TEMPLATE_NOTES = (
     "template_threshold",
     "template_off",
 )
+# What a new plan does with an earlier one, whatever builds it (``plan_builder.merge``).
+EARLIER_NOTES = ("after_plan", "goes_on", "coach_strength")
 
 
 def _template_unfit(
@@ -1111,7 +1113,7 @@ def shown(flag: dict[str, Any]) -> bool:
     standard distance a custom one was built as (a distance he chose himself is no news)."""
     kind = flag.get("kind")
     return bool(flag.get("text")) and (
-        kind in ("minima", "recent_floor", "race_rhythm", *TEMPLATE_NOTES)
+        kind in ("minima", "recent_floor", "race_rhythm", *TEMPLATE_NOTES, *EARLIER_NOTES)
         or (kind == "goal_build" and bool(flag.get("custom_km")))
     )
 
@@ -1447,6 +1449,23 @@ def _coach_gone(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     )
 
 
+def _coach_strength(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """A strength goal of the AI coach that goes, and why."""
+    days = ", ".join(format_user_date(date.fromisoformat(d)) for d in flag["days"][:5])
+    if len(flag["days"]) > 5:
+        days += ", …"
+    if flag["why"] == "off":
+        return tr(
+            "The strength time your AI coach set goes out, because strength is off. Weeks: {days}.",
+            days=days,
+        )
+    return tr(
+        "The strength time your AI coach set no longer fits in your hours a week, so the plan "
+        "sets it again. Weeks: {days}.",
+        days=days,
+    )
+
+
 def _hours_cap(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     from vibesynergy.query import plan_week_hours
 
@@ -1574,6 +1593,43 @@ def recent_line(info: dict[str, Any], tr: i18n.Translator) -> str:
     return out + "."
 
 
+def _goes_on(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """The season goes on to the race that the earlier plan was for."""
+    out = tr(
+        "After this race the training goes on to {race} on {date}. The workouts up to it are "
+        "planned again.",
+        race=flag["race"],
+        date=format_user_date(date.fromisoformat(flag["date"])),
+    )
+    if drops := flag.get("drops"):
+        sports = ", ".join(f"{sport_word(s, tr)} ({n})" for s, n in drops.items())
+        out += " " + tr("Workouts of these sports go out after this race: {sports}.", sports=sports)
+    return out
+
+
+def _after_plan(flag: dict[str, Any], tr: i18n.Translator) -> str:
+    """What an earlier plan still has after the last day of the new one, and whether it goes."""
+    first, until = (format_user_date(date.fromisoformat(flag[k])) for k in ("from", "until"))
+    n = flag["sessions"]
+    out = (
+        tr("After this plan, 1 workout of your earlier plan is left, on {first}.", first=first)
+        if n == 1
+        else tr(
+            "After this plan, {n} workouts of your earlier plan are left, from {first} up to "
+            "{until}.",
+            n=n,
+            first=first,
+            until=until,
+        )
+    )
+    if not flag["goes"]:
+        return f"{out} {tr('They stay: the race they lead to is still a main race of yours.')}"
+    out += " " + tr("They are taken out. Your races stay in the calendar.")
+    if flag["stay"]:
+        out += " " + tr("What you agreed to or changed yourself stays too.")
+    return out
+
+
 def _equipment(flag: dict[str, Any], tr: i18n.Translator) -> str | None:
     if "swims" not in flag:
         return None
@@ -1607,6 +1663,7 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "hours_cap": _hours_cap,
     "beyond_window": _beyond_window,
     "coach_gone": _coach_gone,
+    "coach_strength": _coach_strength,
     "recent": _recent,
     "template_stays": _template_stays,
     "template_lighter": _template_lighter,
@@ -1621,6 +1678,8 @@ _BUILD: dict[str, Callable[[dict[str, Any], i18n.Translator], str | None]] = {
     "template_unfit": _template_note,
     "template_hours": _template_hours,
     "template_off": _template_off,
+    "after_plan": _after_plan,
+    "goes_on": _goes_on,
     "template_threshold": _template_threshold,
 }
 

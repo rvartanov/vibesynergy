@@ -6,14 +6,15 @@ name: Plan audit
 #   the fast set here:
 #   CI skips Markdown-only changes, and these Markdown files are the builder's input. Other
 #   Markdown-only changes stay cheap (docs.yml only).
-# - By hand, `what: suite`: the whole test suite, the browser tests too. `templates` puts the
-#   plan templates' switch on (VIBESYNERGY_PLAN_TEMPLATES, off by default), for every choice.
+# - By hand, `what: suite`: the whole test suite, the browser tests too. Without `templates`
+#   the plan templates are switched off (VIBESYNERGY_PLAN_TEMPLATES=0), except for `seasons`,
+#   which sets the switch itself.
 #   `what: browser`: only the browser tests, every file ci.yml runs.
 #   `what: seasons`: made-up athletes live through a season for every goal and method that has
 #   a plan template (tests/test_templates_switch_on.py); what they saw is kept as an artifact.
-# - Weekly, and by hand: the full matrix (fast set plus the seeded sample), which fails on a
-#   failure tests/test_plan_audit_full.py does not list. Its JSON report is kept as an
-#   artifact.
+# - Weekly with plan templates on and off, and by hand: the full matrix (fast set plus the
+#   seeded sample), which fails on a failure tests/test_plan_audit_full.py does not list. Its
+#   JSON report is kept as an artifact.
 on:
   pull_request:
     paths:
@@ -38,9 +39,9 @@ on:
         options: [audit, suite, browser, seasons]
         default: audit
       templates:
-        description: With plan templates switched on
+        description: With plan templates; off is without them
         type: boolean
-        default: false
+        default: true
 
 # Read-only token by default; a job that needs more says so itself.
 permissions:
@@ -71,6 +72,10 @@ jobs:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.what == 'audit')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        templates: ${{ fromJSON(github.event_name == 'schedule' && '["1", "0"]' || inputs.templates && '["1"]' || '["0"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -81,17 +86,17 @@ jobs:
         env:
           VIBESYNERGY_AUDIT_FULL: "1"
           VIBESYNERGY_AUDIT_OUT: ${{ runner.temp }}/plan-audit
-          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '' }}
-          VIBESYNERGY_AUDIT_TEMPLATES: ${{ inputs.templates && '1' || '' }}
+          VIBESYNERGY_PLAN_TEMPLATES: ${{ matrix.templates }}
+          VIBESYNERGY_AUDIT_TEMPLATES: ${{ matrix.templates }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: plan-audit-full
+          name: plan-audit-full-templates-${{ matrix.templates }}
           path: ${{ runner.temp }}/plan-audit
           if-no-files-found: warn
           retention-days: 30
 
-  # The whole suite as ci.yml runs it, for a switch that CI leaves off. With playwright here the
+  # The whole suite as ci.yml runs it, with plan templates on or off. With playwright here the
   # browser tests are in the same parts.
   suite:
     if: github.event_name == 'workflow_dispatch' && inputs.what == 'suite'
@@ -115,7 +120,7 @@ jobs:
         env:
           VIBESYNERGY_TEST_PART: ${{ matrix.part }}
           VIBESYNERGY_A11Y_REQUIRED: "1"
-          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '' }}
+          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '0' }}
 
   # The browser tests alone: every file that uses Playwright (test_browser_tests_in_ci.py holds
   # ci.yml to the same list).
@@ -148,7 +153,7 @@ jobs:
         env:
           VIBESYNERGY_TEST_PART: ${{ matrix.part }}
           VIBESYNERGY_A11Y_REQUIRED: "1"
-          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '' }}
+          VIBESYNERGY_PLAN_TEMPLATES: ${{ inputs.templates && '1' || '0' }}
 
   seasons:
     if: github.event_name == 'workflow_dispatch' && inputs.what == 'seasons'

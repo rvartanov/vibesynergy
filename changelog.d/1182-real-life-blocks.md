@@ -1,1 +1,1 @@
-- Groundwork for plan templates, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`): a plan from a template also trains for a smaller race in another sport, such as a weekly swim for an open-water race during a running season (#1182).
+- Plan templates: a plan from a template also trains for a smaller race in another sport, such as a weekly swim for an open-water race during a running season (#1182).

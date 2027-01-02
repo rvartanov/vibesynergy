@@ -1,4 +1,4 @@
-- The new plan form, still switched off (`VIBESYNERGY_PLAN_TEMPLATES`), makes plans for cycling races: you choose whether it is a time trial, a road race or a gran fondo, with a first choice from the name and the distance of the race (#1189).
+- The new plan form makes plans for cycling races: you choose whether it is a time trial, a road race or a gran fondo, with a first choice from the name and the distance of the race (#1189).
 - The plan form no longer takes the hours of your old plan for a limit you gave. With too few hours or training days it says how many your goal needs and lets you change that answer (#1189).
 - The preview of a plan from that form counts its weeks and hours in one way, and says what your fixed trainings add. Storing a plan with strength training is about three times as fast (#1189).
 - The line above the season chart counts a plan's weeks from its first week to its last: a week without training in between, such as a holiday, now counts too. This is so for every plan (#1189).

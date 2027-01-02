@@ -226,7 +226,9 @@ class Life:
 
     def state(self) -> str:
         """Everything that is stored about the plan, without what differs per install."""
-        out: dict[str, Any] = {"settings": prefs.load(self.rt.settings.data_dir)["plan_builder"]}
+        out: dict[str, Any] = {
+            "settings": prefs.load(self.rt.settings.data_dir).get("plan_builder")
+        }
         with self.rt.engine.connect() as conn:
             for name in TABLES:
                 out[name] = [

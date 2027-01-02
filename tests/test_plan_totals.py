@@ -8,7 +8,7 @@ import json
 import shutil
 import subprocess
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,7 @@ from season_life import Life
 from sqlalchemy import select
 from test_template_season import MONDAY
 
-from vibesynergy.query import plan_model, template_season
+from vibesynergy.query import plan_model, plan_revision, template_season
 from vibesynergy.store.schema import plan_target, plan_week
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -272,3 +272,136 @@ def test_the_month_heading_says_the_weeks_planned_time(who):
     ).stdout
     minutes = round(_raw(who)[start])
     assert f"{minutes // 60}:{minutes % 60:02d}" in said or f"{minutes // 60} h" in said, said
+
+
+def _own(who: Life, start: str) -> tuple[float, float]:
+    """The run minutes of a week in the chart, and the week's own total there."""
+    week = next(w for w in who.get("season-chart")["weeks"] if w["start"] == start)
+    return week["planned"]["run"]["s"] / 60, sum(x["s"] or 0 for x in week["planned"].values()) / 60
+
+
+def _strength(who: Life, start: date) -> list[dict[str, Any]]:
+    rows = who.sessions(start, start + timedelta(days=6))
+    return [s for s in rows if s["sport"] == "WeightTraining" and s["slot"] != "core"]
+
+
+def _shorten(who: Life, one: dict[str, Any], sets: int, stamp: Any = None) -> float:
+    """Set a strength workout to a few sets by hand; its minutes then."""
+    plan_model.set_session(
+        who.rt.engine,
+        session_id=one["id"],
+        day=one["date"],
+        name=one["name"],
+        sport=one["sport"],
+        description=f'[garmin]\nDEAD_BUG sets={sets} reps=10 rest=45s "Dead bug"',
+        template=stamp,
+        reason="a short one",
+        author="portal",
+    )
+    start = one["date"] - timedelta(days=one["date"].weekday())
+    return next(s["duration_s"] for s in _strength(who, start) if s["id"] == one["id"]) / 60
+
+
+@pytest.mark.parametrize("change", ["move", "skip", "shorten"])
+def test_a_strength_workout_changed_by_hand_leaves_the_run_as_it_was(who, change):
+    """The strength within the running goal is that of the plan, not of the workouts there are
+    now: only the strength of the week changes."""
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, 6)]
+    here = next(d for d in days if _strength(who, d) and _strength(who, d + timedelta(weeks=1)))
+    there = here + timedelta(weeks=1)
+    before = {d: _own(who, str(d)) for d in (here, there)}
+    (one, *_) = _strength(who, here)
+    minutes, added = one["duration_s"] / 60, 0.0
+    if change == "move":
+        to = str(one["date"] + timedelta(weeks=1))
+        who.ask("plan/session/move", {"session_id": one["id"], "date": to})
+        added = minutes
+    elif change == "skip":
+        who.ask("plan/session/skip", {"session_id": one["id"]})
+    else:
+        _shorten(who, one, 2)
+        now = sum(s["duration_s"] for s in _strength(who, here) if s["id"] == one["id"]) / 60
+        assert now < minutes
+        minutes -= now
+    after = {d: _own(who, str(d)) for d in (here, there)}
+    assert after[here] == pytest.approx((before[here][0], before[here][1] - minutes), abs=1)
+    assert after[there] == pytest.approx((before[there][0], before[there][1] + added), abs=1)
+    meant = {str(d): total for d, (_, total) in after.items()}
+    for name, weeks in _shown(who).items():
+        for start, total in meant.items():
+            assert weeks[start] == pytest.approx(total, abs=1), name
+
+
+def test_a_moved_strength_workout_skipped_after_a_rebuild_leaves_the_runs_as_they_were(who):
+    """The goals written after the move have the workout in its new week, so that is the week
+    whose strength a skip changes; the week it came from stays too."""
+    hours = _raw(who)
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, WEEKS - 2)]
+    here = next(
+        d
+        for d in days
+        if all(hours[str(x)] > 200 and _strength(who, x) for x in (d, d + timedelta(weeks=1)))
+    )
+    there = here + timedelta(weeks=1)
+    (one, *_) = _strength(who, here)
+    to = str(one["date"] + timedelta(weeks=1))
+    who.ask("plan/session/move", {"session_id": one["id"], "date": to})
+    was = _stored(who)
+    _set(who, hours_min=2, hours_max=3)
+    weeks = _stored(who)
+    assert all(weeks[str(d)]["goals"] != was[str(d)]["goals"] for d in (here, there))
+    assert one["id"] in {s["id"] for s in _strength(who, there)}
+    before = {d: _own(who, str(d)) for d in (here, there)}
+    who.ask("plan/session/skip", {"session_id": one["id"]})
+    after = {d: _own(who, str(d)) for d in (here, there)}
+    assert after[here] == pytest.approx(before[here], abs=1)
+    less = before[there][1] - one["duration_s"] / 60
+    assert after[there] == pytest.approx((before[there][0], less), abs=1)
+
+
+@pytest.mark.parametrize("stamped", [True, False])
+def test_a_strength_workout_shortened_before_and_after_a_rebuild_leaves_the_run(who, stamped):
+    """The goals are written with the workout at its first new length, as the builder's or as the
+    athlete's own; the second change takes only strength away."""
+    hours = _raw(who)
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, WEEKS - 2)]
+    here = next(d for d in days if hours[str(d)] > 200 and _strength(who, d))
+    (one, *_) = _strength(who, here)
+    stamp = one["workout"]["template"] if stamped else None
+    first = _shorten(who, one, 9, stamp)
+    was = _stored(who)[str(here)]["goals"]
+    _set(who, hours_min=2, hours_max=3)
+    assert _stored(who)[str(here)]["goals"] != was
+    run, total = _own(who, str(here))
+    second = _shorten(who, one, 2, stamp)
+    assert second < first < one["duration_s"] / 60
+    assert _own(who, str(here)) == pytest.approx((run, total - first + second), abs=1)
+
+
+def test_a_strength_workout_the_coach_tuned_after_a_change_by_hand_leaves_the_run(who):
+    """Shortened by hand, then set again by the AI coach's fine-tuning with new goals: a skip
+    takes away the strength the coach left, not that of the older change."""
+    hours = _raw(who)
+    days = [MONDAY + timedelta(weeks=n) for n in range(1, WEEKS - 2)]
+    here = next(d for d in days if hours[str(d)] > 200 and _strength(who, d))
+    (one, *_) = _strength(who, here)
+    first = _shorten(who, one, 9, one["workout"]["template"])
+    item = {k: one[k] for k in ("id", "date", "name", "sport", "slot")}
+    item |= {"description": '[garmin]\nDEAD_BUG sets=2 reps=10 rest=45s "Dead bug"'}
+    goal = {"monday": here, "sport": "run", "time_s": 3 * 3600}
+    plan_revision.amend(
+        who.rt.engine,
+        who.get("plan/revisions")["revisions"][0]["id"],
+        today=who.day,
+        horizon_end=who.day + timedelta(days=14),
+        sessions=[item | {"template": one["workout"]["template"]}],
+        targets=[goal],
+        reason="an easier week",
+        author="client:agent-a",
+    )
+    (mine,) = [s for s in _strength(who, here) if s["id"] == one["id"]]
+    second = mine["duration_s"] / 60
+    assert second < first
+    run, total = _own(who, str(here))
+    who.ask("plan/session/skip", {"session_id": one["id"]})
+    assert _own(who, str(here)) == pytest.approx((run, total - second), abs=1)

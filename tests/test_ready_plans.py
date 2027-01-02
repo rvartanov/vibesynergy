@@ -15,6 +15,7 @@ from vibesynergy.query import (
     plan_model,
     plan_revision,
     ready_plans,
+    template_season,
     workout_library,
     workout_method,
 )
@@ -77,7 +78,8 @@ def test_placing_keeps_the_long_day_and_drops_the_lowest_priority():
     assert len({d for d, _ in placed}) == 3
 
 
-def test_too_few_weeks_or_days_greys_the_plan(engine):
+def test_too_few_weeks_or_days_greys_the_plan(engine, monkeypatch):
+    monkeypatch.setenv(template_season.ENV, "0")  # with the plans toward a race
     race = NEXT_MONDAY + timedelta(weeks=8, days=5)
     choice = ready_plans.Choice(days=DAYS, long_day=5, race=race)
     found = {p["id"]: p for p in ready_plans.catalogue(engine, None, TODAY, choice, "nl")}
@@ -91,7 +93,8 @@ def test_too_few_weeks_or_days_greys_the_plan(engine):
     }
 
 
-def test_the_sources_read_as_titles_and_studies(engine):
+def test_the_sources_read_as_titles_and_studies(engine, monkeypatch):
+    monkeypatch.setenv(template_season.ENV, "0")  # with the plans toward a race
     choice = ready_plans.Choice(days=DAYS, long_day=5)
     for lang, title in (("nl", "Methode: Piramidaal"), ("en", "Method: Pyramidal")):
         plan = next(
@@ -219,7 +222,8 @@ def test_a_race_more_than_a_year_away(engine):
     assert done["revision"] and len(done["weeks"]) == 61
 
 
-def test_the_race_to_plan_around(engine):
+def test_the_race_to_plan_around(engine, monkeypatch):
+    monkeypatch.setenv(template_season.ENV, "0")  # with the plans toward a race
     assert ready_plans.main_race(engine, TODAY) is None
     add_race(engine, "Past run", TODAY - timedelta(days=9), "A", kind="race", sport="run")
     add_race(engine, "Swim", TODAY + timedelta(days=20), "A", kind="race", sport="swim")
@@ -230,3 +234,29 @@ def test_the_race_to_plan_around(engine):
     main = TODAY + timedelta(days=90)
     add_race(engine, "Spring half", main, "A", kind="race", sport="run")
     assert ready_plans.main_race(engine, TODAY) == {"name": "Spring half", "date": main.isoformat()}
+
+
+def test_with_plan_templates_on_the_plans_toward_a_race_make_way(engine, monkeypatch):
+    """The plan form makes those plans; ride base and walking and running stay to choose."""
+    add_race(engine, "Town run", TODAY + timedelta(days=90), "A", kind="race", sport="run")
+    choice = ready_plans.Choice(days=DAYS, long_day=5)
+    monkeypatch.setenv(template_season.ENV, "0")
+    fixed = {"run-10k", "run-half"}
+    assert {p["id"] for p in ready_plans.catalogue(engine, None, TODAY, choice, "nl")} == set(
+        ready_plans.load()
+    )
+    monkeypatch.delenv(template_season.ENV)
+    left = {p["id"] for p in ready_plans.catalogue(engine, None, TODAY, choice, "nl")}
+    assert left == set(ready_plans.load()) - fixed and {"ride-base", "run-start"} <= left
+    assert ready_plans.main_race(engine, TODAY) is None  # no plan for a running race is offered
+
+
+def test_a_running_plan_toward_a_race_stays_with_plan_templates_on(engine, monkeypatch):
+    monkeypatch.setenv(template_season.ENV, "0")
+    choice = ready_plans.Choice(days=DAYS, long_day=5)
+    done = ready_plans.apply(engine, None, TODAY, "run-10k", choice, author="portal", reason="a")
+    before = planned(engine)
+    monkeypatch.delenv(template_season.ENV)
+    assert planned(engine) == before and ready_plans.active(engine, TODAY)
+    plan_revision.revert(engine, done["revision"], author="portal", today=TODAY)
+    assert planned(engine) == {}

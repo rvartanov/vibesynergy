@@ -27,7 +27,7 @@ from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, delete, insert, select, update
+from sqlalchemy import Engine, delete, func, insert, select, update
 
 from vibesynergy import i18n
 from vibesynergy.core.timeutil import utc_now
@@ -364,6 +364,7 @@ def _diff(
             if not known and start is None:
                 start = min(_monday(i["monday"]) for i in (*weeks, *targets))
         week_changes: dict[date, dict[str, Any]] = {}
+        gone = {_monday(item["monday"]) for item in weeks if item.get("remove")}
         detail: dict[date, dict[str, Any]] = {}
         recorded = (
             _recorded_details(conn, plan_id) if any(i.get("hours_detail") for i in weeks) else {}
@@ -382,6 +383,8 @@ def _diff(
             row = known.get(monday)
             before = _week_state(row)
             after = {**(before or dict.fromkeys(WEEK_KEYS)), **fields}
+            if monday in gone:
+                after = None
             if after == before:
                 continue
             n = _week_number(conn, plan_id, monday, known, start)
@@ -816,8 +819,31 @@ def _write_session(conn: Any, plan_id: str, ident: str, state: Any, n: int) -> N
 
 
 def _ensure_plan_end(conn: Any, plan_id: str, changes: dict[str, list]) -> None:
-    """A season longer than the plan moves the plan's last day along."""
-    days = [date.fromisoformat(w["monday"]) + timedelta(days=6) for w in changes["weeks"]]
+    """A season longer than the plan moves the plan's last day along; a plan that loses its last
+    weeks ends with what is left of it."""
+    ends = {
+        gone: [
+            date.fromisoformat(w["monday"]) + timedelta(days=6)
+            for w in changes["weeks"]
+            if (w["after"] is None) is gone
+        ]
+        for gone in (True, False)
+    }
+    end = conn.execute(select(plan.c.end).where(plan.c.id == plan_id)).scalar()
+    if ends[True] and end == max(ends[True]):
+        week = conn.execute(
+            select(func.max(plan_week.c.monday)).where(plan_week.c.plan_id == plan_id)
+        ).scalar()
+        day = conn.execute(
+            select(func.max(plan_session.c.date)).where(
+                plan_session.c.plan_id == plan_id, plan_session.c.status == "planned"
+            )
+        ).scalar()
+        left = [d for d in (week and week + timedelta(days=6), day) if d]
+        if left and max(left) < end:
+            end = max(left)
+            conn.execute(update(plan).where(plan.c.id == plan_id).values(end=end))
+    days = ends[False]
     days += [
         date.fromisoformat(s["after"]["date"])
         for s in changes["sessions"]
@@ -825,7 +851,6 @@ def _ensure_plan_end(conn: Any, plan_id: str, changes: dict[str, list]) -> None:
     ]
     if not days:
         return
-    end = conn.execute(select(plan.c.end).where(plan.c.id == plan_id)).scalar()
     if end is None or max(days) > end:
         conn.execute(update(plan).where(plan.c.id == plan_id).values(end=max(days)))
 
@@ -1342,6 +1367,7 @@ def revert(
         for item in restored["sessions"]:
             _write_session(conn, plan_id, item["id"], item["after"], n)
         _give_back(conn, plan_id, restored, n)
+        _ensure_plan_end(conn, plan_id, restored)
         conn.execute(
             update(plan_revision)
             .where(plan_revision.c.id == int(revision_id))

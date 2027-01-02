@@ -129,7 +129,7 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
 
     info = plan_builder.settings(engine, data_dir, today, language)
     known, now = plan_methods.definitions(engine), info["settings"]
-    plans = ready_plans.load()
+    plans = ready_plans.offered()
     return {
         "goals": _goals(engine, info, today, language, known),
         # Without a race: blocks of some weeks with a test, in one sport (``plan_blocks``).
@@ -148,7 +148,6 @@ def form(engine: Engine, data_dir: Any, today: date, language: str) -> dict[str,
                 "base": plan["goal"] == "base",
             }
             for ident, plan in plans.items()
-            if plan["goal"] not in ("10k", "half")
         ],
         "start": ts.next_start(today).isoformat(),
         "today": today.isoformat(),

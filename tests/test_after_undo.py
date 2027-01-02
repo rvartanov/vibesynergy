@@ -43,7 +43,7 @@ def planned(runtime, monkeypatch, request):
     if request.param == "on":
         monkeypatch.setenv(template_season.ENV, "1")
     else:
-        monkeypatch.delenv(template_season.ENV, raising=False)
+        monkeypatch.setenv(template_season.ENV, "0")
     _trained(runtime)
     builder = "template" if request.param == "on" else ""
     _settings(runtime, **{**HALF, "builder": builder, "training_days": [0, 1, 2, 3, 4, 5, 6]})

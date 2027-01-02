@@ -1942,8 +1942,8 @@ def summary(found: dict[str, Any]) -> str:
 def hold(rt, item: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     """Keep a change until the running revision ends (``release``). ``item`` is one of:
 
-    - ``{"kind": "commit", "edits", "author", "builder_author", "reason"}``: the athlete's
-      Doorvoeren, not saved yet;
+    - ``{"kind": "commit", "edits", "author", "builder_author", "reason", "previewed"}``: the
+      athlete's Doorvoeren, not saved yet;
     - ``{"kind": "follow", "races", "settings", "limits"?, "author", "request"}``: an AI
       coach's saved race or setting change, or a limit change (#332), that the builder
       still follows;
@@ -2062,6 +2062,7 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
                 reason=str(item.get("reason") or "changed in the portal"),
                 when="after",
                 interrupted=stopped,
+                previewed=bool(item.get("previewed")),
             )
             out["commits"].append({"revision": done.get("revision"), "held": "behind" in done})
         except (LookupError, ValueError) as exc:  # the race is gone, the setting no longer fits
