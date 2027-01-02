@@ -241,7 +241,7 @@ def _fits(
     what: set[str] = set()
     for _ in range(3):  # leaving one thing out can show the next
         edit = {"subject": plan_changes.SETTINGS, "settings": settings}
-        found = plan_changes.preview(engine, data_dir, today, [edit])
+        found = plan_changes.preview(engine, data_dir, today, [edit], previewed=False)
         if not found["error"]:
             new = [code for code in sorted(what) if code not in before]
             alone = plan_blocks.asked(settings) is not None

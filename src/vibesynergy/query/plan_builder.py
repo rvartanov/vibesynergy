@@ -8585,7 +8585,8 @@ def merge(
         season["notes"].append(plan_texts.with_text({**said, **days}))
     elif rest == "on":
         said = {"race": its_race["title"], "date": its_race["date"].isoformat()}
-        said["drops"] = _dropped(current, wanted, protected_ids)
+        stay = protected_ids | {k["session"] for k in kept if "session" in k}
+        said["drops"] = _dropped(current, wanted, stay)
         season["notes"].append(plan_texts.with_text({"kind": "goes_on", **said}))
     note = hours_cap_note(held, season.get("hours_cap"))
     if note is not None:

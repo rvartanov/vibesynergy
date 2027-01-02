@@ -12,7 +12,13 @@ from season_life import Life
 from test_template_season import MONDAY
 
 from vibesynergy.core.config import load_settings
-from vibesynergy.query import athlete_threshold, plan_blocks, plan_next_block, template_season
+from vibesynergy.query import (
+    athlete_threshold,
+    plan_blocks,
+    plan_next_block,
+    plan_revision,
+    template_season,
+)
 from vibesynergy.runtime import Runtime
 
 END = MONDAY + timedelta(weeks=12, days=-1)
@@ -1037,8 +1043,10 @@ def test_a_plan_for_an_earlier_race_leaves_nothing_of_a_plan_whose_race_is_gone(
     assert _everything(who) == before
 
 
-def test_a_running_plan_before_a_triathlon_names_the_sports_that_go_out(who):
-    """The triathlon is still there, so the training goes on to it, with running only."""
+@pytest.mark.parametrize("added", [False, True])
+def test_a_running_plan_before_a_triathlon_names_the_sports_that_go_out(who, added):
+    """The triathlon is still there, so the training goes on to it, with running only, and with
+    the swims the AI coach added where the week is as it was (``added``)."""
     day = MONDAY + timedelta(weeks=20, days=6)
     who.settings(
         goal={"race": who.race(day, "triathlon", 51.5)},
@@ -1055,13 +1063,38 @@ def test_a_running_plan_before_a_triathlon_names_the_sports_that_go_out(who):
         rows = [s["sport"] for s in who.sessions(after, day)]
         return {x: sum(x in name for name in rows) for x in ("Swim", "Ride", "Run")}
 
+    if added:
+        busy = {s["date"] for s in who.sessions(after, day)}
+        free = [
+            after + timedelta(days=n) for n in range(49) if after + timedelta(days=n) not in busy
+        ]
+        plan_revision.amend(
+            who.rt.engine,
+            who.get("plan/revisions")["revisions"][0]["id"],
+            today=who.day,
+            horizon_end=who.day + timedelta(days=14),
+            sessions=[
+                {
+                    "id": f"{who.plan_id()}-{d}",
+                    "date": d,
+                    "sport": "Swim",
+                    "name": "Made-up swim",
+                    "description": "- 30m Z2 HR",
+                    "duration_s": 1800,
+                }
+                for d in free
+            ],
+            own=True,
+            reason="more swimming",
+            author="client:agent-a",
+        )
     had, before = sports(), _everything(who)
     assert had["Swim"] > 5 and had["Ride"] > 5
     _weeks(who, _race(who, 11))
     now = sports()
-    assert now["Swim"] == now["Ride"] == 0 < now["Run"]
+    assert now["Ride"] == 0 < now["Run"] and (now["Swim"] > 0) == added
     (note,) = _told(who, "goes_on")
-    assert f"zwemmen ({had['Swim']})" in note and f"fietsen ({had['Ride']})" in note
+    assert f"zwemmen ({had['Swim'] - now['Swim']})" in note and f"fietsen ({had['Ride']})" in note
     assert "hardlopen" not in note
     revision = who.get("plan/revisions")["revisions"][0]
     who.ask(f"plan/revisions/{revision['id']}/revert", {})
@@ -1100,6 +1133,9 @@ def test_a_rebuild_without_a_preview_takes_nothing_of_an_earlier_plan_out(who, h
     assert left() == later
     if how == "setting":  # the next change with a preview names it and takes it out
         edits = [{"subject": "settings", "settings": {"hours_max": 7}}]
+        # What an AI coach reads before it changes a setting: that takes nothing out.
+        read = plan_changes.preview(here[0], here[1], who.day, edits, previewed=False)
+        assert read["error"] is None and "after_plan" not in {x["kind"] for x in read["warnings"]}
         seen = who.ask("plan/preview", {"edits": edits})
         assert len(_told(who, "after_plan")) == 1
         who.ask("plan/changes", {"edits": edits, "token": seen["token"]})
@@ -1113,7 +1149,7 @@ def test_the_strength_the_ai_coach_set_stays_in_a_template_plan_while_it_fits(wh
     week would be longer than the hours, and the preview says so."""
     from sqlalchemy import select
 
-    from vibesynergy.query import plan_model, plan_revision
+    from vibesynergy.query import plan_model
     from vibesynergy.store.schema import plan_target as t
     from vibesynergy.store.schema import plan_week as w
 

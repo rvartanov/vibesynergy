@@ -801,11 +801,13 @@ def preview(
     *,
     horizon_end: date | None = None,
     drawn: dict[str, Any] | None = None,
+    previewed: bool = True,
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
     the edits applied in memory. Nothing is written. ``drawn`` takes what the season chart
     draws the plan before and after from (``season_chart.compare``), beside the answer: the
-    token is made from the answer alone."""
+    token is made from the answer alone. ``previewed``: False when the change is then carried
+    out without the athlete confirming this preview (``plan_builder.apply``)."""
     from vibesynergy.query import (
         horizon,
         plan_builder,
@@ -883,7 +885,7 @@ def preview(
                 horizon_end=horizon_end,
                 dry_run=True,
                 create=out["new_plan"],
-                previewed=True,
+                previewed=previewed,
             )
         except ValueError as exc:
             out["error"] = str(exc)
