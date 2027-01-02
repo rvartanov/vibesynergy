@@ -1,0 +1,2 @@
+- A plan without a race never gets less training when you have more hours. At some numbers of hours a quarter of an hour more a week could give a shorter plan: mostly a few minutes, at worst about two hours a week less (#1182).
+- Who swims, runs or rides only a little now gets a plan that is at least as good as that of someone who starts from nothing. Before, hard workouts in the first weeks could keep such a small week from growing, mostly for slow swimmers. Plans under way stay as they are (#1182).

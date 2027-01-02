@@ -106,6 +106,11 @@ EVENTS = "events"
 RACE_BLOCKS = "race_blocks"
 EQUIPMENT = "equipment"
 RHYTHM = "rhythm"
+BEGINS_CALM = (
+    "begins_calm"  # of a sport in the record: from what it begins as easily as from nothing
+)
+LITTLE = 120  # minutes a week: who does more than this never got less than who does nothing
+ROUNDED = 0.01  # of the load of a season: so much is the rounding of whole workouts
 BEGIN = "begin"  # of the record: the hours a week that the season's race blocks start from
 TAPER = "taper_weeks"
 RECENT = "recent"
@@ -1624,6 +1629,36 @@ def _more_days(days: list[int], least: int) -> list[int]:
     return sorted(out)
 
 
+STATES = (NOT_ENOUGH, "tight", "on_course")
+Brings = tuple[int, float, dict[str, float]]
+
+
+def short_of(one: Brings, two: Brings) -> bool:
+    """Whether a season reaches less than another of something the goal asks."""
+    return any(x < two[2].get(code, 1.0) - 1e-9 for code, x in one[2].items())
+
+
+def less(one: Brings, two: Brings) -> bool:
+    """Whether a season brings less than another (``_Maker._brings``)."""
+    return one[0] < two[0] or one[1] < two[1] * (1 - ROUNDED) or short_of(one, two)
+
+
+def does_little(own: pt.Start, most: float = LITTLE) -> bool:
+    """Whether the athlete does something in the sport, and not much."""
+    return 0 < max(own.longest or 0, own.week or 0) <= most
+
+
+def from_zero(own: pt.Start) -> pt.Start:
+    return replace(own, longest=0.0, week=0.0, quality=0)
+
+
+def calmer(own: pt.Start, first: float) -> tuple[pt.Start, pt.Start]:
+    """The calmer beginnings of who does a little: from where they are, and from the first
+    steps of the sport when that is less."""
+    least = {k: min(getattr(own, k) or first, first) for k in ("longest", "week")}
+    return replace(own, calm=True), replace(own, calm=True, **least)
+
+
 class _Maker:
     """One season from a template, fitted to the athlete and written out."""
 
@@ -1665,6 +1700,12 @@ class _Maker:
         self.parquet = Path(data_dir) / "parquet"
         self._bounds: dict[tuple[str, ...], float] = {}
         self.limit = self.partial = self.lighter = self.own = self.release = False
+        self.starts: dict[str, pt.Start] = {}  # the athlete's own, of a sport that begins calmer
+        # Of a block: the only size to try, the start to lay it out from, and what was laid out.
+        self.size: str | None = None
+        self.begins: pt.Start | None = None
+        self.laid: dict[str, Any] = {}
+        self.named: tuple[Any, ...] | None = None
         self.over_hours = False  # a block that cannot be smaller is made all the same
         self.only_whether = False  # a try: whether there is a season, not what is in its way
         self.agreed: list[dict[str, Any]] | None = None  # what the plan that waits lacks, by choice
@@ -1972,10 +2013,12 @@ class _Maker:
         if sport == "swim" and self.swim_days:  # the pool's days go before the training days
             chosen["days"] = self.swim_days
         if was is not None:
+            laid = was.get(BEGINS_CALM) or was  # what the season was laid out from
             return pt.Start(
-                longest=was.get("longest"),
-                week=was.get("week"),
+                longest=laid.get("longest"),
+                week=laid.get("week"),
                 quality=was.get("quality"),
+                calm=BEGINS_CALM in was,
                 **chosen,
             )
         found = pt.start_of(self.engine, self.today, sport, **chosen | self._said(sport))
@@ -2008,7 +2051,10 @@ class _Maker:
 
     def _athlete(self) -> Any:
         if not self.asked.three:
-            return self._start(self.asked.sports[0])
+            own = self._start(self.asked.sports[0])
+            if (x := self.begins) is None:
+                return own
+            return replace(own, longest=x.longest, week=x.week, quality=x.quality, calm=x.calm)
         return tt.Athlete(
             sports={sport: self._start(sport) for sport in tt.SPORTS},
             days=self.days,
@@ -2020,9 +2066,60 @@ class _Maker:
             events=self.events,
         )
 
+    def _never_less(self, size: str, athlete: Any) -> Any:
+        """The athlete a new season is laid out for. Hard work from the first weeks can keep a
+        small week from growing, so who does a little would get less than who does nothing. Then
+        the season begins as calmly as from nothing, from their own start when that is enough and
+        else from the first steps. Never when the goal would read worse for it, or when another
+        sport of a triathlon would reach less."""
+        if self.origin is not None or self.asked.block:
+            return athlete  # laid out as it began; a block is compared as a whole
+        for sport in self.asked.sports:
+            own = athlete.start(sport) if self.asked.three else athlete
+            if not does_little(own):
+                continue
+
+            def begins(start: pt.Start, sport: str = sport, all_of: Any = athlete) -> Any:
+                if not self.asked.three:
+                    return start
+                return replace(all_of, sports={**all_of.sports, sport: start})
+
+            none = self._brings(self._template(size, begins(from_zero(own)), ()))
+            has = self._brings(self._template(size, athlete, ()))
+            if not less(has, none):
+                continue
+            one = not self.asked.three
+            rules = pt.rules_of(self.kb, self.asked.goal) if one else tt._rules(self.kb, sport)  # pyright: ignore[reportPrivateUsage]
+            for start in calmer(own, float(rules["first_long_minutes"])):
+                now = self._brings(self._template(size, begins(start), ()))
+                worse = now[0] < has[0] or (self.asked.three and short_of(now, has))
+                if not worse and not less(now, none):
+                    athlete, self.starts[sport] = begins(start), own
+                    break
+        return athlete
+
+    def _brings(self, found: dict[str, Any]) -> Brings:
+        """What a season brings: how its outlook reads, its training load, and the share it
+        reaches of what it lacks for the goal."""
+        module: Any = tt if self.asked.three else pt
+        outlook = module.outlook(self.kb, self.base, found)
+        load = 0.0
+        for s in (s for week in found["weeks"] for s in week["sessions"]):
+            if s["role"] != pt.STRENGTH:
+                plain = self.plain[s.get("sport") or self.asked.sports[0]]
+                load += pt._session(plain, s, self.css)["load"]  # pyright: ignore[reportPrivateUsage]
+        reached = {
+            f"{r['code']}:{r.get('sport')}": r["reached"] / r["wanted"]
+            for r in outlook["reasons"]
+            if r.get("wanted")
+        }
+        return STATES.index(outlook["state"]), load, reached
+
     def _sizes(self, athlete: Any) -> list[str]:
         """The sizes to try, the biggest that fits the athlete's start first; for a plan under
         way its own size, and then the smaller ones."""
+        if self.size:
+            return [self.size]
         sizes = self.kb["goals"][self.asked.goal]["sizes"]
         module: Any = tt if self.asked.three else pt
         first = "week_from" if self.asked.three else "week_minutes"
@@ -2101,7 +2198,7 @@ class _Maker:
     def make(self) -> list[str]:
         """Fill ``season``, or say why not (:meth:`_make`). A block without a race stays within
         the athlete's hours: there is no goal that asks more."""
-        return plan_blocks.within_hours(self) if self.asked.block else self._make()
+        return plan_blocks.make(self) if self.asked.block else self._make()
 
     def _make(self) -> list[str]:
         """Fill ``season``, or say why not. A plan under way keeps its size, unless its weeks
@@ -2136,7 +2233,7 @@ class _Maker:
         plain = athlete
         for size in self._sizes(athlete):
             try:
-                athlete, found = self._lending(size, plain, done)
+                athlete, found = self._lending(size, self._never_less(size, plain), done)
             except pt.Unknown:
                 return [METHOD]
             faults = module.faults(self.kb, self.base, found)
@@ -2626,7 +2723,9 @@ class _Maker:
 
         if not self.asked.block:
             return None
-        return plan_methods.season_plan(self.engine, self.asked.current, self.base)[0]
+        if self.named is None:  # read once: a block is laid out many times
+            self.named = plan_methods.season_plan(self.engine, self.asked.current, self.base)[:1]
+        return self.named[0]
 
     def _running_lost(self, found: dict[str, Any], behind: int) -> list[dict[str, Any]]:
         """The long and hard sessions of the running week on a day the athlete is away: that
@@ -2723,7 +2822,9 @@ class _Maker:
         )
 
         asked, current = self.asked, self.asked.current
+        self.laid = found
         starts = {s: athlete.start(s) if asked.three else athlete for s in asked.sports}
+        own = {**starts, **self.starts}
         record = (
             {
                 **self.origin,
@@ -2745,13 +2846,14 @@ class _Maker:
                 "shift": self.shift,
                 "sports": {
                     sport: {
-                        "longest": x.longest,
-                        "week": x.week,
+                        "longest": own[sport].longest,
+                        "week": own[sport].week,
                         "quality": x.quality,
+                        **({BEGINS_CALM: {"longest": x.longest, "week": x.week}} if x.calm else {}),
                         # Which of them are the athlete's own answers.
                         **(
-                            {"said": own}
-                            if (own := sorted(set(self._own(sport)) & set(MOST_MINUTES)))
+                            {"said": told}
+                            if (told := sorted(set(self._own(sport)) & set(MOST_MINUTES)))
                             else {}
                         ),
                     }
