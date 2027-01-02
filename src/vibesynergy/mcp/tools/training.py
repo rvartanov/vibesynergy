@@ -562,9 +562,8 @@ def register(kit: ToolKit) -> None:
         cancelled), past (its moment has gone by), same_day (the plan's other sessions that
         day) and the workout text. runsynergy_trainings: every RunSynergy training in the
         span (calendar link and MCP link, without duplicates) with role coach (he gives it)
-        or runner (he joins it), club, kind, start, cancelled and via. goal_outlook: only with a
-        plan that is tight for its goal because of a holiday, with what it reaches of what the
-        goal asks; never say that such a plan reaches the goal. this_week and week are
+        or runner (he joins it), club, kind, start, cancelled and via. goal_outlook: tight by
+        a holiday. this_week and week are
         Monday to Sunday. Default: the last 7 days and the next 28."""
         named = (period or "").strip().lower()
         if named in {"this_week", "week"} and not start and not end:
