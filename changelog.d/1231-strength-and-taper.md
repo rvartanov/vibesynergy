@@ -1,1 +1,0 @@
-- Plan templates: who says nothing about strength gets it once a week while the weeks are small, so it stays beside the sport, and a long club training in the taper no longer takes the last run of the weekend (#1231).

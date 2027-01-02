@@ -1,5 +1,0 @@
-- The calendar marks a training that was missed with an icon, also the workout of a club training; such a day no longer gets a green tick (#1232).
-- A club training you skip is no longer in what is ahead on Today and shows as skipped in the calendar; one whose workout you moved says so (#1232).
-- The line that says a race was saved, with its Undo, stays with the page where you saved it, and undoing a new race says it is taken out again (#1232).
-- A club training says when its estimate comes from what you did there before (#1232).
-- A race changed to another distance no longer keeps the goal time of the old one; "Race week" is said once, and a week of a new plan no longer starts with "none →" (#1232).

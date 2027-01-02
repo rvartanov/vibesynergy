@@ -1,2 +1,0 @@
-- Plan templates: a week off is a rest of the rhythm, so the recovery weeks around it are laid again and the load builds to the race after it; with a goal time, race pace lies around that of the goal when it is realistic and around what is feasible otherwise, and the workout says which, also by heart rate (#1222).
-- A technique swim with fewer drills than usual explains only the drills it holds (#1222).

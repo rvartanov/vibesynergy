@@ -1,1 +1,0 @@
-- Plan templates: swim races of 750 m, 1500 m, 3800 m and 5 km have a template with the CSS method, by swim pace or by feel, with distances that fit how fast the athlete swims (#1189).

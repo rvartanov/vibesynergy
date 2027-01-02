@@ -1,1 +1,0 @@
-- Plan templates: mobility and core sessions come next to the training of a plan from a template, on the days the method gives them (#1182).

@@ -1,1 +1,0 @@
-- Plan templates: when other races, a club training, a holiday or a setting keep the plan from its goal, all that is in the way is named at once. "Leave it out" takes out all of it, and is offered only when there is a plan then; every other advice was tried in the same way (#1225).
