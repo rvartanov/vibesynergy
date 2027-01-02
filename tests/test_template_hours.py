@@ -45,6 +45,8 @@ SWIM: dict[str, Any] = {
 GOALS: dict[str, dict[str, Any]] = {
     "5k": {**RUN, "weeks": 12, "distance": "5k"},
     "10k": {**RUN, "weeks": 12, "distance": "10k"},
+    "15k": {**RUN, "weeks": 15, "distance": "custom", "custom": {"run_km": 15.0}},
+    "10mi": {**RUN, "weeks": 16, "distance": "custom", "custom": {"run_km": 16.1}},
     "half": {**RUN, "weeks": 18, "distance": "half"},
     "marathon": {**RUN, "weeks": 24, "distance": "marathon"},
     "sprint_tri": {**FULL, "weeks": 14, "distance": "sprint"},
