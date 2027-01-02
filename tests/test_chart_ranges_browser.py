@@ -156,6 +156,9 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
 
             # Body: the reading in stage 2 is danger; the stages come from the server.
             page.goto(f"{base}/#/body")
+            page.wait_for_function(  # a click while the page is still drawn can be undone by it
+                "() => document.querySelector('#view').dataset.renderedRoute === '#/body'"
+            )
             page.locator("[data-body-row=bp] > summary").click()  # a closed row (#462)
             page.locator(".body-bp svg").first.wait_for(timeout=20000)
             assert page.evaluate(DANGER_FILL, ".body-bp")
@@ -164,6 +167,9 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
 
             # Complaints: pain 8 is past the strictest pain limit.
             page.goto(f"{base}/#/injuries")
+            page.wait_for_function(
+                "() => document.querySelector('#view').dataset.renderedRoute === '#/injuries'"
+            )
             row = page.locator("[data-complaint-row]").first
             row.wait_for()
             row.locator("> summary").click()
