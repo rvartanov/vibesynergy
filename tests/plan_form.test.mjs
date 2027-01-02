@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockedHtml, firstPick, goalsHtml, kindsHtml, makeHtml, methodsHtml, pickMethod, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
+import { blockedHtml, firstPick, goalsHtml, kindsHtml, makeHtml, methodsHtml, offerHtml, pickMethod, planAnswers, shortHtml } from "../src/vibesynergy/portal/static/js/plan_form.js";
 import { bodyHtml, SEASON_CHART, templateHtml } from "../src/vibesynergy/portal/static/js/plan_preview.js";
 
 // Made-up races.
@@ -72,7 +72,7 @@ test("what a plan cannot take into account is the athlete's choice", () => {
 const NO_TIME = {
   short_of_goal: "run:half:road:pyramidal:2027-06-06",
   no_time: {
-    lacks: ["longest run 70 of 100 minutes"], from: "2027-08-01",
+    lacks: ["longest run 70 of 100 minutes"], from: "2027-08-01", short: "time",
     shorter: { name: "10 km", race: { distance_m: 10000 } },
     first_steps: { plan: "ride-base", name: "Ride base", minutes: 15 },
   },
@@ -101,6 +101,15 @@ test("when a later race is not enough the form says what is, or that nothing is 
   // Said only when the server found that the start is why; an event or a limit can be it too.
   assert.match(found({ too_far: true }), /A later race is not enough either/);
   for (const other of [{}, { from: "2027-08-01" }]) assert.ok(!/A later race is not enough either/.test(found(other)));
+});
+
+test("the heading and its sentence name what there is too little of", () => {
+  const head = (short) => shortHtml(DATA, PICKED, { ...NO_TIME, no_time: { lacks: ["x"], short } });
+  assert.match(head("time"), /There is not enough time for this goal<\/h2>.*In this time you do not/s);
+  assert.match(head("days"), /too few training days for this goal<\/h2>.*With your training days you do not/s);
+  assert.match(head("hours"), /too few hours a week for this goal<\/h2>.*With your hours you do not/s);
+  assert.match(head("mix"), /This plan does not reach your goal yet<\/h2>.*>[^<]*You do not safely/s);
+  for (const short of ["days", "hours", "mix"]) assert.ok(!/enough time|[Ii]n this time/.test(head(short)));
 });
 
 test("a ride of another kind that does work can be chosen there", () => {
@@ -177,6 +186,8 @@ test("the preview says where you start, the outlook and the first weeks, with on
   // Counted as the chart above it does, with what comes on top.
   const glance = { ...PREVIEW.glance, first_hours: 1.95, fixed_min: 75 };
   assert.match(bodyHtml({ ...PREVIEW, glance, template: template() }), /start with 1 h 57 min a week, and grow to 5 h 00 min\..*fixed trainings come on top of that: up to 1 h 15 min a week/s);
+  const above = { ...PREVIEW.glance, on_top: { minutes: 40, what: ["core", "mobility"] } };
+  assert.match(bodyHtml({ ...PREVIEW, glance: above, template: template() }), /On top of that: core and mobility, up to 40 min a week\./);
   assert.match(bodyHtml({ ...PREVIEW, template: template({ asks: { swim: 42 } }) }), /longest swim of at least 42 min/);
   assert.match(html, /, 15 min of hard work/);
   assert.match(templateHtml({ template: template({ starts: { run: { quality: 25 } } }), new_plan: true }), />an estimated 25 min of hard work/);
@@ -217,4 +228,59 @@ test("a plan that stays short of its goal says so first, and a start from nothin
   // Another page than the plan form cannot go there.
   assert.ok(!/data-first-steps/.test(templateHtml({ template: template({ outlook, first_steps: steps }), new_plan: true })));
   assert.ok(!/stays short/.test(templateHtml({ template: template(), new_plan: true })));
+});
+
+// Without a race: blocks of some weeks with a test at the end (#1226).
+const BLOCK_METHODS = [{ id: "stayfit", name: "Stay fit", reason: null, under_way: null }, { id: "friel", name: "Friel", reason: "no_fit", under_way: null }];
+const inSport = (sport, more = {}) => ({ id: sport, sport, name: `Stay fit: ${sport}`, date: "2027-04-04", method: "stayfit", methods: BLOCK_METHODS, reason: null, lacks: null, ...more });
+const KINDS = [inSport("run"), inSport("swim")];
+const WITH_BLOCKS = { ...DATA, goal: null, blocks: [{ ...KINDS[0], id: "block:fit", block: "fit", kind: "run", kinds: KINDS, weeks: 12 }] };
+const FIT = { goal: "block:fit", kind: "swim", method: "stayfit" };
+
+test("a plan without a race is a goal with its sports, and the other methods are grey", () => {
+  const html = goalsHtml(WITH_BLOCKS, FIT);
+  assert.match(html, /Without a race.*value="block:fit" checked.*A block of 12 weeks with a test at the end\..*value="ready:ride-base"/s);
+  assert.match(html, /Which sport\?.*value="run">.*value="swim" checked>/s);
+  assert.match(methodsHtml(WITH_BLOCKS, FIT), /value="stayfit".*id="plan-method-no_fit">These methods are made to work toward something.*value="friel" disabled/s);
+});
+
+test("nobody gets a plan without a race by default", () => {
+  assert.deepEqual(firstPick({ ...WITH_BLOCKS, goals: [] }), { goal: null, method: null });
+  assert.equal(firstPick(WITH_BLOCKS).goal, "a");
+  assert.equal(firstPick({ ...WITH_BLOCKS, goal: "block:fit", method: "stayfit" }).goal, "block:fit");
+});
+
+test("the answers of a block name its sport, and hold no distance and no race", () => {
+  const found = planAnswers(WITH_BLOCKS, FIT, OUTCOME);
+  assert.equal(found.goal, "block:fit:swim");
+  assert.ok(!("period" in found) && !("distance" in found.details.settings));
+});
+
+test("a block says until when it lasts, and the former way is not offered for it", () => {
+  assert.match(makeHtml(WITH_BLOCKS, FIT, { how: "direct" }), /Stay fit: swim, until /);
+  const html = blockedHtml(WITH_BLOCKS, FIT, { blocked: { what: ["a race"], leave_out: {}, calendar: true } });
+  assert.ok(/data-leave/.test(html) && !/data-former/.test(html));
+});
+
+test("what comes after a block is one offer with its reason, and a race says so", () => {
+  const offer = { goal: "block:fit", kind: "run", method: "stayfit", name: "Stay <fit>", date: "2027-06-27", first: "2027-04-05", until: "2027-04-04", why: "Your test was better.", ends: true, race: false };
+  const html = offerHtml(offer, "2027-04-02");
+  assert.match(html, /Your next block.*Your block ends on .*Your test was better\..*data-take-offer>Make my next block/s);
+  assert.match(offerHtml(offer, "2027-04-20"), /Your block ended on /);
+  assert.ok(!/is in your calendar too/.test(html));
+  const short = offerHtml({ ...offer, short_for: { name: "Made-up <42>", date: "2027-07-04" } }, "2027-04-02");
+  assert.match(short, /Made-up &lt;42&gt; on [^<]*2027 is in your calendar too, but with the time and the hours/);
+  const race = offerHtml({ ...offer, race: true, ends: false, name: "Made-up <10>" }, "2027-02-01");
+  assert.match(race, /Go on toward Made-up &lt;10&gt;.*from where you are now/s);
+  assert.ok(!/Your test/.test(race));
+  assert.equal(offerHtml(null, "2027-02-01"), "");
+  assert.match(goalsHtml({ ...WITH_BLOCKS, offer }, FIT), /data-take-offer/);
+});
+
+test("the preview of a block says how it ends, and nothing of a goal or a race", () => {
+  const template = { kind: "template", first: "2027-01-11", fresh: true, starts: {}, asks: {}, outlook: { state: "not_enough", text: "Your fullest week has 90 minutes." }, block: { until: "2027-04-04", test: true } };
+  const html = templateHtml({ template, weeks: [] });
+  assert.match(html, /Your block.*ends on .*with a test in the last week.*Your fullest week has 90 minutes/s);
+  assert.ok(!/Your goal|stays short/.test(html));
+  assert.ok(!/test in the last week/.test(templateHtml({ template: { ...template, block: { until: "2027-04-04", test: false } }, weeks: [] })));
 });

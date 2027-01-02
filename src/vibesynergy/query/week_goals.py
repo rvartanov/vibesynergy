@@ -1,0 +1,197 @@
+"""What the goals of a plan week hold: the one answer for every total of a week (#1239).
+
+The week calculation shares the week's hours out over the endurance sports and takes strength
+out of them: the running goal of such a week has the strength sessions in it. A plan from a
+template, and a week whose goals were set by hand, name strength apart. So the time a sport
+itself is planned at is its goal without the strength that is ``within`` it, and a total that
+adds the strength sessions to that counts them once.
+
+A goal can also be left over from an earlier plan: a builder wrote it, and the week has neither
+hours nor a session of that sport any more. Such a goal counts nowhere, and neither does a strength
+goal once the plan has no strength. Any other goal that somebody set counts, also without a session.
+
+Nothing is stored here: the hours, the goals, the sessions and the revision that wrote them say
+it, so a plan that was stored before is read the same way.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Any
+
+from sqlalchemy import Engine, Text, select
+
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import plan_week_hours
+from vibesynergy.query.plan import family, plan_core_family
+from vibesynergy.store.schema import plan_revision, plan_session, plan_version
+
+STRENGTH = "strength"
+WITHIN = "within_s"  # on a goal: the seconds of strength that are part of its time
+
+Key = tuple[date, str]  # the Monday of the week and the sport as stored
+
+
+def own_s(goal: dict[str, Any]) -> float | None:
+    """The time a sport itself is planned at: its goal without the strength within it."""
+    time_s = goal.get("time_s")
+    return None if time_s is None else max(0.0, time_s - (goal.get(WITHIN) or 0.0))
+
+
+def within(goal: dict[str, Any]) -> dict[str, float]:
+    """The ``within_s`` of a goal to hand on with it; nothing when no strength is within it."""
+    seconds = goal.get(WITHIN)
+    return {WITHIN: round(seconds, 1)} if seconds else {}
+
+
+def total_s(goals: list[dict[str, Any]]) -> float:
+    """The time of a week's goals together, strength once: within the others, or as a goal of
+    its own."""
+    apart = any(g.get("family") == STRENGTH and g.get("time_s") for g in goals)
+    return float(sum((own_s(g) if apart else g.get("time_s")) or 0 for g in goals))
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def by_hand(conn: Any, plan_id: str, versions: set[int]) -> set[int]:
+    """The plan versions that set a goal as it is written there, by a person or an AI coach:
+    no builder worked the strength into it."""
+    if not versions:
+        return set()
+    found = conn.execute(
+        select(plan_version.c.n, plan_version.c.summary).where(
+            plan_version.c.plan_id == plan_id, plan_version.c.n.in_(versions)
+        )
+    ).all()
+    out = {r.n for r in found if {"week", "target"} & set(r.summary or {})}
+    causes = conn.execute(
+        select(plan_revision.c.version, plan_revision.c.cause).where(
+            plan_revision.c.plan_id == plan_id, plan_revision.c.version.in_(versions)
+        )
+    ).all()
+    return out | {r.version for r in causes if (r.cause or {}).get("own")}
+
+
+def _endurance_only(conn: Any, plan_id: str) -> dict[str, str]:
+    """Per week (Monday) what its hours cover, when a revision of the plan ever had them cover
+    the endurance sports only; empty when none did."""
+    from vibesynergy.query import plan_revision as revisions
+
+    said = select(plan_revision.c.id).where(
+        plan_revision.c.plan_id == plan_id,
+        plan_revision.c.changes.cast(Text).like(f'%"{plan_week_hours.COVERS_ENDURANCE}"%'),
+    )
+    if conn.execute(said.limit(1)).first() is None:
+        return {}
+    found = revisions._recorded_details(conn, plan_id)  # pyright: ignore[reportPrivateUsage]
+    return {monday: detail.get("covers") or "" for monday, detail in found.items()}
+
+
+def _sport(row: dict[str, Any]) -> str:
+    """A core session has strength's type on the watch, and is no strength here."""
+    return "core" if plan_core_family(row.get("slot")) else family(row["sport"]) or row["sport"]
+
+
+def _built(row: dict[str, Any]) -> bool:
+    """A strength session the week calculation took out of the week's hours: made by a builder,
+    and no fixed moment that comes on top of them."""
+    stamp = (row.get("workout") or {}).get("template") or {}
+    return bool(stamp) and stamp.get("counts") is not False
+
+
+def _share(goals: dict[str, float], own: dict[str, float], inside: float) -> dict[str, float]:
+    """``inside`` seconds of strength over the sports of the week: first the room each goal has
+    beside the sport's own sessions, then in proportion to what is left of the goals."""
+    out = dict.fromkeys(goals, 0.0)
+    for room in (
+        {k: max(0.0, v - own.get(k, 0.0)) for k, v in goals.items()},
+        goals,
+    ):
+        free = {k: max(0.0, min(room[k], goals[k] - out[k])) for k in goals}
+        left, space = inside - sum(out.values()), sum(free.values())
+        if left <= 0 or space <= 0:
+            continue
+        part = min(1.0, left / space)
+        for k in goals:
+            out[k] += free[k] * part
+    return out
+
+
+def read(
+    engine: Engine,
+    plan_id: str | None,
+    weeks: list[dict[str, Any]],
+    goals: dict[Key, dict[str, Any]],
+    *,
+    sessions: list[dict[str, Any]] | None = None,
+    covers: dict[str, str] | None = None,
+) -> dict[Key, dict[str, Any]]:
+    """``goals`` (the stored targets by Monday and sport) without those left over, each with the
+    strength ``within`` it. ``weeks``: the stored weeks (``monday``, ``hours``). For a plan that
+    is not stored yet ``sessions`` are all its planned sessions from this week on, and
+    ``covers`` per Monday what its new hours cover."""
+    hours = {w["monday"]: w.get("hours") or {} for w in weeks}
+    bare = {m for m, found in hours.items() if found and STRENGTH not in found}
+    asked = [k for k in goals if k[0] in hours and hours[k[0]] and k[1] not in hours[k[0]]]
+    if (not plan_id and sessions is None) or not (bare or asked):
+        return goals
+    this = _monday(utc_now().date())
+    with engine.connect() as conn:
+        if sessions is None:
+            sessions = [
+                dict(r)
+                for r in conn.execute(
+                    select(
+                        plan_session.c.date,
+                        plan_session.c.sport,
+                        plan_session.c.slot,
+                        plan_session.c.duration_s,
+                        plan_session.c.workout,
+                    ).where(
+                        plan_session.c.plan_id == plan_id,
+                        plan_session.c.status == "planned",
+                        plan_session.c.date >= min(this, *hours),
+                    )
+                ).mappings()
+            ]
+        took: dict[date, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        inside: dict[date, float] = defaultdict(float)
+        going_on = False  # whether the plan still has strength from this week on
+        for s in sessions:
+            sport, monday = _sport(s), _monday(s["date"])
+            took[monday][sport] += s["duration_s"] or 0
+            going_on = going_on or (sport == STRENGTH and monday >= this)
+            if sport == STRENGTH and monday in bare and _built(s):
+                inside[monday] += s["duration_s"] or 0
+        concerned = {k for k in goals if k in asked or k[0] in inside}
+        versions = {v for k in concerned if (v := goals[k].get("version")) is not None}
+        hand = by_hand(conn, plan_id, versions) if plan_id else set()
+        only = {**(_endurance_only(conn, plan_id) if plan_id and inside else {}), **(covers or {})}
+    out = dict(goals)
+    for monday, sport in asked:
+        name = family(sport) or sport
+        if took[monday].get(name):
+            continue
+        # One that somebody set stays; for strength only while the plan has it (it has a switch).
+        on = name != STRENGTH or going_on
+        if not on or goals[monday, sport].get("version") not in hand:
+            del out[monday, sport]
+    for monday, seconds in inside.items():
+        if only.get(monday.isoformat()) == plan_week_hours.COVERS_ENDURANCE:
+            continue
+        mine = {
+            k[1]: float(g["time_s"])
+            for k, g in out.items()
+            if k[0] == monday
+            and g.get("time_s")
+            and family(k[1]) in plan_week_hours.ENDURANCE
+            and g.get("version") not in hand
+        }
+        own = {sport: took[monday].get(family(sport) or sport, 0.0) for sport in mine}
+        for sport, part in _share(mine, own, seconds).items():
+            if part:
+                out[monday, sport] = {**out[monday, sport], WITHIN: part}
+    return out

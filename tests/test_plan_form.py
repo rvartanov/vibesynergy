@@ -325,23 +325,24 @@ def test_what_is_left_out_counts_for_that_goal_and_those_things_only(runtime):
             plan_builder.validate({"leave_out": wrong})
 
 
-def test_too_little_time_is_asked_after_what_is_left_out(runtime):
-    leave = _with_another_main_race(runtime, weeks=6)["stays"]["blocked"]["leave_out"]
-    assert _look(runtime, TODAY, leave_out=leave)["stays"]["no_time"]
+def test_too_little_time_is_said_with_what_is_in_the_way(runtime):
+    """Leaving the race out is not enough here, so that is not offered as if it were."""
+    blocked = _with_another_main_race(runtime, weeks=6)["stays"]["blocked"]
+    assert blocked["leave_out"] is None and len(blocked["what"]) == 2
+    assert plan_texts.unfit([template_season.NOT_ENOUGH], "nl") in blocked["what"]
 
 
 def test_what_a_plan_cannot_go_without_has_no_way_to_leave_it_out(runtime):
     seen = _with_another_main_race(runtime, hours_min=1, hours_max=1.5)
-    leave = seen["stays"]["blocked"]["leave_out"]
-    blocked = _look(runtime, TODAY, leave_out=leave)["stays"]["blocked"]
-    assert blocked["leave_out"] is None and "minder uren per week" in blocked["what"][0]
+    blocked = seen["stays"]["blocked"]
+    assert blocked["leave_out"] is None and "minder uren per week" in blocked["what"][1]
 
 
 def test_the_ai_coach_hears_that_the_athlete_knows_there_is_too_little_time(runtime):
     key = _no_time(runtime)["stays"]["short_of_goal"]
     details = functions.clean_details({"settings": {"short_of_goal": key}})
     said = functions.plan_describe({"details": details}, {"options": {}})
-    assert "te weinig tijd voor dit doel" in said and key not in said
+    assert "het doel is nu niet haalbaar" in said and key not in said
 
 
 # --- not enough time for the goal --------------------------------------------------------------

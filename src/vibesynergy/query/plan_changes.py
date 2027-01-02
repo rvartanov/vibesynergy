@@ -465,18 +465,29 @@ def _pair_moves(item: dict[str, Any]) -> dict[str, Any]:
     return {**item, "added": added, "removed": removed, "moved": moved}
 
 
-def _week_line(item: dict[str, Any], *, sessions: bool) -> dict[str, Any]:
-    def side(state: dict[str, Any] | None) -> dict[str, Any] | None:
+def _week_line(
+    item: dict[str, Any], drawn: tuple[dict[str, Any], dict[str, Any]] | None, *, sessions: bool
+) -> dict[str, Any]:
+    """One week of the preview's list. ``drawn``: the week before and after as the season chart
+    counts it, core and mobility included; the list has those hours. A week of which only the
+    workouts change is said too when that changes its hours."""
+    was, now = drawn or (None, None)
+    alone = not item["before"] and not item["after"]
+    if alone and was and now and was["hours"] != now["hours"]:
+        item = {**item, "before": was, "after": now}
+
+    def side(state: dict[str, Any] | None, seen: dict[str, Any] | None) -> dict[str, Any] | None:
         if not state:
             return None
-        return {"phase": state.get("phase"), "kind": state.get("kind"), "hours": _week_hours(state)}
+        hours = seen["hours"] if seen else _week_hours(state)
+        return {"phase": state.get("phase"), "kind": state.get("kind"), "hours": hours}
 
     counts = {k: len(item[k]) for k in ("added", "moved", "changed", "removed")}
     out = {
         "monday": item["monday"],
         "week": item["week"],
-        "before": side(item["before"]),
-        "after": side(item["after"]),
+        "before": side(item["before"], was),
+        "after": side(item["after"], now),
         "sessions": counts,
     }
     if sessions:
@@ -720,15 +731,17 @@ def _new_sports(engine: Engine, season: dict[str, Any], current: dict[str, Any])
     return out
 
 
-def _summarise(out: dict[str, Any], done: dict[str, Any]) -> None:
+def _summarise(engine: Engine, today: date, out: dict[str, Any], done: dict[str, Any]) -> None:
     """The counts and the per-week lines of a dry run, into the preview ``out``."""
-    from vibesynergy.query import plan_revision
+    from vibesynergy.query import plan_revision, season_chart
 
     out["counts"] = done["counts"]
+    drawn = season_chart.week_states(engine, done["changes"], today)
     listed = 0
     for item in map(_pair_moves, plan_revision.week_summary(done["changes"])):
         has = any(item[k] for k in ("added", "moved", "changed", "removed"))
-        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
+        few = has and listed < LIST_WEEKS
+        out["weeks"].append(_week_line(item, drawn.get(item["monday"]), sessions=few))
         listed += 1 if has else 0
         for k in out["sessions"]:
             out["sessions"][k] += len(item[k])
@@ -823,6 +836,7 @@ def preview(
         "from_day": None,
         "counts": {"weeks": 0, "targets": 0, "sessions": 0},
         "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
+        "agreed": 0,  # sessions that stay as the athlete or the AI coach changed them
         "weeks": [],
         "races": [],
         "warnings": [],
@@ -920,7 +934,10 @@ def preview(
         out["glance"] = (done.get("season") or {}).get("glance")
     if template is not None and out["glance"]:
         out["first_weeks"] = _first_weeks(engine, changes, first)
-    _summarise(out, done)
+    _summarise(engine, today, out, done)
+    whose = ("agreement", "hand_edit", "coach")
+    kept = [k for k in done.get("kept") or [] if k.get("session") and k["why"] in whose]
+    out["agreed"] = sum(1 for k in kept if k["date"] >= out["from_day"])
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen, plan_language(data_dir)) + _warnings(
         done["flags"], plan_language(data_dir)
@@ -1232,13 +1249,15 @@ def limit_sessions(
     rebuilt_from: date | None = None,
     language: str = "nl",
     data_dir: Any = None,
+    put_back: bool = False,
     again: bool = True,
 ) -> dict[str, Any]:
     """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
     tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
     entry, one undo), else as a revision of their own with ``cause``. Returns
     ``{"revision", "rebuilt", "taken_out", "emptied"}``, with ``error`` when it could not be
-    written. A limit holds at once: when the plan moves just then, it is worked out again."""
+    written. ``put_back``: what an ended or changed limit took out comes back, this week too.
+    A limit holds at once: when the plan moves just then, it is worked out again."""
     from vibesynergy import i18n
     from vibesynergy.query import limits, plan_model, plan_revision
 
@@ -1249,7 +1268,10 @@ def limit_sessions(
         # Undone meanwhile: the limit still holds, in a revision of its own, and also for the
         # sessions the rebuild had made and that are the old ones again.
         revision = rebuilt_from = None
-    found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir)
+    found = limits.plan_sessions(
+        engine, today, rebuilt_from=rebuilt_from, data_dir=data_dir, put_back=put_back
+    )
+    changed: dict[str, Any] = {k: found.get(k) or [] for k in ("sessions", "weeks", "targets")}
     out: dict[str, Any] = {
         "revision": None,
         "rebuilt": found["rebuilt"],
@@ -1274,7 +1296,7 @@ def limit_sessions(
                 author=author,
                 today=today,
                 horizon_end=horizon_end,
-                sessions=found["sessions"],
+                **changed,
                 language=language,
                 read_at=read_at,
                 limit=True,
@@ -1288,7 +1310,7 @@ def limit_sessions(
                 cause=cause,
                 today=today,
                 horizon_end=horizon_end,
-                sessions=found["sessions"],
+                **changed,
                 language=language,
                 read_at=read_at,
                 limit=True,
@@ -1307,6 +1329,7 @@ def limit_sessions(
                 rebuilt_from=rebuilt_from,
                 language=language,
                 data_dir=data_dir,
+                put_back=put_back,
                 again=False,
             )
         out["error"] = str(exc)
@@ -1591,6 +1614,7 @@ def follow(
             rebuilt_from=rebuilt_from,
             language=plan_language(data_dir),
             data_dir=data_dir,
+            put_back=bool(limits.get("ended") or limits.get("changed")),
         )
         out["revision"] = out["limits"]["revision"] or out["revision"]
         if in_replan and out["revision"] and not run.get("revision"):
@@ -1637,6 +1661,7 @@ def commit(
     from vibesynergy.query import (
         equipment_plan,
         plan_model,
+        plan_next_block,
         race_events,
         season_chart,
         standing_agreements,
@@ -1720,6 +1745,8 @@ def commit(
             **follow(rt, races=races, author=builder_author, today=today, interrupted=interrupted),
             **why,
         }
+    if followed.get("revision"):
+        plan_next_block.after_change(engine, rt.settings.data_dir)
     jobs = getattr(rt, "jobs", None)
     if jobs is not None and races:
         plan_model.mirror_soon(jobs)  # the races' own copies in intervals.icu

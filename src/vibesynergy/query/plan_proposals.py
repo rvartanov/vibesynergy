@@ -1110,6 +1110,8 @@ def propose(
         # The weeks that give the goal up are offered by the app alone, from what was done
         # (``template_season.offer_lighter``): nobody else proposes them.
         raise ValueError("lighter is not for a proposal: the app offers those weeks itself")
+    if tool == SETTINGS_TOOL and arguments.get(_next_block()):
+        raise ValueError("next_block is not for a proposal: the app offers the next block itself")
     arguments = resolved(engine, tool, arguments)
     summary = describe(engine, tool, arguments)
     seen = _seen(engine, tool, arguments)
@@ -1331,6 +1333,12 @@ def _offered_by() -> str:
     return template_season.OFFERED_BY
 
 
+def _next_block() -> str:
+    from vibesynergy.query import plan_next_block
+
+    return plan_next_block.NEXT
+
+
 CLAIM_LAPSES = timedelta(minutes=15)
 
 
@@ -1412,6 +1420,13 @@ def _approve(rt: Any, found: dict[str, Any]) -> dict[str, Any]:
     language = plan_changes.plan_language(data_dir) if data_dir else "nl"
     approved = i18n.translator(language)("approved by the athlete, proposal {id}", id=proposal_id)
     reason = f"{found['reason']} ({approved})"
+    if arguments.get(_next_block()) and found["author"] == _offered_by():
+        from vibesynergy.query import plan_next_block
+
+        made = plan_next_block.accept(rt, arguments, found["summary"] or {}, reason)
+        with engine.begin() as conn:
+            _decide(conn, proposal_id, APPROVED, made)
+        return get(engine, proposal_id) or found
     try:
         with plan_model.checked_at(version) if guarded else contextlib.nullcontext():
             out = execute(

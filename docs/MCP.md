@@ -1705,7 +1705,10 @@ Planned vs completed training.
 - `weeks`: one row per Monday in the window that has a week note or weekly target in the
   plan: `start`, `end`, `note` (`id`, `title`, `text`) and `targets` (`sport`, `family`,
   `time_s`, `distance_m`, `load`, and `done_s` / `done_distance_m` from the activities that
-  week), plus `time_s`, the sum of the time targets.
+  week), plus `time_s`, what the targets ask together. A plan the week calculation made takes
+  strength out of the week's hours, so its running target has the strength sessions in it:
+  `within_s` on a target says how many seconds, and `time_s` of the week counts them once. A
+  target that an earlier plan left behind, for a sport the plan no longer has, is left out.
 - Races: a VibeSynergy race is an item with `kind` `event`, `source` `vibesynergy` and
   `extra.ownership` `vibesynergy_plan`. A Garmin event on the day of a race (or linked to
   it) is its copy, named in `extra.garmin`; `intervals_id` is the id of its intervals.icu
@@ -1856,7 +1859,7 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
 
 #### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
 Change the plan builder settings (#245): `goal` (`{"race": id}`, `{"new": {name, date,
-distance}}` or, #339, `{"none": true}` for no main race), `training_days` (#339: the weekdays
+distance}}` or, #339, `{"none": true}` for no main race; with plan templates on also a block without a race, #1226: `{"none": true, "block": "fit" or "base", "until": "<its last Sunday>"}` with `sport`), `training_days` (#339: the weekdays
 0-6 you train, at least two; the others are rest days; the old `rest_days` is still read and
 converted), `mobility` and `core` (#250, #339: `{"on": bool}`; how often, how long and
 on which days come from the method's `[mobility]`/`[core]`; a fixed core or pilates moment,

@@ -263,7 +263,8 @@ def _prepare_sessions(
     """(id, wanted row or None to take it out or put it back, the change) per session change;
     rows checked as every plan write checks them. ``left_out``: the item the athlete cannot
     use that keeps the session out of the plan (#256); the row says so, and ``put_back``
-    brings it back as it was. Taking one out without ``left_out`` ends that: it stays out.
+    brings it back as it was, or one a limit took out (``by_limit``). Taking one out without
+    ``left_out`` ends that: it stays out.
     Nothing is written here, so the knowledge base is read once for all of them."""
     from vibesynergy.query import request_memo
 
@@ -442,6 +443,7 @@ def _diff(
             if row is None:
                 back = bool(item.get("put_back"))
                 marked = bool(((before or {}).get("workout") or {}).get(LEFT_OUT))
+                marked = marked or (back and bool(item.get("by_limit")))
                 if before is None or not (
                     marked if back else before["status"] == "planned" or marked
                 ):
@@ -1578,9 +1580,19 @@ def _update_feed(conn: Any, revision: dict[str, Any], text: str, change: dict[st
         )
 
 
+def _keys(changes: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """Which sessions, weeks and targets ``changes`` are about."""
+    names = {"sessions": ("id",), "weeks": ("monday",), "targets": ("monday", "sport")}
+    return {
+        kind: [{k: i[k] for k in keys} for i in changes.get(kind) or []]
+        for kind, keys in names.items()
+    }
+
+
 def _said(tuning: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """The fine-tuning as shown: without the record a later rebuild reads (``coach_changes``)."""
-    return [{k: v for k, v in t.items() if k != "own"} for t in tuning or []]
+    """The fine-tuning as shown: without what a later rebuild reads (``coach_changes``,
+    ``plan_builder.standing``)."""
+    return [{k: v for k, v in t.items() if k not in ("own", "wrote")} for t in tuning or []]
 
 
 def _coach_label(language: str) -> str:
@@ -1757,7 +1769,7 @@ def amend(
                 "reason": note,
                 "version": n,
                 "counts": counts,
-                **({"own": coach_changes.record(changes)} if own else {}),
+                **({"own": coach_changes.record(changes)} if own else {"wrote": _keys(changes)}),
             },
         ]
         conn.execute(

@@ -1146,7 +1146,8 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 /* The season chart (#1191, season_chart.js): bars per week that share one set of columns with
    the marks, the phases and the months below. Filled is done, light with an edge is planned,
    an open outline is the plan of a week so far (or the plan as it is, in a preview). */
-.sc { display: grid; gap: var(--space-2); min-width: 0; container-type: inline-size; }
+/* One column of the place's own width: what is wider (the table, many weeks) scrolls in its box. */
+.sc { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; container-type: inline-size; }
 .sc p, .sc ul.plain { margin: 0; }
 .sc ul.plain { list-style: none; padding: 0; }
 .sc h3, .sc h4 { margin: 0; font-size: 1rem; }
@@ -1205,7 +1206,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-steps { display: flex; align-items: center; gap: var(--space-2); }
 .sc-steps [data-sc-hint] { flex: 1; min-width: 0; text-align: center; }
 .sc-steps [aria-disabled="true"] { opacity: 0.4; }
-.sc-week { display: grid; gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); min-width: 0; }
+.sc-week { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); min-width: 0; }
 .sc-week[hidden] { display: none; }
 .sc-facts { width: auto; justify-self: start; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .sc-facts th, .sc-facts td { padding: 2px var(--space-3) 2px 0; text-align: left; vertical-align: top; }
@@ -1228,6 +1229,7 @@ body.is-focus > main { flex: 1 1 auto; width: 100%; max-width: none; min-height:
 .sc-key.is-unknown { height: 3px; border: 0; border-top: 3px dotted var(--ink); }
 .sc-table { font-variant-numeric: tabular-nums; }
 .sc-table caption { text-align: left; }
+.sc-table tbody th { white-space: nowrap; }
 .sc-status:empty { display: none; }
 @media (forced-colors: active) {
   .sc-stack.is-done > i { background: CanvasText; }

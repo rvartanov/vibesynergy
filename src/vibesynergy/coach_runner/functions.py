@@ -461,6 +461,16 @@ def _source(field: str, answers: dict[str, Any], form: dict[str, Any]) -> str:
     )
 
 
+BLOCK_WORDS = {"fit": "fit te blijven", "base": "een basis te houden of op te bouwen"}
+
+
+def _block(goal: Any) -> tuple[str, str] | None:
+    """The block without a race the plan form asks (``plan_blocks``), with plan templates on."""
+    from vibesynergy.query import plan_blocks, template_season
+
+    return plan_blocks.answered(goal) if template_season.enabled() else None
+
+
 def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
     """The answers of "make my plan" in words, for the AI coach, each with its source: from
     the race, from his settings, or chosen now. Only what he has or chose: the rest the
@@ -493,6 +503,12 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
             parts.append(f"{FROM_RACE}: " + ", ".join(facts))
     elif goal == "none":
         parts.append(f"doel ({_source('goal', answers, form)}): geen wedstrijd, fit blijven")
+    elif block := _block(goal):
+        kind, sport = block
+        parts.append(
+            f"doel ({CHOSEN_NOW}): geen wedstrijd; een blok van 12 weken met een test in de "
+            f"laatste week om {BLOCK_WORDS[kind]}, sport {SPORT_WORDS[sport]}"
+        )
     period = answers.get("period")
     if period == "race" and race:
         parts.append(
@@ -532,7 +548,7 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
             parts.append(_start_words(point))
         if details["settings"].get("short_of_goal"):
             parts.append(
-                f"te weinig tijd voor dit doel ({CHOSEN_NOW}): hij weet dat het schema het doel "
+                f"het doel is nu niet haalbaar ({CHOSEN_NOW}): hij weet dat het schema het doel "
                 "niet haalt en wil het toch; bouw zo ver als veilig kan en zeg dat erbij"
             )
     for sport, days in (details.get("long_days") or {}).items():
@@ -1575,7 +1591,7 @@ def clean_answers(
             if len(kept) < f.min:
                 raise FormError(f"{f.label} Pick at least {f.min}.")
             out[f.id] = kept
-        elif str(raw) in values:
+        elif str(raw) in values or (f.id == "goal" and _block(raw)):
             out[f.id] = str(raw)
         elif f.id == "activity_id":
             raise FormError("Choose a completed activity.")
@@ -1600,7 +1616,9 @@ def clean_answers(
                 + "; ".join(f"{c['label']} ({c['reason']['text']})" for c in found),
                 found,
             )
-    elif out.get("period") == "race" and out.get("goal") in (None, "none"):
+    elif out.get("period") == "race" and (
+        out.get("goal") in (None, "none") or _block(out.get("goal"))
+    ):
         out.pop("period")  # "up to the race" without one: the coach works the period out
     return out
 

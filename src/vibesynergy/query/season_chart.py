@@ -34,6 +34,7 @@ from vibesynergy.query import (
     coaching,
     horizon,
     key_sessions,
+    plan_blocks,
     plan_changes,
     plan_model,
     plan_revision,
@@ -41,6 +42,7 @@ from vibesynergy.query import (
     races,
     template_season,
     training,
+    week_goals,
     week_progress,
 )
 from vibesynergy.query import plan as plan_q
@@ -95,10 +97,13 @@ def _round(value: float | None, digits: int = 1) -> float | None:
 
 
 def _session(
-    item: dict[str, Any], steps: list | None, loads: planning.SessionLoads, keys: Iterable[str]
+    item: dict[str, Any],
+    steps: list | None,
+    loads: planning.SessionLoads | None,
+    keys: Iterable[str],
 ) -> dict[str, Any]:
-    """One planned session as the chart's week shows it."""
-    found = loads.of_item(item, steps)
+    """One planned session as the chart's week shows it; without ``loads`` its load is unknown."""
+    found = loads.of_item(item, steps) if loads else None
     ident = item.get("session_id")
     return {
         "id": ident,
@@ -119,7 +124,7 @@ def _session(
 
 
 def _put_planned(
-    week: dict[str, Any], targets: list[dict[str, Any]], loads: planning.SessionLoads
+    week: dict[str, Any], targets: list[dict[str, Any]], loads: planning.SessionLoads | None
 ) -> None:
     """The week's plan per sport from its sessions and week targets."""
     by_family: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -140,7 +145,7 @@ def _put_planned(
         )
         for fam, sessions in by_family.items()
     }
-    of_targets = {} if counted else loads.of_targets(targets, less)
+    of_targets = {} if counted or loads is None else loads.of_targets(targets, less)
     for fam in {*by_family, *goals}:
         mine = by_family.get(fam, [])
         goal = goals.get(fam) or {}
@@ -150,7 +155,7 @@ def _put_planned(
         optional = [s["planned"] for s in mine if s["optional"]]
         seconds, metres = (
             week_progress.goal_s_of(
-                goal.get(target),
+                week_goals.own_s(goal) if target == "time_s" else goal.get(target),
                 sum(p[unit] or 0 for p in required),
                 sum(p[unit] or 0 for p in optional),
             )
@@ -294,6 +299,12 @@ def _put_races(weeks: dict[date, dict[str, Any]], rows: list[dict[str, Any]]) ->
             week["races"].append(_race(row))
 
 
+def _put_end(weeks: dict[date, dict[str, Any]], day: date | None) -> None:
+    """The last day of a block without a race (#1226): nothing follows it by itself."""
+    if day is not None and (week := weeks.get(_monday(day))) is not None:
+        week["ends"] = day.isoformat()
+
+
 def _range(engine: Engine, today: date) -> tuple[date, date]:
     """The first and last Monday of the season: the plan's weeks with this week in them, or
     without a plan the last weeks and the weeks to the races."""
@@ -375,6 +386,7 @@ def season(
                 weeks[note["date"]].update(n=note["number"], phase=note["phase"], kind=note["kind"])
     _put_away(weeks, races.away_weeks(engine, first, last))
     _put_races(weeks, races.rows(engine, today, since=first, until=end))
+    _put_end(weeks, plan_blocks.last_day_of(engine, own))
     for week in weeks.values():
         week["sessions"].sort(key=lambda s: (s["date"], s["id"] or "~", s["family"]))
     short = None
@@ -460,7 +472,7 @@ def _planned_weeks(
     rows: tuple[list, list, dict],
     first: date,
     last: date,
-    loads: planning.SessionLoads,
+    loads: planning.SessionLoads | None,
     keys: Iterable[str],
 ) -> dict[date, dict[str, Any]]:
     week_rows, session_rows, targets = rows
@@ -502,6 +514,59 @@ def _new_keys(engine: Engine, data_dir: Any, drawn: dict[str, Any]) -> frozenset
         return frozenset()
 
 
+_Plan = tuple[list, list, dict]  # the weeks, the sessions and the week targets
+
+
+def _before_and_after(engine: Engine, changes: dict[str, Any], this: date) -> tuple[_Plan, _Plan]:
+    """The plan as it is stored from ``this`` Monday on, and with the changes over it; the
+    goals as every total counts them (``week_goals``)."""
+    plan_id = plan_model.current_plan_id(engine)
+    weeks, sessions, targets = _stored(engine, plan_id, this)
+    new_targets = dict(targets)
+    for item in changes.get("targets") or []:
+        key = (item["monday"], item["sport"])
+        if item["after"] is None:
+            new_targets.pop(key, None)
+        else:
+            new_targets[key] = item["after"]
+    new_weeks, new_sessions = plan_revision.overlay(weeks, sessions, changes)
+    covers = {
+        item["monday"]: detail["covers"]
+        for kind in ("weeks", "hours")
+        for item in changes.get(kind) or []
+        if (detail := (item.get("hours_detail") or {}).get("after"))
+    }
+
+    def read(rows: _Plan, covers: dict[str, str] | None = None) -> _Plan:
+        goals = {(date.fromisoformat(day), sport): t for (day, sport), t in rows[2].items()}
+        ahead = [w for w in rows[0] if w["monday"] >= this]
+        found = week_goals.read(engine, plan_id, ahead, goals, sessions=rows[1], covers=covers)
+        return rows[0], rows[1], {(str(day), sport): t for (day, sport), t in found.items()}
+
+    return read((weeks, sessions, targets)), read((new_weeks, new_sessions, new_targets), covers)
+
+
+def week_states(
+    engine: Engine, changes: dict[str, Any], today: date
+) -> dict[str, tuple[dict[str, Any], dict[str, Any]]]:
+    """Per Monday the phase, the kind and the planned hours of the week before and after a
+    change, counted as the bars of ``compare``: the list of a preview says the same."""
+    this = _monday(today)
+    both = _before_and_after(engine, changes, this)
+    days = [w["monday"] for weeks, _, _ in both for w in weeks]
+    days += [_monday(s["date"]) for _, sessions, _ in both for s in sessions]
+    if not (days := [d for d in days if d >= this]):
+        return {}
+
+    def state(week: dict[str, Any]) -> dict[str, Any]:
+        seconds = sum(x["s"] or 0 for x in week["planned"].values())
+        hours = round(seconds / 3600, 4) if week["planned"] else None
+        return {"phase": week["phase"], "kind": week["kind"], "hours": hours}
+
+    old, new = (_planned_weeks(engine, rows, min(days), max(days), None, ()) for rows in both)
+    return {day.isoformat(): (state(old[day]), state(new[day])) for day in new}
+
+
 def compare(
     engine: Engine,
     data_dir: Any,
@@ -517,16 +582,8 @@ def compare(
     if not drawn:
         return None
     this = _monday(today)
-    weeks, sessions, targets = _stored(engine, plan_model.current_plan_id(engine), this)
-    changes = drawn["changes"]
-    new_weeks, new_sessions = plan_revision.overlay(weeks, sessions, changes)
-    new_targets = dict(targets)
-    for item in changes.get("targets") or []:
-        key = (item["monday"], item["sport"])
-        if item["after"] is None:
-            new_targets.pop(key, None)
-        else:
-            new_targets[key] = item["after"]
+    before, after_it = _before_and_after(engine, drawn["changes"], this)
+    (weeks, sessions, _), (new_weeks, new_sessions, _) = before, after_it
     days = [w["monday"] for w in (*weeks, *new_weeks)]
     days += [_monday(s["date"]) for s in (*sessions, *new_sessions)]
     days = [d for d in days if d >= this]
@@ -538,22 +595,18 @@ def compare(
     first = min(days)
     last = min(max(days), first + (MAX_WEEKS - 1) * _WEEK)
     loads = planning.session_loads(engine, today, athlete=athlete, parquet=parquet)
-    old = _planned_weeks(
-        engine, (weeks, sessions, targets), first, last, loads, key_sessions.ids(engine, data_dir)
-    )
-    new = _planned_weeks(
-        engine,
-        (new_weeks, new_sessions, new_targets),
-        first,
-        last,
-        loads,
-        _new_keys(engine, data_dir, drawn),
-    )
+    stored_keys, new_keys = key_sessions.ids(engine, data_dir), _new_keys(engine, data_dir, drawn)
+    old = _planned_weeks(engine, before, first, last, loads, stored_keys)
+    new = _planned_weeks(engine, after_it, first, last, loads, new_keys)
     away = races.away_weeks(engine, first, last)
     _put_away(old, away)
     _put_away(new, away)
     _put_races(old, drawn["races_before"])
     _put_races(new, drawn["races_after"])
+    _put_end(old, plan_blocks.last_day_of(engine, plan_model.current_plan_id(engine)))
+    after = drawn["settings"]
+    if plan_blocks.asked(after):
+        _put_end(new, date.fromisoformat(after["goal"][plan_blocks.UNTIL]))
     if has_plan:
         for monday, week in new.items():
             was = {k: v for k, v in old[monday].items() if k not in ("start", "done")}

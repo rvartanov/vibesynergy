@@ -157,6 +157,9 @@ export function sentence(data, metric, { view = "season", index = -1 } = {}) {
   if (!isNum(total(best.planned, metric))) return metric === "distance" ? t("Your plan sets no distance in these weeks.") : t("Your plan has no known load in these weeks.");
   if (n === 1) return t("A plan of one week, from {from}, with {top} planned.", vars);
   const race = goalRace(data);
+  // A plan without a race ends by itself, also with another race in it.
+  const ends = weeks.find((w) => w.ends)?.ends;
+  if (ends) return t("A plan of {n} weeks that ends on {date}; the heaviest week, from {week}, has {top} planned.", { ...vars, date: shortDate(ends) });
   return race
     ? t("A plan of {n} weeks with {race} on {date}; the heaviest week, from {week}, has {top} planned.", { ...vars, race: race.name, date: shortDate(race.date) })
     : t("A plan of {n} weeks from {from}; the heaviest week, from {week}, has {top} planned.", vars);

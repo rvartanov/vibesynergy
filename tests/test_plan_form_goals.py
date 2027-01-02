@@ -387,11 +387,63 @@ def test_when_no_later_race_helps_the_page_says_what_does(runtime):
     stays = _look(runtime, TODAY, tests=True)["stays"]
     found = stays["no_time"]
     assert "from" not in found and found["more"]["days"] == 4
+    assert found["short"] == "mix"  # more days, and a later race too
     day = date.fromisoformat(found["more"]["from"])
     assert "4 trainingsdagen per week" in stays["text"]
     later = {"new": {"name": "Made-up Race", "date": day.isoformat()}}
     _settings(runtime, plan=False, training_days=[1, 3, 4, 6], **{**chosen, "goal": later})
     assert not _look(runtime, TODAY, tests=True).get("stays")
+
+
+def test_the_heading_names_what_is_too_little(runtime):
+    """Seven months are enough for this marathon: the training days are not."""
+    start = _said(TODAY, longest=90, week=200, quality=15)
+    chosen = {"distance": "marathon", "hours_max": "", "hours_min": "", "starting_point": start}
+    _settings(runtime, weeks=30, plan=False, training_days=[1, 3, 6], **chosen)
+    stays = _look(runtime, TODAY, tests=True)["stays"]
+    assert stays["no_time"]["short"] == "days", stays["no_time"]
+    assert "te weinig trainingsdagen voor dit doel" in stays["text"]
+    assert "te weinig tijd" not in stays["text"]
+
+
+@pytest.mark.parametrize(
+    ("helps", "short"),
+    [
+        ({"from": "2027-08-01"}, "time"),
+        ({"more": {"days": 4}}, "days"),
+        ({"more": {"hours": 7.5}}, "hours"),
+        ({"more": {"days": 4, "hours": 7.5}}, "mix"),
+        ({"from": "2027-08-01", "more": {"days": 4}}, "mix"),
+        ({"more": {"days": 4, "from": "2027-08-01"}}, "mix"),
+        ({"too_far": True}, "mix"),
+    ],
+)
+def test_what_is_too_little_follows_from_what_works(helps, short):
+    from vibesynergy.query import plan_texts
+
+    flag = {"kind": "template_no_time", "lacks": [], "helps": helps, "short_of_goal": "run:x"}
+    heads = {
+        "time": ("not enough time", "te weinig tijd"),
+        "days": ("too few training days", "te weinig trainingsdagen"),
+        "hours": ("too few hours", "te weinig uren"),
+        "mix": ("does not reach your goal yet", "haalt je doel nog niet"),
+    }
+    assert plan_texts.short_of(helps) == short
+    for language, head in zip(("en", "nl"), heads[short], strict=True):
+        assert head in str(plan_texts.build(flag, language))
+
+
+def test_too_little_time_for_a_race_in_the_calendar_names_a_later_day(runtime):
+    """The athlete's own race moves with the question: it is no main race before itself."""
+    start = _said(TODAY, longest=90, week=200, quality=15)
+    chosen = {"distance": "marathon", "hours_max": "", "hours_min": "", "starting_point": start}
+    day = MONDAY + timedelta(weeks=10, days=6)
+    race = add_race(runtime.engine, "Made-up Marathon", day, "A", sport="run", distance_m=42195)
+    _settings(runtime, plan=False, **{**chosen, "goal": {"race": race}})
+    stays = _look(runtime, TODAY, tests=True)["stays"]
+    assert stays["no_time"]["from"] == (day + timedelta(weeks=1)).isoformat()
+    assert stays["no_time"]["short"] == "time"
+    assert "te weinig tijd voor dit doel" in stays["text"]
 
 
 def _too_far(rt, **more: Any) -> dict[str, Any]:

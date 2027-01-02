@@ -38,6 +38,7 @@ from vibesynergy.query import (
     sleep_quality,
     training,
     views,
+    week_goals,
     week_progress,
     zone_times,
 )
@@ -337,7 +338,7 @@ def _horizon_args(rt) -> tuple:
 
     marks = garmin_strength.marks_from(stored)
     copied, pool = plan_model.copy_enabled(data_dir), garmin_strength.pool_of(data_dir)
-    return prefs.horizon_days(data_dir), sports, None, marks, copied, pool
+    return prefs.horizon_days(data_dir), sports, None, marks, copied, pool, data_dir
 
 
 def _shown_day(day: Any) -> str:
@@ -1478,7 +1479,7 @@ def _week(engine: Engine, today: date, plan: dict | None) -> dict[str, Any]:
         # The weekly TARGET time per sport is the plan's own number for the week.
         if compare != "plan":
             target = {"moving_s": 0.0, "distance_m": 0.0, "ascent_m": 0.0, "count": 0.0}
-        target = {**target, "moving_s": float(sum(t["time_s"] for t in targets))}
+        target = {**target, "moving_s": week_goals.total_s(targets)}
         compare = "plan"
         basis = "targets"
     actual = {

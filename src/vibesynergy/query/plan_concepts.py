@@ -865,7 +865,7 @@ def _empty_base(
     at_open_weeks = set(snapshot.get("weeks") or [])
     at_open_targets = {tuple(t) for t in snapshot.get("targets") or []}
     rows = _range_rows(engine, concept, today)
-    agreed, methods = _ownership(engine, concept["plan_id"])
+    is_agreed, methods = _ownership(engine, concept["plan_id"])
     mentioned = {s["id"] for s in raw_sessions}
     for r in rows["sessions"]:
         if r["status"] != "planned":
@@ -873,7 +873,7 @@ def _empty_base(
             if r["id"] not in mentioned:
                 sessions.append({"id": r["id"], "remove": True})
             continue
-        if r["id"] in mentioned or _protected_session(engine, r, agreed, methods):
+        if r["id"] in mentioned or _protected_session(engine, r, is_agreed, methods):
             continue
         if r["id"] not in at_open_sessions:
             kept.append(
@@ -892,7 +892,7 @@ def _empty_base(
     cleared = dict.fromkeys(("phase", "kind", "hours", "note"))
     open_weeks: dict[int, date] = {}
     for r in rows["weeks"]:
-        if r["version"] in agreed:
+        if is_agreed(r["version"], "week", r["monday"].isoformat()):
             continue
         mine = written_weeks.get(r["monday"])
         if r["n"] not in at_open_weeks:
@@ -1037,21 +1037,21 @@ def changed_since_open(
     return out
 
 
-def _ownership(engine: Engine, plan_id: str) -> tuple[set[int], list[Any]]:
+def _ownership(engine: Engine, plan_id: str) -> tuple[Callable[..., bool], list[Any]]:
     from vibesynergy.query import plan_builder, workout_method
 
-    return plan_builder.agreements(engine, plan_id), workout_method.versions(engine)
+    return plan_builder.agreed_on(engine, plan_id), workout_method.versions(engine)
 
 
 def _protected_session(
-    engine: Engine, row: dict[str, Any], agreed: set[int], methods: list[Any]
+    engine: Engine, row: dict[str, Any], is_agreed: Callable[..., bool], methods: list[Any]
 ) -> str | None:
     """Why a stored session changes only through a proposal, or None: it carries an
     agreement, or it is the athlete's own (not from a template, not written by an AI
     session through a concept)."""
     from vibesynergy.query import plan_builder
 
-    if row["version"] in agreed:
+    if is_agreed(row["version"], "session", row["id"]):
         return "agreement"
     if row["status"] == "planned" and plan_builder._hand_made(  # pyright: ignore[reportPrivateUsage]
         engine, row, methods
@@ -1064,13 +1064,12 @@ def ownership(engine: Engine, plan_id: str, changes: dict[str, list]) -> list[di
     """The changes that touch an agreement or the athlete's own session (the plan builder's
     rule): weeks and targets of a week that carries an agreement, and stored sessions that
     carry one or that the athlete made. Each with ``kind``, its key and ``why``."""
-    agreed, methods = _ownership(engine, plan_id)
+    is_agreed, methods = _ownership(engine, plan_id)
     with engine.connect() as conn:
-        week_versions = {
-            r["n"]: r["version"]
-            for r in conn.execute(
-                select(plan_week.c.n, plan_week.c.version).where(plan_week.c.plan_id == plan_id)
-            ).mappings()
+        weeks = {
+            r.n
+            for r in conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id))
+            if is_agreed(r.version, "week", r.monday.isoformat())
         }
         ids = [str(s["id"]) for s in changes.get("sessions") or []]
         rows = {
@@ -1083,10 +1082,10 @@ def ownership(engine: Engine, plan_id: str, changes: dict[str, list]) -> list[di
         }
     out: list[dict[str, Any]] = []
     for item in changes.get("weeks") or []:
-        if week_versions.get(item["week"]) in agreed:
+        if item["week"] in weeks:
             out.append({"kind": "weeks", "week": item["week"], "why": "agreement"})
     for item in changes.get("targets") or []:
-        if week_versions.get(item["week"]) in agreed:
+        if item["week"] in weeks:
             out.append(
                 {
                     "kind": "targets",
@@ -1097,7 +1096,7 @@ def ownership(engine: Engine, plan_id: str, changes: dict[str, list]) -> list[di
             )
     for item in changes.get("sessions") or []:
         row = rows.get(item["id"])
-        why = _protected_session(engine, row, agreed, methods) if row else None
+        why = _protected_session(engine, row, is_agreed, methods) if row else None
         if why:
             out.append({"kind": "sessions", "id": item["id"], "why": why})
     return out

@@ -941,7 +941,11 @@ Details: [SOURCES.md](SOURCES.md).
   (with what was done instead). One undo ("Herstellen") reverts the whole revision; the athlete
   can comment on it ("Commentaar geven") and the AI coach reads the comments. A rebuild keeps
   past days, agreements (a plan version with the athlete's yes, or his own change) and hand
-  edits (a session not from a template). A settings change that is only about mobility or
+  edits (a session not from a template), one session at a time; the rest of the week is built
+  again. An undo agrees to nothing: what it puts back is built again like the rest, unless it
+  was agreed or changed by the athlete before the undone change. A limit, new training values
+  and a concept plan read it the same way (`plan_builder.agreed_on`). The preview of a change says
+  how many agreed or changed sessions stay. A settings change that is only about mobility or
   core concerns only those sessions: the revision changes them and nothing else, so no week
   and no other day of the season moves. The plan model leaves out sessions a revision took
   out unless asked (`include_superseded`). Season sessions beyond the plan horizon are not
@@ -1931,7 +1935,11 @@ Details: [SOURCES.md](SOURCES.md).
   season is rebuilt from next Monday), and the season notes name what was left out. You get a
   warning when a limit would leave too little of the plan. Agreements and past days stay as
   they are. Every change is kept (old and new text, the reading, who, when and the plan
-  revision it caused); an ended limit folds away and is never deleted. Ending a limit a
+  revision it caused); an ended limit folds away and is never deleted. Ending a limit, or
+  changing it so that it asks less, also puts back what it took out of the running week, from
+  tomorrow on; what you skipped or changed since stays so, and a holiday stays free. Nothing
+  comes back in a week that was laid out anew since (other training days, for example), nor a
+  training you have no pool or equipment for. Ending a limit a
   professional advised asks who cleared it. Your own agent and your primary AI coach write
   limits at once (named in the history, with undo); an advisory AI coach proposes, or applies
   what you agreed to in the chat when you let that app. A share link with write access to

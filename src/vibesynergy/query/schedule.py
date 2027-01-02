@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from vibesynergy.core.timeutil import Window
 from vibesynergy.i18n import Refusal
-from vibesynergy.query import key_sessions
+from vibesynergy.query import key_sessions, week_goals, week_progress
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified, daily_unified
 
@@ -55,6 +55,20 @@ def item_origin(origin: str | None, *, runsynergy: bool = False) -> str:
     return race_events.shown_origin(
         {"origin": origin, "links": {"runsynergy": {"linked": True}} if runsynergy else {}}
     )
+
+
+def _block_end(engine: Any, start: date, end: date, data_dir: Any) -> list[dict[str, Any]]:
+    """The last day of a plan without a race (#1226), as a note of the plan: it opens nothing,
+    and no workout hangs on it."""
+    from vibesynergy import i18n
+    from vibesynergy.query import plan_blocks, plan_changes, plan_model
+
+    day = plan_blocks.last_day_of(engine, plan_model.leading_plan(engine))
+    if day is None or not start <= day <= end:
+        return []
+    tr = i18n.translator(plan_changes.plan_language(data_dir) if data_dir else "nl")
+    note = {"id": None, "kind": "other", "origin": "plan", "date": day.isoformat()}
+    return [{**note, "title": str(tr("Your block ends"))}]
 
 
 def calendar(
@@ -324,6 +338,7 @@ def calendar(
                         "title": t.get("title"),
                         "family": t.get("family"),
                         "time_s": t.get("time_s"),
+                        **week_goals.within(t),
                         "done_s": t.get("done_s"),
                     }
                     for t in week.get("targets") or []
@@ -349,11 +364,9 @@ def calendar(
             planned_by_week[week_key][fam]["time_s"] += p.get("planned_s") or 0.0
             planned_by_week[week_key][fam]["distance_m"] += p.get("distance_m") or 0.0
     week_targets = {
-        str(w["start"]): {t["family"]: t["time_s"] for t in w["targets"] if t.get("time_s")}
+        str(w["start"]): {t["family"]: week_goals.own_s(t) for t in w["targets"] if t.get("time_s")}
         for w in weeks
     }
-    from vibesynergy.query import week_progress
-
     week_goal: dict[str, int] = {}
     for k in sorted(set(planned_by_week) | set(week_targets)):
         fams = planned_by_week.get(k, {})
@@ -442,5 +455,5 @@ def calendar(
         # the same figure as the total row of "plan against done".
         "week_goal_s": week_goal,
         "races": races,
-        "events": events,
+        "events": events + _block_end(engine, start, end, data_dir),
     }

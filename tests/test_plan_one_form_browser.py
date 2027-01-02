@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,16 @@ from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import kb_seeds, plan_builder, plan_model, release_news, template_season
+from vibesynergy.query import (
+    kb_seeds,
+    plan_blocks,
+    plan_builder,
+    plan_model,
+    plan_next_block,
+    plan_revision,
+    release_news,
+    template_season,
+)
 from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
@@ -667,3 +676,100 @@ def test_switched_off_the_page_is_as_it_was(portal, monkeypatch):
     page.locator("details[data-ready]").wait_for()
     page.locator("[data-plan-request] [data-fn-group], [data-plan-request] form").first.wait_for()
     assert page.locator("[data-plan-form], [data-all-settings]").count() == 0
+
+
+# Without a race (#1226) -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_a_plan_without_a_race_goes_from_the_form_to_the_calendar_and_back(runtime, portal, width):
+    page = portal(width)
+    goal = _stage(page, "goal")
+    # The race is chosen first; who has none says what the plan is for, and the sport.
+    goal.locator("input[value='block:fit']").check()
+    goal.locator("input[name='plan-kind'][value='swim']").check()
+    assert goal.locator("input[name='plan-method']:checked").input_value() == "stayfit"
+    goal.locator("input[name='plan-kind'][value='run']").check()
+    assert goal.locator("input[name='plan-method']:checked").input_value() == "stayfit"
+    goal.locator("details[name='plan-methods'] summary").click()
+    assert "ergens naartoe te werken" in goal.inner_text()
+    goal.locator("details[name='plan-methods'] summary").click()
+    _clean(page, "block-1-goal")
+    goal.locator("button[type=submit]").click()
+    _through_the_wizard(page)
+    make = _stage(page, "make")
+    assert "tot en met" in make.inner_text()
+    make.locator("[data-make]").click()
+    preview = page.locator("dialog.plan-preview-dialog[open]")
+    preview.wait_for()
+    text = preview.inner_text()
+    assert "Je blok" in text and "Er volgt niets vanzelf" in text
+    assert "Je doel" not in text and "wedstrijd" not in text
+    _clean(page, "block-2-preview")
+    preview.get_by_role("button", name="Zet in kalender").click()
+    done = _stage(page, "done")
+    assert _made_by(runtime) == "template"
+    assert "Het blok eindigt op" in done.inner_text()
+    done.locator("[data-season-chart]:has([data-sc-plot])").wait_for()
+    assert "Je blok eindigt" in done.locator(".sc-legend").last.inner_text()
+    _clean(page, "block-3-done")
+    end = plan_blocks.last_day_of(runtime.engine, plan_model.current_plan_id(runtime.engine))
+    origin = page.url.split("#")[0]
+    page.goto(f"{origin}#/schedule?view=week&date={end}")
+    page.locator(".wv-item", has_text="Je blok eindigt").first.wait_for()
+    _clean(page, "block-4-last-week")
+    page.goto(f"{origin}#/schedule?view=month&date={end}")
+    page.locator(f"[data-day='{end}']").first.wait_for()
+    _clean(page, "block-5-last-month")
+
+
+def _ended(rt) -> date:
+    """A block to stay fit that ended last Sunday, without an answer yet."""
+    today = today_in(rt.settings.timezone)
+    until = today - timedelta(days=today.weekday() + 1)
+    first = until - timedelta(weeks=12, days=-1)
+    chosen = {
+        "goal": {"none": True, "block": "fit", "until": until.isoformat()},
+        "sport": "run",
+        "method": "stayfit",
+        "hours_max": 6,
+        "builder": "template",
+    }
+    prefs.save(rt.settings.data_dir, {"plan_builder": chosen})
+    began = first - timedelta(days=3)
+    plan_model.create_plan(
+        rt.engine, name="Season", start=began, end=until, reason="a block", author="athlete"
+    )
+    plan_builder.apply(rt.engine, rt.settings.data_dir, began, reason="built", author="athlete")
+    with rt.engine.begin() as conn:  # no race: what comes next is a block
+        conn.execute(calendar_item.delete())
+    plan_next_block.sync(rt.engine, rt.settings.data_dir, today)
+    return until
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_the_next_block_is_one_decision_and_can_be_looked_at_first(runtime, portal, width):
+    until = _ended(runtime)
+    page = portal(width)
+    offer = _stage(page, "goal").locator("[data-offer]")
+    assert "Je blok eindigde op" in offer.inner_text()
+    _clean(page, "next-1-form")
+    origin = page.url.split("#")[0]
+    page.goto(f"{origin}#/inbox")
+    row = page.locator("[data-plan-proposal]")
+    row.wait_for()
+    assert row.count() == 1 and "AI-coach" not in row.inner_text()
+    _clean(page, "next-2-inbox")
+    row.get_by_role("link", name="Eerst mijn antwoorden aanpassen").click()
+    _stage(page, "wizard")
+    _clean(page, "next-3-wizard")
+    _through_the_wizard(page)
+    assert "Fit blijven: hardlopen" in _stage(page, "make").inner_text()
+    page.goto(f"{origin}#/inbox")
+    row.wait_for()
+    row.locator("[data-proposal-approve]").dblclick()
+    row.wait_for(state="detached")
+    plan_id = plan_model.current_plan_id(runtime.engine)
+    assert plan_blocks.last_day_of(runtime.engine, plan_id) > until
+    revisions = plan_revision.latest(runtime.engine, 10)
+    assert len(revisions) == 2  # the block that ended, and the next: one change

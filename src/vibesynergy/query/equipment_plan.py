@@ -544,18 +544,22 @@ def _pool_weeks(
     }
 
 
-def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
-    """How many sessions that stay as they are ask for something the athlete cannot use that
-    day."""
+def lacks(method: Any, row: dict[str, Any]) -> bool:
+    """Whether a session asks for something the athlete cannot use that day."""
     from vibesynergy.query import plan_model
     from vibesynergy.query.plan import family
 
-    return sum(
+    off = equipment.unavailable(method.equipment, row["date"])
+    return bool(off) and (
         _pool_swim(method, row, off)
         or _asks(method, plan_model.session_text(row), off, family(row.get("sport")) or "")
-        for ident, row in rows.items()
-        if ident not in changed and (off := equipment.unavailable(method.equipment, row["date"]))
     )
+
+
+def _by_hand(method: Any, rows: dict[str, dict[str, Any]], changed: set[str]) -> int:
+    """How many sessions that stay as they are ask for something the athlete cannot use that
+    day."""
+    return sum(lacks(method, row) for ident, row in rows.items() if ident not in changed)
 
 
 def fit(
