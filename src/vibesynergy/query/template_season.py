@@ -1701,7 +1701,11 @@ class _Maker:
         before = (origin or {}).get(GOAL_TIME)
         if origin and GOAL_TIME not in origin:
             before = _goal_then(engine, asked, plan_id)
-        if self.goal_s != before:  # new, or changed by the athlete
+        # Race pace is a time over a distance: another length of a named one is another pace. A
+        # record without kilometres is as now.
+        km = self._run_km()
+        anew = self.goal_s != before or (origin or {}).get(RUN_KM, km) != km
+        if anew:  # new, or changed by the athlete
             self.shift = float((self.goal_time or {}).get("shift") or 0.0)
         race = kb["goals"][asked.goal]["race"]
         self.pace: dict[str, Any] | None = (origin or {}).get(PACE)
@@ -1711,7 +1715,7 @@ class _Maker:
         other = self.measures.get("run") == "pace" and known and held and known != held
         if other and self.goal_time:
             self.shift = float(self.goal_time.get("shift") or 0.0)
-        if origin is None or self.goal_s != before or (other and self.goal_time):
+        if origin is None or anew or (other and self.goal_time):
             # A swim's race pace follows CSS, whatever the goal time.
             run = asked.sports == ("run",)
             about = (self.goal_time, self.goal_s, race, self._metres())
@@ -1865,14 +1869,19 @@ class _Maker:
         )
 
     def _metres(self) -> float | None:
-        """The metres of a race that has the name of a distance but can be a little shorter or
+        km = self._run_km()
+        return None if km is None else km * 1000
+
+    def _run_km(self) -> float | None:
+        """The kilometres of a race that has the name of a distance but can be a little shorter or
         longer (``plan_builder.NAMED_KM``): its time is judged over its own."""
         from vibesynergy.query import plan_builder
 
         current = self.asked.current
-        if plan_builder.named_distance(current) not in plan_builder.NAMED_KM:
+        named = plan_builder.named_distance(current) in plan_builder.NAMED_KM
+        if self.asked.block or not named:
             return None
-        return float(current["custom"]["run_km"]) * 1000
+        return float(current["custom"]["run_km"])
 
     def _css_old(self) -> bool:
         """Whether the athlete's CSS is too old to judge a time by: as an old run is."""
@@ -2751,11 +2760,13 @@ class _Maker:
             }
         )
         # Stored short of the goal, by the athlete's choice or a limit: what it lacked then.
-        gone = (SHORT, TIGHT, HOLIDAYS, RHYTHM, PACE)
+        gone = (SHORT, TIGHT, HOLIDAYS, RHYTHM, PACE, RUN_KM)
         record = {k: v for k, v in record.items() if k not in gone}
         record |= {GOAL_TIME: self.goal_s, **plan_blocks.kept(self.kb, asked.goal)}
         if self.pace:
             record[PACE] = self.pace
+        if km := self._run_km():
+            record[RUN_KM] = km
         if self.rhythm:
             record[RHYTHM] = self.rhythm
         if self.blocks.on:

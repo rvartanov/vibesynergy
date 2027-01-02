@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import select, update
 from test_template_season import (
     MONDAY,
     TODAY,
@@ -16,7 +17,9 @@ from test_template_season import (
     _made_by_template,
     _plan,
     _record,
+    _rows,
     _settings,
+    _stamp,
     _thresholds,
     _trained,
 )
@@ -38,6 +41,7 @@ from vibesynergy.query import (
     workout_method,
 )
 from vibesynergy.query.plan_templates import Start
+from vibesynergy.store.schema import plan_revision as revision
 
 NEW = ("15k", "10mi")
 ORDER = ("10k", "15k", "10mi", "half")
@@ -357,6 +361,74 @@ def test_the_goal_time_of_the_race_sets_race_pace(runtime, on, seeded, monkeypat
     _apply(runtime)
     texts = [str(r) for r in _plan(runtime).split("}, {") if "1:16:00" in r]
     assert texts and any("5:0" in t or "5:1" in t for t in texts)
+
+
+def _timed(rt, monkeypatch, goal: str | None, **settings: Any) -> None:
+    monkeypatch.setattr(race_predictions, "evidence", lambda *a, **k: [TENTH])
+    _trained(rt)
+    _thresholds(rt)
+    day = _settings(rt, 22, **settings)
+    add_race(rt.engine, "Made-up Race", day, "A", sport="run", goal_time=goal)
+    _choose(rt, goal={"race": f"{day.isoformat()}-made-up-race"})
+
+
+def _race_paces(rt, since: date) -> set[float]:
+    """What the stored workouts from a day say the goal time asks, in seconds per km."""
+    stamps = [_stamp(r) for r in _rows(rt) if r["date"] >= since and "template" in r["workout"]]
+    made = [s.get(template_season.MEASURED) or {} for s in stamps]
+    return {m["pace"]["asked"] for m in made if m.get("pace")}
+
+
+@pytest.mark.parametrize("weeks", [0, 4])
+def test_other_kilometres_of_the_same_distance_give_another_race_pace(
+    runtime, on, seeded, monkeypatch, weeks
+):
+    """16 and 17 km are both ten miles, begun or not: the same goal time is another pace."""
+    _timed(runtime, monkeypatch, "1:24:00", **_custom(16))
+    _apply(runtime)
+    was, later = _record(runtime), MONDAY + timedelta(weeks=weeks, days=-1)
+    assert was["run_km"] == 16 and was["pace"]["asked"] == pytest.approx(5040 / 16, abs=0.1)
+    _choose(runtime, custom={"run_km": 17})
+    _apply(runtime, later, whole=True)
+    now = _record(runtime)
+    assert (now["key"], now["first"], now["run_km"]) == (was["key"], was["first"], 17)
+    assert now["pace"]["asked"] == pytest.approx(5040 / 17, abs=0.1)
+    assert now["shift"] > was["shift"]
+    assert _race_paces(runtime, later + timedelta(days=7)) == {now["pace"]["asked"]}
+    for key in ("measures", "size", "sports"):  # these do not follow the kilometres
+        assert now[key] == was[key]
+    before = _plan(runtime)
+    assert _apply(runtime, later, whole=True)["revision"] is None and _plan(runtime) == before
+
+
+def test_a_record_without_kilometres_is_unchanged(runtime, on, seeded, monkeypatch):
+    _timed(runtime, monkeypatch, "1:24:00", **_custom(16))
+    _apply(runtime)
+    with runtime.engine.begin() as conn:
+        for ident, cause in conn.execute(select(revision.c.id, revision.c.cause)).all():
+            made = {k: v for k, v in cause["builder"].items() if k != "run_km"}
+            cause = {**cause, "builder": made}
+            conn.execute(update(revision).where(revision.c.id == ident).values(cause=cause))
+    was, before = _record(runtime), _plan(runtime)
+    assert "run_km" not in was
+    _apply(runtime, MONDAY + timedelta(weeks=4, days=-1), whole=True)
+    assert _plan(runtime) == before and _record(runtime) == was
+
+
+GOALS = {"5k": "0:21:30", "10k": "0:44:30", "half": "1:39:00", "marathon": "3:30:00"}
+
+
+@pytest.mark.parametrize("distance", GOALS)
+def test_the_record_of_another_distance_has_no_kilometres(
+    runtime, on, seeded, monkeypatch, distance
+):
+    """And it stays as it is when the plan is looked at again."""
+    _timed(runtime, monkeypatch, GOALS[distance], distance=distance, hours_max=8)
+    _apply(runtime)
+    was, before = _record(runtime), _plan(runtime)
+    assert was["kind"] == template_season.TEMPLATE and "run_km" not in was
+    _apply(runtime, MONDAY + timedelta(weeks=4, days=-1), whole=True)
+    assert _record(runtime) == was and _plan(runtime) == before
 
 
 # --- too little time --------------------------------------------------------------------------

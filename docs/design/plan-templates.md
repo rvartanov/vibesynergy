@@ -108,7 +108,8 @@ of the builder. Settings and races keep `distance = "custom"` with the kilometre
 `10mi`. So the week calculation, its checks and every plan under way read what they read before. A
 plan of the week calculation for one of these distances, recorded as `custom`, stays with it: the
 kilometres come from its goal note (`template_season._with_km`). One for 12 km whose race becomes
-15 km is another goal. A goal time is judged over the race's own kilometres.
+15 km is another goal. A goal time is judged over the race's own kilometres. The record of a
+template plan holds them (`run_km`): from 16 to 17 km race pace is worked out again.
 
 | Method | Time trial | Road race | Gran fondo |
 |---|---|---|---|
