@@ -389,6 +389,7 @@ class Start:
     races: tuple[template_races.Race, ...] = ()  # the other races of the season
     events: template_events.Events = template_events.NONE  # its events and fixed moments
     css: float | None = None  # of a swimmer: the threshold in seconds per 100 m
+    calm: bool = False  # begins as easily as from nothing (``_Maker._never_less``)
 
 
 def _round(value: float, to: int) -> int:
@@ -1387,7 +1388,7 @@ def _season(
     weekly = _Growth(first, high, loads - template, _recent(rules, "week", start.week))
     weekly.done = -int(template)  # the template's first week is its own start
     intro = 0 if start.quality else m["intro_weeks"]
-    easy_first = _calm_weeks(rules) if nothing else 0
+    easy_first = _calm_weeks(rules) if nothing or start.calm else 0
     ran: list[bool] = []  # per week: was there any running
     hard_work = _hard_work(rules, None if template else start.quality or 0)
     ladder = {

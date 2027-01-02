@@ -9,6 +9,7 @@ one to the templates as a goal, so there is no second engine.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 from functools import partial
 from typing import Any
@@ -70,6 +71,10 @@ def kept(kb: dict[str, Any], goal: str) -> dict[str, Any]:
 LIGHT = ("core", "mobility")
 TRIES = 6  # how often a block is made smaller to fit the hours, the last time to its least
 CLOSE = 1.0  # minutes: a block that fits is made larger again until it is this near to what did not
+BELOW = 0.65  # of the athlete's most hours: no block for less than that has more training
+LITTLE = 240  # minutes a week: so much can still give less than nothing when the hours are few
+QUARTER = 15  # minutes: the steps in which fewer hours are tried
+FILLED = 0.95  # of its hours: no block has more training than this, for its easier weeks
 ROUNDING = 0.01  # of an hour: a week's hours are kept in two decimals
 
 
@@ -120,6 +125,49 @@ def on_top(maker: Any, weeks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"code": "on_top", "minutes": round(most), "hours": float(given), "what": sorted(what)}]
 
 
+def make(maker: Any) -> list[str]:
+    """Make the block of a ``template_season`` maker, within the athlete's hours. Who does a
+    little gets no less than who does nothing (``_Maker._never_less``, here for a whole block,
+    after its hours): else it begins more calmly, when that brings no less than either and the
+    same strength and light work are beside it."""
+    from vibesynergy.query import plan_templates as pt
+    from vibesynergy.query import template_season as ts
+
+    before = maker.kb, maker.strength
+    why, own = within_hours(maker), maker._athlete()
+    if why or maker.origin is not None or maker.over_hours or not ts.does_little(own, LITTLE):
+        return why
+
+    def brings() -> tuple[Any, float, tuple[Any, ...]]:
+        block = maker.kb["goals"][maker.asked.goal]
+        beside = block.get(pt.NO_LIGHT), block.get(pt.LESS_STRENGTH), maker.over_hours
+        return maker._brings(maker.laid), _trained(maker)[1], beside
+
+    def begun(start: Any) -> tuple[Any, float, tuple[Any, ...]] | None:
+        (maker.kb, maker.strength), maker.over_hours = before, False
+        maker.begins = start
+        return None if within_hours(maker) else brings()
+
+    has, kept = brings(), dict(vars(maker))
+    none = begun(ts.from_zero(own))
+    worse = none and has[0][0] <= none[0][0] and ts.less(has[0], none[0])
+    if none and worse and none[2] == has[2]:
+        first = float(pt.rules_of(before[0], maker.asked.goal)["first_long_minutes"])
+        for start in ts.calmer(own, first):
+            maker.starts = {maker.asked.sports[0]: own}
+            now = begun(start)
+            if (
+                now
+                and now[2] == has[2]
+                and not ts.less(now[0], none[0])
+                and now[0][0] >= has[0][0]
+                and now[1] >= has[1]
+            ):
+                return []
+    vars(maker).update(kept)
+    return []
+
+
 def within_hours(maker: Any) -> list[str]:
     """Make the block of a ``template_season`` maker so that no week is above the athlete's most
     hours. What else counts in them (strength, fixed moments, the core and mobility the method
@@ -162,10 +210,18 @@ def within_hours(maker: Any) -> list[str]:
         maker.kb = {**whole, "goals": {**whole["goals"], goal: block}}
         return list(maker._make())
 
-    for light, strength in steps:
-        why, above = list[str](), 0.0
+    def fit(
+        light: list[str],
+        strength: int | None,
+        begin: float = begin,
+        limit: float = limit,
+        best: tuple[int, float] | None = None,
+    ) -> tuple[list[str], float] | None:
+        """The largest block with this beside it, with its most minutes; None when none fits.
+        ``best``: what another one brings, so one that is far from it is not made larger."""
         last = strength is not None or (light, strength) == steps[-1]
         most, least, over = begin, first if last else useful, None
+        why, above = list[str](), 0.0
         for n in range(1, TRIES + 1):
             why = made(most, light, strength)
             above = 60 * maker.fullest - limit  # also of a plan under way, which is always made
@@ -177,14 +233,75 @@ def within_hours(maker: Any) -> list[str]:
             # before, and nothing else is taken out before the smallest block was tried.
             most = max(min(less, most - n * grid), least) if n < TRIES - 1 else least
         if not set(why) - {"hours"} and above <= 60 * ROUNDING and over is not None:
+            if best and not why:
+                state, minutes = _trained(maker)
+                more = (over - most + QUARTER) * len(maker.season["weeks"])
+                if state <= best[0] and minutes + more < best[1]:
+                    return why, most
             return _larger(maker, partial(made, light=light, strength=strength), most, over, limit)
-        if set(why) - {"hours"} or above <= 60 * ROUNDING:
-            return why
+        return (why, most) if set(why) - {"hours"} or above <= 60 * ROUNDING else None
+
+    for light, strength in steps:
+        if (found := fit(light, strength)) is None:
+            continue
+        why = found[0]
+        if why or maker.origin is not None or limit == math.inf:
+            return why  # a plan under way stays as it was laid out
+        again = partial(made, light=light, strength=strength)
+        small = first if (light, strength) == steps[-1] else None
+        return _fullest(maker, partial(fit, light, strength), again, limit, small)
     maker.over_hours = True
     return made(min(first, begin), *steps[-1])
 
 
-def _larger(maker: Any, made: Any, fits: float, over: float, limit: float) -> list[str]:
+def _trained(maker: Any) -> tuple[int, float]:
+    """What the block that was just made brings: how its outlook reads, and the minutes of its
+    sport."""
+    season, sport = maker.season, maker.asked.sports[0]
+    weeks = season["weeks"]
+    minutes = sum(s["minutes"] for w in weeks for s in w["sessions"] if s["sport"] == sport)
+    return ("not_enough", "tight", "on_course").index(season["outlook"]["state"]), minutes
+
+
+def _fullest(maker: Any, fit: Any, made: Any, limit: float, small: float | None) -> list[str]:
+    """The block that was just made, or the one for fewer hours whose outlook is better, or that
+    has more training with the same outlook: so more hours never give less. It can be there
+    since a smaller size is taken as soon as it fits, while with fewer hours a larger one was
+    made to fit, and since whole workouts can fill a smaller week better. ``small``: the minutes
+    of the smallest block, which is made when nothing fits the hours, and can fit these."""
+    asked, best, kept = maker.asked, _trained(maker), dict(vars(maker))
+    own, name = maker._athlete(), maker.season["builder"]["size"]
+    same = math.inf  # from so many minutes on the largest size comes out as it did
+    if name == maker._sizes(own)[0]:
+        high = maker.kb["goals"][asked.goal]["sizes"][name]["week_minutes"][1]
+        same = max(own.week or 0, high, 60 * maker.fullest)
+    begin = math.ceil(limit / QUARTER) * QUARTER - QUARTER
+    for less in range(begin, int(BELOW * limit), -QUARTER):
+        if best[0] == 2 and best[1] >= FILLED * less * len(kept["season"]["weeks"]):
+            break
+        if less >= same:
+            continue
+        maker.asked = replace(asked, current={**asked.current, "hours_max": less / 60})
+        if now := fit(less, less, best):
+            fits = not now[0] and _trained(maker) > best
+            other = (maker.season["builder"]["size"], now[1]) if fits else None
+        else:
+            other = (maker._sizes(maker._athlete())[-1], min(small, less)) if small else None
+        maker.asked = asked
+        if other is None:
+            continue
+        maker.size = other[0]  # it is judged as a block for the athlete's own hours
+        fits = not made(other[1]) and 60 * maker.fullest - limit <= 60 * ROUNDING
+        maker.size = None
+        if fits and (brings := _trained(maker)) > best:
+            best, kept = brings, dict(vars(maker))
+    vars(maker).update(kept)
+    return []
+
+
+def _larger(
+    maker: Any, made: Any, fits: float, over: float, limit: float
+) -> tuple[list[str], float]:
     """The largest block that fits between one that does (``fits``, its minutes of the sport) and
     one that does not (``over``): the steps down are large, so they can go past it."""
     while over - fits > CLOSE:
@@ -194,7 +311,7 @@ def _larger(maker: Any, made: Any, fits: float, over: float, limit: float) -> li
             fits = middle
         else:
             over = middle
-    return list(made(fits))
+    return list(made(fits)), fits
 
 
 def _method(

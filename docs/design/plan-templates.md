@@ -213,7 +213,15 @@ A template counts back from the race, so a later start means fewer weeks, not a 
 - **A little is never less than none.** Who does less than the first steps of a beginner
   (`first_long_minutes` and `first_week_minutes` of the sport) starts with those steps, as who
   does nothing does. So a start of ten minutes a week never gives a plan that reads worse than
-  a start from zero.
+  a start from zero. Hard work from the first weeks can keep a small week from growing, since each
+  week follows on what the one before came out at. A new season from a little training
+  (up to two hours a week) that brings less than the one from zero (its outlook, what it reaches of
+  the goal, or its training load) therefore begins as calmly as from zero (`_Maker._never_less`):
+  from the athlete's own start, or from the first steps when that is still less. The record keeps
+  what it was laid out from (`begins_calm`), so it goes on like that; a plan under way keeps its
+  weeks.
+  A block without a race is compared as a whole, after its hours (`plan_blocks.make`), and only
+  with one that has the same strength and light work beside it.
 - **From nothing** (`from_nothing` in a season and in its outlook) means that the athlete said,
   or the recordings show, that they do **not do this sport at all**: a zero for the week or for
   the longest session. It is not the same as a start that is not known, which begins with the
@@ -475,6 +483,13 @@ sizes and key sessions they have.
   on follow what the hours cover (`plan_week_hours`): when a week is longer than the hours with
   them, the outlook says how many minutes come on top. The chart in the preview names
   the heaviest week with everything in it.
+- **More hours never give less training.** The largest week that fits is not always the block with
+  the most training: a smaller size is taken as soon as it fits, while with fewer hours a larger
+  one was made to fit, and whole workouts can fill a smaller week better. So a new block is also
+  laid out for fewer hours, a quarter of an hour at a time, with the same strength and light work
+  beside it. When one of those has more minutes of its sport and its outlook is no worse, that is
+  the block (`plan_blocks._fullest`). A block under way stays as it was made. Strength that comes
+  back with more hours can still take minutes of the sport: that is the order above.
 - **The AI coach** reads the settings as the block is made from them: the method's own core and
   mobility, less what the hours left no room for, whether the plan holds a test, and no
   distance, course or taper. Of a plan for a race it reads the taper the template gave it.
