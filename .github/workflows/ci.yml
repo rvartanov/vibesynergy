@@ -101,6 +101,10 @@ jobs:
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -117,6 +121,7 @@ jobs:
           xargs uv run pytest -n 4 -q --durations=10 < "$RUNNER_TEMP/files"
         env:
           VIBESYNERGY_PLAN_TEMPLATES: "0"
+          VIBESYNERGY_TEST_PART: ${{ matrix.part }}
 
   # Delivery uses the tested dependency versions (#677 S01): install the built wheel the way
   # `vibesynergy update` does (a free install, then again with the wheel's tested set as
